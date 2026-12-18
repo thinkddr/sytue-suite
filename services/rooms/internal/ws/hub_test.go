@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -206,5 +207,53 @@ func TestExpulsarDejaDeEntregarAQuienSale(t *testing.T) {
 	}
 	if got := drain(bob); len(got) != 1 {
 		t.Fatalf("bob debe seguir recibiendo, got %v", got)
+	}
+}
+
+// verjaDeLista es una Authorizer que deja leer el canal a quien está en la lista, y
+// desde la organización que diga la lista (la del canal, salvo que se quiera probar
+// lo contrario). Quien no está, no lo lee.
+type verjaDeLista map[string]string
+
+func (v verjaDeLista) CanAccessChannel(_ context.Context, _ string, _ uuid.UUID, subject string) (string, bool) {
+	donde, ok := v[subject]
+	return donde, ok
+}
+
+// Un canal público que pasa a privado: quien lo leía por ser del equipo deja de
+// recibirlo en el acto, aunque no cierre el socket y aunque nunca tuviera fila en el
+// canal; los miembros siguen recibiendo. Y quien lo leería resuelto en OTRA
+// organización también sale: la sala es la de esta, y no se entrega cruzado.
+//
+// VISTO EN ROJO (2026-12-06): con Reautorizar sin dar de baja a nadie, carla siguió
+// recibiendo el frame (1 frame); sin comparar la organización devuelta con la de la
+// sala, dario lo siguió recibiendo.
+func TestReautorizarDejaFueraAQuienYaNoPuedeLeer(t *testing.T) {
+	t.Parallel()
+	h := NewHub(nil)
+	ch := uuid.New()
+	verja := verjaDeLista{"ana": "acme", "dario": "globex"}
+	ana, carla, dario := testClient(), testClient(), testClient()
+	ana.subject, carla.subject, dario.subject = "ana", "carla", "dario"
+	for _, c := range []*Client{ana, carla, dario} {
+		c.tenant, c.auth = "acme", verja
+		c.subs[ch] = "acme"
+		h.subscribe("acme", ch, c)
+	}
+
+	h.Reautorizar(t.Context(), "acme", ch)
+	h.Deliver("acme", ch, ServerFrame{Type: ServerMessage}, nil)
+
+	if got := drain(carla); len(got) != 0 {
+		t.Fatalf("carla ya no puede leer el canal y sigue recibiéndolo: %d frames", len(got))
+	}
+	if _, sigue := carla.subs[ch]; sigue {
+		t.Fatal("la suscripción de carla sigue apuntada en su conexión")
+	}
+	if got := drain(dario); len(got) != 0 {
+		t.Fatalf("dario lo leería desde otra organización y sigue recibiéndolo: %d frames", len(got))
+	}
+	if got := drain(ana); len(got) != 1 {
+		t.Fatalf("ana es miembro y debe seguir recibiendo, got %v", got)
 	}
 }

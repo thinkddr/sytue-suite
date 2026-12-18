@@ -7,12 +7,12 @@
 // que son justo las de seguridad: el orden AUTH → MAIL → RCPT → DATA, el
 // anti-spoofing del envelope-from y el tope de destinatarios.
 //
-// LO QUE NO SE PRUEBA AQUÍ, y por qué: `Deps.Inbound` y `Deps.Outbound` son
-// structs concretos con un `*store.Store` dentro, así que todo lo que llega a
-// tocarlos —el encolado real, el `Resolve` anti-relay del MX, el rate-limit por
-// IP— exige Postgres y vive en los tests de integración. Convertirlos en
-// interfaces solo para poder simularlos es un cambio de diseño que no toca hacer
-// desde un fichero de tests.
+// LO QUE NO SE PRUEBA AQUÍ, y por qué: `Deps.Inbound` es un struct concreto con un
+// `*store.Store` dentro, así que lo que llega a tocarlo —el `Resolve` anti-relay
+// del MX, el rate-limit por IP— exige Postgres y vive en los tests de integración.
+// `Deps.Outbound` sí es una interfaz (Encolador) desde el 2026-12-14, para probar
+// con qué contexto encola DATA (idioma_test.go); el encolado real sigue en los de
+// integración de delivery.
 package smtp
 
 import (
@@ -29,19 +29,20 @@ import (
 
 	"git.sytue.eu/sytue/one/services/mail/internal/config"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
+	"git.sytue.eu/sytue/one/services/mail/internal/idauth"
 )
 
 // verificador simula a Sytue ID: devuelve la identidad que se le diga, o falla.
 type verificador struct {
-	subject, tenant, address string
-	err                      error
+	subject, tenant, address, locale string
+	err                              error
 }
 
-func (v verificador) Authenticate(_ context.Context, _, _ string) (string, string, string, error) {
+func (v verificador) Identificar(_ context.Context, _, _ string) (idauth.Identidad, error) {
 	if v.err != nil {
-		return "", "", "", v.err
+		return idauth.Identidad{}, v.err
 	}
-	return v.subject, v.tenant, v.address, nil
+	return idauth.Identidad{Subject: v.subject, Tenant: v.tenant, Address: v.address, Locale: v.locale}, nil
 }
 
 // sesionAutenticada devuelve una sesión de submission ya pasada por AUTH, con
@@ -279,10 +280,27 @@ func TestRemoteIPSinConexion(t *testing.T) {
 // correo a la bóveda, ADR 0087) recibe un 450 4.2.1 en RCPT: temporal, para que
 // el remitente reintente y, si no se resuelve, se rinda con un aviso de no
 // entrega. Un fallo al decidirlo es el 451 de siempre, nunca un 5xx.
+//
+// Y una caída de Rooms (sin_respuesta) es un fallo al decidir, no la bóveda: la
+// cola de salida lee el 450 4.2.1 de nuestro MX como «quien lo va a recibir tiene
+// que abrir Sytue Mail» y se lo cuenta a quien escribió, y en una caída de Rooms
+// eso es falso.
+//
+// VISTO EN ROJO (2026-12-07), antes de distinguir ErrRoomsNoContesta en
+// rcptAplazado: Rooms no contesta: &{Code:450 EnhancedCode:[4 2 1] ...}; quiero el
+// 451 4.3.0 de un fallo al decidir, no el 450 4.2.1 de la bóveda.
 func TestRcptAplazado(t *testing.T) {
 	var e *gosmtp.SMTPError
+	for _, motivo := range []string{delivery.MotivoRetirada, delivery.MotivoTraspaso, delivery.MotivoSinPlan} {
+		if !errors.As(rcptAplazado(delivery.Aplazamiento(motivo)), &e) || e.Code != 450 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 2, 1}) {
+			t.Fatalf("aplazado (%s): %+v", motivo, e)
+		}
+	}
 	if !errors.As(rcptAplazado(fmt.Errorf("%w (retirada)", delivery.ErrAplazada)), &e) || e.Code != 450 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 2, 1}) {
 		t.Fatalf("aplazado: %+v", e)
+	}
+	if !errors.As(rcptAplazado(delivery.Aplazamiento(delivery.MotivoSinRespuesta)), &e) || e.Code != 451 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 3, 0}) {
+		t.Fatalf("Rooms no contesta: %+v; quiero el 451 4.3.0 de un fallo al decidir, no el 450 4.2.1 de la bóveda", e)
 	}
 	if !errors.As(rcptAplazado(errors.New("base caída")), &e) || e.Code != 451 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 3, 0}) {
 		t.Fatalf("fallo al decidir: %+v", e)

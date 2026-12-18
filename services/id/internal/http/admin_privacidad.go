@@ -30,9 +30,11 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -374,12 +376,64 @@ func (s *Server) handleAdminErasePrivacyRequest(w http.ResponseWriter, r *http.R
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "privacy.request.erasure_started", id, r))
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "org.user.erased", actual.SubjectUserID, r))
-	httpx.JSON(w, r, http.StatusOK, map[string]any{
-		"request": sol,
-		// Lo que se hace y lo que no, en la misma respuesta (ver el encabezado).
-		"note": "The account is closed and its sign-in methods are gone; it is anonymised, with what other services keep about the person, " +
-			"within minutes. Content the person created for the organisation (mailbox, files, events) stays with the organisation.",
+	// Lo que se hace y lo que no, en la misma respuesta (ver el encabezado).
+	nota := "The account is closed and its sign-in methods are gone; it is anonymised, with what other services keep about the person, " +
+		"within minutes. Content the person created for the organisation (mailbox, files, events) stays with the organisation."
+	respuesta := map[string]any{"request": sol}
+	// La supresión no espera a Rooms (store.revocarCuentaSinEsperar). Si no
+	// contestó, quien administra tiene que saber que las sesiones de Rooms de la
+	// persona siguen abiertas hasta que vuelva, y cómo cortarlas ya la próxima vez.
+	// Un fallo al preguntarlo no deshace nada: la supresión ya está confirmada.
+	if desde, _ := s.store.RevocacionMatrixPendiente(r.Context(), actual.SubjectUserID); !desde.IsZero() {
+		respuesta["matrix_revocation_pending"] = true
+		nota += " Rooms has not confirmed yet: the person's Rooms sessions will be closed when it is back, and the erasure completes after that." +
+			" Suspend first if access must be cut now."
+	}
+	respuesta["note"] = nota
+	httpx.JSON(w, r, http.StatusOK, respuesta)
+}
+
+// handleAdminPrivacyRequestCopy — POST /api/v1/admin/privacy/requests/{id}/copy.
+// En una solicitud de acceso o de portabilidad de alguien de la organización, le
+// escribe para que se baje su copia de «Tus datos» y lo deja en la historia. Cuando
+// la genere, la historia lo anota sola (`copy.exported`, ver handleMeExport).
+//
+// La organización no prepara la copia por la persona (ADR 0089): lo cifrado de
+// extremo a extremo solo se abre en sus dispositivos, y una copia hecha por quien
+// administra sería la puerta para llevarse el buzón de otro. Si la persona ya no
+// puede entrar, la copia sigue siendo a mano y la solicitud lo dice.
+func (s *Server) handleAdminPrivacyRequestCopy(w http.ResponseWriter, r *http.Request) {
+	c, _ := claimsFrom(r.Context())
+	org, id, apiErr := s.solicitudDeLaOrg(r)
+	if apiErr != nil {
+		httpx.Fail(w, r, apiErr)
+		return
+	}
+	enlace := s.tusDatosURL(org.Slug)
+	sol, err := s.store.PedirCopiaRGPD(r.Context(), org.ID, id, c.Subject, time.Now(), func(ctx context.Context, direccion string) error {
+		return s.mailer.SendDataCopyRequest(ctx, direccion, org.Name, enlace)
 	})
+	if err != nil {
+		httpx.Fail(w, r, errorDeSolicitud(err))
+		return
+	}
+	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "privacy.request.copy_requested", id, r))
+	_, eventos, err := s.store.SolicitudRGPDConHistoria(r.Context(), org.ID, id)
+	if err != nil {
+		httpx.Fail(w, r, mapDomainErr(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"request": sol, "events": eventos})
+}
+
+// tusDatosURL es «Tus datos» del portal en la organización: la página que pide la
+// sesión de la persona y le prepara la copia.
+func (s *Server) tusDatosURL(slug string) string {
+	inicio := s.suiteHomeURL()
+	if !strings.HasSuffix(inicio, "/") {
+		inicio += "/"
+	}
+	return inicio + "one/" + url.PathEscape(slug) + "/datos"
 }
 
 // solicitudDeLaOrg resuelve la organización activa y valida el {id}.
@@ -406,6 +460,11 @@ func errorDeSolicitud(err error) error {
 			"Remove the person from your organisation; they can delete the account themselves.")
 	case errors.Is(err, store.ErrUnicoAdministrador):
 		return httpx.ErrConflict.WithMessage("This person is the only one who administers an organisation: name someone else first.")
+	case errors.Is(err, store.ErrCopiaNoAdmitida):
+		return httpx.ErrConflict.WithCode("copy_not_allowed").WithMessage("Only an access or portability request of someone who can sign in to your organisation " +
+			"can ask them for their copy. Otherwise prepare it by hand.")
+	case errors.Is(err, store.ErrCopiaYaPedida):
+		return httpx.ErrTooManyRequests.WithCode("copy_recent").WithMessage("The person was asked for their copy less than a day ago.")
 	case errors.Is(err, domain.ErrInvalidInput):
 		return httpx.ErrBadRequest.WithMessage("Closing a request needs a written resolution: it is what the person is told.")
 	default:

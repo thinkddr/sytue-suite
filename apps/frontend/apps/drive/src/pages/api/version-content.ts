@@ -12,6 +12,7 @@
  * se sirve inline (evita XSS almacenado por tipo peligroso en el origen de la app).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -34,7 +35,7 @@ export const GET: APIRoute = async (ctx) => {
     ctx,
     `/api/v1/files/${encodeURIComponent(id)}/versions/${version}/content`,
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok || !res.body)
     return json({ error: 'download_failed' }, res.status >= 500 ? 502 : res.status);
 

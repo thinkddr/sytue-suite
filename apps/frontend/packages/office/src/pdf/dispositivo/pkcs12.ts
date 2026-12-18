@@ -4,9 +4,10 @@
  *
  * Lee un `.p12`/`.pfx` EN EL DISPOSITIVO: el certificado, su cadena y la clave
  * privada, que queda como `CryptoKey` NO extraíble de WebCrypto. Es el mismo
- * subconjunto que lee el servidor (`platform/pkg/pkcs12`): PBES2 con PBKDF2 y
- * AES-CBC —lo moderno, lo que emite OpenSSL 3— y el clásico PBE-SHA1-3DES —lo que
- * emiten los gestores antiguos y muchas autoridades españolas—. Como allí, el MAC
+ * subconjunto que lee el servidor (`apps/nucleo/pkcs12`): PBES2 con PBKDF2 y
+ * AES-CBC —lo moderno, lo que emite OpenSSL 3—, el clásico PBE-SHA1-3DES —lo que
+ * emiten los gestores antiguos y muchas autoridades españolas— y PBE-SHA1-RC2 —con el
+ * que Windows, keytool hasta el JDK 11 y OpenSSL 1.x cifran los certificados—. Como allí, el MAC
  * del fichero no se comprueba: una contraseña equivocada se delata al descifrar, y
  * el certificado se ata después a la clave comparando sus claves públicas.
  *
@@ -25,6 +26,7 @@ import {
   ErrorDER,
 } from './der';
 import { descifrar3DESCBC } from './des';
+import { descifrarRC2CBC } from './rc2';
 
 const OID = {
   datos: '1.2.840.113549.1.7.1',
@@ -41,6 +43,8 @@ const OID = {
   aes192: '2.16.840.1.101.3.4.1.22',
   aes256: '2.16.840.1.101.3.4.1.42',
   pbe3DES: '1.2.840.113549.1.12.1.3',
+  pbeRC2128: '1.2.840.113549.1.12.1.5',
+  pbeRC240: '1.2.840.113549.1.12.1.6',
   rsa: '1.2.840.113549.1.1.1',
   ec: '1.2.840.10045.2.1',
   p256: '1.2.840.10045.3.1.7',
@@ -48,6 +52,27 @@ const OID = {
   p521: '1.3.132.0.35',
   nombreComun: '2.5.4.3',
 } as const;
+
+/**
+ * Los PBE de PKCS#12 con SHA-1 (RFC 7292, apéndice C): la clave y el vector salen de la
+ * misma derivación, y el cifrado dice cuánto mide la clave. En RC2, sus bits son
+ * también los efectivos (40 o 128).
+ */
+const PBE_SHA1: Record<
+  string,
+  {
+    tamClave: number;
+    descifrar: (
+      clave: Uint8Array,
+      iv: Uint8Array,
+      datos: Uint8Array,
+    ) => Uint8Array<ArrayBuffer> | null;
+  }
+> = {
+  [OID.pbe3DES]: { tamClave: 24, descifrar: descifrar3DESCBC },
+  [OID.pbeRC240]: { tamClave: 5, descifrar: (k, iv, d) => descifrarRC2CBC(k, 40, iv, d) },
+  [OID.pbeRC2128]: { tamClave: 16, descifrar: (k, iv, d) => descifrarRC2CBC(k, 128, iv, d) },
+};
 
 const CURVAS: Record<string, 'P-256' | 'P-384' | 'P-521'> = {
   [OID.p256]: 'P-256',
@@ -224,14 +249,15 @@ async function descifrar(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const algOid = oid(hijo(alg, 0));
   const params = hijo(alg, 1, ETIQUETA.secuencia);
-  if (algOid === OID.pbe3DES) {
+  const pbe = PBE_SHA1[algOid];
+  if (pbe) {
     const sal = octetos(hijo(params, 0));
     const iteraciones = entero(hijo(params, 1));
     if (iteraciones <= 0 || iteraciones > 10_000_000) throw new ErrorPkcs12('formato');
     const bmp = aBMP(contrasena);
-    const clave = await derivarPKCS12(bmp, sal, iteraciones, 1, 24);
+    const clave = await derivarPKCS12(bmp, sal, iteraciones, 1, pbe.tamClave);
     const iv = await derivarPKCS12(bmp, sal, iteraciones, 2, 8);
-    const claro = descifrar3DESCBC(clave, iv, datos);
+    const claro = pbe.descifrar(clave, iv, datos);
     clave.fill(0);
     if (!claro) throw new ErrorPkcs12('contrasena');
     return claro;

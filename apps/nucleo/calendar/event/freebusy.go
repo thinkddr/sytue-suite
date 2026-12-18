@@ -178,6 +178,15 @@ func toPeriod(start, end time.Time, tentative bool) FreeBusyPeriod {
 	return FreeBusyPeriod{Start: start.UTC(), End: end.UTC(), Type: t}
 }
 
+// CuentaEnLaVentana dice si e cuenta al expandir en [windowStart, windowEnd) con
+// ExpandEvents: una serie y una excepción siempre (la excepción quita su ocurrencia a la
+// serie aunque se haya movido fuera); un evento suelto, si solapa la ventana. Quitar los
+// que no cuentan no cambia lo que da ExpandEvents, y así la semana de la pantalla no
+// copia los 20.000 eventos de la prueba de carga del almacén para expandir los suyos.
+func (e *Event) CuentaEnLaVentana(windowStart, windowEnd time.Time) bool {
+	return e.RecurrenceID != nil || e.IsRecurring() || overlaps(e.DTStart, e.DTEnd, windowStart, windowEnd)
+}
+
 func overlaps(aStart, aEnd, bStart, bEnd time.Time) bool {
 	return aStart.Before(bEnd) && bStart.Before(aEnd)
 }

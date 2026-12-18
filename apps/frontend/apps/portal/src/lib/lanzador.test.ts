@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { APP_SWITCHER_ORDER, appsPresentables, suiteApps } from '@sytue/ui';
-import { recientesVisibles } from './reciente.js';
+import { nombresEnDispositivo, recientesVisibles } from './reciente.js';
 
 /**
  * La galería del Hub es la PRIMERA pantalla de la suite, y su contenido salía de
@@ -43,4 +43,18 @@ test('«Reciente» pinta tres entradas en Marco y todas en Carril', () => {
   expect(recientesVisibles(seis, 'carril')).toEqual(seis);
   // Con menos de tres no hay nada que quitar.
   expect(recientesVisibles(['a', 'b'], 'marco')).toEqual(['a', 'b']);
+});
+
+/**
+ * El aviso de la actividad que vive en el dispositivo nombra los productos como los
+ * conoce la persona, con la conjunción de su idioma; la clave del Hub no le dice nada.
+ *
+ * VISTO EN ROJO (2026-12-06): con `claves.join(unir)` (sin pasar por `appForKey`) falló
+ * con «notes y bases» en vez de «Sytue Notepads y Sytue Bases».
+ */
+test('el aviso de «Reciente» nombra por su nombre los productos del dispositivo', () => {
+  expect(nombresEnDispositivo(['notes', 'bases'], ' y ')).toBe('Sytue Notepads y Sytue Bases');
+  expect(nombresEnDispositivo(['erp'], ' y ')).toBe('Sytue ERP');
+  // Una clave que el catálogo no conoce se dice tal cual antes que callarla.
+  expect(nombresEnDispositivo(['nuevo'], ' y ')).toBe('nuevo');
 });

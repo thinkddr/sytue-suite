@@ -68,3 +68,12 @@ func (s *SecretosKube) Guardar(ctx context.Context, name, tenant string, dockerC
 	}
 	return nil
 }
+
+// Borrar implementa Secretos.
+func (s *SecretosKube) Borrar(ctx context.Context, name string) error {
+	err := s.cs.CoreV1().Secrets(s.ns).Delete(ctx, name, metav1.DeleteOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("buildcache: borrar Secret %s: %w", name, err)
+	}
+	return nil
+}

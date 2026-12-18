@@ -26,7 +26,7 @@ func bootstrapOriginSigned(t testing.TB, f resourcetest.Fixture, plan resource.V
 	return publication.SignedRequest{Request: req, Signatures: matrixprooftest.Sign(t, f.Chain.Device, req, f.Chain.Origin.UserID, value.Creator.DeviceID)}
 }
 
-func bootstrapOriginPreparedDenied(t testing.TB, ctx context.Context, r *resourcepg.Relay, f resourcetest.Fixture, plan resource.VerifiedBootstrapPlan, current resource.VerifiedSession, c resource.BootstrapCandidate, verified resource.VerifiedBootstrapCandidate) *resourcepg.BootstrapOriginSource {
+func bootstrapOriginPreparedDenied(ctx context.Context, t testing.TB, r *resourcepg.Relay, f resourcetest.Fixture, plan resource.VerifiedBootstrapPlan, current resource.VerifiedSession, c resource.BootstrapCandidate, verified resource.VerifiedBootstrapCandidate) *resourcepg.BootstrapOriginSource {
 	t.Helper()
 	source, err := r.BootstrapOriginSource(ctx, plan)
 	if err != nil {
@@ -42,7 +42,7 @@ func bootstrapOriginPreparedDenied(t testing.TB, ctx context.Context, r *resourc
 	return source
 }
 
-func bootstrapOriginAmbiguousAllowed(t testing.TB, ctx context.Context, source *resourcepg.BootstrapOriginSource, f resourcetest.Fixture, plan resource.VerifiedBootstrapPlan, current resource.VerifiedSession, c resource.BootstrapCandidate, verified resource.VerifiedBootstrapCandidate) resource.VerifiedBootstrapOriginRequest {
+func bootstrapOriginAmbiguousAllowed(ctx context.Context, t testing.TB, source *resourcepg.BootstrapOriginSource, f resourcetest.Fixture, plan resource.VerifiedBootstrapPlan, current resource.VerifiedSession, c resource.BootstrapCandidate, verified resource.VerifiedBootstrapCandidate) resource.VerifiedBootstrapOriginRequest {
 	t.Helper()
 	signed := bootstrapOriginSigned(t, f, plan, current, c)
 	permit, err := source.VerifyRequest(ctx, verified, current, signed)

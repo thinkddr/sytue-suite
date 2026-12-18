@@ -299,10 +299,10 @@ func TestDeviceSessionVerifiesWithoutAnchors(t *testing.T) {
 	if json.Unmarshal(raw, &informe) != nil || informe.Anclas || len(informe.Firmas) != 1 {
 		t.Fatalf("informe = %s", raw)
 	}
-	if _, err := s.Attachment(id, "factura.xml"); DescribeDeviceError(err).Code != "not_found" {
+	if _, err := s.Attachment(id, map[string]string{"nombre": "factura.xml"}); DescribeDeviceError(err).Code != "not_found" {
 		t.Fatalf("adjunto que no está: %v", err)
 	}
-	if _, err := s.Attachment(id, " "); DescribeDeviceError(err).Code != "bad_request" {
+	if _, err := s.Attachment(id, map[string]string{"nombre": " "}); DescribeDeviceError(err).Code != "bad_request" {
 		t.Fatalf("adjunto sin nombre: %v", err)
 	}
 }

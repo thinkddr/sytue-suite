@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -62,12 +64,30 @@ type Profile struct {
 	// servir una foto rancia de la caché.
 	HasAvatar     bool   `json:"has_avatar"`
 	AvatarVersion string `json:"avatar_version"`
+	// RecoverableWithoutSignin dice si «olvidé mi contraseña» devolvería el acceso sin
+	// haber entrado (ADR 0041): sin contraseña, con correo de recuperación confirmado o
+	// con el de acceso fuera de Sytue. Solo lo trae `GET /me` (`handleMe`), y no lo trae
+	// un Sytue ID de antes: nil es «no se sabe», no «no».
+	RecoverableWithoutSignin *bool `json:"recoverable_without_signin,omitempty"`
 	// ActiveOrg es el slug de la organización ACTIVA, que es lo que la web enseña como
 	// «Organización: …». Lo pone `GET /me` a partir del claim `tenant` DE ESTE TOKEN
 	// (`handleMe`), o sea la misma fuente que lee la web (`userFromClaims`), resuelta
 	// en el servicio. Solo viaja en `GET /me`: la respuesta de `PATCH /me` no lo trae,
 	// así que quien guarde la ficha editada no debe machacar con ella lo que sabía.
 	ActiveOrg string `json:"active_org"`
+}
+
+// SalidasDelCandado (D4) es lo que Sytue ID dice al candado de una app nativa sin la
+// clave de desbloqueo (`GET /me/unlock-exits`, salidasDelCandado en el servicio).
+type SalidasDelCandado struct {
+	// PasskeyCreaLaClave: dar de alta una passkey crearía la clave de la cuenta, sin
+	// contraseña de Sytue y sin clave todavía (passkeyCreaLaPrimeraClave, la regla
+	// del aviso «Añadir una passkey» del puente).
+	PasskeyCreaLaClave bool `json:"passkey_creates_unlock_key"`
+	// ConPasskeys: la cuenta ya tiene alguna passkey, y entrar con ella sigue siendo
+	// una salida (relevoSalidas.ConPasskeys del puente). El alta de otra la rechaza el
+	// navegador si la que tiene vive en ese autenticador.
+	ConPasskeys bool `json:"has_passkeys"`
 }
 
 // ProfilePatch son los siete campos que edita su dueño. PUNTEROS, como en el servicio
@@ -127,6 +147,18 @@ type AppPassword struct {
 // Me devuelve la ficha propia.
 func (a *Account) Me(ctx context.Context) (Profile, error) {
 	return JSON[Profile](ctx, a.c, Request{Path: "/me"})
+}
+
+// SalidasDelCandado pregunta a Sytue ID qué salida tiene el candado de una app nativa
+// sin la clave de desbloqueo (SalidasDelCandado). Con PasskeyCreaLaClave, «Añadir una
+// passkey», que a una cuenta del SSO sin clave le da la que entrar no le daba; con
+// ConPasskeys, además «Iniciar sesión», con la passkey que ya tiene. Un Sytue ID de
+// antes no tiene la ruta: es un error, y el candado sigue como estaba.
+//
+// Su propia ruta y no `GET /me`: lee los sobres de la clave, y /me lo llama cada
+// carga de cada app web.
+func (a *Account) SalidasDelCandado(ctx context.Context) (SalidasDelCandado, error) {
+	return JSON[SalidasDelCandado](ctx, a.c, Request{Path: "/me/unlock-exits"})
 }
 
 // UpdateMe guarda los campos que vengan y devuelve la ficha como ha quedado.
@@ -211,9 +243,16 @@ func (a *Account) Passkeys(ctx context.Context) ([]Passkey, error) {
 // por el autenticador y su reto, y por eso no tiene método aquí; quitar una es un
 // DELETE con el identificador que ya salió en el listado.
 //
-// El servicio rechaza la última si es el único factor con el que se cumple la
-// verificación en dos pasos, y su mensaje explica cómo salir del paso: quien llame
-// enseña ESE y no uno propio.
+// El servicio rechaza la última si la cuenta no tendría con qué entrar —ni
+// contraseña ni el SSO de su organización— (409 `passkey_only_way_in`), y si quitarla
+// apagaría la verificación en dos pasos a quien su organización se la exige (409
+// `mfa_required_by_org`). Los dos mensajes explican cómo salir del paso. Si no, la
+// quita, y sin aplicación de autenticación eso apaga la verificación en dos pasos
+// (D25).
+//
+// Y pide que el token salga de una identificación de hace menos de cinco minutos
+// (su `auth_time`): si no, contesta 403 con el código `passkey_reauth`. Reintentar
+// da lo mismo; quien llame manda a volver a iniciar sesión y repetirlo después.
 func (a *Account) DeletePasskey(ctx context.Context, id string) error {
 	return a.sinCuerpo(ctx, "/webauthn/credentials/"+url.PathEscape(id))
 }
@@ -233,9 +272,30 @@ type AppPasswordNueva struct {
 	Password string `json:"password"`
 }
 
+// pidenVolverAEntrar son los códigos con los que Sytue ID contesta 403 a una acción
+// que pide haberse identificado hace menos de cinco minutos (su `auth_time`): dar de
+// alta o quitar una passkey, el segundo factor y crear contraseñas de aplicación. Es
+// la misma lista que la web (`PIDEN_VOLVER_A_ENTRAR` de @sytue/auth).
+var pidenVolverAEntrar = []string{"passkey_reauth", "mfa_reauth", "app_password_reauth"}
+
+// PideVolverAEntrar dice si `err` es Sytue ID pidiendo volver a identificarse antes de
+// la acción (pidenVolverAEntrar). No es un fallo ni se arregla reintentando: la
+// respuesta es la misma hasta que la persona vuelve a entrar (Reidentificar en la
+// suite, `max_age=0`), y después la acción se repite con el token nuevo.
+//
+// Ojo: el `auth_time` es el de la sesión SSO del navegador. Una app que entra
+// reutilizando la sesión que el navegador abrió hace días lo recibe nada más entrar.
+func PideVolverAEntrar(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusForbidden && slices.Contains(pidenVolverAEntrar, e.Code())
+}
+
 // CreateAppPassword crea una contraseña de aplicación con `etiqueta`. El secreto no se
 // registra nunca: lo guarda la credencial de Drive en el almacén seguro del equipo
 // (`documentos.Asegurar`), o lo enseña UNA vez el botón de un clic de Dispositivos.
+//
+// Sin una identificación reciente Sytue ID contesta 403 `app_password_reauth`
+// (PideVolverAEntrar): quien llame ofrece volver a entrar y no reintenta.
 func (a *Account) CreateAppPassword(ctx context.Context, etiqueta string) (AppPasswordNueva, error) {
 	out, err := PostJSON[AppPasswordNueva](ctx, a.c, "/me/app-passwords", map[string]string{"label": etiqueta})
 	if err == nil && (out.ID == "" || out.Password == "") {
@@ -419,4 +479,78 @@ func (a *Account) Avatar(ctx context.Context) ([]byte, string, error) {
 		return nil, "", errors.New("api: el avatar pesa más de lo que Sytue ID admite")
 	}
 	return datos, resp.Header.Get("Content-Type"), nil
+}
+
+// Trazos de una rúbrica: cada trazo es una lista de puntos [x, y] en el lienzo de firma
+// de CertiPDF, 480×148 con el eje vertical hacia abajo (`LienzoDeFirma`).
+type Trazos = [][][2]float64
+
+// El lienzo de firma, el mismo que valida Sytue ID (`rubricaAncho`, `rubricaAlto`).
+const anchoRubrica, altoRubrica = 480.0, 148.0
+
+// Rubrica es la firma dibujada que la persona pidió recordar al firmar en CertiPDF
+// («Recordar mi firma»), guardada cifrada en su cuenta (`GET /me/rubrica`). Devuelve
+// (nil, nil) —y NO un error— si no hay ninguna: no tenerla es lo normal.
+//
+// Vive en la cuenta y no en el equipo porque se olvida desde Mi cuenta, y porque firmar
+// en otro dispositivo no debería obligar a dibujarla otra vez: la web y el nativo leen
+// la misma.
+func (a *Account) Rubrica(ctx context.Context) (Trazos, error) {
+	r, err := JSON[struct {
+		Trazos Trazos `json:"trazos"`
+	}](ctx, a.c, Request{Path: "/me/rubrica"})
+	var httpErr *Error
+	if errors.As(err, &httpErr) && httpErr.Status == http.StatusNotFound {
+		return nil, nil
+	}
+	if err != nil || len(r.Trazos) == 0 {
+		return nil, err
+	}
+	return r.Trazos, nil
+}
+
+// GuardarRubrica guarda (o sustituye) la rúbrica. Viaja redondeada a la décima y metida
+// en el lienzo, como la de la web (`redondear`): un trazo que se sale un poco del lienzo
+// al arrastrar es corriente, y Sytue ID rechaza entera la rúbrica con un punto fuera.
+func (a *Account) GuardarRubrica(ctx context.Context, trazos Trazos) error {
+	datos, err := json.Marshal(map[string]Trazos{"trazos": RedondearRubrica(trazos)})
+	if err != nil {
+		return err
+	}
+	return a.vaciaCon(ctx, http.MethodPut, "/me/rubrica", datos)
+}
+
+// OlvidarRubrica la borra de la cuenta. No es un fallo que no hubiera ninguna.
+func (a *Account) OlvidarRubrica(ctx context.Context) error {
+	return a.sinCuerpo(ctx, "/me/rubrica")
+}
+
+// RedondearRubrica es lo que viaja de una rúbrica: sin trazos vacíos, con cada punto
+// dentro del lienzo y a la décima.
+func RedondearRubrica(trazos Trazos) Trazos {
+	en := func(v, tope float64) float64 { return math.Round(min(tope, max(0, v))*10) / 10 }
+	r := make(Trazos, 0, len(trazos))
+	for _, t := range trazos {
+		if len(t) == 0 {
+			continue
+		}
+		u := make([][2]float64, len(t))
+		for i, p := range t {
+			u[i] = [2]float64{en(p[0], anchoRubrica), en(p[1], altoRubrica)}
+		}
+		r = append(r, u)
+	}
+	return r
+}
+
+// vaciaCon manda un cuerpo JSON y tira la respuesta.
+func (a *Account) vaciaCon(ctx context.Context, metodo, ruta string, cuerpo []byte) error {
+	resp, err := a.c.Do(ctx, Request{
+		Method: metodo, Path: ruta, Body: cuerpo,
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }

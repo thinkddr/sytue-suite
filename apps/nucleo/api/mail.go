@@ -821,18 +821,24 @@ func (m *Mail) Changes(ctx context.Context, desde string) (MailCambios, error) {
 	return JSON[MailCambios](ctx, m.c, Request{Path: "/changes", Query: q})
 }
 
-// MoveMany lleva varios mensajes —una conversación— a otra carpeta en UNA operación.
+// MoveMany lleva varios mensajes —una conversación— a otra carpeta en UNA operación
+// (con el correo en la bóveda, uno a uno: ver deUnoEnUno).
 func (m *Mail) MoveMany(ctx context.Context, ids []string, carpeta string) error {
 	if m.data != nil {
-		return m.data.MoveMany(ctx, ids, carpeta)
+		return deUnoEnUno(ctx, ids, func(ctx context.Context, uno []string) error {
+			return m.data.MoveMany(ctx, uno, carpeta)
+		})
 	}
 	return m.sinCuerpo(ctx, http.MethodPost, "/messages/batch/move", map[string]any{"ids": ids, "mailbox_id": carpeta})
 }
 
-// SetFlagMany pone o quita una marca a varios mensajes en UNA operación.
+// SetFlagMany pone o quita una marca a varios mensajes en UNA operación (con el correo
+// en la bóveda, uno a uno: ver deUnoEnUno).
 func (m *Mail) SetFlagMany(ctx context.Context, ids []string, marca string, poner bool) error {
 	if m.data != nil {
-		return m.data.SetFlagMany(ctx, ids, marca, poner)
+		return deUnoEnUno(ctx, ids, func(ctx context.Context, uno []string) error {
+			return m.data.SetFlagMany(ctx, uno, marca, poner)
+		})
 	}
 	return m.sinCuerpo(ctx, http.MethodPost, "/messages/batch/flags", map[string]any{"ids": ids, "flag": marca, "add": poner})
 }
@@ -952,7 +958,9 @@ func (m *Mail) DeleteLabel(ctx context.Context, id string) error {
 // ApplyLabel pone o quita una etiqueta a varios mensajes.
 func (m *Mail) ApplyLabel(ctx context.Context, etiqueta string, ids []string, poner bool) error {
 	if m.data != nil {
-		return m.data.ApplyLabel(ctx, etiqueta, ids, poner)
+		return deUnoEnUno(ctx, ids, func(ctx context.Context, uno []string) error {
+			return m.data.ApplyLabel(ctx, etiqueta, uno, poner)
+		})
 	}
 	return m.sinCuerpo(ctx, http.MethodPost, "/labels/"+url.PathEscape(etiqueta)+"/apply", map[string]any{"message_ids": ids, "add": poner})
 }

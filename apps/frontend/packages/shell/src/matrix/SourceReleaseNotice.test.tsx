@@ -101,7 +101,15 @@ test('frozen source: confirmation is required, reauthentication is asked and the
   const { seen, nav } = navigation();
   const root = await mount(fetchImpl, nav);
   await until(() => (root.textContent ?? '').includes('moved to encryption'));
+  // Sin Matrix en las apps (ADR 0091) ya no se abre en ningún sitio: ni el aviso ni el
+  // diálogo pueden ofrecer soltar «si ya no puedes abrirlo», como si fuera opcional.
+  // VISTO EN ROJO (2026-12-06) con el aviso y el diálogo de antes: «Expected to
+  // contain: "the apps no longer use that encryption"».
+  expect(root.textContent).toContain('the apps no longer use that encryption');
+  expect(root.textContent).not.toContain('no longer open');
   await act(() => button('Empty and go back to the server data').click());
+  expect(document.body.textContent).not.toContain('can’t open the encrypted data');
+  expect(document.body.textContent).toContain('To continue, go back to the copy');
   const danger = button('Empty and go back to the server data');
   expect(danger.disabled).toBe(true);
   await act(() => danger.click());
@@ -124,6 +132,32 @@ test('frozen source: confirmation is required, reauthentication is asked and the
   expect(calls.filter((c) => c.url.endsWith('/release'))).toHaveLength(2);
   expect(takePendingRelease({ actor, tenant: 'acme', product: 'notes' })).toBeNull();
   render(null, back);
+});
+
+test('releasing while the organisation is being merged says so, not that it failed', async () => {
+  sessionStorage.clear();
+  const { fetchImpl, calls } = server('frozen', [
+    { status: 503, code: 'private_storage_admission_closed' },
+  ]);
+  const { seen, nav } = navigation();
+  const root = await mount(fetchImpl, nav);
+  await until(() => (root.textContent ?? '').includes('moved to encryption'));
+  await act(() => button('Empty and go back to the server data').click());
+  const box = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+  await act(() => box.click());
+  await act(() => button('Empty and go back to the server data').click());
+  // Una fusión no es un fallo: no se dice «no se ha podido», sino que se espere.
+  // VISTO EN ROJO (2026-12-13) sin el resultado `merging` en el cliente: «error:
+  // timeout waiting for condition» esperando «being merged».
+  await until(() => (document.body.textContent ?? '').includes('being merged'));
+  expect(document.body.textContent).toContain(
+    'The organisation is being merged. Try again once the merge has finished.',
+  );
+  expect(document.body.textContent).not.toContain('Could not go back to the server data');
+  expect(calls.filter((c) => c.url.endsWith('/release'))).toHaveLength(1);
+  expect(seen.reloads).toBe(0);
+  expect(seen.assigned).toHaveLength(0);
+  render(null, root);
 });
 
 test('a confirmation for an earlier epoch is not replayed on a source frozen again', async () => {

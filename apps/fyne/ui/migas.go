@@ -194,9 +194,13 @@ func (r *migaRenderer) Refresh() {
 // CUANDO NO CABE, PLIEGA, como Migas.tsx: con cuatro niveles o más, si la ruta entera
 // no entra en su hueco se queda en «raíz › … › padre › actual», y el «…» abre un menú
 // con los niveles que esconde. Antes se estrechaban todos a la vez y una ruta de ocho
-// carpetas en un teléfono eran ocho «Pro…» ilegibles. Si plegada aún no cabe, lo que
-// queda se estrecha en la misma proporción y se recorta con puntos suspensivos, que
-// es lo que hace el `flex` con `min-w-0` y `truncate` de la web.
+// carpetas en un teléfono eran ocho «Pro…» ilegibles.
+//
+// SI PLEGADA AÚN NO CABE, CEDE EL PADRE ANTES QUE EL ACTUAL, como Migas.tsx: el padre se
+// recorta hasta su suelo («Pr…», ver sueloMiga) y solo entonces se recorta el actual,
+// que es la carpeta en la que se está. Antes cedían los dos en proporción, y con un
+// padre largo un actual corto se quedaba en «P…». La raíz (`whitespace-nowrap` en la
+// web), los galones y el «…» no ceden.
 type Migas struct {
 	pulsable
 
@@ -352,11 +356,25 @@ func (r *migasRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *migasRenderer) Destroy()                     {}
 
 // piezaMiga es un segmento de la fila que se pinta, con el galón que lleva delante
-// (nil la raíz) y si encoge cuando la ruta no cabe.
+// (nil la raíz) y su papel cuando la ruta no cabe: `encoge` los intermedios (plegada,
+// el padre), que ceden primero; `actual` el último, que cede después; y `raiz`, que solo
+// cede cuando lo demás ya no puede. El «…» no es ninguno: no cede.
 type piezaMiga struct {
 	galon  *iconos.Dibujo
 	miga   *Miga
 	encoge bool
+	actual bool
+	raiz   bool
+}
+
+// SueloMigaEnEm es lo que se deja de rótulo a un segmento que cede, en `em` de su
+// letra: donde cabe «Pr…», que aún dice qué carpeta es. Es `SUELO_EN_EM` de Migas.tsx.
+const SueloMigaEnEm = 2
+
+// sueloMiga es lo menos que mide un segmento que cede: su `px-2` y SueloMigaEnEm de
+// rótulo. Nunca más de lo que pide: un nombre más corto no se ensancha.
+func sueloMiga(m *Miga) float32 {
+	return min(MedidaMiga(m).Width, 2*migaPX+SueloMigaEnEm*m.Estilo.escalon().Tam)
 }
 
 // fila es lo que se pinta de la ruta, de izquierda a derecha, plegada o no.
@@ -365,14 +383,18 @@ func (m *Migas) fila() []piezaMiga {
 	var fila []piezaMiga
 	for _, i := range visibles {
 		if i == 0 {
-			fila = append(fila, piezaMiga{miga: m.segmentos[0], encoge: true})
+			// La raíz no encoge: en Migas.tsx es `whitespace-nowrap` (sin `acotar`), y
+			// encogiendo se leía «Mi u… › … › Proyecto de e… › Pl…» en el teléfono.
+			// Solo si sin ella ni el «…» cabe cede también (ver Layout).
+			fila = append(fila, piezaMiga{miga: m.segmentos[0], raiz: true})
 			if m.plegada {
 				// El «…» no encoge (`shrink-0`): es lo único que lleva a lo escondido.
 				fila = append(fila, piezaMiga{galon: m.galones[0], miga: m.puntos})
 			}
 			continue
 		}
-		fila = append(fila, piezaMiga{galon: m.galones[i-1], miga: m.segmentos[i], encoge: true})
+		actual := i == len(m.segmentos)-1
+		fila = append(fila, piezaMiga{galon: m.galones[i-1], miga: m.segmentos[i], encoge: !actual, actual: actual})
 	}
 	return fila
 }
@@ -408,7 +430,7 @@ func (m *Migas) verSolo(fila []piezaMiga) {
 }
 
 // Layout pone segmento, galón, segmento…; pliega los intermedios en «…» si la ruta
-// no cabe, y encoge por igual lo que quede si ni así cabe.
+// no cabe, y si ni así cabe reparte el recorte (ver anchosDeFila).
 func (r *migasRenderer) Layout(t fyne.Size) {
 	m := r.m
 	pedido := MedidaMigas(m).Width
@@ -418,33 +440,82 @@ func (r *migasRenderer) Layout(t fyne.Size) {
 	if m.plegada {
 		pedido = m.medidaPlegada()
 	}
-
-	factor := float32(1)
-	if pedido > t.Width && pedido > 0 {
-		// Los galones y los huecos no encogen (`shrink-0`), ni el «…»: el déficit se
-		// reparte entre los rótulos, en proporción a lo que cada uno pedía.
-		fijo := float32(len(fila)-1) * (2*huecoMig + LadoGalonMiga)
-		if m.plegada {
-			fijo += MedidaMiga(m.puntos).Width
-		}
-		factor = max(t.Width-fijo, 0) / max(pedido-fijo, 1)
-	}
+	anchos := m.anchosDeFila(fila, pedido, t.Width)
 	x := float32(0)
 	alto := m.Estilo.Alto()
-	for _, p := range fila {
+	for i, p := range fila {
 		if p.galon != nil {
 			x += huecoMig
 			p.galon.Colocar(x, (t.Height-LadoGalonMiga)/2, LadoGalonMiga)
 			x += LadoGalonMiga + huecoMig
 		}
-		ancho := MedidaMiga(p.miga).Width
-		if p.encoge {
-			ancho *= factor
-		}
 		p.miga.Move(fyne.NewPos(x, (t.Height-alto)/2))
-		p.miga.Resize(fyne.NewSize(ancho, alto))
-		x += ancho
+		p.miga.Resize(fyne.NewSize(anchos[i], alto))
+		x += anchos[i]
 	}
+}
+
+// anchosDeFila es lo que mide cada segmento de la fila en un hueco de `hueco` cuando la
+// fila pide `pedido`. Los galones, los huecos y el «…» no ceden nunca (`shrink-0`); lo
+// que falta lo pagan, por este orden:
+//
+//  1. los intermedios —plegada, el padre—, hasta su suelo («Pr…»);
+//  2. el actual, que es la carpeta en la que se está, hasta desaparecer;
+//  3. y solo si ni así cabe, todo en proporción, la raíz también: la web desbordaría
+//     su `<nav>`, porque su raíz es `whitespace-nowrap`; aquí taparía lo de al lado.
+//
+// Los dos primeros son los de Migas.tsx: el padre con `min-w-0` absorbe el déficit y,
+// cuando llega a su suelo, `topeDelActual` le pone al actual el ancho que queda.
+func (m *Migas) anchosDeFila(fila []piezaMiga, pedido, hueco float32) []float32 {
+	anchos := make([]float32, len(fila))
+	for i, p := range fila {
+		anchos[i] = MedidaMiga(p.miga).Width
+	}
+	deficit := pedido - hueco
+	if deficit <= 0 {
+		return anchos
+	}
+	// Lo que pueden dar los intermedios sin bajar de su suelo. Sin plegar caben uno
+	// como mucho (con cuatro niveles o más, si no cabe se pliega); el reparto en
+	// proporción es por si eso cambia.
+	cedible := float32(0)
+	for i, p := range fila {
+		if p.encoge {
+			cedible += anchos[i] - sueloMiga(p.miga)
+		}
+	}
+	if deficit <= cedible {
+		for i, p := range fila {
+			if p.encoge {
+				anchos[i] -= deficit * (anchos[i] - sueloMiga(p.miga)) / cedible
+			}
+		}
+		return anchos
+	}
+	resto := deficit - cedible
+	for i, p := range fila {
+		if !p.actual || anchos[i] < resto {
+			continue
+		}
+		for j, q := range fila {
+			if q.encoge {
+				anchos[j] = sueloMiga(q.miga)
+			}
+		}
+		anchos[i] -= resto
+		return anchos
+	}
+	fijo := float32(len(fila)-1) * (2*huecoMig + LadoGalonMiga)
+	if m.plegada {
+		fijo += MedidaMiga(m.puntos).Width
+	}
+	factor := max(hueco-fijo, 0) / max(pedido-fijo, 1)
+	for i, p := range fila {
+		if p.raiz || p.encoge || p.actual {
+			anchos[i] *= factor
+		}
+	}
+	return anchos
 }
 
 // Refresh repinta los galones con el tono del tema actual.

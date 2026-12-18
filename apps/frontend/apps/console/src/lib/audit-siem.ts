@@ -11,11 +11,12 @@
  *   - mail          → Sytue Mail: traza de compliance (GET /api/v1/admin/audit-log).
  *   - drive         → Sytue Drive: traza de compliance (GET /api/v1/admin/audit-log).
  *   - notes         → Sytue Notepads: traza de compliance (GET /api/v1/admin/audit-log).
- *   - docs, rooms, calendar, contacts, hub → la traza de ACCESO a datos de cliente
+ *   - docs, rooms, calendar, contacts, hub, analytics → la traza de ACCESO a datos de cliente
  *                     (docs/security.md §1.7, platform/pkg/auditlog): quién abrió,
  *                     descargó, compartió o exportó qué. Mismo GET /admin/audit-log y
  *                     misma forma que la de cumplimiento; en Mail y Drive las dos
- *                     trazas van en la misma tabla y llegan juntas.
+ *                     trazas van en la misma tabla y llegan juntas. Analytics solo
+ *                     se pide si el despliegue lo tiene (SYTUE_ANALYTICS_API_URL).
  *   - integrations  → Integration Gateway: egress (GET /admin/egress-audit) + decisiones
  *                     de política (GET /admin/policy-decisions).
  *
@@ -35,6 +36,7 @@ import { HttpClient, bearer } from '@sytue/api-clients';
 import type { SytueSession } from '@sytue/auth';
 import {
   adminBaseUrl,
+  analyticsBaseUrl,
   calendarBaseUrl,
   contactsBaseUrl,
   docsBaseUrl,
@@ -58,6 +60,7 @@ export type AuditSource =
   | 'calendar'
   | 'contacts'
   | 'hub'
+  | 'analytics'
   | 'integrations';
 
 /** Las fuentes que sirven `GET /api/v1/admin/audit-log` (platform/pkg/auditlog). */
@@ -73,6 +76,7 @@ export const ALL_SOURCES: readonly AuditSource[] = [
   'calendar',
   'contacts',
   'hub',
+  'analytics',
   'integrations',
 ];
 
@@ -87,6 +91,7 @@ export const SOURCE_LABEL: Record<AuditSource, string> = {
   calendar: 'Calendario',
   contacts: 'Contactos',
   hub: 'Hub',
+  analytics: 'Analítica',
   integrations: 'Integraciones',
 };
 
@@ -307,11 +312,19 @@ const TRAZA_BASE: Record<TrazaSource, () => string> = {
   calendar: calendarBaseUrl,
   contacts: contactsBaseUrl,
   hub: hubInternalUrl,
+  analytics: analyticsBaseUrl,
 };
-const TRAZA_SOURCES = Object.keys(TRAZA_BASE) as TrazaSource[];
 
 /**
- * Auditoría unificada: fan-out best-effort a las 10 fuentes (11 llamadas —
+ * Las fuentes de traza que este despliegue tiene: una sin dirección es un servicio
+ * que no está (Analytics apagado), y no se pide ni se da por caída.
+ */
+export function fuentesDeTraza(bases: Record<TrazaSource, () => string>): TrazaSource[] {
+  return (Object.keys(bases) as TrazaSource[]).filter((s) => bases[s]() !== '');
+}
+
+/**
+ * Auditoría unificada: fan-out best-effort a las 11 fuentes (12 llamadas —
  * Integraciones agrega egress + decisiones), normaliza, filtra de forma uniforme,
  * ordena por fecha DESC y topa a `limit`. Reporta el estado por-fuente para avisar
  * de una fuente caída.
@@ -325,7 +338,7 @@ export async function loadUnifiedAudit(
     until: filters.until,
     limit: clampLimit(filters.limit),
   };
-  const trazas = TRAZA_SOURCES;
+  const trazas = fuentesDeTraza(TRAZA_BASE);
   const [id, egress, decisions, ...deTraza] = await Promise.all([
     attempt(loadId(session, w)),
     attempt(loadEgress(session, w)),

@@ -47,6 +47,40 @@ export const sv: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Det är avstängt: återaktivera det i katalogen för att ge åtkomst igen.',
   'gestion.bajas.fallo': 'Kontot kunde inte återställas',
+  'gestion.retenidas.titulo': 'Kvarhållna appar för personer som har slutat',
+  'gestion.retenidas.ayuda':
+    'När någon flyttade en app till sitt privata valv frystes serverkopian av personens data i den. Om personen inte längre finns kvar för att släppa den kan du återföra den till datan på servern. Mail släpps aldrig härifrån.',
+  'gestion.retenidas.personales':
+    '{drive} och {hub} tillhör personen: de kan bara släppas här när kontot inte längre kan komma tillbaka.',
+  'gestion.retenidas.situacion.former_member': 'Inte längre medlem',
+  'gestion.retenidas.situacion.deleted': 'Kontot raderat',
+  'gestion.retenidas.situacion.erasing': 'Kontot raderas',
+  'gestion.retenidas.situacion.closed': 'Kontot stängt',
+  'gestion.retenidas.situacion.restorable': 'Stängt, kan fortfarande återställas',
+  'gestion.retenidas.situacion.unknown': 'Okänt konto',
+  'gestion.retenidas.desde': 'fryst sedan {when}',
+  'gestion.retenidas.noSoltable': 'kan inte släppas härifrån',
+  'gestion.retenidas.salio': 'Lämnade organisationen {when}.',
+  'gestion.retenidas.salioAntes': 'Lämnade organisationen före {date}.',
+  'gestion.retenidas.gracia':
+    'Kommer personen tillbaka före {date} finns apparna kvar som de lämnades. Att släppa nu väntar inte på den dagen och kan inte ångras.',
+  'gestion.retenidas.soltar': 'Släpp',
+  'gestion.retenidas.confirmarTitulo': 'Återföra apparna för {name} till serverdatan?',
+  'gestion.retenidas.confirmar':
+    'De återgår till datan på servern som den var när den frystes: {products}. Personen meddelas om kontot fortfarande är öppet och hör till en annan organisation.',
+  'gestion.retenidas.entiendo':
+    'Jag förstår att det som skrevs enbart i valvet efter frysningen går förlorat',
+  'gestion.retenidas.resultado.released': 'Tillbaka till serverdatan: {products}',
+  'gestion.retenidas.resultado.stale': 'Ändrat sedan listan lästes in; inget gjordes: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Kan inte släppas för det här kontot: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organisationen slås ihop; inget har släppts. Försök igen när sammanslagningen är klar: {products}',
+  'gestion.retenidas.resultado.error': 'Kunde inte släppas; försök igen: {products}',
+  'gestion.retenidas.nada': 'Den här personen har inget kvarhållet här längre',
+  'gestion.retenidas.esMiembro':
+    'Personen är medlem igen: bara personen själv kan släppa sina appar',
+  'gestion.retenidas.fallo':
+    'Släppet slutfördes inte: se listan för att se vad som fortfarande hålls kvar.',
   'gestion.directorio.exportar': 'Exportera CSV',
   'gestion.dispositivos.buscar': 'Sök person, enhet eller IP',
   'gestion.dispositivos.confianza': 'Filtrera efter förtroende',
@@ -81,6 +115,8 @@ export const sv: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'kontot är stängt',
   'gestion.lote.codigo.last_owner': 'organisationens sista ägare',
   'gestion.lote.codigo.last_admin': 'organisationens sista administratör',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms bekräftade det inte; inget ändrades, försök igen när Rooms är tillbaka',
   'gestion.lote.codigo.error': 'oväntat fel; försök igen',
   'gestion.lote.seleccionarVisibles': 'Markera alla synliga ({count})',
   'gestion.lote.recortado':

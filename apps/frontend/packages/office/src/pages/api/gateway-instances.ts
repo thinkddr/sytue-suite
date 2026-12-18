@@ -23,6 +23,7 @@
  * viaja porque determina cómo se escribe la consulta (entity set, JQL, SOQL, SQL…).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, integrationsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -59,7 +60,7 @@ function servesData(i: WireInstance): boolean {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const base = integrationsBaseUrl().replace(/\/$/, '');
   const headers = { authorization: `Bearer ${session.tokens.accessToken}` };

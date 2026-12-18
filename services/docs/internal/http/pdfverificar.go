@@ -5,6 +5,7 @@ package http
 
 import (
 	"net/http"
+	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
@@ -28,12 +29,25 @@ func (h *Handler) pdfVerificar(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	httpx.JSON(w, r, http.StatusOK, map[string]any{
+	// La copia de la lista de la UE se toma UNA vez: todas las firmas del documento
+	// se juzgan contra la misma aunque se renueve a la vez.
+	lista := h.listaUE.Actual()
+	informe := map[string]any{
 		"firmas": doc.VerificarFirmas(domain.OpcionesVerificacion{
 			Anclas: h.firmaAnclas, AnclasSello: h.sello.Anclas,
+			// Con la petición: si quien pide se va, la consulta se corta (ADR 0093).
+			EnLinea: h.revocacion.Consulta(r.Context()),
+			ListaUE: lista, RaicesSistema: h.raicesSistema,
 		}),
 		// Para que la pantalla diga POR QUÉ no juzga la identidad: no es el
 		// documento, es que el despliegue no tiene en quién confiar.
-		"anclas": h.firmaAnclas != nil,
-	})
+		"anclas": h.firmaAnclas != nil || lista != nil || h.raicesSistema,
+		// Y si una revocación sin datos dentro se pudo preguntar en línea.
+		"revocacion_en_linea": h.revocacion != nil,
+	}
+	if h.listaUE != nil {
+		// La lista encendida, con la fecha de su copia o diciendo que no hay.
+		informe["lista_ue"] = domain.EstadoDeListaUE(lista, time.Now())
+	}
+	httpx.JSON(w, r, http.StatusOK, informe)
 }

@@ -59,7 +59,7 @@ if (!dependencyAudit.passed)
 // Supply the real generated CSS to conversion as well as to browser references.
 // The source components stay unmodified; CSS/font adapters are measured explicitly.
 await command(
-  ['bunx', '--no-install', '@tailwindcss/cli', '-i', 'packages/ui/src/styles.css',
+  ['bun', 'scripts/compilar-tailwind.mjs', '-i', 'packages/ui/src/styles.css',
     '-o', join(out, 'styles.css'), '--minify'],
   join(root, 'apps/frontend'),
 );

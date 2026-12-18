@@ -17,7 +17,7 @@
  * tiene que cambiar de dónde saca `texto`; el resto vale igual.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { bff, driveClientFor, toBffContext } from '../../lib/auth';
 import { esTexto } from '../../lib/nodes.js';
 
@@ -53,7 +53,7 @@ const INSTRUCCIONES = {
 
 export const POST: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const url = env.SYTUE_AI_URL;
   if (!url) return json({ error: 'ai_not_configured' }, 503);

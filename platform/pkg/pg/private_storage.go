@@ -32,11 +32,17 @@ const (
 
 // privateStorageFragments are the shared private storage versions every
 // service wrapper expands. The release version must follow the fence it
-// replaces in the same migration history (ADR 0086, «soltar la fuente»).
+// replaces in the same migration history (ADR 0086, «soltar la fuente»), and
+// the departed release (D6, «la fuente de quien se va») must follow the release.
+// «Lo muerto no bloquea» (D2, tanda 2) va en una migración posterior a la de
+// soltar de cada servicio: sus reglas leen `releases`.
 func privateStorageFragments() []migrationDDLFragment {
 	return []migrationDDLFragment{
 		{marker: privateStorageMarkerV1, sql: privateStorageV1},
 		{marker: privateStorageReleaseMarkerV1, sql: privateStorageReleaseV1},
+		{marker: privateStorageReleaseDepartedMarkerV1, sql: privateStorageReleaseDepartedV1},
+		{marker: privateStorageMergePurgeMarkerV1, sql: privateStorageMergePurgeV1},
+		{marker: privateStorageMergePurgeDownMarkerV1, sql: privateStorageMergePurgeDownV1, suffix: ".down.sql"},
 	}
 }
 

@@ -99,8 +99,13 @@ type Tarjeta struct {
 	// AlPlegar pliega una lista del cuerpo al pulsar su viñeta, y Previa da la ficha de un
 	// enlace a otra nota (plegar.go y previa.go).
 	AlPlegar      func(i int)
+	AlMarcarTarea func(bloque int, marcada bool)
+	AlCambiarAlto func()
 	Previa        func(href string, listo func()) (VistaPrevia, bool)
 	portal        *portal
+	// pagina es el desplazador del lienzo: lo necesitan los bloques de código que se
+	// desplazan de lado, en la prosa y en el editor (codigo.go).
+	pagina        func() fyne.Scrollable
 	AlSeleccionar func()
 	AlMarcar      func(bool)
 	// AlConvertir hace tarea una línea de texto al pulsar su raya (convertir.go); nil, la
@@ -164,6 +169,9 @@ type Tarjeta struct {
 	// columna entera sin montarla.
 	fuera   bool
 	medidas map[float32]float32
+	// alEnfocar la pone su columna: trae la tarjeta a la vista si el foco llega a ella
+	// sin que se vea (columnaVirtual.mostrar).
+	alEnfocar func()
 }
 
 var (
@@ -353,6 +361,26 @@ func (t *Tarjeta) medible() bool {
 	return t.Editor == nil && t.Renombrar == nil && !t.hoja()
 }
 
+// invalidarAltura borra los altos recordados de la tarjeta cuando su cuerpo cambia de
+// altura al leer (p. ej. al abrir o cerrar un desplegable) y recoloca sus hijos incluso
+// si el desplazador padre no cambia de alto total (sin eso Prosa queda congelada en la
+// altura anterior y lo desplegado queda fuera de su caja de pulsación).
+func (t *Tarjeta) invalidarAltura() {
+	t.medidas = nil
+	if t.render != nil && t.render.t == t {
+		t.render.altos = nil
+		if w := t.Size().Width; w > 0 {
+			h := MedidaTarjetaNota(t, w).Height
+			if t.Llenar && t.Size().Height > h {
+				h = t.Size().Height
+			}
+			t.Resize(fyne.NewSize(w, h))
+			t.render.Layout(t.Size())
+		}
+	}
+	t.Refresh()
+}
+
 // AltoAncha es el `min-h-[70dvh]` de la nota ensanchada.
 const AltoAncha = 0.7
 
@@ -460,7 +488,11 @@ func (r *tarjetaRenderer) rehacerHijos(v tema.Variante) {
 	r.altos = nil
 	r.izq, r.titulo, r.der, t.mas = t.cabecera(v)
 	r.cuerpo, r.pie = t.cuerpo(v), t.pie(v)
-	t.prosa, _ = r.cuerpo.(*Prosa)
+	if p, ok := r.cuerpo.(*Prosa); ok {
+		t.prosa = p
+	} else {
+		t.prosa, _ = r.titulo.(*Prosa)
+	}
 	r.objetos = r.objetos[:cantidadFija(r)]
 	for _, p := range r.izq {
 		r.objetos = append(r.objetos, p.o)
@@ -844,7 +876,11 @@ func (t *Tarjeta) cuerpo(v tema.Variante) fyne.CanvasObject {
 	if t.enLinea() {
 		return container.NewWithoutLayout()
 	}
-	if t.Diario && t.nota.Tipo == "todo" && t.nota.Doc.Vacio() && !t.Seleccionada && t.Editor == nil {
+	// Una tarea sin texto es su renglón y nada más, en la libreta Y en la tarjeta
+	// (`note.kind === 'todo' && !contenido && !seleccionada ? null` de NoteCard.tsx). Aquí
+	// solo se callaba en la libreta, y cada tarea suelta de un cuaderno en columnas
+	// llevaba debajo un «Escribe algo…» que doblaba su alto. Elegida, lo enseña.
+	if t.nota.Tipo == "todo" && t.nota.Doc.Vacio() && !t.Seleccionada && t.Editor == nil {
 		return container.NewWithoutLayout()
 	}
 	return t.cuerpoContenido(v)
@@ -865,35 +901,10 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	case "image":
 		return t.cuerpoImagen(v)
 	case "link", "drive", "file", "event", "room", "crossref", "launcher", "doc":
-		// `grid gap-1`: el texto que traiga, en apagado, y el enlace para abrirlo. El
-		// `doc` es `grid gap-1.5` con la vista previa encima (doc.go).
-		var piezas []fyne.CanvasObject
-		if texto := htmltext.Text(n.Contenido); texto != "" && n.Tipo != "doc" {
-			piezas = append(piezas, ui.NuevoParrafo(texto, tema.TextoBase, ui.Normal, "text-muted", v))
-		}
-		url, rotulo := n.URL, ""
-		if len(n.Enlaces) > 0 {
-			if n.Enlaces[0].URL != "" {
-				url = n.Enlaces[0].URL
-			}
-			rotulo = n.Enlaces[0].Label
-		}
-		hueco := float32(1 * 0.25 * tema.Rem)
-		if n.Tipo == "doc" {
-			rotulo, hueco = t.tr.T("docs.openViewer", nil), 1.5*0.25*tema.Rem
-			id := ""
-			if len(n.Enlaces) > 0 {
-				id = n.Enlaces[0].TargetID
-			}
-			piezas = append(piezas, t.vistaDoc(id, v))
-		}
-		if e := t.enlaceExterno(url, rotulo, v); e != nil {
-			piezas = append(piezas, e)
-		}
-		return container.New(ui.Columna{Hueco: hueco}, piezas...)
+		return t.cuerpoEnlace(v)
 	}
 	if t.Editor != nil {
-		t.Editor.Estirado = t.estirada()
+		t.Editor.Estirado, t.Editor.Pagina = t.estirada(), t.pagina
 		// La hoja del árbol y la fila de lista o diario son papel: sin aro (NoteCard.tsx).
 		t.Editor.SinAro = t.Llenar || t.Diario
 		return t.Editor
@@ -901,6 +912,9 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	// Texto y tarea. Sin contenido y editable, se dice qué hacer (`note.placeholder`),
 	// y pulsarlo abre el editor como pulsar el texto.
 	// Los #hashtags, pulsables: solo al pintar, sobre una copia (hashtags.go).
+	if n.Doc != nil && n.Doc.rotuloExpandir == "" && t.tr != nil {
+		n.Doc.rotuloExpandir = t.tr.T("editor.expand", nil)
+	}
 	p := NuevaProsa(conHashtags(n.Doc))
 	if t.Diario {
 		// La letra de la libreta: el texto de la línea a 16 px y lo que cuelga, en gris.
@@ -917,10 +931,45 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	if !t.SoloLectura {
 		p.AlPulsar = t.AlEditar
 		p.AlPlegar = t.AlPlegar
+		p.AlMarcarTarea = t.AlMarcarTarea
+	}
+	p.AlCambiarAlto = func() {
+		t.invalidarAltura()
+		llamar0(t.AlCambiarAlto)
 	}
 	p.AlEnlace = t.AlEnlace
-	p.Previa, p.tr, p.portal = t.Previa, t.tr, t.portal
+	p.Previa, p.tr, p.portal, p.Pagina = t.Previa, t.tr, t.portal, t.pagina
 	return p
+}
+
+func (t *Tarjeta) cuerpoEnlace(v tema.Variante) fyne.CanvasObject {
+	n := t.nota
+	// `grid gap-1`: el texto que traiga, en apagado, y el enlace para abrirlo. El
+	// `doc` es `grid gap-1.5` con la vista previa encima (doc.go).
+	var piezas []fyne.CanvasObject
+	if texto := htmltext.Text(n.Contenido); texto != "" && n.Tipo != "doc" {
+		piezas = append(piezas, ui.NuevoParrafo(texto, tema.TextoBase, ui.Normal, "text-muted", v))
+	}
+	url, rotulo := n.URL, ""
+	if len(n.Enlaces) > 0 {
+		if n.Enlaces[0].URL != "" {
+			url = n.Enlaces[0].URL
+		}
+		rotulo = n.Enlaces[0].Label
+	}
+	hueco := float32(1 * 0.25 * tema.Rem)
+	if n.Tipo == "doc" {
+		rotulo, hueco = t.tr.T("docs.openViewer", nil), 1.5*0.25*tema.Rem
+		id := ""
+		if len(n.Enlaces) > 0 {
+			id = n.Enlaces[0].TargetID
+		}
+		piezas = append(piezas, t.vistaDoc(id, v))
+	}
+	if e := t.enlaceExterno(url, rotulo, v); e != nil {
+		piezas = append(piezas, e)
+	}
+	return container.New(ui.Columna{Hueco: hueco}, piezas...)
 }
 
 // enlaceExterno es `EnlaceExterno`: solo http(s), con la flecha de 14 y el rótulo (o la
@@ -937,9 +986,10 @@ func (t *Tarjeta) enlaceExterno(url, rotulo string, v tema.Variante) fyne.Canvas
 	if t.Diario {
 		tinta = "text-muted"
 	}
-	return container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
+	fila := container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
 		Icono(iconos.FlechaArribaDerecha, GlifoFijada, tinta, v),
 		lineaTok(rotulo, tema.TextoBase, ui.Normal, tinta, v))
+	return NuevaOpcion(rotulo, fila, func() { llamar1(t.AlEnlace, url) })
 }
 
 // esWeb dice si una dirección es http(s): una fila antigua o un `data.url` de otra ruta
@@ -998,15 +1048,18 @@ var escalonInsignia = tema.Escalon{Tam: tema.TextoXS.Tam, Linea: tema.TextoXS.Ta
 // insigniaEstado es un estado en el pie: `<Badge tone="neutral" class="gap-1">` con el
 // punto de SU color (`h-2 w-2`), el emoji si lo trae y el nombre. El color del estado es
 // un DATO y va en el punto; el texto se queda en el tono neutro, que es el que lee.
+//
+// El punto va CENTRADO con el nombre (`inline-flex items-center` de `Badge`): en una
+// `ui.Fila`, que alinea arriba, sus 8 px quedaban 2 por encima del centro de la letra.
 func insigniaEstado(e api.NoteState, v tema.Variante) fyne.CanvasObject {
 	rotulo := e.Name
 	if e.Emoji != "" {
 		rotulo = e.Emoji + " " + e.Name
 	}
 	fondo := tema.Color("bg-subtle", v)
-	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioPill)
+	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioSM)
 	dentro := container.New(ui.Margen{Izq: ui.MargenInsignia, Der: ui.MargenInsignia, Arr: ui.AltoInsignia, Abj: ui.AltoInsignia},
-		container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
+		container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem},
 			punto(PuntoEstado, tonoO(e.Color, tema.Color("text-muted", v))),
 			linea(rotulo, escalonInsignia, ui.SemiNegrita, tema.Color("text-muted", v))))
 	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
@@ -1362,7 +1415,7 @@ func (a *asaArrastre) Dragged(e *fyne.DragEvent) {
 	t := a.t
 	if !t.arrastrando {
 		if c := fyne.CurrentApp().Driver().CanvasForObject(a); c != nil {
-			c.Focus(a)
+			ui.Enfocar(c, a)
 		}
 		t.arrastrando, t.arrastre = true, t.Position()
 		t.inicioArrastre = t.Position()
@@ -1421,7 +1474,7 @@ func velo(c color.NRGBA, f float32) color.NRGBA { return tokens.ConAlfa(c, float
 // edición» ni botón de lápiz, que es la decisión de la web.
 func (t *Tarjeta) Tapped(*fyne.PointEvent) {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(t); c != nil {
-		c.Focus(t)
+		ui.Enfocar(c, t)
 	}
 	llamar0(t.AlSeleccionar)
 }
@@ -1433,9 +1486,16 @@ func (t *Tarjeta) MouseOut()                      { t.encima = false; t.Refresh(
 
 // FocusGained y FocusLost encienden y apagan el aro. Seleccionar SIGUE al foco, que es
 // el `onFocusCapture` de la web: los atajos de etiqueta actúan sobre la nota enfocada.
+// La que ya está elegida no se vuelve a elegir: elegir repinta y rehace la tarjeta, y
+// el foco que le pasa el repintado (Lienzo.devolverFoco), o el que le devuelve la
+// ventana al volver a ella, se quedaría otra vez en una que ya no está. Antes de
+// elegir, se trae a la vista (alEnfocar): la que la sustituya nace en el mismo sitio.
 func (t *Tarjeta) FocusGained() {
 	t.enfocado = true
-	llamar0(t.AlSeleccionar)
+	llamar0(t.alEnfocar)
+	if !t.Seleccionada {
+		llamar0(t.AlSeleccionar)
+	}
 	t.Refresh()
 }
 

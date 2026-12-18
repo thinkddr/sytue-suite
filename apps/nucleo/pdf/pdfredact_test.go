@@ -353,6 +353,62 @@ func TestRedactarConservaDelCatalogoLoQueNoLlevaTexto(t *testing.T) {
 	}
 }
 
+// Las capas viajan con la censura: sin /OCProperties, lo de una capa apagada se
+// pintaba encima de lo demás. Y lo que cae en la zona se borra aunque esté en
+// una capa apagada, que es justo lo que no se ve al marcar.
+func TestRedactarConservaLasCapas(t *testing.T) {
+	contenido := "/OC /oc1 BDC BT /F1 12 Tf 10 50 Td (ocultodentro) Tj ET " +
+		"BT /F1 12 Tf 10 10 Td (ocultofuera) Tj ET EMC BT /F1 12 Tf 10 80 Td (visible) Tj ET"
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R] ` +
+			`/D << /Order [5 0 R] /OFF [5 0 R] >> >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R ` +
+			`/Resources << /Font << /F1 6 0 R >> /Properties << /oc1 5 0 R >> >> >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(contenido), contenido),
+		`<< /Type /OCG /Name (Borrador) >>`,
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	}
+	doc, err := LeerPDF(pdfMinimo(t, `<< /Size 7 /Root 1 0 R >>`, objs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	datos, err := RedactarPDF(doc, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 40, X2: 200, Y2: 70}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2, err := LeerPDF(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texto := ""
+	frags, err := d2.TextoDePagina(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range frags {
+		texto += f.Texto + " "
+	}
+	if strings.Contains(texto, "ocultodentro") {
+		t.Error("lo de la capa apagada que caía en la zona sigue en el fichero")
+	}
+	if !strings.Contains(texto, "ocultofuera") || !strings.Contains(texto, "visible") {
+		t.Errorf("la censura se llevó lo de fuera de la zona: %q", texto)
+	}
+	raiz, _ := d2.resolver(d2.trailer["Root"]).(pdfDict)
+	oc, _ := d2.resolver(raiz["OCProperties"]).(pdfDict)
+	if oc == nil {
+		t.Fatal("el catálogo censurado perdió las capas: la apagada se vería")
+	}
+	def, _ := d2.resolver(oc["D"]).(pdfDict)
+	apagadas, _ := d2.resolver(def["OFF"]).(pdfArray)
+	pagina, _ := d2.resolver(d2.paginas[0].dict["Resources"]).(pdfDict)
+	props, _ := d2.resolver(pagina["Properties"]).(pdfDict)
+	if len(apagadas) != 1 || props == nil || apagadas[0] != props["oc1"] {
+		t.Errorf("la capa apagada no es la de la página: OFF %v, /Properties %v", apagadas, props)
+	}
+}
+
 // Decisión del dueño, «conservar los de fuera»: viajan los campos cuyos widgets
 // quedan todos fuera de la zona; el que toca la zona se quita entero, valor
 // incluido; el que depende de uno quitado (un total calculado) también; y el XFA

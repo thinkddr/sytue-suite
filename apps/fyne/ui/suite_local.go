@@ -69,6 +69,8 @@ func (*suiteSesion) AlFondo(func())                                             
 func (*suiteSesion) AlVolver(func())                                              {}
 func (*suiteSesion) AlNoEncontrar(func())                                         {}
 func (*suiteSesion) CuandoHayaEscena(func())                                      {}
+func (*suiteSesion) FalloAnterior() string                                        { return "" }
+func (*suiteSesion) OlvidarFallo()                                                {}
 func (*suiteSesion) PausaEnFondo() bool                                           { return false }
 func (*suiteSesion) AvisoDelHub(string)                                           {}
 func (*suiteSesion) Apex() string                                                 { return "" }
@@ -97,3 +99,6 @@ func avisoDeRespaldo(a fyne.App, titulo, cuerpo string) { anfitrion.AvisoDeRespa
 
 // appAbierta: sin enchufes de la suite, ninguna.
 func appAbierta(string) bool { return false }
+
+// pendientesNotepads: sin sesión no hay cola de Notepads.
+func pendientesNotepads() int { return 0 }

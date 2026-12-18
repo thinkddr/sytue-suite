@@ -73,3 +73,28 @@ func TestHTMLOnlyMessageProvidesTextWithoutFetchingResources(t *testing.T) {
 		t.Fatalf("HTML fallback: %#v %v", m, err)
 	}
 }
+
+func TestDecodePreservesInlineCIDAndNamedHTML(t *testing.T) {
+	raw := []byte("From: a@example.eu\r\n" +
+		"Content-Type: multipart/related; boundary=rel\r\n\r\n" +
+		"--rel\r\n" +
+		"Content-Type: text/html; charset=utf-8; name=\"msg.html\"\r\n\r\n" +
+		"<p><img src=\"cid:logo@example.eu\"></p>\r\n" +
+		"--rel\r\n" +
+		"Content-Type: image/png\r\n" +
+		"Content-ID: <logo@example.eu>\r\n" +
+		"Content-Disposition: inline; filename=\"logo.png\"\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\n" +
+		"iVBORw0KGgo=\r\n" +
+		"--rel--\r\n")
+	m, err := DecodeMessage(raw, "cid1", "INBOX")
+	if err != nil {
+		t.Fatalf("DecodeMessage: %v", err)
+	}
+	if !strings.Contains(m.HTML, "cid:logo@example.eu") {
+		t.Fatalf("HTML perdido: %q", m.HTML)
+	}
+	if len(m.Attachments) != 1 || m.Attachments[0].CID != "logo@example.eu" || !m.Attachments[0].Inline {
+		t.Fatalf("CID/Inline perdido: %+v", m.Attachments)
+	}
+}

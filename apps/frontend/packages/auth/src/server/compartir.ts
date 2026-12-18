@@ -25,6 +25,7 @@
  */
 import type { APIContext, APIRoute } from 'astro';
 import type { ServerSession } from './app-bff.js';
+import { respuestaSinSesion } from './bff.js';
 import { respuestaAgenda, type Directorio } from './directorio.js';
 
 export interface OpcionesCompartir {
@@ -68,7 +69,7 @@ export function rutasDeCompartir(o: OpcionesCompartir): {
     cuerpo?: unknown,
   ): Promise<Response> => {
     const sesion = await o.sesion(ctx);
-    if (!sesion) return json({ error: 'unauthenticated' }, 401);
+    if (!sesion) return respuestaSinSesion();
     const base = o.base(new URL(ctx.request.url).searchParams);
     if (!base) return json({ error: 'bad_request' }, 400);
     try {
@@ -95,7 +96,7 @@ export function rutasDeCompartir(o: OpcionesCompartir): {
   return {
     async GET(ctx) {
       if (o.agenda && !o.base(new URL(ctx.request.url).searchParams)) {
-        if (!(await o.sesion(ctx))) return json({ error: 'unauthenticated' }, 401);
+        if (!(await o.sesion(ctx))) return respuestaSinSesion();
         return respuestaAgenda(ctx, o.agenda);
       }
       const res = await llamar(ctx, 'GET', '');
@@ -132,7 +133,7 @@ export function rutasDeCompartir(o: OpcionesCompartir): {
       const subject = typeof b.subject === 'string' ? b.subject.trim() : '';
       if (!email && !subject) return json({ error: 'missing_person' }, 400);
       // Sin sesión, el directorio no contesta: que lo diga `llamar` con su 401.
-      if (!(await o.sesion(ctx))) return json({ error: 'unauthenticated' }, 401);
+      if (!(await o.sesion(ctx))) return respuestaSinSesion();
       const persona = email
         ? await o.directorio.resolverPersona(ctx, email)
         : await o.directorio.resolverPersonaPorId(ctx, subject);

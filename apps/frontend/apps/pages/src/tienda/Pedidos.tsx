@@ -246,7 +246,7 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
           <Input
             type="search"
             value={busqueda}
-            class="w-64 max-w-full"
+            class="w-full sm:w-64"
             leadingIcon={<Icon name="search" size={16} />}
             placeholder={t('orders.search')}
             aria-label={t('orders.search')}
@@ -254,7 +254,7 @@ export function Pedidos({ siteId, locale: localeProp }: PedidosProps): JSX.Eleme
           />
           <Select
             value={estado}
-            class="w-52"
+            class="w-full sm:w-52"
             aria-label={t('orders.filter_status')}
             onChange={(e) => setEstado(e.currentTarget.value)}
           >

@@ -241,10 +241,8 @@ func TestPrivateSubmissionActualPostgresTLSLostACKNoPlaintextPersistence(t *test
 			if delivery.err != nil && !errors.Is(delivery.err, model.ErrSubmissionControl) {
 				t.Fatal("unexpected canceled submission failure", delivery.err)
 			}
-		} else {
-			if !errors.Is(cancelResult.err, model.ErrSubmissionStarted) || delivery.err != nil || !delivery.receipt.Accepted() || delta != 1 {
-				t.Fatal("cancel/release race lost its durable winner", round, delta, cancelResult.err, delivery.err)
-			}
+		} else if !errors.Is(cancelResult.err, model.ErrSubmissionStarted) || delivery.err != nil || !delivery.receipt.Accepted() || delta != 1 {
+			t.Fatal("cancel/release race lost its durable winner", round, delta, cancelResult.err, delivery.err)
 		}
 	}
 	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {

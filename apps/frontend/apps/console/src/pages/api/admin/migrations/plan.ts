@@ -10,6 +10,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { loadMigrationPlan, proxyStatus } from '../../../../lib/gateway.js';
 
 export const prerender = false;
@@ -26,8 +27,7 @@ export const GET: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
 
   const instanceId = (ctx.url.searchParams.get('instance_id') ?? '').trim();
   if (!instanceId) return json({ error: 'bad_request' }, 400);

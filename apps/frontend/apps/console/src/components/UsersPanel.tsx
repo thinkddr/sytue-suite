@@ -34,6 +34,7 @@ import UserMailboxes from './UserMailboxes.js';
 import FichaAcceso from './FichaAcceso.js';
 import HistorialLotes, { FallosLote } from './HistorialLotes.js';
 import BajasRecuperables from './BajasRecuperables.js';
+import FuentesRetenidas from './FuentesRetenidas.js';
 import { useTGestion } from '../i18n/gestion/index.js';
 import {
   fallosDelLote,
@@ -45,6 +46,7 @@ import InviteUserWizard from './InviteUserWizard.js';
 import type { DirectoryUser, SytueRole, SytueService, Tenant } from '../lib/types.js';
 import type { PendingInvitation, UserImpact } from '../lib/admin.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
+import { motivoSinRooms, type CuerpoSinRooms } from '../lib/sin-rooms.js';
 import { accionPedida, consultaPedida } from '../lib/paleta.js';
 import {
   FILTROS_USUARIOS,
@@ -648,13 +650,15 @@ function Inner({
   const getKey = useMemo(() => (i: number) => filtered[i]?.id ?? i, [filtered]);
 
   // Denegación por permiso (no puedes tocar a un owner / a ti mismo): el BFF
-  // propaga el 403 de Sytue ID; mensaje honesto en vez de un genérico.
-  function actionError(err: unknown, title: string) {
+  // propaga el 403 de Sytue ID; mensaje honesto en vez de un genérico. `motivo`,
+  // si lo hay, es lo que Sytue ID ha dicho con su código y manda sobre los dos.
+  function actionError(err: unknown, title: string, motivo?: string) {
     const code = err instanceof Error ? err.message : '';
     toast.notify({
       tone: 'danger',
       title,
-      description: code === '403' ? t('users.toast.forbiddenUser') : t('common.tryAgain'),
+      description:
+        motivo ?? (code === '403' ? t('users.toast.forbiddenUser') : t('common.tryAgain')),
     });
   }
 
@@ -671,13 +675,21 @@ function Inner({
     const suspend = u.enabled; // habilitado ahora ⇒ la acción es suspender
     setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: !suspend } : it)));
     setSelected((s) => (s && s.id === u.id ? { ...s, enabled: !suspend } : s));
+    // El motivo se lee de la respuesta: suspender espera a Rooms (D1), y con Rooms
+    // caído «Reintenta en unos segundos» mandaba a repetir algo que falla igual
+    // hasta que vuelva. El BFF propaga el código de Sytue ID (`proxyError`).
+    let motivo: string | undefined;
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/status`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status: suspend ? 'suspended' : 'active' }),
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
+        motivo = motivoSinRooms(cuerpo, t, 'persona');
+        throw new Error(String(res.status));
+      }
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       toast.notify({
         tone: suspend ? 'warning' : 'success',
@@ -689,7 +701,7 @@ function Inner({
     } catch (err) {
       setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: u.enabled } : it)));
       setSelected((s) => (s && s.id === u.id ? { ...s, enabled: u.enabled } : s));
-      actionError(err, t('users.toast.statusFailed'));
+      actionError(err, t('users.toast.statusFailed'), motivo);
     }
   }
 
@@ -874,13 +886,20 @@ function Inner({
   async function removeFromOrg(u: DirectoryUser) {
     if (removing) return;
     setRemoving(true);
+    // Quitar a alguien también espera a Rooms (D1): con Rooms caído, el motivo
+    // dice que sigue en la organización y que se repite cuando Rooms vuelva.
+    let motivo: string | undefined;
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/membership`, {
         method: 'DELETE',
       });
       // Quitar a alguien exige autenticación reciente: a confirmarla, y de vuelta aquí.
       if (await pedirReautenticacion(res)) return;
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
+        motivo = motivoSinRooms(cuerpo, t, 'membresia');
+        throw new Error(String(res.status));
+      }
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       setItems((prev) => prev.filter((it) => it.id !== u.id));
       toast.notify({
@@ -898,11 +917,12 @@ function Inner({
         tone: 'danger',
         title: t('users.toast.removeFailed'),
         description:
-          code === '409'
+          motivo ??
+          (code === '409'
             ? t('users.toast.removeLastAdmin')
             : code === '403'
               ? t('users.toast.forbiddenUser')
-              : t('common.tryAgain'),
+              : t('common.tryAgain')),
       });
       setConfirmingRemove(false);
     } finally {
@@ -932,68 +952,87 @@ function Inner({
         </InlineHelp>
       ) : null}
       <div class="border-border bg-surface flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
-        <Input
-          type="search"
-          value={query}
-          placeholder={t('users.searchPlaceholder')}
-          aria-label={t('users.searchLabel')}
-          leadingIcon={<Icon name="search" size={16} />}
-          class="w-60"
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-        <Select
-          aria-label={t('users.filterTenant')}
-          value={tenant}
-          class="w-48"
-          onChange={(e) => setTenant(e.currentTarget.value)}
-        >
-          <option value="all">{t('users.allTenants')}</option>
-          {tenants.map((org) => (
-            <option key={org.slug} value={org.slug}>
-              {org.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label={t('users.filterState')}
-          value={filtro}
-          class="w-56"
-          onChange={(e) => setFiltro(filtroDeParametro(e.currentTarget.value))}
-        >
-          <option value="">{t('users.state.all')}</option>
-          {FILTROS_USUARIOS.map((f) => (
-            <option key={f} value={f}>
-              {t(ROTULO_FILTRO[f])}
-            </option>
-          ))}
-        </Select>
+        {/*
+          Cada filtro mide lo que su ENVOLTORIO: `Input` y `Select` son `w-full`
+          y el `w-60` puesto en el propio campo no ganaba (lo decide el orden de
+          la hoja, no el de la cadena). El buscador se quedaba en su ancho
+          intrínseco —«Buscar persona o corr…», cortado— y en el teléfono cada
+          control salía de un ancho distinto. Ahora: a todo el ancho en el
+          teléfono, y el buscador se queda con lo que sobre desde `sm`.
+        */}
+        <div class="w-full sm:w-auto sm:min-w-60 sm:flex-1 lg:max-w-80">
+          <Input
+            type="search"
+            value={query}
+            placeholder={t('users.searchPlaceholder')}
+            aria-label={t('users.searchLabel')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        </div>
+        {/* Con tope: mide por su opción más larga, y el nombre de una organización
+            puede ser una frase entera. */}
+        <div class="w-full min-w-0 sm:w-auto sm:max-w-60">
+          <Select
+            aria-label={t('users.filterTenant')}
+            value={tenant}
+            onChange={(e) => setTenant(e.currentTarget.value)}
+          >
+            <option value="all">{t('users.allTenants')}</option>
+            {tenants.map((org) => (
+              <option key={org.slug} value={org.slug}>
+                {org.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div class="w-full sm:w-auto">
+          <Select
+            aria-label={t('users.filterState')}
+            value={filtro}
+            onChange={(e) => setFiltro(filtroDeParametro(e.currentTarget.value))}
+          >
+            <option value="">{t('users.state.all')}</option>
+            {FILTROS_USUARIOS.map((f) => (
+              <option key={f} value={f}>
+                {t(ROTULO_FILTRO[f])}
+              </option>
+            ))}
+          </Select>
+        </div>
         {/* El directorio entero con la búsqueda y el filtro que se están viendo:
             lo que se pide en una auditoría de accesos. Lo arma el BFF recorriendo
             las páginas en el servidor; aquí es un enlace de descarga normal. */}
-        <Button
-          variant="secondary"
-          class="ml-auto"
-          disabled={!live}
-          href={withBase(
-            import.meta.env.BASE_URL,
-            `/api/admin/users/export.csv${(() => {
-              const p = new URLSearchParams();
-              if (query.trim()) p.set('q', query.trim());
-              if (filtro) p.set('filter', filtro);
-              const qs = p.toString();
-              return qs ? `?${qs}` : '';
-            })()}`,
-          )}
-        >
-          {tg('gestion.directorio.exportar')}
-        </Button>
-        <Button
-          variant="primary"
-          leadingIcon={<Icon name="plus" size={16} />}
-          onClick={() => setInviteOpen(true)}
-        >
-          {t('users.invite')}
-        </Button>
+        {/* Las dos acciones, juntas y a la derecha. En el teléfono ocupan su fila y
+            se reparten el ancho; si no caben a la par, cada una toma la suya
+            entera en vez de quedar una a la derecha y otra a la izquierda. */}
+        <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <Button
+            variant="secondary"
+            class="grow sm:grow-0"
+            disabled={!live}
+            href={withBase(
+              import.meta.env.BASE_URL,
+              `/api/admin/users/export.csv${(() => {
+                const p = new URLSearchParams();
+                if (query.trim()) p.set('q', query.trim());
+                if (filtro) p.set('filter', filtro);
+                const qs = p.toString();
+                return qs ? `?${qs}` : '';
+              })()}`,
+            )}
+          >
+            {tg('gestion.directorio.exportar')}
+          </Button>
+          <Button
+            variant="primary"
+            class="grow sm:grow-0"
+            leadingIcon={<Icon name="plus" size={16} />}
+            onClick={() => setInviteOpen(true)}
+          >
+            {t('users.invite')}
+          </Button>
+        </div>
       </div>
 
       {/*
@@ -1149,6 +1188,7 @@ function Inner({
 
       {live ? <HistorialLotes locale={locale} nombre={nombreDe} /> : null}
       {live ? <BajasRecuperables locale={locale} /> : null}
+      {live ? <FuentesRetenidas locale={locale} /> : null}
 
       {/* Caja de tabla: abraza el contenido con pocas filas y, cuando crece,
           se acota al alto disponible (flex-shrink + min-h-0) y desplaza dentro. */}
@@ -1610,9 +1650,8 @@ function Inner({
                   </div>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="danger-ghost"
                     size="sm"
-                    class="text-danger-text"
                     id="remove-trigger"
                     aria-expanded={confirmingRemove}
                     onClick={() => {

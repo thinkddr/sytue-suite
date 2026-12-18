@@ -400,10 +400,12 @@ func lateralEn(o fyne.CanvasObject) *Lateral {
 }
 
 // FondoHoja es el token de lo que va detrás del contenido de una app: la HOJA en Marco
-// (`sheet-bg`, que sobre el cromo «papel» es blanca con su filete y en el de color es el
-// propio `bg`) y el lienzo en Carril (`bg`). Nació en Notepads como `fondoPagina` y subió
-// aquí cuando la suite entera pasó a papel (ADR 0080): con `bg` a secas, el contenido se
-// veía gris dentro de la hoja blanca.
+// (`sheet-bg`) y el lienzo en Carril (`bg`). La hoja tiene su token porque no siempre es
+// el lienzo: con el cromo «papel» vale lo mismo que `bg` en los tres temas —la zona de
+// trabajo, sobre la que va el papel blanco de las tarjetas (ADR 0092)—, pero con el
+// cromo de color, en el traslúcido, es `surface-raised`. Nació en Notepads como
+// `fondoPagina` y subió aquí cuando la suite entera pasó a papel (ADR 0080): entonces la
+// hoja era blanca y, con `bg` a secas, el contenido se veía gris dentro de ella.
 func FondoHoja() string {
 	if tema.EsMarco() {
 		return "sheet-bg"

@@ -55,7 +55,7 @@ func TestNativeStorageAtomicCatalogPublishesSingleCommitAcrossSDKRestart(t *test
 		return ref
 	}
 	batch := "artificial_atomic_batch"
-	members := []storage.AtomicMember{}
+	members := make([]storage.AtomicMember, 0, 2)
 	for i, id := range []string{"atomic_object_a", "atomic_object_b"} {
 		content := storage.Record{Version: 1, Scope: scope, ObjectID: id, RevisionID: "old_content", Role: "content", Payload: []byte(`{"unknown":9007199254740993,"body":"artificial private atomic body"}`)}
 		body := put(id+"_content", content)

@@ -223,19 +223,22 @@ func (s *Server) handleMollieWebhook(w http.ResponseWriter, r *http.Request) {
 	var sub domain.OrgSubscription
 	var expectedAmount int
 	if payment.SubscriptionID != "" {
+		// Una mensualidad cobra lo que se firmó: los asientos por el precio del
+		// contrato. Con la tarifa de hoy sin descuento, como antes, se rechazaban
+		// las de un centro educativo y las de todo contrato anterior a una subida.
 		sub, err = s.store.SubscriptionForProviderID(r.Context(), payment.SubscriptionID)
-		expectedAmount = sub.Seats * sub.Plan.PriceCents()
+		expectedAmount = payment.AmountCents
 	} else {
-		var storedStatus string
-		sub, expectedAmount, storedStatus, err = s.suscripcionDelPago(r.Context(), payment.ID)
-		_ = storedStatus
+		sub, expectedAmount, _, err = s.store.SubscriptionForPayment(r.Context(), payment.ID)
 	}
 	// El importe cobrado tiene que ser EXACTAMENTE el del contrato local —asientos
-	// por el precio de SU plan—, y un plan gratuito no cobra nunca: un pago que
-	// llegue a nombre de uno es un pago que nadie pidió.
+	// por el precio que se firmó, que tiene que ser uno de SU plan— cuando Mollie
+	// creó el cobro: el de antes de una rebaja si se creó antes (CobraLoFirmado).
+	// Y un plan gratuito no cobra nunca: un pago que llegue a nombre de uno es un
+	// pago que nadie pidió. No se mira la tarifa de hoy ni la marca educativa de
+	// hoy (domain.OrgSubscription.Paid): cambiarlas no cambia lo que se firmó.
 	if err != nil || payment.CustomerID != sub.ProviderCustomerID || payment.Currency != domain.SuiteCurrency ||
-		sub.Plan.PriceCents() == 0 ||
-		payment.AmountCents != expectedAmount || expectedAmount != sub.Seats*sub.Plan.UnitPriceCents(sub.Education) {
+		payment.AmountCents != expectedAmount || !sub.CobraLoFirmado(expectedAmount, payment.CreatedAt) {
 		s.log.Warn("pago no coincide con el contrato local", "payment_id", logsafe.Text(id), "error", err)
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Unrecognised payment."))
 		return
@@ -305,17 +308,4 @@ func contratoDelCheckout(org domain.Organization, req *subscriptionCheckoutReque
 		return "", httpx.ErrBadRequest.WithMessage("Seats must cover every active user (10,000 maximum).")
 	}
 	return plan, nil
-}
-
-// suscripcionDelPago es SubscriptionForPayment con lo que la organización
-// aporta al importe esperado: el descuento educativo (mig 0064).
-func (s *Server) suscripcionDelPago(ctx context.Context, paymentID string) (domain.OrgSubscription, int, string, error) {
-	sub, expected, status, err := s.store.SubscriptionForPayment(ctx, paymentID)
-	if err != nil {
-		return sub, expected, status, err
-	}
-	if org, oerr := s.store.GetOrgByID(ctx, sub.OrgID); oerr == nil {
-		sub.Education = org.Education
-	}
-	return sub, expected, status, nil
 }

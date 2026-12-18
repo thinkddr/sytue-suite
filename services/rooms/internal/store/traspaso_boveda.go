@@ -118,7 +118,9 @@ func (s *Store) baseDeBoveda(ctx context.Context, subject, product string) (int6
 		return s.baseBoveda(ctx, subject, product)
 	}
 	var base int64
-	err := s.withMatrixAuthority(ctx, subject, product, func(ctx context.Context, tx pgx.Tx, scope storage.Scope) error {
+	// Es la verificación de una prueba de la BÓVEDA: el espejo de Matrix no la
+	// corta (autoridad_sin_espejo.go).
+	err := s.conAutoridad(ctx, subject, product, s.bovedaSinEspejo(product), func(ctx context.Context, tx pgx.Tx, scope storage.Scope) error {
 		_, err := matrixAuthorityTx(ctx, tx, scope)
 		if errors.Is(err, matrixproof.ErrRootEnrollment) {
 			return nil
@@ -251,7 +253,9 @@ var errTraspasoDesfasado = errors.New("store: la autoridad de Matrix cambió dur
 // y solo si sigue siendo esa. Si otro lo escribió antes, devuelve el suyo.
 func (s *Store) registrarTraspaso(ctx context.Context, subject, product string, leida matrixproof.Authority, ultimo time.Time, clave ClaveBoveda) (int64, error) {
 	var base int64
-	err := s.withMatrixAuthority(ctx, subject, product, func(ctx context.Context, tx pgx.Tx, scope storage.Scope) error {
+	// Igual que la lectura que lo detecta: el espejo de Matrix no lo corta
+	// (autoridad_sin_espejo.go).
+	err := s.conAutoridad(ctx, subject, product, s.bovedaSinEspejo(product), func(ctx context.Context, tx pgx.Tx, scope storage.Scope) error {
 		actual, err := matrixAuthorityTx(ctx, tx, scope)
 		if err != nil {
 			return err

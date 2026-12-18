@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"html"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	sqlnotas "git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	sqlfotos "git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/traer"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes"
@@ -35,32 +38,28 @@ func fototeca(t *testing.T, datos string) (*sqlfotos.Fototeca, func()) {
 	return repo, repo.Close
 }
 
-// notepads abre los cuadernos de Sytue Office de la carpeta de datos, como Notepads.
+// notepads abre los cuadernos de Sytue Office de la carpeta de datos, como Notepads: su
+// base SQLite (`local/cuadernos`).
 func notepads(t *testing.T, datos string) (*notes.Repository, func()) {
 	t.Helper()
-	rec, err := almacen.Abrir(context.Background(), filepath.Join(datos, "Datos", "notes"), "notes", "instalacion")
+	repo, err := sqlnotas.AbrirRepositorio(t.Context(), filepath.Join(datos, "Datos", "notes"), "instalacion", sqlnotas.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := notes.NewLocal(rec.Config)
-	if err != nil {
-		rec.Cerrar()
-		t.Fatal(err)
-	}
-	if err := almacen.Preparar(t.Context(), repo); err != nil {
-		t.Fatal(err)
-	}
-	return repo, func() { repo.Close(); rec.Cerrar() }
+	return repo, repo.Close
 }
 
 // HU-07: «Traer» lleva las fotos y los vídeos a Photos —enlazados a sus originales, que
 // se quedan en Drive una sola vez; una HEIC, como el JPEG que saca el conversor— con su
 // favorita, su descripción, sus etiquetas, su fecha (la de subida si no tienen de captura)
 // y sus álbumes (dos con el mismo título son dos), y las notas a Notepads desde el HTML
-// de cada cuaderno —con su árbol, fechas, tareas, etiquetas, adjuntos e imágenes—, sea
-// cual sea el formato en que se pidieron las tablas (JSON, CSV o XML). Lo que Photos no
+// de cada cuaderno —con su árbol, fechas, tareas, etiquetas, adjuntos e imágenes, y la
+// que enlazaba un fichero de Drive, apuntando a donde ha quedado—, sea cual sea el
+// formato en que se pidieron las tablas (JSON, CSV o XML). Lo que Photos no
 // sabe abrir aquí (la AVIF, sin su decodificador en este proceso) se queda en Drive y se
 // cuenta. Traer otra vez la misma copia no repite ni una foto, ni una nota, ni un álbum.
+// VISTO EN ROJO (lo del enlace) trayendo las notas antes que Drive: la nota se quedaba
+// con el nombre del fichero y sin enlace.
 func TestTraerLlevaFotosAPhotosYNotasANotepadsEnCadaFormato(t *testing.T) {
 	for _, f := range []string{"json", "csv", "xml"} {
 		t.Run(f, func(t *testing.T) {
@@ -81,7 +80,7 @@ func TestTraerLlevaFotosAPhotosYNotasANotepadsEnCadaFormato(t *testing.T) {
 			if p := parte(otra, "photos"); p.Importados != 0 || p.Repetidos != 6 || p.SinAbrir != 1 {
 				t.Errorf("la segunda vez, fotos: %+v", p)
 			}
-			if p := parte(otra, "notes"); p.Importados != 0 || p.Repetidos != 4 {
+			if p := parte(otra, "notes"); p.Importados != 0 || p.Repetidos != 5 {
 				t.Errorf("la segunda vez, notas: %+v", p)
 			}
 			comprobarFotos(t, datos, drive)
@@ -207,14 +206,27 @@ func comprobarNotas(t *testing.T, datos string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ns) != 3 {
-		t.Fatalf("notas de Casa (la de Drive no entra): %+v", ns)
+	if len(ns) != 4 {
+		t.Fatalf("notas de Casa: %+v", ns)
 	}
 	por := map[string]api.Note{}
 	for _, n := range ns {
 		por[n.Title] = n
 	}
 	texto, tarea, plano := por["Llamar al fontanero"], por["Comprar tejas"], por["Plano"]
+	// La que enlazaba un fichero de Drive entra como texto, con un enlace a donde ha
+	// quedado ese fichero aquí.
+	pdf := filepath.Join(datos, "Drive", "Traído de Sytue 2026-11-24", "Drive", "Obras", "planos.pdf")
+	enlace, err := biblioteca.FuenteDe(pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := por["Planos.pdf"]; n.Kind != "text" || len(n.Links) != 0 || !strings.Contains(n.Content, `href="`+html.EscapeString(enlace)+`"`) {
+		t.Errorf("la nota del fichero de Drive: %+v (quiero un enlace a %s)", n, enlace)
+	}
+	if _, err := os.Stat(pdf); err != nil {
+		t.Errorf("el enlace de la nota apunta a lo que no está: %v", err)
+	}
 	if !strings.Contains(texto.Content, "<b>reforma</b>") || !texto.CreatedAt.Equal(creada) || !texto.UpdatedAt.Equal(cambio) {
 		t.Errorf("la nota de texto: %+v", texto)
 	}
@@ -485,5 +497,69 @@ func TestUnCuadernoDelDiarioEntraComoDiario(t *testing.T) {
 	dia, err := repo.DailyNotebook(ctx, "2025-06-02", "Lunes", false)
 	if err != nil || dia.ID != libros[0].ID {
 		t.Errorf("Notepads no lo abre como el diario del día: %+v %v", dia, err)
+	}
+}
+
+// «Traer» a un Notepads que aún tiene sus notas en el almacén de antes (no se ha abierto
+// desde que hay cuadernos SQLite) las pasa primero a la base, como al abrir Notepads, y
+// reconoce lo que ya se había traído: traer otra vez la misma copia no repite el
+// cuaderno. El almacén de antes se queda sin tocar.
+// VISTO EN ROJO (2026-12-06): con «Traer» escribiendo aún en el almacén de antes, falló
+// con "«Traer» no ha pasado el almacén de antes a la base".
+func TestTraerSobreElAlmacenDeAntesLoPasaYNoRepite(t *testing.T) {
+	ctx := t.Context()
+	casa := model.Notebook{ID: uuid.MustParse("0a000000-0000-4000-8000-00000000000c"), Title: "Casa", Color: "#86198f", Layout: model.LayoutList, CreatedAt: creada, UpdatedAt: creada}
+	pagina := model.NotebookAHTML(casa, []model.Note{{ID: nota(12), NotebookID: casa.ID, Kind: model.KindText, Title: "Llamar al fontanero", Content: "<p>por la reforma</p>", CreatedAt: creada, UpdatedAt: creada}})
+	zipRuta := tusDatos(t, map[string][]byte{"sytue-one-2026-11-20/notes/notebooks/Casa.html": []byte(pagina)})
+	datos := t.TempDir()
+	// Lo que dejaba «Traer» en el almacén de antes: el mismo cuaderno, traído.
+	dir := filepath.Join(datos, "Datos", "notes")
+	rec, err := almacen.Abrir(ctx, dir, "notes", "instalacion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viejo, err := notes.NewLocal(rec.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := almacen.Preparar(ctx, viejo); err != nil {
+		t.Fatal(err)
+	}
+	traidos, err := viejo.LoTraido(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volcado, _ := model.VolcadoDeHTML([]byte(pagina))
+	if _, err := viejo.TraerCuaderno(ctx, traidos, volcado, "Casa", ""); err != nil {
+		t.Fatal(err)
+	}
+	viejo.Close()
+	rec.Cerrar()
+	if !sqlnotas.HayQueMigrar(dir) {
+		t.Fatal("el almacén de antes no está por migrar")
+	}
+
+	inf, err := traer.Traer(ctx, zipRuta, destino(datos))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := parte(inf, "notes"); p.Importados != 0 || p.Repetidos != 1 {
+		t.Errorf("sobre el almacén de antes, notas: %+v", p)
+	}
+	if sqlnotas.HayQueMigrar(dir) {
+		t.Error("«Traer» no ha pasado el almacén de antes a la base")
+	}
+	if !almacen.EsAlmacen(dir) {
+		t.Error("«Traer» ha quitado el almacén de antes")
+	}
+	repo, cerrar := notepads(t, datos)
+	defer cerrar()
+	libros, err := repo.ListNotebooks(ctx)
+	if err != nil || len(libros) != 1 || libros[0].Title != "Casa" {
+		t.Fatalf("los cuadernos: %+v %v", libros, err)
+	}
+	ns, err := repo.ListNotes(ctx, libros[0].ID)
+	if err != nil || len(ns) != 1 || ns[0].Title != "Llamar al fontanero" {
+		t.Fatalf("las notas: %+v %v", ns, err)
 	}
 }

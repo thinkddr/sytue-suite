@@ -121,6 +121,7 @@ export const hu: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'A visszavonási idő mentve',
   'settings.readingSaved': 'Olvasási beállítások mentve',
+  'settings.onThisDevice': 'Ezen az eszközön',
   'settings.readingTitle': 'Olvasás',
   'settings.autoAdvanceTitle': 'Archiválás vagy törlés után',
   'settings.autoAdvanceDescription':
@@ -287,6 +288,14 @@ export const hu: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Próbáljon más szavakat, vagy keressen feladóra vagy tárgyra.',
   'list.emptyTitle': '{folder}: nincs üzenet',
   'list.emptyDescription': 'A kapott üzenetek itt jelennek meg. Addig is megírhatja az elsőt.',
+  'list.inboxEmptyTitle': 'Minden el van intézve',
+  'list.inboxEmptyDescription':
+    'A Beérkezett üzenetek mappában nem maradt semmi. Az új üzenetek itt jelennek meg.',
+  'list.junkEmptyTitle': 'Nincs spam',
+  'list.junkEmptyDescription':
+    'A spamnek tűnő üzenetek ide kerülnek, távol a beérkezett üzenetektől.',
+  'list.trashEmptyTitle': 'A kuka üres',
+  'list.trashEmptyDescription': 'A törölt üzenetek itt maradnak, amíg ki nem üríti a kukát.',
   'list.selectConversation': 'Beszélgetés kijelölése: {subject}',
   'list.unreadPrefix': 'Olvasatlan. ',
   'list.messagesInThread': { one: '{count} üzenet a szálban', other: '{count} üzenet a szálban' },
@@ -409,6 +418,8 @@ export const hu: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{name} ezt írta ({date}):',
   'reader.showQuoted': 'Idézett szöveg megjelenítése',
   'reader.hideQuoted': 'Idézett szöveg elrejtése',
+  'reader.expandAll': 'Összes kibontása',
+  'reader.collapseAll': 'Összes összecsukása',
   'reader.unknownSender': 'Ismeretlen feladó',
   'batch.toolbar': 'Csoportos műveletek',
   'batch.selected': { one: '{count} kijelölve', other: '{count} kijelölve' },
@@ -478,6 +489,9 @@ export const hu: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Az üzenet mellékletet említ, de nincs csatolva semmi. Mégis elküldi?',
   'compose.noAttachmentSend': 'Küldés mégis',
+  'compose.noSubjectTitle': 'Küldés tárgy nélkül',
+  'compose.noSubjectBody': 'Az üzenetnek nincs tárgya. Mégis elküldi?',
+  'compose.noSubjectSend': 'Küldés mégis',
   'compose.sendFailed': 'Nem sikerült elküldeni az üzenetet',
   'compose.sendForbidden': 'A postafiókja nem küldhet erről a címről. Ellenőrizze a Feladó mezőt.',
   'compose.sendInvalid':
@@ -488,7 +502,16 @@ export const hu: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dátum és idő',
   'compose.scheduleFuture': 'Válasszon jövőbeli dátumot és időpontot',
   'compose.scheduled': 'Küldés ütemezve',
+  'compose.sendAfterMerge':
+    'A szervezet összevonása folyamatban van. Az üzenet küldését kérték, és az összevonás befejeztével elmegy. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése.',
+  'compose.scheduleAfterMerge':
+    'A szervezet összevonása folyamatban van. A küldést arra az időpontra kérték, és az összevonás befejeztével ütemeződik. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése.',
   'compose.scheduleFailed': 'Nem sikerült ütemezni a küldést',
+  'compose.sendUnconfirmed': 'Nem sikerült megerősíteni a küldést',
+  'compose.sendUnconfirmedBody':
+    'Lehet, hogy az üzenet már elment. Ha újra megpróbálja, nem megy el kétszer.',
+  'compose.scheduleUnconfirmedBody':
+    'Lehet, hogy a küldés már ütemezve van. Ha újra megpróbálja, nem lesz kétszer ütemezve.',
   'editor.toolbar': 'Üzenet formázása',
   'editor.rule': 'Vízszintes vonal',
   'editor.image': 'Kép beszúrása',
@@ -590,6 +613,10 @@ export const hu: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ez a mappa üres.',
   'drive.loadMoreFailed': 'Nem sikerült további fájlokat betölteni.',
   'drive.footer': 'Válasszon egy fájlt, hogy a Sytue Drive-ra mutató hivatkozásként csatolja.',
+  'drive.footerVault': 'Válasszon egy csatolandó fájlt. A visszafejtés ezen az eszközön történik.',
+  'drive.vaultSignIn': 'Jelentkezzen be újra a Sytue ID-ba a titkosított Drive feloldásához.',
+  'drive.vaultPending':
+    'A Drive-ja még átáll a végponttól végpontig tartó titkosításra. A befejezéshez nyissa meg a Sytue Drive-ban.',
   'scheduled.title': 'Ütemezett küldések',
   'scheduled.loading': 'Ütemezett küldések betöltése',
   'scheduled.loadError': 'Nem sikerült betölteni az ütemezett küldéseket.',
@@ -603,6 +630,41 @@ export const hu: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'A törléshez már késő; az üzenet elment',
   'scheduled.timeUpdated': 'Időpont frissítve',
   'scheduled.rescheduleGone': 'Az átütemezéshez már késő; az üzenet elment',
+  'scheduled.skippedTitle': 'Nem mennek el',
+  'scheduled.skippedTraspaso':
+    'Nem ment el: törlődött, amikor a levelei átkerültek a széfbe, vagy amikor a széfet kiürítették. Ha még szükség van rá, írja meg újra.',
+  'scheduled.skippedDudoso':
+    'Lehet, hogy elment. Mielőtt újra megírná, nézze meg az elküldött üzenetek között.',
+  'scheduled.skippedCancelando':
+    'Törlés folyamatban: innen nem megy el, és törlődik, amint a küldőkiszolgáló válaszol.',
+  'scheduled.skippedNoVale': 'Innen nem küldhető el.',
+  'scheduled.skippedSalio': 'Elment, mielőtt törölni lehetett volna. Nem kell újra megírnia.',
+  'scheduled.skippedDiscard': 'Eltávolítás a listáról',
+  'scheduled.skippedDiscardError': 'Nem sikerült eltávolítani a listáról. Próbálja újra később.',
+  'scheduled.skippedNotice': 'Az Ütemezett küldések között van mit ellenőrizni.',
+  'scheduled.skippedView': 'Megtekintés',
+  'scheduled.retainedTitle': 'A szerverről, el nem küldve',
+  'scheduled.retainedBody':
+    'Ezek a szerver várólistáján voltak, amikor a levelei átkerültek a széfbe, és maguktól nem mennek el.',
+  'scheduled.retainedSend': 'Küldés',
+  'scheduled.retainedConfirmNow': 'Most elmegy.',
+  'scheduled.retainedConfirmAt': 'Elmegy: {date}.',
+  'scheduled.retainedQueued': 'Kész: a tervezett időben elmegy.',
+  'scheduled.retainedAlready':
+    'A küldését már kérték, innen vagy egy másik eszközről, és újra nem kérhető.',
+  'scheduled.retainedError': 'Nem sikerült elküldeni. Próbálja újra később.',
+  'scheduled.retainedNoLlego':
+    'Nem jutott el a címzettekhez, bár az elküldött üzenetek között van, és újra nem próbálkozunk vele. Ha még szükség van rá, írja meg újra.',
+  'scheduled.retainedDudoso':
+    'Nem tudni, eljutott-e a címzettekhez: attól, hogy az elküldött üzenetek között van, még nem biztos, hogy elment. Ha kell, kérdezze meg őket, mielőtt újra megírná.',
+  'scheduled.retainedDiscardStarted':
+    'A küldését már kérték, ezért nem távolítható el. Ha még szerepel a fenti listában, ott törölje.',
+  'scheduled.retainedPending':
+    'A küldését kérték, de még nem sikerült megerősíteni. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése. A fenti listában látja, és ott törölheti is.',
+  'scheduled.retainedRemoved':
+    'Egy másik eszközön eltávolították vagy törölték, és nem megy el. Ha még szükség van rá, írja meg újra.',
+  'scheduled.retainedRemovedDraft':
+    'Egy másik eszközön eltávolították vagy törölték, és nem megy el. A Piszkozatok között megtalálja, ha még szüksége van rá.',
   'labels.title': 'Címkék',
   'labels.whatTitle': 'Mi a címke',
   'labels.whatBody':

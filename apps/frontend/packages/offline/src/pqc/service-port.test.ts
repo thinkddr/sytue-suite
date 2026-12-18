@@ -745,3 +745,40 @@ test('Contacts source counts actual streamed bytes against its 8 MiB limit', asy
   expect(offset).toBeLessThanOrEqual(8 << 20);
   await host.close();
 });
+test('el receptor de correo puede inspeccionar una entrega, y solo eso de más', () => {
+  // ingress.Worker inspecciona cada entrega nueva ANTES de reclamarla. Mientras esta
+  // operación faltó en la lista, la web la rechazaba y no entraba ningún correo.
+  expect(privateServiceRoute('mail.ingress.inspect')).toEqual([
+    'POST',
+    '/private-storage/ingress/inspect',
+  ]);
+  expect(() => privateServiceRoute('mail.ingress.inspect', ['task'])).toThrow();
+  expect(() => privateServiceRoute('mail.ingress.inspect', [], 'drive')).toThrow();
+  for (const fuera of [
+    'mail.ingress.handoff/body',
+    'mail.ingress.handoff',
+    'mail.ingress.claim',
+    'mail.ingress.inspect.other',
+    'drive.ingress.inspect',
+  ])
+    expect(() => privateServiceRoute(fuera)).toThrow();
+});
+test('Mail pregunta qué envíos de la captura no estaban terminados, con la época y nada más', () => {
+  // Sin esta operación, el núcleo leía en cada sesión los metadatos de todos los envíos
+  // del historial para saber cuáles enseñar en «Del servidor, sin enviar».
+  // VISTO EN ROJO (2026-12-13), sin la operación en la lista: «service_port_rejected».
+  const epoch = '11111111-1111-4111-8111-111111111111';
+  expect(privateServiceRoute('mail.source.unfinished', [epoch])).toEqual([
+    'GET',
+    '/private-storage/migration/' + epoch + '/unfinished-outbound',
+  ]);
+  expect(() => privateServiceRoute('mail.source.unfinished')).toThrow();
+  expect(() => privateServiceRoute('mail.source.unfinished', [epoch, 'otro'])).toThrow();
+  expect(() => privateServiceRoute('mail.source.unfinished', ['no-es-una-época'])).toThrow();
+  expect(() =>
+    privateServiceRoute('mail.source.unfinished', ['00000000-0000-0000-0000-000000000000']),
+  ).toThrow();
+  for (const product of ['notes', 'calendar', 'contacts'] as const)
+    expect(() => privateServiceRoute('mail.source.unfinished', [epoch], product)).toThrow();
+  expect(() => privateServiceRoute('notes.source.unfinished', [epoch], 'notes')).toThrow();
+});

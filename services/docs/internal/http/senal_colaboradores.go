@@ -6,6 +6,7 @@ package http
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -36,8 +37,9 @@ import (
 // señal de cambios. En memoria y por réplica, como hubnotify.UnaVez.
 const VentanaEnVivo = time.Minute
 
-// quienesVenDocumento son el propietario del documento y las personas con un permiso
-// sobre él. Ni grupos, ni toda la organización, ni enlaces: no se avisan uno a uno.
+// quienesVenDocumento son el propietario del documento y quienes tienen un permiso sobre
+// él, como destinatarios de la señal (destinoDeLaSenal). Los enlaces no: quien entra por
+// uno no tiene sesión que avisar.
 func (h *Handler) quienesVenDocumento(ctx context.Context, id string) (*domain.Document, []string, error) {
 	doc, err := h.store.GetDocument(ctx, id)
 	if err != nil {
@@ -49,11 +51,38 @@ func (h *Handler) quienesVenDocumento(ctx context.Context, id string) (*domain.D
 	}
 	quienes := []string{doc.OwnerSub}
 	for _, p := range perms {
-		if p.PrincipalKind == domain.PrincipalUser && p.PrincipalID != "" {
-			quienes = append(quienes, p.PrincipalID)
+		if d := destinoDeLaSenal(p, doc.Tenant); d != "" && !slices.Contains(quienes, d) {
+			quienes = append(quienes, d)
 		}
 	}
 	return doc, quienes, nil
+}
+
+// destinoDeLaSenal es a quién llega la señal por un permiso del documento de `tenant`: a
+// la persona; a un grupo y a toda la organización, como destinatarios colectivos que el
+// Hub reparte entre sus sesiones, porque aquí no se sabe quiénes son. Hasta el
+// 2026-12-05 esos no la recibían. Un permiso de grupo se compara en Docs con los ROLES
+// del token y con `org/<tenant>` (subjectFrom), así que la señal va a los mismos:
+// hubnotify.AlRol, o toda la organización.
+func destinoDeLaSenal(p domain.Permission, tenant string) string {
+	switch p.PrincipalKind {
+	case domain.PrincipalUser:
+		return p.PrincipalID
+	case domain.PrincipalGroup:
+		if p.PrincipalID == "org/"+tenant {
+			return hubnotify.ATodaLaOrganizacion
+		}
+		if p.PrincipalID != "" {
+			return hubnotify.AlRol(p.PrincipalID)
+		}
+	case domain.PrincipalTenant:
+		if p.PrincipalID == tenant {
+			return hubnotify.ATodaLaOrganizacion
+		}
+	case domain.PrincipalPublic:
+		// Quien entra por un enlace no tiene sesión que avisar.
+	}
+	return ""
 }
 
 // conQuienesVen es el middleware de `/documents/{id}`: en una escritura con señal, suma

@@ -175,6 +175,11 @@ const SELECTOR_VIVOS = ITEMS.map((s) => `${s}:not([disabled])`).join(',');
 /** Texto comparable para «escribir para saltar»: sin mayúsculas ni tildes («e» encuentra «Español»). */
 const plano = (s: string): string => plegar(s).trim();
 
+/** ¿Trae la clase del desplegable un ancho propio (`w-…`, `flex-1`, `grow`, `basis-…`)? */
+const conAncho = (cls: unknown): boolean =>
+  typeof cls === 'string' &&
+  cls.split(/\s+/).some((c) => /^(?:w-|basis-)|^(?:flex-1|flex-auto|grow)$/.test(c));
+
 export function Dropdown({
   trigger,
   children,
@@ -504,8 +509,19 @@ export function Dropdown({
           medía siempre el rótulo entero y el «Gespeichert» de la cabecera de Docus
           empujaba «Teilen» 12 px fuera de un teléfono de 320 (barrido móvil). Sin
           `class` que lo permita no cambia nada: la capa de fuera sigue midiendo el
-          contenido. */}
-      <div ref={triggerRef} class={trigger ? 'inline-flex min-w-0' : 'contents'}>
+          contenido.
+
+          `grow`, y solo si quien lo usa le da un ANCHO al desplegable (`w-…`, `flex-1`,
+          `grow`, `basis-…`): entonces esta capa lo llena y un disparador `w-full` mide
+          lo que el desplegable. Sin él, el `w-full` del botón se resolvía contra una
+          caja a la medida de su rótulo y no estiraba nada: el selector de vista de
+          Bases lo salvaba con `[&>div:first-child]:w-full`. Sin ancho pedido no crece:
+          el panel se ancla a esta capa, y dentro de una columna que la estire se iría
+          al canto de la columna en vez de al del botón. */}
+      <div
+        ref={triggerRef}
+        class={trigger ? cx('inline-flex min-w-0', conAncho(cls) && 'grow') : 'contents'}
+      >
         {trigger?.({
           onClick: () => (controlado ? cerrar() : setOpen((v) => !v)),
           'aria-expanded': open,

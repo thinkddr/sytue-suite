@@ -88,6 +88,7 @@ export const bg: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Известия от {app} по вид',
   'inbox.prefsKindCritical': 'Винаги включени: изискват действие от вас',
   'inbox.prefsKind.messages': 'Нови имейли',
+  'inbox.prefsKind.heldMail': 'Поща, задържана до преместването в трезора',
   'inbox.prefsKind.directMessages': 'Директни съобщения',
   'inbox.prefsKind.mentions': 'Споменавания',
   'inbox.prefsKind.invitations': 'Покани',
@@ -230,6 +231,9 @@ export const bg: AppCatalog<typeof en> = {
     'Създава парола за приложение само за тази програма, копира я и ви я показва веднъж.',
   'devices.oneClick.failTitle': 'Паролата за приложение не можа да бъде създадена',
   'devices.oneClick.failBody': 'Опитайте отново след малко. Можете да създадете и в „Моят акаунт“.',
+  'devices.reauth.body':
+    'Това създава нова парола за приложение, което е възможно само в рамките на пет минути след влизане. Влезте отново и опитайте пак.',
+  'devices.reauth.action': 'Влезте отново',
   'devices.oneClick.onceTitle': 'Копирано. Показва се само този път',
   'devices.oneClick.onceBody':
     'Поставете я там, където програмата поиска паролата. Ако я загубите, отменете я в „Моят акаунт“ и създайте нова.',
@@ -723,7 +727,7 @@ export const bg: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Код или ключ за сигурност освен паролата държи другите навън.',
   'firstSteps.recovery.title': 'Добавете начин за възстановяване на профила',
   'firstSteps.recovery.body':
-    'Друг имейл или мобилен номер, за да влезете отново, ако забравите паролата.',
+    'Ключ за достъп или имейл извън Sytue, за да влезете отново, ако забравите паролата.',
   'firstSteps.photo.title': 'Добавете снимка на профила',
   'firstSteps.photo.body': 'За да ви разпознават колегите в пощата, чатовете и срещите.',
   'firstSteps.install.title': 'Инсталирайте Sytue One',
@@ -747,6 +751,8 @@ export const bg: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} не отговори, така че може да липсват резултати. Опитайте отново след малко.',
   'search.partialJoin': ' и ',
+  'recent.onDevice':
+    'Не се показва тук: {sources}. Активността е шифрована на вашите устройства; вижте я в съответното приложение.',
   'search.showing': 'Показани са {count} от {total} резултата.',
   'search.loadMore': 'Зареди още резултати',
   'search.loadMoreFailed': 'Не можаха да се заредят още резултати. Опитайте отново.',

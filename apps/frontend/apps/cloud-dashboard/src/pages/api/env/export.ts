@@ -7,6 +7,7 @@
  * la auditoría las impone el control-plane.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth.js';
 import { streamEnvExport } from '../../../lib/cloud.js';
 
@@ -14,7 +15,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const project = url.searchParams.get('project')?.trim();

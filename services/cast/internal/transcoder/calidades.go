@@ -104,10 +104,17 @@ func (w *trabajador) procesarCalidades(ctx context.Context, t tenancy.Tenant, v 
 		return resultado{}, err
 	}
 
+	// Lo medido sin las conversiones: la store les suma lo que ocupen las que
+	// estén listas al terminar, que pueden cambiar mientras este trabajo se cuece.
 	total, err := w.objetos.SizePrefix(ctx, t, pref)
 	if err != nil {
 		return resultado{}, fmt.Errorf("medir lo que ocupa: %w", err)
 	}
+	conversiones, err := w.objetos.SizePrefix(ctx, t, pref+media.PrefijoConversiones)
+	if err != nil {
+		return resultado{}, fmt.Errorf("medir las conversiones: %w", err)
+	}
+	total -= conversiones
 	est := store.Estado{BytesTotal: ptr(max(total, v.BytesOriginal))}
 	conWebM(&est, v, p.objetivo)
 	if p.conHLS {

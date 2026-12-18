@@ -69,10 +69,22 @@ func (h storageAuthorityHandlers) get(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.svc.MatrixStorageAuthority(r.Context(), scope.Subject, scope.Product)
 	if err != nil {
-		httpx.Fail(w, r, authorityHTTPError(err))
+		httpx.Fail(w, r, autoridadLeidaHTTPError(err))
 		return
 	}
 	httpx.JSON(w, r, http.StatusOK, result)
+}
+
+// autoridadLeidaHTTPError es authorityHTTPError al LEER la autoridad, con «sin
+// acceso» aparte: Sytue ID no da la cuenta por activa en una organización activa,
+// o hay una fusión de cuentas en curso. Con código propio, el cliente lo explica en
+// vez de quedarse dudando con «Reintentar». El espejo de Matrix denegado ya no
+// llega aquí en el correo de la bóveda (store/autoridad_sin_espejo.go).
+func autoridadLeidaHTTPError(err error) error {
+	if errors.Is(err, domain.ErrForbidden) {
+		return httpx.ErrForbidden.WithCode("storage_access_denied").WithMessage("This account has no access to its private storage in this organization right now.")
+	}
+	return authorityHTTPError(err)
 }
 
 func (h storageAuthorityHandlers) challenge(w http.ResponseWriter, r *http.Request) {

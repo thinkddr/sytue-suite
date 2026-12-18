@@ -65,7 +65,12 @@ import {
   moverFocoEnRejilla,
 } from '@sytue/ui';
 import { thumbable } from '../lib/miniaturas';
-import type { DriveResource, ShareLink as ShareLinkSdk, TrashItem } from '@sytue/api-clients';
+import type {
+  DriveResource,
+  ServerItem,
+  ShareLink as ShareLinkSdk,
+  TrashItem,
+} from '@sytue/api-clients';
 
 /**
  * Una compartición tal y como la sirve el BFF: la del SDK más el correo (y el
@@ -74,7 +79,10 @@ import type { DriveResource, ShareLink as ShareLinkSdk, TrashItem } from '@sytue
  * quien mira la lista para decidir si eso sigue teniendo sentido.
  */
 type ShareLink = ShareLinkSdk & { email?: string; name?: string };
+/** Una entrada de «Lo que sigue en el servidor» como la sirve el BFF: sus shares con cara. */
+export type ServidorItem = Omit<ServerItem, 'shares'> & { shares: ShareLink[] };
 import { FranjaPeticion, openInApp, inNativeShell } from '@sytue/shell';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import { appUrl, orgActual } from '@sytue/config';
 import { useConnectivity } from '@sytue/offline/preact';
 import { formatDate as formatDateI18n, intlTag, translate, type Locale } from '@sytue/i18n';
@@ -237,7 +245,7 @@ async function presignedUpload(
   }
 }
 
-const drive = {
+export const drive = {
   /**
    * Página de una carpeta: carpetas completas + primera tanda de ficheros ya
    * ordenados por el servicio (carpetas primero, luego `orden`; por defecto el
@@ -455,6 +463,8 @@ const drive = {
       `/api/shared-upload?id=${encodeURIComponent(id)}&subpath=${encodeURIComponent(subpath)}&name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || '')}`,
       { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: file },
     ),
+  // «Lo que sigue en el servidor» de quien ya está en la bóveda (ServidorPropio.tsx).
+  serverItems: () => bffJson<{ items: ServidorItem[] }>('/api/server-items').then((r) => r.items),
 };
 
 export type DriveBrowserAPI = typeof drive;
@@ -485,12 +495,12 @@ function sharedContentHref(rootId: string, subpath: string, inline = false): str
  * `formatNumber`) en vez de un `toFixed` fijo. Las unidades (B, KB, MB…) son
  * símbolos y NO se traducen.
  */
-function formatSize(locale: Locale, bytes?: number): string {
+export function formatSize(locale: Locale, bytes?: number): string {
   return bytes === undefined ? '—' : formatBytes(locale, bytes);
 }
 
 /** Fecha corta de modificación, en el formato del idioma activo. */
-function formatDate(locale: Locale, iso?: string): string {
+export function formatDate(locale: Locale, iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -2186,7 +2196,7 @@ export function FileBrowser() {
             de la barra de subida). pointer-events-none: el drop llega al contenedor. */}
         {dragging ? (
           <div
-            class="border-primary bg-bg/90 pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+            class="border-primary bg-bg pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
             aria-hidden="true"
           >
             <div class="text-text flex flex-col items-center gap-2">
@@ -2693,7 +2703,7 @@ interface RowActions {
   onToggleSelect?: ((item: DriveResource, index: number, shift: boolean) => void) | undefined;
 }
 
-function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: number }) {
+export function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: number }) {
   // Tile cuadrado por tipo (estilo Drive/Dropbox), todo por roles de tema —nunca
   // HEX crudos—: carpeta con tinte de marca; archivo con distintivo de extension
   // (o glyph de lineas si no tiene) sobre tile neutro. El tamaño escala el glyph.
@@ -2743,7 +2753,10 @@ function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: num
  */
 function GridPreview({ item, t }: { item: DriveResource; t: T }) {
   const [failed, setFailed] = useState(false);
-  if (item.id && thumbable(item) && !failed) {
+  // En la bóveda (ADR 0086) el servicio no tiene los ficheros: no hay miniatura que
+  // pedirle, y pedirla filtraría el id de una foto privada en un 404. Su tesela de tipo.
+  const privado = useOptionalPrivateDrive();
+  if (!privado && item.id && thumbable(item) && !failed) {
     return (
       <div class="bg-surface-sunken aspect-[4/3] w-full overflow-hidden">
         <img
@@ -3165,13 +3178,18 @@ function ActionsMenu({
  */
 export function MoveDialog({
   item,
+  items,
   onClose,
   onMoved,
 }: {
   item: DriveResource;
+  /** Varios a la vez (la selección del Drive de la bóveda, que no tiene el lote del
+   *  servicio): se mueven de uno en uno y se cuenta lo que no pudo. `item` es el primero. */
+  items?: readonly DriveResource[] | undefined;
   onClose: () => void;
   onMoved: () => void;
 }) {
+  const varios = items && items.length > 1 ? items : null;
   const privateData = useOptionalPrivateDrive();
   const service = privateData?.api ?? drive;
   const toast = useToast();
@@ -3181,6 +3199,8 @@ export function MoveDialog({
   const [loadError, setLoadError] = useState(false);
   const [moving, setMoving] = useState(false);
 
+  // Lo que se mueve no puede ser su propio destino.
+  const movidos = useMemo(() => new Set((varios ?? [item]).map((it) => it.path)), [varios, item]);
   const loadDest = useCallback(
     async (target: string) => {
       setFolders(null);
@@ -3191,7 +3211,7 @@ export function MoveDialog({
         const res = await service.list(target);
         setFolders(
           res.items
-            .filter((it) => it.isDirectory && it.path !== item.path)
+            .filter((it) => it.isDirectory && !movidos.has(it.path))
             // Se ordena con el idioma del usuario, no con uno fijo: la ñ, los
             // acentos y la ö no se colocan igual en las cinco lenguas.
             .sort((a, b) => a.name.localeCompare(b.name, intlTag(locale))),
@@ -3200,35 +3220,61 @@ export function MoveDialog({
         setLoadError(true);
       }
     },
-    [service, item.path, locale],
+    [service, movidos, locale],
   );
 
   useEffect(() => {
     void loadDest(dest);
   }, [dest, loadDest]);
 
-  // Carpeta actual del recurso: mover ahí es un no-op, se deshabilita.
-  const currentParent = '/' + item.path.split('/').filter(Boolean).slice(0, -1).join('/');
-  const noop = dest === currentParent;
+  // Carpeta actual del recurso: mover ahí es un no-op, se deshabilita. Con varios, si
+  // TODOS viven ya en ella.
+  const padreDe = (ruta: string) => '/' + ruta.split('/').filter(Boolean).slice(0, -1).join('/');
+  const destinoDe = (it: DriveResource) =>
+    privateData ? (dest === '/' ? '/' + it.name : dest + '/' + it.name) : dest;
+  const noop = (varios ?? [item]).every((it) => padreDe(it.path) === dest);
 
   const onConfirm = async () => {
     if (noop || moving) return;
     setMoving(true);
-    try {
-      await service.move(
-        item.path,
-        privateData ? (dest === '/' ? '/' + item.name : dest + '/' + item.name) : dest,
+    if (varios) {
+      // De uno en uno: en la bóveda cada movimiento reescribe el mismo árbol cifrado.
+      const pendientes = varios.filter((it) => padreDe(it.path) !== dest);
+      const { hechos, fallidos, errores } = await enTandas(
+        pendientes,
+        (it) => service.move(it.path, destinoDe(it)),
+        1,
       );
+      // Con la bóveda, una fusión en curso no deja mover: se dice como la puerta, sin
+      // rojo (`avisoDeFallo`); lo que no se movió sigue donde estaba. Si empezó a mitad
+      // del lote, debajo va cuántos sí se movieron: sin eso parecía que no se movió nada.
+      toast.notify(
+        fallidos.length === 0
+          ? { tone: 'success', title: t('files.batch.moveDone', { count: pendientes.length }) }
+          : avisoDeFallo(
+              errores[0],
+              locale,
+              { tone: 'danger', title: t('files.batch.moveFailed') },
+              hechos.length > 0 ? t('files.batch.moveDone', { count: hechos.length }) : undefined,
+            ),
+      );
+      onMoved();
+      return;
+    }
+    try {
+      await service.move(item.path, destinoDe(item));
       toast.notify({ tone: 'success', title: t('move.done', { name: item.name }) });
       onMoved();
     } catch (e) {
-      toast.notify({
-        tone: 'danger',
-        title:
-          e instanceof BffError && e.status === 409
-            ? t('move.conflict', { name: item.name })
-            : t('move.failed'),
-      });
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title:
+            e instanceof BffError && e.status === 409
+              ? t('move.conflict', { name: item.name })
+              : t('move.failed'),
+        }),
+      );
       setMoving(false);
     }
   };
@@ -3239,7 +3285,11 @@ export function MoveDialog({
     <Modal
       open
       onClose={onClose}
-      title={t('move.title', { name: item.name })}
+      title={
+        varios
+          ? t('files.batch.moveTitle', { count: varios.length })
+          : t('move.title', { name: item.name })
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={moving}>
@@ -3343,7 +3393,7 @@ export function MoveDialog({
       </div>
       <p class="text-text-subtle mt-2 text-sm">
         {noop
-          ? t('move.noop')
+          ? t(varios ? 'files.batch.here' : 'move.noop')
           : t('move.destination', { path: dest === '/' ? t('nav.myDrive') : dest })}
       </p>
     </Modal>
@@ -4243,9 +4293,8 @@ function ShareDialog({ item, onClose }: { item: DriveResource; onClose: () => vo
                 </span>
               </span>
               <Button
-                variant="ghost"
+                variant="danger-ghost"
                 size="sm"
-                class="text-danger-text"
                 loading={revoking === s.id}
                 disabled={revoking !== null && revoking !== s.id}
                 onClick={() => void onRevoke(s)}
@@ -4713,6 +4762,9 @@ function Cabecera({
   );
 }
 
+/** Una fila de la lista: un elemento con su índice, o el rótulo de un tramo. */
+type FilaDeLista = { item: DriveResource; indice: number } | { tramo: string };
+
 /**
  * FileList — vista lista VIRTUALIZADA (VirtualList de @sytue/ui): con decenas
  * de miles de ficheros solo se pintan las filas visibles + overscan. Cabecera
@@ -4753,10 +4805,15 @@ export function FileList({
   onToggleAll,
   orden,
   onOrdenar,
+  tramos,
 }: RowActions & {
   /** Con `onOrdenar`, las cabeceras son botones que ordenan y anuncian `aria-sort`. */
   orden?: Orden | undefined;
   onOrdenar?: ((campo: CampoOrden) => void) | undefined;
+  /** Rótulos de tramo dentro de la lista (los días de «Recientes»): `desde` es el índice
+   *  del primer elemento de cada uno. Son filas que separan (`isSeparator`): no cuentan
+   *  en el «3 de 120» que anuncia cada fila. */
+  tramos?: readonly { titulo: string; desde: number }[] | undefined;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -4767,9 +4824,44 @@ export function FileList({
   onToggleAll?: (() => void) | undefined;
 }) {
   const { t } = useDriveT();
+  // Las filas de la lista virtual: cada elemento con su índice y, delante del primero de
+  // cada tramo, su rótulo. Sin tramos, una fila por elemento, como siempre.
+  const filas = useMemo<FilaDeLista[]>(() => {
+    const titulos = new Map(tramos?.map((x) => [x.desde, x.titulo]));
+    const out: FilaDeLista[] = [];
+    items.forEach((item, indice) => {
+      const titulo = titulos.get(indice);
+      if (titulo) out.push({ tramo: titulo });
+      out.push({ item, indice });
+    });
+    return out;
+  }, [items, tramos]);
+  // De índice de elemento a índice de fila (con rótulos delante, ya no son el mismo).
+  const filaDe = useMemo(() => {
+    const out: number[] = [];
+    filas.forEach((f, i) => {
+      if ('item' in f) out.push(i);
+    });
+    return out;
+  }, [filas]);
+  const esRotulo = useCallback(
+    (i: number) => {
+      const f = filas[i];
+      return !!f && 'tramo' in f;
+    },
+    [filas],
+  );
+  const separa = tramos?.length ? esRotulo : undefined;
+  const estimar = useCallback((i: number) => (esRotulo(i) ? 40 : 53), [esRotulo]);
   // Clave estable por fila (la ruta): la caché de medición del virtualizador
   // sobrevive a inserciones/borrados sin saltos de scroll.
-  const getKey = useMemo(() => (i: number) => items[i]?.path ?? i, [items]);
+  const getKey = useMemo(
+    () => (i: number) => {
+      const f = filas[i];
+      return f ? ('item' in f ? f.item.path : `tramo:${f.tramo}`) : i;
+    },
+    [filas],
+  );
   // Las flechas necesitan el handle aunque quien pinta la lista no lo pida.
   const handlePropio = useRef<VirtualListHandle>(null);
   const handle = listaRef ?? handlePropio;
@@ -4781,14 +4873,45 @@ export function FileList({
       e,
       index,
       items.length,
-      (i) => handle.current?.scrollToIndex(i, { align: 'auto' }),
+      (i) => handle.current?.scrollToIndex(filaDe[i] ?? i, { align: 'auto' }),
       (i) => lista?.querySelector<HTMLElement>(`[data-drive-fila="${i}"]`) ?? null,
     );
   };
+  // La fila de un elemento: `index` es su sitio entre los ELEMENTOS (el de la casilla,
+  // el del rango con Mayús y el de las flechas), no entre las filas con rótulos.
+  const filaDeElemento = (item: DriveResource, index: number) => (
+    <FileRow
+      item={item}
+      index={index}
+      onOpen={onOpen}
+      onDownload={onDownload}
+      folderDownload={folderDownload}
+      showLocation={showLocation}
+      onShowInFolder={onShowInFolder}
+      onShare={onShare}
+      onRename={onRename}
+      onMove={onMove}
+      onCopy={onCopy}
+      onDelete={onDelete}
+      onVersions={onVersions}
+      onDetails={onDetails}
+      onOrganizePdf={onOrganizePdf}
+      onLabel={onLabel}
+      onResumen={onResumen}
+      favoriteIds={favoriteIds}
+      onToggleFavorite={onToggleFavorite}
+      selectedIds={selectedIds}
+      selectionActive={selectionActive}
+      onToggleSelect={onToggleSelect}
+      onDragItem={onDragItem}
+      onDropOnFolder={onDropOnFolder}
+      onMoverFoco={moverFoco}
+    />
+  );
   return (
     <>
-      {/* El fondo de la hoja (no bg-surface): se funde con ella en claro, en oscuro y
-          sobre papel, donde la hoja es blanca y el lienzo gris (ADR 0080). Los
+      {/* El fondo de la hoja (no bg-surface ni bg-bg): se funde con ella también donde
+          la hoja no es el lienzo —el traslúcido con el cromo de color (ADR 0092)—. Los
           rótulos de columna ordenan (botones con aria-sort) salvo en búsqueda; la casilla «seleccionar
           todo» es un control real (fuera del aria-hidden). */}
       <div class="sytue-overline text-text-subtle mx-3 flex shrink-0 items-center gap-3 bg-[var(--sytue-sheet-bg)] px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)]">
@@ -4819,8 +4942,11 @@ export function FileList({
         <span aria-hidden="true" class="w-8 shrink-0" />
       </div>
       <VirtualList
-        items={items}
-        estimateSize={53} /* py-2 (16) + icono 36 + hairline 1; la real se mide */
+        items={filas}
+        // py-2 (16) + icono 36 + hairline 1; un rótulo, pt-4 + su línea + pb-1.5. La real
+        // se mide.
+        estimateSize={estimar}
+        {...(separa ? { isSeparator: separa } : {})}
         data-drive-scroll
         getItemKey={getKey}
         handleRef={handle}
@@ -4831,35 +4957,14 @@ export function FileList({
           const el = e.currentTarget;
           if (hasMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 600) onLoadMore();
         }}
-        renderItem={(item, index) => (
-          <FileRow
-            item={item}
-            index={index}
-            onOpen={onOpen}
-            onDownload={onDownload}
-            folderDownload={folderDownload}
-            showLocation={showLocation}
-            onShowInFolder={onShowInFolder}
-            onShare={onShare}
-            onRename={onRename}
-            onMove={onMove}
-            onCopy={onCopy}
-            onDelete={onDelete}
-            onVersions={onVersions}
-            onDetails={onDetails}
-            onOrganizePdf={onOrganizePdf}
-            onLabel={onLabel}
-            onResumen={onResumen}
-            favoriteIds={favoriteIds}
-            onToggleFavorite={onToggleFavorite}
-            selectedIds={selectedIds}
-            selectionActive={selectionActive}
-            onToggleSelect={onToggleSelect}
-            onDragItem={onDragItem}
-            onDropOnFolder={onDropOnFolder}
-            onMoverFoco={moverFoco}
-          />
-        )}
+        renderItem={(fila) =>
+          'tramo' in fila ? (
+            // El rótulo de los días de «Recientes»: el mismo que el de la vista plana.
+            <h2 class="sytue-overline text-text-subtle px-3 pt-4 pb-1.5">{fila.tramo}</h2>
+          ) : (
+            filaDeElemento(fila.item, fila.indice)
+          )
+        }
       />
       {loadingMore ? (
         <div
@@ -5054,7 +5159,7 @@ function FileGridSkeleton() {
 }
 
 /** Placeholder de carga con la geometria de la lista (evita salto de layout). */
-function FileListSkeleton() {
+export function FileListSkeleton() {
   const { t } = useDriveT();
   return (
     <SkeletonRows
@@ -5082,7 +5187,7 @@ function FileListSkeleton() {
   );
 }
 
-function FileGrid({
+export function FileGrid({
   items,
   onOpen,
   onDownload,
@@ -5344,14 +5449,17 @@ export function TrashView() {
       toast.notify({ tone: 'success', title: t('trash.restored', { name: it.name }) });
       await load();
     } catch (e) {
-      // 409: ya existe un recurso con ese nombre en la carpeta de destino.
-      toast.notify({
-        tone: 'danger',
-        title:
-          (e instanceof BffError && e.status === 409) || privateData?.isConflict(e)
-            ? t('trash.restoreConflict', { name: it.name })
-            : t('trash.restoreFailed'),
-      });
+      // 409: ya existe un recurso con ese nombre en la carpeta de destino. Con la
+      // bóveda, una fusión en curso se dice como la puerta (`avisoDeFallo`).
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title:
+            (e instanceof BffError && e.status === 409) || privateData?.isConflict(e)
+              ? t('trash.restoreConflict', { name: it.name })
+              : t('trash.restoreFailed'),
+        }),
+      );
     } finally {
       setBusy(false);
     }
@@ -5409,13 +5517,15 @@ export function TrashView() {
         level={1}
         icon={<Glyph name="trash" size={18} />}
         title={t('trash.title')}
-        subtitle={t('trash.subtitle')}
+        // El renglón de ayuda, desde `sm:`. En el teléfono su ancho natural no cabe junto
+        // al glifo: bajaba él solo a otra fila, dejaba la papelera suelta arriba y
+        // mandaba «Vaciar papelera» a una tercera. Sin él, la cabecera es una sola fila.
+        subtitle={<span class="max-sm:hidden">{t('trash.subtitle')}</span>}
         actions={
           items && items.length > 0 ? (
             <Button
-              variant="ghost"
+              variant="danger-ghost"
               size="sm"
-              class="text-danger-text"
               disabled={busy || offline}
               leadingIcon={<Glyph name="trash" size={16} />}
               onClick={() => setEmptyAllOpen(true)}
@@ -5476,12 +5586,17 @@ export function TrashView() {
             {items!.map((item) => {
               const purge = privateData ? null : purgePhrase(t, locale, item);
               return (
+                // `flex-wrap` con el nombre en `basis-40`: si los botones no caben junto
+                // a 160 px de nombre, bajan a un segundo renglón (a la derecha) y el
+                // nombre se queda con el ancho entero. En línea siempre, en el teléfono
+                // «Restaurar» y «Eliminar definitivamente» se comían la fila y el nombre
+                // se quedaba en cero: no se sabía qué se estaba restaurando.
                 <li
                   key={item.id}
-                  class="border-border/60 flex items-center gap-3 border-b px-3 py-2"
+                  class="border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2"
                 >
                   <FileIcon resource={trashAsResource(item)} size={36} />
-                  <span class="min-w-0 flex-1">
+                  <span class="min-w-0 flex-1 basis-40">
                     <span class="text-text block truncate font-medium" title={item.name}>
                       {item.name}
                     </span>
@@ -5498,7 +5613,7 @@ export function TrashView() {
                       ) : null}
                     </span>
                   </span>
-                  <span class="flex shrink-0 items-center gap-2">
+                  <span class="ms-auto flex shrink-0 items-center gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -5509,10 +5624,9 @@ export function TrashView() {
                     </Button>
                     {!privateData ? (
                       <Button
-                        variant="ghost"
+                        variant="danger-ghost"
                         size="sm"
                         disabled={busy || offline}
-                        class="text-danger-text"
                         onClick={() => setPendingPurge(item)}
                       >
                         {t('trash.purge')}
@@ -5612,7 +5726,7 @@ const SECTION_META = {
 } as const;
 
 /** CLAVE de catálogo del rótulo de cada tramo de «Recientes». */
-const RECENT_GROUP_TITLE = {
+export const RECENT_GROUP_TITLE = {
   today: 'recent.group.today',
   yesterday: 'recent.group.yesterday',
   thisWeek: 'recent.group.thisWeek',
@@ -5933,7 +6047,7 @@ function PermBadge({ permission, t }: { permission: SharedPermission; t: T }) {
   return (
     <span
       class={cx(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-xs font-medium',
         editor ? 'border-primary/40 text-primary-text' : 'border-border text-text-muted',
       )}
       title={t(editor ? 'shared.perm.editTitle' : 'shared.perm.viewTitle')}

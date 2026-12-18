@@ -4,7 +4,6 @@ package records
 import (
 	"context"
 	"encoding/json"
-	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -32,41 +31,21 @@ func (r *Repository) Selected(kind string) ([]storage.ObjectVersion, error) {
 	if !r.ready {
 		return nil, ErrNotReady
 	}
-	var out []storage.ObjectVersion
-	for _, heads := range r.heads {
-		for _, version := range heads {
-			var header struct{ Kind, Entity string }
-			if kind, entity, ok := r.verified.header(version); ok {
-				header.Kind, header.Entity = kind, entity
-			} else if json.Unmarshal(version.Commit.Metadata, &header) != nil {
-				return nil, ErrSource
-			} else {
-				r.verified.putHeader(version, header.Kind, header.Entity)
-			}
-			if header.Kind == r.cfg.ReceiptKind {
-				continue
-			}
-			if header.Kind != r.cfg.EntityKind {
-				return nil, ErrSource
-			}
-			if header.Entity != kind {
-				continue
-			}
-			if len(heads) != 1 {
-				return nil, ErrConflict
-			}
-			out = append(out, cloneVersion(version))
+	selected, ok := r.selections[kind]
+	if !ok {
+		var err error
+		if selected, err = r.selectLocked(kind); err != nil {
+			return nil, err
 		}
+		if r.selections == nil {
+			r.selections = map[string][]storage.ObjectVersion{}
+		}
+		r.selections[kind] = selected
 	}
-	slices.SortFunc(out, func(a, b storage.ObjectVersion) int {
-		if a.ObjectID < b.ObjectID {
-			return -1
-		}
-		if a.ObjectID > b.ObjectID {
-			return 1
-		}
-		return 0
-	})
+	out := make([]storage.ObjectVersion, len(selected))
+	for i, version := range selected {
+		out[i] = cloneVersion(version)
+	}
 	return out, nil
 }
 

@@ -15,7 +15,7 @@ export const pl: AppCatalog<typeof en> = {
   'checkup.all_good': 'Wszystko w porządku: Twoje konto jest dobrze chronione.',
   'checkup.dos_pasos': 'Weryfikacja dwuetapowa jest wyłączona: samo hasło otwiera konto.',
   'checkup.recuperacion':
-    'Brak e-maila i telefonu do odzyskiwania: po utracie dostępu nie będzie drogi powrotu.',
+    'Bez klucza dostępu ani e-maila do odzyskiwania konta spoza Sytue zapomniane hasło może cię zostawić za drzwiami: skrzynka w Sytue nie otworzy się bez zalogowania. Dodaj jedno z nich; kluczem dostępu logujesz się bez hasła.',
   'checkup.sesiones': 'Sesje otwarte na innych urządzeniach: {count}',
   'checkup.contrasenas_app': 'Hasła aplikacji nieużywane od 90 dni: {count}',
   'checkup.dispositivos': 'Zaufane urządzenia niewidziane od 90 dni: {count}',
@@ -82,6 +82,30 @@ export const pl: AppCatalog<typeof en> = {
     'Twój zapisany podpis zostanie usunięty. Dokumenty już podpisane go zachowają; następnym razem przy podpisie odręcznym trzeba będzie narysować go od nowa.',
   'security.title': 'Bezpieczeństwo',
   'security.failed': 'Coś poszło nie tak. Spróbuj ponownie.',
+  'security.too_many': 'Zbyt wiele prób. Odczekaj kilka minut i spróbuj ponownie.',
+  'security.password.not_valid':
+    'Nowe hasło nie spełnia wymagań. Sprawdź listę i spróbuj ponownie.',
+  'security.mfa.not_verified': 'Kod lub hasło są nieprawidłowe.',
+  'security.mfa.already_on':
+    'Aplikacja uwierzytelniająca jest już włączona. Wyłącz ją, zanim skonfigurujesz ją ponownie.',
+  'security.mfa.code_wrong':
+    'Ten kod jest nieprawidłowy. Sprawdź zegar na urządzeniu i spróbuj ponownie.',
+  'security.mfa.no_setup': 'Żadna konfiguracja nie jest w toku. Zacznij od nowa.',
+  'security.mfa.not_on': 'Aplikacja uwierzytelniająca nie jest włączona.',
+  'security.session_expired': 'Sesja wygasła. Zaloguj się ponownie, aby kontynuować.',
+  'security.passkeys.only_way_in':
+    'Twoje konto nie ma hasła, więc ten klucz dostępu to jedyny sposób logowania. Zanim go usuniesz, dodaj kolejny klucz dostępu.',
+  'security.mfa.required_by_org':
+    'Twoja organizacja wymaga weryfikacji dwuetapowej, więc zawsze musi zostać sposób, by ją przejść: aplikacja uwierzytelniająca albo klucz dostępu.',
+  'security.passkeys.last_unlocks':
+    'Jeśli to ten klucz otwiera Twoje zaszyfrowane dane, przestaną się one otwierać na urządzeniach, na których nie są już otwarte.',
+  'security.passkeys.remove_last_confirm':
+    'Nie będzie już można logować się za pomocą {name}. To Twój ostatni klucz dostępu i nie używasz aplikacji uwierzytelniającej, więc weryfikacja dwuetapowa zostanie wyłączona, a do otwarcia konta znów wystarczy samo hasło.',
+  'security.mfa.passkeys_off_hint':
+    'Aby ją wyłączyć, usuń poniżej swoje klucze dostępu. Bez żadnego do otwarcia konta znów wystarczy samo hasło.',
+  'security.mfa.disable_app_title': 'Usunąć aplikację uwierzytelniającą?',
+  'security.mfa.disable_warning_passkeys':
+    'Kody odzyskiwania przestaną działać. Weryfikacja dwuetapowa pozostaje włączona dzięki Twoim kluczom dostępu. Do czynności wymagających potwierdzenia, że to Ty, takich jak usunięcie konta, potrzebny będzie klucz, który prosi o PIN, odcisk palca lub twarz.',
   'security.password.title': 'Hasło',
   'security.password.warning': 'Zmiana wylogowuje Cię wszędzie, także tutaj.',
   'security.password.current': 'Bieżące hasło',
@@ -105,6 +129,8 @@ export const pl: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Ta czynność wymaga weryfikacji dwuetapowej. Skonfiguruj ją poniżej, a następnie zaloguj się ponownie.',
   'security.mfa.on': 'Włączona. Przy logowaniu prosimy o kod.',
+  'security.mfa.on_passkeys':
+    'Włączona za pomocą Twoich kluczy dostępu. Możesz też skonfigurować aplikację uwierzytelniającą.',
   'security.mfa.enable': 'Skonfiguruj',
   'security.mfa.scan': 'Zeskanuj to aplikacją uwierzytelniającą.',
   'security.mfa.qr_alt': 'Kod QR do konfiguracji weryfikacji dwuetapowej',
@@ -115,12 +141,16 @@ export const pl: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Aby wyłączyć, podaj aktualny kod lub swoje hasło.',
   'security.mfa.code_or_password': 'Kod z aplikacji',
   'security.mfa.new_codes': 'Nowe kody odzyskiwania',
+  'security.mfa.reautenticar':
+    'Włączyć weryfikację dwuetapową lub wygenerować nowe kody odzyskiwania można tylko krótko po zalogowaniu. Zaloguj się ponownie i spróbuj jeszcze raz.',
   'security.codes.title': 'Kody odzyskiwania',
   'security.codes.once':
     'Pokazywane raz. Zapisz je w bezpiecznym miejscu: każdy działa tylko jeden raz.',
   'security.codes.saved': 'Zapisałem je',
   'security.codes.regenerate_confirm':
     'Obecne kody odzyskiwania natychmiast przestaną działać, także te wydrukowane lub zapisane.',
+  'security.codes.replaced':
+    'Zastępują dotychczasowe kody odzyskiwania: poprzednie już nie działają, także te wydrukowane lub zapisane.',
   'security.mfa.step.need': 'Zanim zaczniesz',
   'security.mfa.step.need.heading': 'Czego potrzebujesz',
   'security.mfa.step.need.desc':
@@ -188,6 +218,8 @@ export const pl: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Skopiowałem je',
   'app_passwords.never_used': 'Nigdy nie użyte',
   'app_passwords.last_used': 'Ostatnio użyte {date}',
+  'app_passwords.reautenticar':
+    'Utworzyć hasło aplikacji można tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
   'profile.apple': 'Skonfiguruj Pocztę i Kalendarz na urządzeniach Apple',
   'profile.apple.hint': "Pobiera profil konfiguracyjny dla iPhone'a, iPada i Maca.",
   'security.passkeys.hint':
@@ -199,6 +231,13 @@ export const pl: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Ten klucz jest już zarejestrowany na tym koncie.',
   'security.passkeys.no_soportado': 'Ta przeglądarka nie obsługuje kluczy dostępu.',
   'security.passkeys.error': 'Nie udało się dodać klucza dostępu. Spróbuj ponownie.',
+  'security.passkeys.reautenticar':
+    'Dodać lub usunąć klucz dostępu można tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
+  'security.passkeys.sin_prf':
+    'Klucz dostępu został dodany. Służy do logowania, ale nie może otworzyć Twoich zaszyfrowanych danych: ten uwierzytelniacz lub ta przeglądarka tego nie obsługuje. Dodaj kolejny; zwykle wystarczy klucz tego urządzenia.',
+  'security.passkeys.codes':
+    'Wraz z pierwszym kluczem dostępu otrzymujesz kody odzyskiwania. Jeśli stracisz klucze dostępu, wpisz jeden z nich, gdy Sytue ID poprosi o potwierdzenie tożsamości. Nie odblokowują Twoich zaszyfrowanych danych.',
+  'security.passkeys.codes.continue': 'Dalej',
   'plan.title': 'Plan i miejsce',
   'plan.loading': 'Wczytywanie Twojego planu…',
   'plan.free': 'Plan bezpłatny',
@@ -243,7 +282,11 @@ export const pl: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Ta nazwa użytkownika jest niedostępna.',
   'recovery.username.recent': 'Nazwę użytkownika zmieniono mniej niż 30 dni temu.',
   'recovery.username.is_address':
-    'Na koncie osobistym nazwa użytkownika jest Twoim adresem Sytue, więc nie można jej tu zmienić.',
+    'Nazwa użytkownika jest Twoim adresem Sytue i nie udało się przenieść jej skrzynki, więc nic się nie zmieniło.',
+  'recovery.username.address_hint':
+    'Nazwa użytkownika jest Twoim adresem Sytue: jej zmiana zmienia Twój adres. Na stary adres nadal będzie docierać Twoja poczta i nikt inny nie będzie mógł go zająć. Można ją zmienić raz na 30 dni.',
+  'recovery.username.address_changed':
+    'Twój adres to teraz {address}. Poczta wysłana na stary adres nadal do Ciebie trafia.',
   'recovery.phone.none':
     'Nie masz jeszcze numeru telefonu komórkowego: dodaj go, aby logować się także nim.',
   'recovery.phone.new': 'Nowy numer telefonu komórkowego',

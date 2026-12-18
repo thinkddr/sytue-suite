@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./codigo-de-error": "./src/core/codigo-de-error.ts",
     "./id": "./src/id/index.ts",
     "./drive": "./src/drive/index.ts",
     "./docs": "./src/docs/index.ts",
@@ -33,6 +34,6 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

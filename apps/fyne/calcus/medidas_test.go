@@ -174,7 +174,7 @@ func TestLosColoresDelEditorSonLosDeSuHoja(t *testing.T) {
 	}{
 		{"--sytue-primary-500", color.NRGBA{R: 26, G: 154, B: 163, A: 255}},
 		{"--sytue-accent-800", color.NRGBA{R: 26, G: 53, B: 65, A: 255}},
-		{"--sytue-bg-subtle", color.NRGBA{R: 232, G: 239, B: 239, A: 255}},
+		{"--sytue-bg-subtle", color.NRGBA{R: 236, G: 238, B: 239, A: 255}},
 	} {
 		if got := hexCSS(t, paleta, c.nombre); got != c.color {
 			t.Errorf("%s es %v: revisar los píxeles de Calcus derivados de %v", c.nombre, got, c.color)
@@ -185,8 +185,18 @@ func TestLosColoresDelEditorSonLosDeSuHoja(t *testing.T) {
 			t.Errorf("superficie-hoja.css ya no contiene %q: revisar el realce de las cabeceras", trozo)
 		}
 	}
-	if !strings.Contains(paleta, "--sytue-selected-strength: 12%") {
-		t.Error("la cabecera clara ya no mezcla la selección al 12 %")
+	// La fuerza se lee del bloque `:root`, el primero de la hoja y el del tema claro: el
+	// oscuro y el traslúcido declaran el mismo 16 %, y buscar la cadena suelta en toda
+	// la hoja daría por buena la clara aunque cambiase. Se captura el valor que sea y
+	// no solo un porcentaje: con un `var()` o un `calc()` en la clara, un patrón de
+	// porcentaje saltaría a la del oscuro y la daría también por buena.
+	claro, _, _ := strings.Cut(paleta, "\n}")
+	fuerza := regexp.MustCompile(`--sytue-selected-strength:\s*([^;]+);`).FindStringSubmatch(claro)
+	if fuerza == nil {
+		t.Fatal("el bloque `:root` de colors.css ya no declara `--sytue-selected-strength`")
+	}
+	if got := strings.TrimSpace(fuerza[1]); got != "16%" {
+		t.Errorf("la cabecera clara mezcla la selección al %s y no al 16 %%: revisar su píxel en rejilla_test", got)
 	}
 }
 

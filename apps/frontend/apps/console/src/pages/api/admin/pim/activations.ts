@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import {
   approvePimActivation,
   denyPimActivation,
@@ -27,15 +28,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function guardStatus(s: number): Response {
-  return json({ error: s === 403 ? 'forbidden' : 'unauthenticated' }, s === 403 ? 403 : 401);
-}
-
 const STATUSES = new Set(['pending', 'active', 'revoked', 'denied', 'expired']);
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const status = ctx.url.searchParams.get('status') ?? '';
   const { live, data } = await loadPimActivations(
     guard.session,
@@ -46,7 +43,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const b = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const id = typeof b?.activation_id === 'string' ? b.activation_id.trim() : '';
   const action = b?.action;

@@ -117,8 +117,8 @@ export function segmentoDeFicha(key: string): string {
 export const layout = values(spacing.layout);
 
 export const fontFamily = {
-  sans: '"Figtree Variable", "Inter Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
-  mono: '"JetBrains Mono", "SFMono-Regular", ui-monospace, "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace',
+  sans: '"IBM Plex Sans Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
+  mono: '"JetBrains Mono Variable", "JetBrains Mono", "SFMono-Regular", ui-monospace, "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace',
 } as const;
 
 // ponytail: apex del entorno — dev `sytue.localhost`, prod `sytue.eu`. Se deriva del

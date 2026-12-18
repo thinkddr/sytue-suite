@@ -232,6 +232,9 @@ export const fr: AppCatalog<typeof en> = {
   'files.selection.count': { one: '{count} sélectionné', other: '{count} sélectionnés' },
   'files.selection.move': 'Déplacer',
   'files.selection.download': 'Télécharger',
+  'files.zip.tooLarge':
+    'La sélection dépasse 512 Mo et ne tient pas dans un ZIP préparé dans le navigateur. Elle peut être téléchargée en plusieurs fois.',
+  'files.zip.failed': 'Impossible de préparer le ZIP.',
   'files.selection.trash': 'Corbeille',
   'files.selection.clear': 'Annuler la sélection',
   'shortcuts.title': 'Raccourcis clavier',
@@ -272,6 +275,8 @@ export const fr: AppCatalog<typeof en> = {
   'files.loadMore': 'Charger plus',
   'files.loadMoreFailed': 'Impossible de charger plus de fichiers.',
   'files.retry': 'Réessayer',
+  'files.waiting.hide': 'Masquer',
+  'files.refresh': 'Actualiser',
   'files.cancel': 'Annuler',
   'files.create': 'Créer',
 
@@ -791,4 +796,21 @@ export const fr: AppCatalog<typeof en> = {
   'files.type.empty': 'Rien de ce type dans ce dossier',
   'preview.prev': 'Précédent',
   'preview.next': 'Suivant',
+  'preview.position': '{current} sur {total}',
+  'preview.unsupported': 'Aucun aperçu pour ce type de fichier.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Encore sur le serveur',
+  'servidor.subtitle':
+    'Le serveur conserve et sert toujours ceci : ce que vous partagez, ce qui est arrivé après le chiffrement de vos données et ce qui a changé depuis.',
+  'servidor.shared': 'Partagé',
+  'servidor.changed': 'Modifié depuis le chiffrement',
+  'servidor.inVault':
+    'Vos données chiffrées en contiennent une copie datant du chiffrement ; celle-ci est celle que voient les personnes avec qui vous le partagez.',
+  'servidor.link': 'Lien public',
+  'servidor.stopSharing': 'Arrêter le partage',
+  'servidor.stopped': 'Ce n’est plus partagé.',
+  'servidor.stopFailed': 'Impossible d’arrêter le partage. Réessayez.',
+  'servidor.loadFailed': 'Impossible de charger ce qui reste sur le serveur.',
+  'servidor.back': 'Retour',
 };

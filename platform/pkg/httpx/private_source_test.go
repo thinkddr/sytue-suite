@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -27,17 +28,15 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 )
 
-var errHTTPSourceIngress = errors.New("verified continuing ingress is not installed")
-
 type httpSourcePort struct {
-	scope              storage.Scope
-	epoch              uuid.UUID
-	state              storage.AppMigrationState
-	page               storage.StreamSourcePage
-	row                storage.StreamSourceRow
-	body               func() io.ReadCloser
-	stateErr, beginErr error
-	calls              atomic.Int64
+	scope    storage.Scope
+	epoch    uuid.UUID
+	state    storage.AppMigrationState
+	page     storage.StreamSourcePage
+	row      storage.StreamSourceRow
+	body     func() io.ReadCloser
+	stateErr error
+	calls    atomic.Int64
 }
 
 func (p *httpSourcePort) check(scope storage.Scope) error {
@@ -53,13 +52,6 @@ func (p *httpSourcePort) State(_ context.Context, scope storage.Scope) (storage.
 		return storage.AppMigrationState{}, err
 	}
 	return p.state, p.stateErr
-}
-
-func (p *httpSourcePort) Begin(_ context.Context, scope storage.Scope, _ uuid.UUID) (storage.AppMigrationState, error) {
-	if err := p.check(scope); err != nil {
-		return storage.AppMigrationState{}, err
-	}
-	return p.state, p.beginErr
 }
 
 func (p *httpSourcePort) Page(_ context.Context, scope storage.Scope, _ uuid.UUID, _ storage.LegacySourceCursor, _ int) (storage.StreamSourcePage, error) {
@@ -94,7 +86,7 @@ func newHTTPSourcePort() *httpSourcePort {
 	epoch := uuid.New()
 	data := []byte(`{"future_integer":9007199254740993,"original":"ICS"}`)
 	row := httpSourceRow(data)
-	return &httpSourcePort{scope: scope, epoch: epoch, state: storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, page: storage.StreamSourcePage{Scope: scope, Epoch: epoch.String(), Rows: []storage.StreamSourceRow{row}}, row: row, body: func() io.ReadCloser { return &httpSourceBody{Reader: bytes.NewReader(data)} }, beginErr: errHTTPSourceIngress}
+	return &httpSourcePort{scope: scope, epoch: epoch, state: storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, page: storage.StreamSourcePage{Scope: scope, Epoch: epoch.String(), Rows: []storage.StreamSourceRow{row}}, row: row, body: func() io.ReadCloser { return &httpSourceBody{Reader: bytes.NewReader(data)} }}
 }
 
 func newHTTPSourceRouter(t *testing.T, p *httpSourcePort) http.Handler {
@@ -103,9 +95,6 @@ func newHTTPSourceRouter(t *testing.T, p *httpSourcePort) http.Handler {
 		claims, ok := authn.FromContext(ctx)
 		return httpx.PrivateSourceIdentity{Tenant: claims.Tenant, Subject: claims.Subject, Delegado: claims.Delegado}, ok
 	}, MapError: func(err error) *httpx.Error {
-		if errors.Is(err, errHTTPSourceIngress) {
-			return httpx.ErrUnavailable.WithCode("private_calendar_ingress_required")
-		}
 		return httpx.ErrInternal.WithMessage("secret original content").WithParams(map[string]any{"secret": "secret original content"}).WithDetails("secret original content").Wrap(err)
 	}})
 	if err != nil {
@@ -113,7 +102,7 @@ func newHTTPSourceRouter(t *testing.T, p *httpSourcePort) http.Handler {
 	}
 	router := chi.NewRouter()
 	router.Get("/migration", handlers.State)
-	router.Post("/migration", handlers.Begin)
+	router.Post("/migration", httpx.PrivateStorageMatrixRetired)
 	router.Get("/migration/{epoch}/rows", handlers.Page)
 	router.Get("/migration/{epoch}/source/{kind}/{source}", handlers.Body)
 	return router
@@ -194,35 +183,35 @@ func TestPrivateSourceHTTPRejectsBodyMetadataBeforeReadingAndStillCloses(t *test
 	}
 }
 
-func TestPrivateSourceHTTPBeginDoesNotInferIngressFromFrozenHistory(t *testing.T) {
+// El comienzo de la copia a Matrix está retirado (ADR 0091): una app antigua que
+// lo pide recibe 410 y la fuente sigue en legacy. El cuerpo no se lee y el puerto
+// no se toca, ni con una época válida ni con una que no lo es.
+//
+// VISTO EN ROJO (2026-12-06), con cada inversión por separado:
+//   - montando handlers.State en el POST: «el comienzo de la copia a Matrix llegó
+//     al dominio 200 {"v":1,…,"mode":"legacy",…} 1»;
+//   - con el error en 409 en vez de 410: «… llegó al dominio 409
+//     {"error":{"code":"private_storage_matrix_retired",…}} 0».
+func TestPrivateSourceHTTPMatrixRetiredLeavesSourceUntouched(t *testing.T) {
 	p := newHTTPSourcePort()
-	started := time.Now().UTC()
-	p.state.Mode = "frozen"
-	p.state.Epoch = p.epoch.String()
-	p.state.StartedAt = &started
-	p.state.Rows = 1
 	router := newHTTPSourceRouter(t, p)
-	for _, body := range []string{`{"epoch":"` + p.epoch.String() + `","scope":{"subject":"bob"}}`, `{"epoch":"00000000-0000-0000-0000-000000000000"}`} {
+	for _, body := range []string{`{"epoch":"` + p.epoch.String() + `"}`, `{"epoch":"00000000-0000-0000-0000-000000000000"}`, `no es JSON`} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httpSourceRequest(t, p, http.MethodPost, "/migration", body))
-		if w.Code != http.StatusBadRequest || p.calls.Load() != 0 {
-			t.Fatal("unverified migration body reached domain", w.Code, p.calls.Load())
+		var envelope struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if w.Code != http.StatusGone || json.Unmarshal(w.Body.Bytes(), &envelope) != nil || envelope.Error.Code != "private_storage_matrix_retired" || w.Header().Get("Cache-Control") != "no-store" || p.calls.Load() != 0 {
+			t.Fatal("el comienzo de la copia a Matrix llegó al dominio", w.Code, w.Body.String(), p.calls.Load())
 		}
 	}
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httpSourceRequest(t, p, http.MethodPost, "/migration", `{"epoch":"`+p.epoch.String()+`"}`))
-	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "private_calendar_ingress_required") {
-		t.Fatal("frozen history opened continuing ingress", w.Code, w.Body.String())
-	}
-	p.beginErr = nil
-	p.state.Mode = "legacy"
-	p.state.Epoch = ""
-	p.state.StartedAt = nil
-	p.state.Rows = 0
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, httpSourceRequest(t, p, http.MethodPost, "/migration", `{"epoch":"`+p.epoch.String()+`"}`))
-	if w.Code != http.StatusInternalServerError {
-		t.Fatal("empty legacy success was accepted as frozen", w.Code)
+	router.ServeHTTP(w, httpSourceRequest(t, p, http.MethodGet, "/migration", ""))
+	var state storage.AppMigrationState
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil || state.Mode != "legacy" {
+		t.Fatal("la fuente cambió tras el 410", w.Code, w.Body.String())
 	}
 }
 

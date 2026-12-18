@@ -204,6 +204,9 @@ export const sv: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 markerad', other: '{count} markerade' },
   'files.selection.move': 'Flytta',
   'files.selection.download': 'Ladda ned',
+  'files.zip.tooLarge':
+    'Markeringen är större än 512 MB och får inte plats i en ZIP som skapas i webbläsaren. Den kan laddas ned i delar.',
+  'files.zip.failed': 'ZIP-filen kunde inte förberedas.',
   'files.selection.trash': 'Papperskorg',
   'files.selection.clear': 'Rensa markering',
   'shortcuts.title': 'Kortkommandon',
@@ -242,6 +245,8 @@ export const sv: AppCatalog<typeof en> = {
   'files.loadMore': 'Läs in fler',
   'files.loadMoreFailed': 'Fler filer kunde inte läsas in.',
   'files.retry': 'Försök igen',
+  'files.waiting.hide': 'Dölj',
+  'files.refresh': 'Uppdatera',
   'files.cancel': 'Avbryt',
   'files.create': 'Skapa',
   'files.error.sessionTitle': 'Din session har gått ut',
@@ -714,4 +719,21 @@ export const sv: AppCatalog<typeof en> = {
   'files.type.empty': 'Inget av den här typen i mappen',
   'preview.prev': 'Föregående',
   'preview.next': 'Nästa',
+  'preview.position': '{current} av {total}',
+  'preview.unsupported': 'Det finns ingen förhandsvisning för den här filtypen.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Fortfarande på servern',
+  'servidor.subtitle':
+    'Servern behåller och levererar fortfarande detta: det du delar, det som har tillkommit efter att dina data krypterades och det som har ändrats sedan dess.',
+  'servidor.shared': 'Delat',
+  'servidor.changed': 'Ändrat sedan krypteringen',
+  'servidor.inVault':
+    'Dina krypterade data har en kopia från när de krypterades; det är den här som de du delar med ser.',
+  'servidor.link': 'Offentlig länk',
+  'servidor.stopSharing': 'Sluta dela',
+  'servidor.stopped': 'Det delas inte längre.',
+  'servidor.stopFailed': 'Delningen kunde inte stoppas. Försök igen.',
+  'servidor.loadFailed': 'Det som fortfarande finns på servern kunde inte läsas in.',
+  'servidor.back': 'Tillbaka',
 };

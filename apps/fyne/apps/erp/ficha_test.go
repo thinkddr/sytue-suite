@@ -119,7 +119,7 @@ func TestLasColumnasSeRepartenComoElNavegador(t *testing.T) {
 	l.Modelo, l.Pagina, l.Fase = facturaArnes(), facturasArnes(), Exito
 	l.AlDuplicar = func(Registro) {}
 	res := l.resolver(970)
-	medido := []float32{40, 138.1875, 224.78125, 123.109375, 132.4375, 110.671875, 123.53125, 77.28125}
+	medido := []float32{40, 140.73, 228.08, 123.109375, 127.2, 110.671875, 119.85, 77.28125}
 	if len(res.anchos) != len(medido) {
 		t.Fatalf("%d columnas; la web pinta %d", len(res.anchos), len(medido))
 	}

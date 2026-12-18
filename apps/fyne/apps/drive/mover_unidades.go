@@ -75,12 +75,23 @@ func (p *Pantalla) moverEntreUnidades(els []Elemento, destino, donde string) *ui
 				barra.Refresh()
 			})
 		})
+		// El traslado puede acabar cuando la pantalla ya se cerró (se salió de Drive, se
+		// cambió de cuenta): entonces no queda hoja que cerrar, ni a quién avisar, ni vista
+		// que recargar. Sin mirar, esto cerraba un diálogo y pedía la lista y la cuota
+		// sobre una pantalla retirada; en las pruebas le quitaba el foco a la ventana de
+		// la siguiente, que fallaba según el orden.
 		enHilo(func() {
+			if p.cerrada.Load() {
+				return
+			}
 			d.Cerrar()
 			clear(p.explor.Seleccion)
 			p.ancla = -1
 			p.avisarTraslado(els, inf)
 		})
+		if p.cerrada.Load() {
+			return
+		}
 		// Lo de después va aunque se haya cancelado el traslado: lo que llegó se movió.
 		go p.cargarCuota() //nolint:contextcheck // la cuota tiene su propio plazo y no depende del traslado
 		p.recargarVista()  //nolint:contextcheck // recargar tiene su propio plazo y no depende del traslado

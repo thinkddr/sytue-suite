@@ -15,7 +15,7 @@ import (
 // Cada regla de la traza casa con una ruta que existe (una ruta renombrada
 // dejaría de anotarse en silencio), y la lectura admin de la traza se monta.
 func TestReglasDeTrazaExisten(t *testing.T) {
-	r, ok := NewRouter(Deps{Traza: auditlog.NuevoRegistro(nil, nil)}).(chi.Routes)
+	r, ok := NewRouter(Deps{CardDAV: http.NotFoundHandler(), Traza: auditlog.NuevoRegistro(nil, nil)}).(chi.Routes)
 	if !ok {
 		t.Fatal("el router no es un chi.Routes")
 	}

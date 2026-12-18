@@ -35,7 +35,18 @@ func TestAllClosedNativeAppJournalsBlockLogoutWithoutReadingForeignAppKeys(t *te
 			}
 		}
 	}
-	if count, err := suite.PendientesSalida(); err != nil || count != len(storage.Products()) {
+	// Solo cuenta lo de los productos que siguen en Matrix (Mail y Rooms): lo de los
+	// demás no se enviará nunca (diario_matrix_retirado.go).
+	//
+	// VISTO EN ROJO (2026-12-06) contando todos los productos en pendientesPrivados:
+	// «closed app work was invisible to suite logout 15 <nil>».
+	conMatrix := 0
+	for _, app := range storage.Products() {
+		if ProductoConMatrix(app) {
+			conMatrix++
+		}
+	}
+	if count, err := suite.PendientesSalida(); err != nil || count != conMatrix || conMatrix != 2 {
 		t.Fatal("closed app work was invisible to suite logout", count, err)
 	}
 	if err = suite.SalirConError(); !errors.Is(err, ErrTrabajoPendiente) {

@@ -5,8 +5,6 @@ package aihttp
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,13 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jws"
 	"github.com/lestrrat-go/jwx/v2/jwt"
 
 	provider "git.sytue.eu/sytue/one/apps/nucleo/ia/proveedor"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/ai/internal/config"
 )
@@ -30,35 +26,15 @@ import (
 // Scaleway/OpenAI-compatible (upstream simulado) -> { text }. No hay stubs de nuestro propio
 // código: solo se simulan las dependencias externas (JWKS y el LLM).
 func TestAssist_EndToEnd(t *testing.T) {
-	const (
-		issuer = "https://id.test.local"
-		kid    = "test-kid"
-		aud    = "sytue-docs"
-	)
+	const aud = "sytue-docs"
 
-	// --- 1) Clave RSA + JWKS servido (como Sytue ID) -------------------------
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa: %v", err)
-	}
-	pubJWK, _ := jwk.FromRaw(priv.Public())
-	_ = pubJWK.Set(jwk.KeyIDKey, kid)
-	_ = pubJWK.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pubJWK.Set(jwk.KeyUsageKey, "sig")
-	set := jwk.NewSet()
-	_ = set.AddKey(pubJWK)
-	jwksBytes, _ := json.Marshal(set)
-
-	jwksSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(jwksBytes)
-	}))
-	defer jwksSrv.Close()
+	// --- 1) Clave RSA + JWKS servido (como Sytue ID): el de authntest --------
+	emisor := authntest.Nuevo(t)
 
 	// --- 2) Verificador real de authn contra ese JWKS ------------------------
 	verifier, err := authn.NewVerifier(context.Background(), authn.VerifierConfig{
-		Issuer:    issuer,
-		JWKSURL:   jwksSrv.URL,
+		Issuer:    emisor.Issuer,
+		JWKSURL:   emisor.JWKSURL,
 		Audiences: []string{aud},
 	})
 	if err != nil {
@@ -96,23 +72,11 @@ func TestAssist_EndToEnd(t *testing.T) {
 	})
 
 	// --- 5) JWT firmado (como el access token de la sesión que reenvía el BFF) -
-	now := time.Now()
-	tok, err := jwt.NewBuilder().
-		Issuer(issuer).Subject("user-1").Audience([]string{aud}).
-		IssuedAt(now).NotBefore(now).Expiration(now.Add(time.Hour)).
-		Claim("tenant", "acme").Build()
-	if err != nil {
-		t.Fatalf("build token: %v", err)
-	}
-	hdr := jws.NewHeaders()
-	_ = hdr.Set(jws.KeyIDKey, kid)
-	privJWK, _ := jwk.FromRaw(priv)
-	_ = privJWK.Set(jwk.KeyIDKey, kid)
-	_ = privJWK.Set(jwk.AlgorithmKey, jwa.RS256)
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, privJWK, jws.WithProtectedHeaders(hdr)))
-	if err != nil {
-		t.Fatalf("sign: %v", err)
-	}
+	// authntest lo emite ahora y válido una hora, con su kid en la cabecera.
+	signed := emisor.Token(t, "user-1", []string{aud}, map[string]any{
+		"tenant":         "acme",
+		jwt.NotBeforeKey: time.Now(),
+	})
 
 	// --- 6a) Salud (sin auth) -------------------------------------------------
 	{
@@ -138,7 +102,7 @@ func TestAssist_EndToEnd(t *testing.T) {
 	{
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/assist",
 			strings.NewReader(`{"action":"reescribir","instruction":"hazlo formal","context":"hola mundo","kind":"docx"}`))
-		req.Header.Set("Authorization", "Bearer "+string(signed))
+		req.Header.Set("Authorization", "Bearer "+signed)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 

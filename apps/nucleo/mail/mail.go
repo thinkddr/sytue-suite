@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -19,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/filesdk"
@@ -63,6 +65,15 @@ type Config struct {
 	MaxMessageBytes     int64 // authenticated capability; historical import may need a larger explicit limit
 	Submission          api.PrivateMailSubmissionTransport
 	AuthorizeSubmission func(context.Context) error
+	// EnviosSinTerminar pregunta a services/mail qué envíos de la fuente retenida no
+	// estaban terminados al congelar (retained_outbound.go, soloSinTerminar). Sin él, o
+	// si no contesta lo que cuadra, «Del servidor, sin enviar» lee los metadatos de todos.
+	EnviosSinTerminar func(context.Context) (model.EnviosSinTerminar, error)
+	// DestinoPropio es el destino de publicación de la bóveda que abre este
+	// repositorio, y solo si lo abre con la autoridad de la bóveda
+	// (mail/application). Sin él (Matrix, o la bóveda no lo pudo dar) no se cancela
+	// ningún envío de otro catálogo: ver outbound_otro_catalogo.go.
+	DestinoPropio *storage.PublicationTarget
 }
 
 type Repository struct {
@@ -73,6 +84,18 @@ type Repository struct {
 	mu            sync.Mutex
 	closed, ready bool
 	readers       map[*bodyReader]struct{}
+	// documentos: lo ya leído del almacén, para no pedirlo en cada listado.
+	documentos documentos
+	// recibo: el recibo de la importación ya leído, que en una cuenta grande es un
+	// fichero y documentos no lo recuerda (reciboRecordado).
+	recibo reciboRecordado
+	// catalogo es el de la última operación (bajo mu). La siguiente lo vuelve a cargar
+	// entero —el historial se recorre siempre—, pero no valida ni descodifica otra vez
+	// las entradas que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
+	catalogo storage.AtomicCatalogSnapshot
+	// sinPedir: los envíos retenidos que el relevo acaba de decir que no conoce
+	// (retained_outbound.go). Con su propio cerrojo: se consulta sin mu.
+	sinPedir sinPedirEnElRelevo
 }
 
 type header struct {
@@ -128,11 +151,17 @@ func (r *Repository) Close() {
 	r.closed, r.ready = true, false
 	readers := r.readers
 	r.readers = nil
+	r.catalogo = storage.AtomicCatalogSnapshot{}
 	r.mu.Unlock()
 	for reader := range readers {
 		_ = reader.Close()
 	}
 	r.gate.Close()
+	// Después de esperar a lo que estaba en marcha: la lista de lo retenido lee
+	// documentos sin r.mu (retenidosPendientes), y uno que acabara tarde los dejaba
+	// recordados en un repositorio ya cerrado.
+	r.documentos.vaciar()
+	r.recibo.olvidar()
 }
 
 func (r *Repository) Initialize(parent context.Context) error {
@@ -144,9 +173,15 @@ func (r *Repository) Initialize(parent context.Context) error {
 		if err := r.cfg.Files.Prepare(ctx); err != nil {
 			return err
 		}
-		receipt, err := r.completedReceipt(ctx, s)
+		receipt, err := r.openReceipt(ctx, s)
 		if err != nil {
 			return err
+		}
+		// Un importador que se quedó atrás puede publicar lo suyo cuando otro ya
+		// terminó: el mismo documento dos veces, y con dos cabezas cada listado del
+		// buzón era un conflicto. Se unen al abrir (ver duplicados.go).
+		if s, err = r.unirDuplicados(ctx, s); err != nil {
+			return fallo.En("duplicados", err)
 		}
 		if err := r.materializeSettings(ctx, s, receipt); err != nil {
 			return err
@@ -156,14 +191,100 @@ func (r *Repository) Initialize(parent context.Context) error {
 	})
 }
 
-// completedReceipt is a read-only inventory check, including original MIME
-// bytes. Frozen legacy catalogs must never materialize settings while checked.
+// completedReceipt is a read-only inventory check. The first time on a device it
+// validates every source mapping and the authenticated commitment (size and
+// SHA-256) of every original MIME; their bytes were downloaded once right after
+// upload. Frozen legacy catalogs must never materialize settings while checked.
 func (r *Repository) completedReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
 	receipt, err := r.loadImportReceipt(ctx, snapshot)
 	if err != nil {
 		return receipt, err
 	}
-	return receipt, r.verifyImportReceipt(ctx, snapshot, receipt)
+	// El recibo de una época es inmutable: si ESTE dispositivo ya lo validó entero, al
+	// abrir basta su inventario, en memoria. Validarlo entero en cada apertura era leer
+	// cada fila, cada proyección y el compromiso de cada original del buzón antes de
+	// abrir la puerta, y en un buzón grande no se llegaba a abrir. Un recibo distinto
+	// (otra referencia) se valida entero; cada original se autentica al leerlo.
+	ref := heads(snapshot, objectID("migration", r.cfg.MigrationState.Epoch))[0].Reference
+	if r.receiptChecked(ref) {
+		return receipt, r.receiptSummary(snapshot, receipt)
+	}
+	if err := r.verifyImportReceipt(ctx, snapshot, receipt); err != nil {
+		return receipt, err
+	}
+	// Sin apuntarlo solo se pierde el atajo: la próxima apertura lo valida otra vez.
+	_ = r.cfg.Journal.Write(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, receiptChecked{Version: 1, Receipt: ref})
+	return receipt, nil
+}
+
+// openReceipt es lo que abrir el buzón mira del recibo, sin leer nada: su estructura
+// y que esté en el catálogo todo lo que lista. Lo validó entero, antes de escribirlo,
+// el dispositivo que importó (importSnapshot), y el recibo es un registro propio,
+// cifrado y autenticado. Releerlo en cada dispositivo nuevo era leer cada fila y cada
+// proyección del buzón antes de abrir la puerta: 90 s en la cuenta de auditoría, y
+// muchos minutos en un buzón grande (2026-11-29). Cada original se autentica al leerlo.
+//
+// Lo irreversible —la migración de identidad, el corte— sigue pasando por
+// completedReceipt, que lo valida entero.
+func (r *Repository) openReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
+	receipt, err := r.loadImportReceipt(ctx, snapshot)
+	if err != nil {
+		return receipt, err
+	}
+	return receipt, r.receiptSummary(snapshot, receipt)
+}
+
+// receiptSummary: el inventario del recibo y las cuentas de la época, en memoria.
+func (r *Repository) receiptSummary(snapshot storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
+	versions, _, mailboxes, err := r.receiptInventory(snapshot, receipt)
+	if err != nil {
+		return err
+	}
+	if len(mailboxes) == 0 {
+		return ErrNotReady
+	}
+	if receipt.Kind == migrationKindV2 {
+		_, err := r.receiptStructure(receipt)
+		return err
+	}
+	if len(receipt.Sources) != 0 {
+		return ErrRecord
+	}
+	var rows, bodies int64
+	for _, version := range versions {
+		h, err := decodeHeader(version)
+		if err != nil {
+			return err
+		}
+		if h.Type == "mime" {
+			bodies++
+		} else {
+			rows++
+		}
+	}
+	if rows != r.cfg.MigrationState.Rows || bodies != r.cfg.MigrationState.Blobs {
+		return ErrNotReady
+	}
+	return nil
+}
+
+// receiptCheckedNamespace guarda, en el diario cifrado del dispositivo, qué recibo de
+// cada época se validó ya entero aquí.
+const receiptCheckedNamespace = "mail-private-receipt-checked-v1"
+
+type receiptChecked struct {
+	Version int               `json:"v"`
+	Receipt storage.Reference `json:"receipt"`
+}
+
+func (r *Repository) receiptOwner() string {
+	return r.cfg.Scope.Tenant + "\x00" + r.cfg.Scope.Subject + "\x00mail"
+}
+
+func (r *Repository) receiptChecked(ref storage.Reference) bool {
+	var checked receiptChecked
+	found, err := r.cfg.Journal.Read(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, &checked)
+	return err == nil && found && checked.Version == 1 && checked.Receipt == ref
 }
 
 func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
@@ -174,16 +295,32 @@ func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCata
 	if len(versions) != 1 {
 		return ImportReceipt{}, fallo.En("recibos_varios", ErrConflict)
 	}
+	// El recibo no cambia en su referencia: el ya leído y entendido no se baja otra vez
+	// (reciboRecordado). Lo que sí se mira cada vez es cuál es la cabeza del catálogo.
+	clave, recordable := claveDeRecibo(versions[0])
+	if recordable {
+		if receipt, ok := r.recibo.leer(clave); ok && r.reciboDeLaEpoca(receipt) {
+			return receipt, nil
+		}
+	}
 	value, err := r.readDocument(ctx, versions[0])
 	if err != nil {
 		return ImportReceipt{}, err
 	}
 	defer clear(value)
 	var receipt ImportReceipt
-	if json.Unmarshal(value, &receipt) != nil || (receipt.Kind != migrationKind && receipt.Kind != migrationKindV2) || receipt.Epoch != r.cfg.MigrationState.Epoch || len(receipt.Records) == 0 {
+	if json.Unmarshal(value, &receipt) != nil || !r.reciboDeLaEpoca(receipt) {
 		return receipt, ErrNotReady
 	}
+	if recordable {
+		r.recibo.guardar(clave, receipt)
+	}
 	return receipt, nil
+}
+
+// reciboDeLaEpoca: un recibo que se entiende y es de la época de este repositorio.
+func (r *Repository) reciboDeLaEpoca(receipt ImportReceipt) bool {
+	return (receipt.Kind == migrationKind || receipt.Kind == migrationKindV2) && receipt.Epoch == r.cfg.MigrationState.Epoch && len(receipt.Records) > 0
 }
 
 func (r *Repository) receiptInventory(s storage.AtomicCatalogSnapshot, receipt ImportReceipt) ([]storage.ObjectVersion, map[storage.Reference]bool, map[string]bool, error) {
@@ -279,10 +416,13 @@ func (r *Repository) runAdmitted(ctx context.Context, requireReady bool, fn func
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	// Validar y descodificar cada entrada del historial en cada operación era lo que
+	// más costaba con un buzón grande; las que ya se vieron iguales no se repiten.
+	snapshot, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, r.catalogo)
 	if err != nil {
 		return err
 	}
+	r.catalogo = snapshot
 	if err := r.recoverAcceptedDocumentIntents(ctx, snapshot); err != nil {
 		return err
 	}
@@ -301,15 +441,45 @@ func heads(s storage.AtomicCatalogSnapshot, object string) []storage.ObjectVersi
 	return out
 }
 
+// tiposConocidos son los tipos de documento que este núcleo sabe leer.
+//
+// Un documento de un tipo que no está aquí, con la cabecera bien formada, es de una
+// versión más nueva de la app: los listados, los cambios, las revisiones y los envíos
+// lo SALTAN (errTipoDesconocido), y su intención de escritura se queda en el diario
+// sin tocarla. Antes cerraba el buzón entero: era ErrRecord, que cuenta como un
+// fallo de lo guardado, y la app habría ofrecido vaciar.
+//
+// Por eso la regla para añadir un tipo (ADR 0087, enmienda del 2026-12-07):
+//   - solo se escribe en una versión POSTERIOR a la primera publicada con esta
+//     tolerancia en TODAS las tiendas y desplegada en la web, nunca en la misma: una
+//     app sin ella lo tomaría por un fallo de lo guardado y ofrecería vaciar;
+//   - solo lo escribe una acción explícita de la persona, nunca la importación ni el
+//     recibo de una época (receiptInventory sigue fallando cerrado ante él);
+//   - cuándo se cumple lo primero lo decide el dueño.
+//
+// TestLosTiposDelNucleoSonLosDoce compara esta lista por igualdad.
+var tiposConocidos = []string{"mailbox", "message", "label", "signature", "templates", "migration", "mime", "source", "filter", "vacation", "outbound", "routing"}
+
+// errTipoDesconocido: una cabecera bien formada de un tipo que este núcleo no
+// conoce. Envuelve ErrRecord para que quien no la distinga siga fallando cerrado;
+// solo los que recorren todas las cabezas la saltan.
+var errTipoDesconocido = fmt.Errorf("%w: tipo de documento desconocido", ErrRecord)
+
+// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es,
+// y se falla cerrado) de un tipo desconocido bien formado (errTipoDesconocido). Un
+// tipo desconocido no se lee ni se descifra: nada de lo que viene después de la
+// cabecera llega a mirarse. Y `objectID` liga el tipo al objeto, así que no sirve
+// para esconder un documento conocido tras un tipo inventado.
 func decodeHeader(version storage.ObjectVersion) (header, error) {
 	var h header
 	if json.Unmarshal(version.Commit.Metadata, &h) != nil || h.Kind != kind || h.ID == "" || len(h.ID) > 255 || version.ObjectID != objectID(h.Type, h.ID) {
 		return h, ErrRecord
 	}
-	switch h.Type {
-	case "mailbox", "message", "label", "signature", "templates", "migration", "mime", "source", "filter", "vacation", "outbound", "routing":
-	default:
+	if !storage.Identifier(h.Type) {
 		return h, ErrRecord
+	}
+	if !slices.Contains(tiposConocidos, h.Type) {
+		return h, errTipoDesconocido
 	}
 	return h, nil
 }
@@ -323,6 +493,12 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 		return nil, ErrNotFound
 	}
 	if pointer.Kind == "record" {
+		// Un documento no cambia en su referencia: el ya leído y comprobado no se pide
+		// otra vez (ver documentos). Se entrega una copia; quien llama la borra.
+		clave := claveDocumento{referencia: pointer.Reference, objeto: version.ObjectID, revision: pointer.RevisionID}
+		if dato, ok := r.documentos.leer(clave); ok {
+			return dato, nil
+		}
 		record, err := r.cfg.Crypto.ReadStorageRecord(ctx, pointer.Reference, version.ObjectID, "content")
 		if err != nil {
 			return nil, err
@@ -331,6 +507,7 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 			clear(record.Payload)
 			return nil, ErrRecord
 		}
+		r.documentos.guardar(clave, record.Payload)
 		return record.Payload, nil
 	}
 	if pointer.Kind != "file" {
@@ -382,6 +559,9 @@ func (r *Repository) list(ctx context.Context, s storage.AtomicCatalogSnapshot, 
 	seen := map[string]bool{}
 	for _, version := range s.Heads {
 		h, err := decodeHeader(version)
+		if errors.Is(err, errTipoDesconocido) {
+			continue // de una versión más nueva: no se lee (ver tiposConocidos)
+		}
 		if err != nil {
 			return nil, err
 		}

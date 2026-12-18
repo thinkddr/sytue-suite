@@ -95,7 +95,7 @@ func TestAltaOAuthNuevaVuelveALaMismaSuiteYRechazaRetornosAjenos(t *testing.T) {
 			ajena, _ := url.Parse("sytue-drive://connect/callback?state=ajeno&code=otro")
 			s.recibirConsentimiento(ajena)
 			s.mu.Lock()
-			pendientes := len(s.consentimiento.llegada)
+			pendientes := len(s.principal.consentimiento.llegada)
 			s.mu.Unlock()
 			if pendientes != 0 || finales.Load() != 0 {
 				t.Fatal("un retorno ajeno canjea una cuenta")
@@ -119,7 +119,7 @@ func TestAltaOAuthNuevaVuelveALaMismaSuiteYRechazaRetornosAjenos(t *testing.T) {
 				t.Fatal("el wizard no recibió el retorno ni la cancelación")
 			}
 			s.mu.Lock()
-			limpio := s.consentimiento == nil
+			limpio := s.principal.consentimiento == nil
 			s.mu.Unlock()
 			if !limpio {
 				t.Fatal("el alta cerrada bloquea el siguiente wizard")
@@ -156,13 +156,13 @@ func TestLinkedConsentPreservesValidatedDraftAfterBrowserFailure(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
 	failure := errors.New("browser unavailable")
-	s := Suite{app: failedConsentBrowser{consentApp{App: a, metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": api.Esquema("calendar")}}}, failure}}
+	s := Suite{compartida: &compartida{app: failedConsentBrowser{consentApp{App: a, metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": api.Esquema("calendar")}}}, failure}}}
 	gateway := api.NewIntegraciones(server.URL, nil, server.Client())
 	id, err := s.AutorizarCorreoDesde(context.Background(), gateway, "gmail", "", "native-calendar", "mail", "calendar")
 	if id != "pending-account" || !errors.Is(err, failure) {
 		t.Fatalf("retry lost pending identity or falsely succeeded: %q %v", id, err)
 	}
-	if s.consentimiento != nil {
+	if s.principal.consentimiento != nil {
 		t.Fatal("failed browser kept a pending callback owner")
 	}
 }
@@ -172,7 +172,7 @@ func TestNativeConsentDispatcherIncludesMailAndBindsLocalNonce(t *testing.T) {
 		t.Run(product, func(t *testing.T) {
 			scheme := api.Esquema(product)
 			flow := &autorizacionApp{start: api.OAuthAuthorization{State: "current-state"}, llegada: make(chan api.OAuthCallback, 1)}
-			s := Suite{app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": scheme}}}, consentimiento: flow}
+			s := Suite{compartida: &compartida{app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": scheme}}}, principal: receptores{consentimiento: flow}}}
 			for _, raw := range []string{scheme + "://connect/callback?state=old-state&code=stale", scheme + "://connect/callback?state=current-state&state=duplicate&code=x", scheme + "://auth/callback?state=current-state&code=login", "sytue-unregistered://connect/callback?state=current-state&code=foreign"} {
 				u, _ := url.Parse(raw)
 				s.recibirConsentimiento(u)
@@ -192,7 +192,7 @@ func TestNativeConsentDispatcherIncludesMailAndBindsLocalNonce(t *testing.T) {
 			default:
 				t.Fatal("matching native callback did not reach the pending consent")
 			}
-			s.consentimiento = nil
+			s.principal.consentimiento = nil
 			if !s.recibirConsentimiento(u) {
 				t.Fatal("unsolicited integration callback should stay out of the ID login handler")
 			}

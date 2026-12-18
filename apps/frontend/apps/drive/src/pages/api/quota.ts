@@ -12,6 +12,7 @@
  */
 import type { APIRoute } from 'astro';
 import { driveQuotaFromResponse, type DriveQuotaResponse } from '@sytue/api-clients/drive';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -25,7 +26,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/quota');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'quota_failed' }, res.status >= 500 ? 502 : res.status);
   return json(driveQuotaFromResponse((await res.json()) as DriveQuotaResponse));
 };

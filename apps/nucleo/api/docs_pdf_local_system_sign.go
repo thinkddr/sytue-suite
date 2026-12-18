@@ -32,9 +32,10 @@ import (
 //
 // Lo que liga la vuelta a la ida vive en la memoria de la app, no en una base: la
 // preparación es de ESTE proceso, vale diez minutos, se gasta al completar y el
-// preparado tiene que volver byte a byte (su SHA-256). Sin autoridad de sellado al
-// alcance (el servicio no ve nada de esto), la firma sale sin sello y la pantalla
-// lo dice antes (`Sello` vacío), como la firma local con un `.p12`.
+// preparado tiene que volver byte a byte (su SHA-256). El sello es de la autoridad que
+// eligió la persona (Sytue Office) o de la del despliegue, por el servicio de Docs, que
+// solo recibe el resumen de la firma (docs_pdf_sello.go). Sin ninguna, la firma sale sin
+// sello y la pantalla lo dice antes (`Sello` vacío).
 
 const (
 	localPreparedLife      = 10 * time.Minute
@@ -50,6 +51,9 @@ type localPrepared struct {
 	start, end int
 	attributes []byte
 	chain      []*x509.Certificate
+	// service es que la preparación anunció el sello de la autoridad del despliegue
+	// (PDFLocal.Servicio): completar solo lo pide entonces, como se dijo.
+	service bool
 }
 
 // localSignatures guarda las preparaciones abiertas de una fachada.
@@ -216,10 +220,18 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 	if err != nil {
 		return PDFRespuesta{}, err
 	}
+	// Quién sellará se dice ANTES de firmar: la autoridad que eligió la persona (Sytue
+	// Office) o, sin ella, la del despliegue, si el servicio dice que la tiene. Preguntarlo
+	// no manda nada del documento.
+	stamp, service := hostDeSello(p.selloLocal().URL), false
+	if s := p.confLocal().Servicio; stamp == "" && s != nil {
+		stamp = s.Autoridad(ctx)
+		service = stamp != ""
+	}
 	expires := time.Now().Add(localPreparedLife)
 	id, err := p.signatures.save(localPrepared{
 		expires: expires, digest: sha256.Sum256(prepared.PDF),
-		start: prepared.Inicio, end: prepared.Fin, attributes: prepared.PorFirmar, chain: chain,
+		start: prepared.Inicio, end: prepared.Fin, attributes: prepared.PorFirmar, chain: chain, service: service,
 	})
 	if err != nil {
 		return PDFRespuesta{}, err
@@ -228,8 +240,8 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		ID: id, Preparado: prepared.PDF, Resumen: prepared.Resumen, DigestInfo: prepared.DigestInfo,
 		PorFirmar: prepared.PorFirmar, Hueco: [2]int{prepared.Inicio, prepared.Fin}, Anexado: prepared.Anexado,
 		Algoritmo: "rsa", Caduca: expires, Fecha: prepared.Fecha, Paginas: pages, Nivel: "avanzada",
-		// La autoridad que eligió la persona en Sytue Office (ConLocal); vacía, sin sello.
-		Sello: hostDeSello(p.selloLocal().URL),
+		// Vacía: sin sello.
+		Sello: stamp,
 	}
 	if _, ok := chain[0].PublicKey.(*ecdsa.PublicKey); ok {
 		out.Algoritmo = "ecdsa"
@@ -276,10 +288,11 @@ func (p *PDF) localSignComplete(ctx context.Context, fields map[string]string, d
 	if err != nil {
 		return PDFRespuesta{}, errLocalSignatureMismatch
 	}
+	// La petición del sello va dentro de la de firmar: si la persona corta, se corta. La
+	// del despliegue, solo si la preparación la anunció.
 	var stamp func([]byte) ([]byte, error)
-	if opts := p.selloLocal(); opts.URL != "" && fields["sin_sello"] != "1" {
-		// La petición del sello va dentro de la de firmar: si la persona corta, se corta.
-		stamp = func(digest []byte) ([]byte, error) { return localpdf.PedirSello(ctx, digest, opts) }
+	if fields["sin_sello"] != "1" && (p.selloLocal().URL != "" || prepared.service) {
+		stamp = p.selloParaFirmar(ctx)
 	}
 	signed, stamped, err := localpdf.CompletarFirmaPDF(localpdf.FirmaPreparada{
 		PDF: docs[0].Datos, Inicio: prepared.start, Fin: prepared.end, PorFirmar: prepared.attributes,

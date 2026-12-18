@@ -67,9 +67,65 @@ export async function fetchSession(): Promise<SytueUser | null> {
   return data.authenticated && data.user ? data.user : null;
 }
 
+/** Cómo se entra. */
+export interface OpcionesLogin {
+  /**
+   * Identificarse OTRA VEZ aunque la sesión SSO siga viva: el BFF lo pasa a Sytue ID
+   * como `max_age=0` (ver `bff.login`) y el token vuelve con un `auth_time` fresco.
+   * Es la salida de lo que pide haberse identificado hace poco —añadir o quitar una
+   * passkey (`passkey_reauth`), crear una contraseña de aplicación
+   * (`app_password_reauth`), soltar una fuente—: sin ella, el login silencioso
+   * devolvería el mismo `auth_time` viejo y la persona daría vueltas sin salir.
+   */
+  reauth?: boolean;
+  /**
+   * Acabar en el relevo del desbloqueo del cifrado (ADR 0084): `unlock=1`, que el BFF
+   * convierte en `prompt=login`. Lo pide la puerta de la bóveda cuando a este
+   * navegador le falta la clave de desbloqueo.
+   */
+  desbloquear?: boolean;
+  /**
+   * Con `desbloquear`, la clave efímera PÚBLICA del puente de esta app (`key`): el
+   * relevo le devuelve la de desbloqueo cerrada para ella (bridge.js, `handoff`).
+   */
+  clavePuente?: string | null | undefined;
+  /**
+   * Con `desbloquear`, los parámetros públicos de los envoltorios viejos (ADR 0082)
+   * que la página de Sytue ID vuelve a cerrar con la clave de desbloqueo (`legacy`;
+   * el BFF los pasa como `sytue_legacy`). Los pide la custodia de Matrix de Rooms.
+   */
+  legado?: string | null | undefined;
+}
+
+/**
+ * La ruta del login del BFF con sus opciones, SIN el prefijo de la app.
+ *
+ * Es el ÚNICO sitio que escribe `reauth=1`. Estaba escrita a mano en la consola, en
+ * el aviso de «soltar la fuente» y en tres sitios de la puerta de la bóveda, y cada
+ * copia decidía por su cuenta qué significaba volver a entrar; la de la consola,
+ * además, con el prefijo de su build, que en la consola de plataforma (servida en la
+ * raíz de su host) era un 404. `login` la usa con el prefijo que publica el servidor;
+ * quien navega con su propia función (para poder probarla) le pone el suyo como ya
+ * hacía.
+ */
+export function rutaDeLogin(returnTo: string, opciones: OpcionesLogin = {}): string {
+  const partes: string[] = [];
+  if (opciones.reauth) partes.push('reauth=1');
+  if (opciones.desbloquear) partes.push('unlock=1');
+  partes.push(`returnTo=${encodeURIComponent(returnTo)}`);
+  if (opciones.desbloquear && opciones.legado)
+    partes.push(`legacy=${encodeURIComponent(opciones.legado)}`);
+  if (opciones.desbloquear && opciones.clavePuente)
+    partes.push(`key=${encodeURIComponent(opciones.clavePuente)}`);
+  return `${LOGIN_ENDPOINT}?${partes.join('&')}`;
+}
+
 /** Redirige al login (Authorization Code + PKCE via BFF). */
-export function login(returnTo: string = window.location.pathname + window.location.search): void {
-  window.location.assign(`${conBase(LOGIN_ENDPOINT)}?returnTo=${encodeURIComponent(returnTo)}`);
+export function login(
+  returnTo: string = window.location.pathname + window.location.search,
+  opciones: OpcionesLogin = {},
+): void {
+  window.location.assign(conBase(rutaDeLogin(returnTo, opciones)));
 }
 
 /**

@@ -20,7 +20,7 @@ import (
 	calendarical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/card"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 )
 
@@ -198,19 +198,20 @@ func (r *repartidor) calendario(es []entrada) ([]entrada, error) {
 	if len(ics) == 0 {
 		return resto, nil
 	}
-	rec, err := r.abrirAlmacen("calendar")
+	// El almanaque de Calendar de Sytue Office (`local/almanaque`); la primera vez pasa a
+	// él el almacén de registros de antes, como al abrir Calendar (las apps que escriben
+	// en Calendar están cerradas: [Escriben]). El repositorio es el de siempre, sin las
+	// opciones del formulario de Calendar: aquí solo se ponen objetos tal como vienen.
+	x, err := almanaque.Abrir(r.ctx, filepath.Join(r.d.Datos, "Datos", "calendar"), r.d.Sujeto)
 	if err != nil {
 		return es, err
 	}
-	defer rec.Cerrar()
-	k, err := calendar.New(rec.Config)
+	k, err := calendar.NewSobre(x.Scope(), x)
 	if err != nil {
+		x.Close()
 		return es, err
 	}
 	defer k.Close()
-	if err := almacen.Preparar(r.ctx, k); err != nil {
-		return es, err
-	}
 	p := r.parte("calendar")
 	var errs []error
 	for _, e := range ics {

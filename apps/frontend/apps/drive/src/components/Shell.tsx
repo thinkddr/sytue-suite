@@ -25,8 +25,9 @@ import { getAccessToken } from '@sytue/auth/client';
 import { DriveSidebar, type Section } from './DriveSidebar';
 import type { Cloud } from './PersonalClouds';
 import { PrivateDriveGate } from './PrivateDriveGate.js';
-import { PrivateDriveProvider } from '../client/private-browser.js';
+import { BovedaAbierta } from './BovedaAbierta.js';
 import { PrivateFileBrowser } from './PrivateFileBrowser.js';
+import { ContenidoDrive } from './ContenidoDrive.js';
 
 interface ShellProps {
   user: SytueUser;
@@ -75,6 +76,7 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
   const [section, setSection] = useState<Section>(seccionDeLaUrl);
   const [cloud, setCloud] = useState<Cloud | null>(null);
   const [navigation, setNavigation] = useState(0);
+  const compartido = section === 'shared' && !cloud;
 
   return (
     <SytueShell
@@ -110,25 +112,31 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
         // justo debajo de la barra móvil, y «Mi unidad» salía dos veces seguidas.
       >
         <div class="bg-surface flex min-h-full flex-col">
-          <PrivateDriveGate
-            actor={user.id}
-            tenant={user.tenant}
-            locale={locale}
-            skeleton={<EsqueletoDeArchivos />}
-          >
-            {(session, baseURL) => (
-              <PrivateDriveProvider session={session} baseURL={baseURL}>
-                <PrivateFileBrowser
-                  key={navigation}
-                  section={cloud ? 'external' : section}
-                  onOpenFolder={() => {
-                    setCloud(null);
-                    setSection('my');
-                  }}
-                />
-              </PrivateDriveProvider>
-            )}
-          </PrivateDriveGate>
+          {/* «Compartido» se pinta fuera de la puerta (ContenidoDrive): ver lo que te
+              comparten y dejar de compartir lo tuyo no dependen de abrir la bóveda. */}
+          <ContenidoDrive compartido={compartido} navegacion={navigation}>
+            <PrivateDriveGate
+              actor={user.id}
+              tenant={user.tenant}
+              locale={locale}
+              skeleton={<EsqueletoDeArchivos />}
+            >
+              {(session, baseURL) => (
+                // En «Compartido» sale el explorador, no el proveedor: desmontarlo
+                // abortaría las subidas y el ZIP en curso (BovedaAbierta).
+                <BovedaAbierta session={session} baseURL={baseURL} oculta={compartido}>
+                  <PrivateFileBrowser
+                    key={navigation}
+                    section={cloud ? 'external' : section}
+                    onOpenFolder={() => {
+                      setCloud(null);
+                      setSection('my');
+                    }}
+                  />
+                </BovedaAbierta>
+              )}
+            </PrivateDriveGate>
+          </ContenidoDrive>
         </div>
       </AdminShell>
     </SytueShell>

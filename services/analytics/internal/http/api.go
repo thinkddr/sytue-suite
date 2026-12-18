@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
@@ -47,6 +48,9 @@ type APIDeps struct {
 	Verifier      *authn.Verifier
 	Store         *store.Store
 	ReadyCheckers []httpx.Checker
+	// Traza escribe la traza de acceso (ReglasDeTraza) y sirve su lectura admin.
+	// Nil ⇒ sin traza.
+	Traza *auditlog.Registro
 }
 
 type api struct {
@@ -61,12 +65,17 @@ type api struct {
 // devolver: los agregados no lo contienen.
 func NewAPIRouter(d APIDeps) http.Handler {
 	a := &api{cfg: d.Cfg, store: d.Store}
+	var traza func(http.Handler) http.Handler
+	if d.Traza != nil {
+		traza = d.Traza.Middleware(ReglasDeTraza...)
+	}
 	r := httpx.NewRouter(httpx.RouterOptions{
 		CORS: &httpx.CORSConfig{
 			AllowedOrigins:   d.Cfg.CORSAllowedOrigins,
 			AllowCredentials: true,
 		},
 		RequestTimeout: 30 * time.Second,
+		Traza:          traza,
 	})
 	httpx.MountHealth(r, d.Cfg.Version, 3*time.Second, d.ReadyCheckers...)
 
@@ -86,6 +95,11 @@ func NewAPIRouter(d APIDeps) http.Handler {
 		v1.Get("/dimensions", func(w http.ResponseWriter, r *http.Request) {
 			httpx.JSON(w, r, http.StatusOK, map[string]any{"dimensions": store.Dimensions})
 		})
+		// La traza de acceso de la organización (docs/security.md §1.7), para la
+		// auditoría unificada de Sytue Admin.
+		if d.Traza != nil {
+			v1.With(d.Verifier.RequireRole("owner", "admin")).Get("/admin/audit-log", d.Traza.Lectura("analytics"))
+		}
 	})
 	if d.Cfg.PagesSecret != "" {
 		r.With(httpx.SoloDesdeDentro(d.Cfg.PagesSecret)).Post("/internal/v1/sites", a.ensureSite)
@@ -162,6 +176,8 @@ func (a *api) createSite(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, errSiteTaken.Wrap(err))
 		return
 	}
+	// El id del sitio nace aquí, así que la ruta no lo dice: lo anota el handler.
+	auditlog.Anotar(r.Context(), "analytics.site.create", site.ID, nil)
 	httpx.JSON(w, r, http.StatusCreated, site)
 }
 

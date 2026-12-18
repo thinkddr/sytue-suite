@@ -6,12 +6,14 @@
  *       ESA org (cross-org ⇒ 404); el slug es inmutable.
  *
  * Proxya a Sytue ID (PATCH /api/v1/admin/tenants/{slug}, Go) con el access token
- * httpOnly; propaga el status del servicio (403/404/400/502). Rol admin/owner.
+ * httpOnly; propaga el status del servicio (403/404/400/502/503) con su código y su
+ * mensaje. Rol admin/owner.
  */
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
-import { proxyStatus, updateTenant } from '../../../../lib/admin.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
+import { proxyError, proxyStatus, updateTenant } from '../../../../lib/admin.js';
 
 export const prerender = false;
 
@@ -25,10 +27,7 @@ function json(body: unknown, status = 200): Response {
 export const PATCH: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const slug = ctx.params.slug ?? '';
   const body = (await ctx.request.json().catch(() => null)) as {
@@ -51,6 +50,10 @@ export const PATCH: APIRoute = async (ctx) => {
   try {
     return json(await updateTenant(guard.session, slug, patch));
   } catch (e) {
-    return json({ error: 'upstream' }, proxyStatus(e));
+    // Con el código y el mensaje de Sytue ID (`proxyError`): suspender espera a
+    // Rooms (D1), y con Rooms caído es un 503 matrix_revocation_unconfirmed que el
+    // panel tiene que poder nombrar. Aplanado a {error:'upstream'} solo le quedaba
+    // «inténtalo en unos segundos», que no es verdad mientras Rooms no vuelva.
+    return json(proxyError(e), proxyStatus(e));
   }
 };

@@ -22,10 +22,10 @@
  * Solo las llamadas de metadatos —resolver o crear la carpeta— pasan por el SDK.
  */
 import type { APIRoute } from 'astro';
-import { DriveClient, HttpError, bearer } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { DriveClient, HttpError, bearer, cuerpoDeError } from '@sytue/api-clients';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
-import { ERROR_DRIVE_CIFRADO, codigoDeError, esUnidadCifrada } from '../../lib/unidadCifrada.js';
+import { ERROR_DRIVE_CIFRADO, esUnidadCifrada } from '../../lib/unidadCifrada.js';
 
 export const prerender = false;
 
@@ -58,7 +58,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const nombre = (new URL(ctx.request.url).searchParams.get('nombre') ?? '').trim();
   // El nombre viaja en el query y no en una cabecera, por lo mismo que en el
@@ -109,7 +109,10 @@ export const POST: APIRoute = async (ctx) => {
     duplex: 'half',
   });
   if (!res.ok) {
-    if (res.status === 409 && esUnidadCifrada(409, codigoDeError(await res.text().catch(() => ''))))
+    if (
+      res.status === 409 &&
+      esUnidadCifrada(409, cuerpoDeError(await res.text().catch(() => '')).code)
+    )
       return unidadCifrada();
     // 413 NO ES 502. Traducir «el fichero es demasiado grande» a «Bad Gateway»
     // manda a buscar una avería del servidor cuando lo que hay que hacer es subir

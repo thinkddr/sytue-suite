@@ -42,14 +42,14 @@ func TestEnElTelefonoLaCabeceraVaEnLaBarraDeLaSuite(t *testing.T) {
 
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
 	b := m.movil
-	if y, alto := donde(b).Y, b.Size().Height; y != 0 || alto != ui.AltoBarraSuite() {
-		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero la de la suite", y, alto)
+	if y, alto := donde(b).Y, b.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
+		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
 	}
 	if m.cabecera.Visible() || !m.enBarra {
 		t.Fatal("a 390 la cabecera del editor sigue a la vista")
 	}
-	if y := donde(m.cinta).Y; y != ui.AltoBarraSuite() {
-		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra única (%v)", y, ui.AltoBarraSuite())
+	if y := donde(m.cinta).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
+		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
 	}
 	if b.Titulo != "Acta" || !b.EnDetalle || len(b.Acciones) != 1 {
 		t.Fatalf("la barra dice %q (volver %v) con %d acciones", b.Titulo, b.EnDetalle, len(b.Acciones))

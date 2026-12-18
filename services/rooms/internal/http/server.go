@@ -219,6 +219,8 @@ func NewRouter(d Deps) http.Handler {
 		// solo para quien lo pide. DELETE server-to-server; el BFF lo hace POST.
 		porCanal.Delete("/channels/{channelID}", h.DeleteChannel)
 		porCanal.Post("/channels/{channelID}/hide", h.HideDirect)
+		// Pasar un canal público a privado (admin, y solo en ese sentido).
+		porCanal.Post("/channels/{channelID}/make-private", h.MakeChannelPrivate)
 		// Miembros del canal: listar, «Añadir personas», expulsar y rol de admin de
 		// canal (la única vía para escribir channel_members.role). DELETE/PATCH
 		// server-to-server (sin CSRF de navegador); el BFF los hace POST.

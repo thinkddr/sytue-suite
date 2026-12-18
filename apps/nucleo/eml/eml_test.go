@@ -324,3 +324,27 @@ func TestLeerConservaSobreDelBorradorSinInferirIdentidad(t *testing.T) {
 		t.Fatal("el borrador perdió su sobre", m, err)
 	}
 }
+
+func TestLeerParteHTMLConNameEInlineSinCID(t *testing.T) {
+	raw := "From: a@example.eu\r\n" +
+		"Content-Type: multipart/mixed; boundary=b1\r\n\r\n" +
+		"--b1\r\n" +
+		"Content-Type: text/html; charset=utf-8; name=\"body.html\"\r\n\r\n" +
+		"<p>Hola <b>HTML</b></p>\r\n" +
+		"--b1\r\n" +
+		"Content-Type: image/png\r\n" +
+		"Content-Disposition: inline; filename=\"foto.png\"\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\n" +
+		"iVBORw0KGgo=\r\n" +
+		"--b1--\r\n"
+	m, err := Leer(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("Leer: %v", err)
+	}
+	if !strings.Contains(m.HTML, "<b>HTML</b>") {
+		t.Fatalf("la parte text/html con name= no se leyó como cuerpo: %q", m.HTML)
+	}
+	if len(m.Adjuntos) != 1 || !m.Adjuntos[0].Inline || m.Adjuntos[0].Nombre != "foto.png" {
+		t.Fatalf("adjunto inline sin CID: %+v", m.Adjuntos)
+	}
+}

@@ -14,7 +14,9 @@ import (
 // —por la API, por una unidad de equipo, por un canal, por WebDAV—, exportarlo
 // todo, y cambiar quién lo ve. El objetivo es el id del fichero; nunca su nombre
 // ni su contenido. Por WebDAV no hay id, y lo que queda es la ruta: es la de la
-// propia persona, que la escribió su cliente.
+// propia persona, que la escribió su cliente. Por WebDAV se anotan también los
+// listados (PROPFIND), una vez al día por carpeta y por equipo: un Finder con la
+// unidad montada los repite cada pocos segundos.
 //
 // Lo que la ruta no dice va en el handler: crear un compartido (el fichero viene
 // en el cuerpo) y la descarga por un enlace público (el tenant sale del enlace).
@@ -35,4 +37,5 @@ var ReglasDeTraza = []auditlog.Regla{
 	{Metodo: http.MethodPut, Ruta: "/api/v1/files/{id}/label", Accion: "file.label.set", Param: "id"},
 	{Metodo: http.MethodDelete, Ruta: "/api/v1/files/{id}/label", Accion: "file.label.clear", Param: "id"},
 	{Metodo: http.MethodGet, Ruta: "/dav/*", Accion: "dav.download", Param: "*"},
+	{Metodo: "PROPFIND", Ruta: "/dav/*", Accion: "dav.list", Param: "*", UnaVezAlDia: true},
 }

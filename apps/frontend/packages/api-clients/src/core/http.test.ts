@@ -13,6 +13,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   HttpClient,
   HttpError,
+  codigoDeError,
   cuerpoDeError,
   sameOriginUrl,
   upstreamStatus,
@@ -83,6 +84,23 @@ test('cuerpoDeError lee código y mensaje del sobre y de la raíz', () => {
   expect(cuerpoDeError('{"error":"mal","code":"bad_request"}').code).toBe('bad_request');
   for (const roto of [undefined, '', 'null', '<html>502</html>', '{"error":{"code":7}}']) {
     expect(cuerpoDeError(roto).code).toBeUndefined();
+  }
+});
+
+// VISTO EN ROJO (2026-12-14): sin leer el sobre, el 401 sin sesión de `respuestaSinSesion`
+// no daba código, y quien traduce el código enseñaba un fallo genérico.
+test('codigoDeError lee las tres formas de un cuerpo ya leído', () => {
+  expect(codigoDeError({ error: { code: 'unauthenticated', message: 'Sign in again.' } })).toBe(
+    'unauthenticated',
+  );
+  expect(codigoDeError({ error: 'too_large' })).toBe('too_large');
+  expect(codigoDeError({ code: 'pdf_password_required', message: 'x' })).toBe(
+    'pdf_password_required',
+  );
+  // Como `cuerpoDeError`: el `code` de la raíz manda sobre un `error` de texto.
+  expect(codigoDeError({ error: 'mal', code: 'bad_request' })).toBe('bad_request');
+  for (const roto of [undefined, null, '', 'texto', 7, { error: { code: 7 } }, { error: {} }]) {
+    expect(codigoDeError(roto)).toBeUndefined();
   }
 });
 

@@ -360,12 +360,16 @@ func TestElDirectoLlevaSuMarca(t *testing.T) {
 	}
 }
 
-// TestLaRejillaSigueLosCortes: 1, 2, 3 y 4 columnas en los cortes de la web.
+// TestLaRejillaSigueLosCortes: 1, 2, 3 y 4 columnas en los cortes de la web
+// (`sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4`, REJILLA de Estados.tsx).
+//
+// VISTO EN ROJO (2026-11-30): la cuarta columna llegaba en 1280 (`xl:`) y la web la da
+// en 1536 (`2xl:`); a 1280 la nativa pintaba cuatro tarjetas de 231 px y la web tres.
 func TestLaRejillaSigueLosCortes(t *testing.T) {
 	for _, c := range []struct {
 		ventana float32
 		cols    int
-	}{{390, 1}, {700, 2}, {1100, 3}, {1280, 4}, {1920, 4}} {
+	}{{390, 1}, {700, 2}, {1100, 3}, {1280, 3}, {1535, 3}, {1536, 4}, {1920, 4}} {
 		if got := ColumnasRejilla(c.ventana); got != c.cols {
 			t.Errorf("a %v de ventana salen %d columnas y la web pinta %d", c.ventana, got, c.cols)
 		}

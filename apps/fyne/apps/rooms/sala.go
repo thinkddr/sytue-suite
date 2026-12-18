@@ -29,7 +29,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
 
 // Sala es Sytue Rooms CON DATOS: habla con el servicio y rellena la Pantalla. Es el
@@ -517,8 +516,8 @@ func pedirEn[T any](ctx context.Context, sa *Sala, peticion func(context.Context
 		v, err := peticion(ctx)
 		fyne.Do(func() {
 			if ctx == nil || ctx.Err() == nil {
-				if sa.Cifrado != nil && errors.Is(err, mx.ErrUnverified) {
-					sa.Cifrado.PedirVerificacion() //nolint:contextcheck // Fyne dialog actions use the current device lifecycle; this callback only renders them.
+				if sa.Cifrado != nil {
+					sa.Cifrado.siSinVerificar(err) //nolint:contextcheck // Fyne dialog actions use the current device lifecycle; this callback only renders them.
 				}
 				luego(v, err)
 			}
@@ -930,6 +929,12 @@ func (sa *Sala) MenuFila(c Canal, disparador fyne.CanvasObject) {
 			es = append(es, ui.NuevoElementoMenu(t.T("channel.removeFromCategory", nil), iconos.Ninguno,
 				func() { sa.MoverA(c, "") }))
 		}
+	}
+	// Cerrarlo al equipo, aparte de lo que solo te afecta a ti y antes de la salida:
+	// cambia quién lo lee, pero no lo saca del carril de nadie que esté dentro.
+	if sa.puedeHacerPrivado(c) {
+		es = append(es, ui.NuevoSeparadorMenu(),
+			ui.NuevoElementoMenu(t.T("channel.makePrivate", nil), iconos.Ninguno, func() { sa.PedirHacerPrivado(c) }))
 	}
 	// Lo que la saca de tu carril, al final: salir, archivar y borrar en un canal;
 	// «Borrar chat», que solo lo quita para ti, en un directo.
@@ -1410,6 +1415,7 @@ func (sa *Sala) recargarMensajes() {
 			return
 		}
 		sa.mensajes = unirPaginas(sa.mensajes, ms)
+		sa.recortarAbajo()
 		sa.pintarMensajes()
 		sa.P.Canal.Historial.Refresh()
 	})
@@ -1624,9 +1630,27 @@ func (sa *Sala) enviar(canal, texto string) {
 			return
 		}
 		sa.mensajes = append(sa.mensajes, m)
+		sa.recortarAbajo()
 		sa.pintarMensajes()
 		sa.P.Canal.Historial.Refresh()
 	})
+}
+
+// recortarAbajo es `capAtBottom` de la web: deja los mensajes cargados en TopeHistorial
+// quitando los más viejos, y solo con la vista abajo, porque recortar mientras se lee lo
+// de arriba movería el contenido bajo los ojos. Lo recortado sigue en el servidor, así
+// que vuelve a haber anteriores aunque el canal estuviera agotado.
+//
+// Faltaba: el tope estaba declarado y nadie lo aplicaba, y un canal abierto con mensajes
+// llegando crecía sin fin (585 en el banco tras 400 mensajes), con cada repintado más
+// caro que el anterior.
+func (sa *Sala) recortarAbajo() {
+	h := sa.P.Canal.Historial
+	if len(sa.mensajes) <= TopeHistorial || !h.Abajo() {
+		return
+	}
+	sa.mensajes = slices.Clone(sa.mensajes[len(sa.mensajes)-TopeHistorial:])
+	h.HayAnteriores = true
 }
 
 // Reaccionar pone o quita la reacción de quien mira: la suya se conmuta.
@@ -1902,26 +1926,34 @@ func (sa *Sala) alLlegar(ev api.RoomsEvent) {
 		// Lo ha borrado quien lo administra: fuera del carril y sin texto descifrado.
 		sa.quitarCanal(ev.ChannelID)
 		sa.olvidarCanal(ev.ChannelID)
+	case "channel_made_private":
+		sa.alHacersePrivado(ev.ChannelID)
 	case "typing":
-		if ev.Subject == "" || ev.Subject == sa.Yo {
-			return
-		}
-		nombre := ev.Name
-		if nombre == "" {
-			nombre = ev.Subject
-		}
-		if sa.escribiendo[ev.ChannelID] == nil {
-			sa.escribiendo[ev.ChannelID] = map[string]string{}
-		}
-		sa.escribiendo[ev.ChannelID][ev.Subject] = nombre
-		clave := ev.ChannelID + ":" + ev.Subject
-		if parar := sa.caducan[clave]; parar != nil {
-			parar()
-		}
-		canal, sub := ev.ChannelID, ev.Subject
-		sa.caducan[clave] = sa.Esperar(VidaEscribiendo, func() { sa.borrarEscribiendo(canal, sub) })
-		sa.pintarEscribiendo()
+		sa.alEscribir(ev)
 	}
+}
+
+// alEscribir apunta a quien escribe durante VidaEscribiendo; una trama nueva de la
+// misma persona alarga el plazo en vez de sumar otro temporizador.
+func (sa *Sala) alEscribir(ev api.RoomsEvent) {
+	if ev.Subject == "" || ev.Subject == sa.Yo {
+		return
+	}
+	nombre := ev.Name
+	if nombre == "" {
+		nombre = ev.Subject
+	}
+	if sa.escribiendo[ev.ChannelID] == nil {
+		sa.escribiendo[ev.ChannelID] = map[string]string{}
+	}
+	sa.escribiendo[ev.ChannelID][ev.Subject] = nombre
+	clave := ev.ChannelID + ":" + ev.Subject
+	if parar := sa.caducan[clave]; parar != nil {
+		parar()
+	}
+	canal, sub := ev.ChannelID, ev.Subject
+	sa.caducan[clave] = sa.Esperar(VidaEscribiendo, func() { sa.borrarEscribiendo(canal, sub) })
+	sa.pintarEscribiendo()
 }
 
 // alQuitarMiembro cierra la conversación si la baja afecta a esta persona.
@@ -3078,7 +3110,7 @@ const PorBusqueda = 30
 // si alguien pregunta al servicio a pelo, `/api/search` contesta 409
 // `encrypted_client_required`.
 func cifradoImpideBuscar(err error) bool {
-	if errors.Is(err, mx.ErrUnsupported) {
+	if rechazadoPorCifrado(err) {
 		return true
 	}
 	var e *api.Error
@@ -3922,9 +3954,16 @@ func (sa *Sala) MenuCanal(disparador fyne.CanvasObject) {
 		}
 		m = ui.NuevoMenu(m.Elementos...)
 	}
+	// Lo que administra el canal: el tema y cerrarlo al equipo (pasarlo a privado).
+	var gestion []fyne.CanvasObject
 	if sa.P.Canal.Cabecera.PuedeEditarTema {
-		m.Elementos = append(m.Elementos, ui.NuevoSeparadorMenu(),
-			ui.NuevoElementoMenu(t.T("channel.editTopic", nil), iconos.Ninguno, sa.EditarTema))
+		gestion = append(gestion, ui.NuevoElementoMenu(t.T("channel.editTopic", nil), iconos.Ninguno, sa.EditarTema))
+	}
+	if c := sa.P.Canal.Cabecera.Canal; c.ID != "" && sa.puedeHacerPrivado(c) {
+		gestion = append(gestion, ui.NuevoElementoMenu(t.T("channel.makePrivate", nil), iconos.Ninguno, func() { sa.PedirHacerPrivado(c) }))
+	}
+	if len(gestion) > 0 {
+		m.Elementos = append(append(m.Elementos, ui.NuevoSeparadorMenu()), gestion...)
 		m = ui.NuevoMenu(m.Elementos...)
 	}
 	// Salir y borrar también aquí, como en la web: en un teléfono el nombre del canal
@@ -3988,37 +4027,6 @@ func (sa *Sala) Olvidar() {
 	sa.P.SinCanal()
 	sa.P.PonerPagina(nil)
 	sa.P.Refrescar()
-}
-
-// EventoCifrado runs on the UI thread after authenticated Matrix decryption.
-// A key that arrives after the metadata receipt retries the visible placeholder.
-func (sa *Sala) EventoCifrado(value mx.DecryptedEvent, err error) {
-	if err != nil || value.ChannelID == "" || value.ChannelID != sa.abierto {
-		return
-	}
-	retry := sa.P.Canal.Historial.Estado == Cargando || sa.raizHilo != ""
-	for _, message := range sa.mensajes {
-		if message.EncryptionError && message.MatrixEvent != nil && *message.MatrixEvent == value.Reference {
-			retry = true
-			break
-		}
-	}
-	if !retry {
-		return
-	}
-	if sa.pararCifrado != nil {
-		sa.pararCifrado()
-	}
-	sa.pararCifrado = sa.Esperar(150*time.Millisecond, func() {
-		sa.pararCifrado = nil
-		if sa.ctx == nil || sa.ctx.Err() != nil || sa.abierto != value.ChannelID {
-			return
-		}
-		sa.recargarMensajes()
-		if sa.raizHilo != "" {
-			sa.cargarHilo(false)
-		}
-	})
 }
 
 func (sa *Sala) seguridadMensaje(m api.RoomsMessage) string {

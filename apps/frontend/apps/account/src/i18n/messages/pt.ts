@@ -16,7 +16,7 @@ export const pt: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'A verificação em dois passos está desativada: basta a palavra-passe para entrar.',
   'checkup.recuperacion':
-    'Sem e-mail nem telemóvel de recuperação: se perder o acesso, não haverá forma de voltar.',
+    'Sem uma chave de acesso nem um email de recuperação fora do Sytue, esquecer a palavra-passe pode deixá-lo de fora: uma caixa de correio do Sytue não abre sem ter entrado. Adicione um dos dois; com a chave de acesso entra sem palavra-passe.',
   'checkup.sesiones': 'Sessões abertas noutros dispositivos: {count}',
   'checkup.contrasenas_app': 'Palavras-passe de aplicação sem uso há 90 dias: {count}',
   'checkup.dispositivos': 'Dispositivos de confiança não vistos há 90 dias: {count}',
@@ -83,6 +83,30 @@ export const pt: AppCatalog<typeof en> = {
     'A sua assinatura guardada será apagada. Os documentos que já assinou mantêm-na; da próxima vez que assinar à mão terá de a desenhar de novo.',
   'security.title': 'Segurança',
   'security.failed': 'Algo correu mal. Tente de novo.',
+  'security.too_many': 'Demasiadas tentativas. Aguarde alguns minutos e tente de novo.',
+  'security.password.not_valid':
+    'A nova palavra-passe não cumpre os requisitos. Reveja a lista e tente de novo.',
+  'security.mfa.not_verified': 'O código ou a palavra-passe não estão corretos.',
+  'security.mfa.already_on':
+    'A aplicação de autenticação já está ativa. Desative-a antes de a configurar de novo.',
+  'security.mfa.code_wrong':
+    'Esse código não está correto. Verifique a hora do dispositivo e tente de novo.',
+  'security.mfa.no_setup': 'Não há nenhuma configuração em curso. Comece de novo.',
+  'security.mfa.not_on': 'A aplicação de autenticação não está ativa.',
+  'security.session_expired': 'A sua sessão terminou. Inicie sessão de novo para continuar.',
+  'security.passkeys.only_way_in':
+    'A sua conta não tem palavra-passe, por isso esta chave de acesso é a sua única forma de iniciar sessão. Adicione outra chave de acesso antes de remover esta.',
+  'security.mfa.required_by_org':
+    'A sua organização exige a verificação em dois passos, por isso tem de lhe ficar sempre uma forma de a fazer: a aplicação de autenticação ou uma chave de acesso.',
+  'security.passkeys.last_unlocks':
+    'Se é esta chave que abre os seus dados encriptados, deixarão de abrir nos dispositivos onde ainda não estão abertos.',
+  'security.passkeys.remove_last_confirm':
+    'Deixará de poder iniciar sessão com {name}. É a sua última chave de acesso e não usa uma aplicação de autenticação: a verificação em dois passos será desativada e a palavra-passe voltará a bastar para abrir a conta.',
+  'security.mfa.passkeys_off_hint':
+    'Para a desativar, remova as suas chaves de acesso abaixo. Sem nenhuma, a palavra-passe voltará a bastar para abrir a conta.',
+  'security.mfa.disable_app_title': 'Remover a aplicação de autenticação?',
+  'security.mfa.disable_warning_passkeys':
+    'Os códigos de recuperação deixarão de ser válidos. A verificação em dois passos continua ativa com as suas chaves de acesso. Para as ações que pedem para confirmar a sua identidade, como eliminar a conta, vai precisar de uma chave que peça PIN, impressão digital ou rosto.',
   'security.password.title': 'Palavra-passe',
   'security.password.warning': 'Alterá-la termina a sessão em todo o lado, incluindo aqui.',
   'security.password.current': 'Palavra-passe atual',
@@ -105,6 +129,8 @@ export const pt: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Esta operação requer verificação em dois passos. Configure-a abaixo e volte a iniciar sessão.',
   'security.mfa.on': 'Ativa. Pedimos-lhe um código ao iniciar sessão.',
+  'security.mfa.on_passkeys':
+    'Ativa com as suas chaves de acesso. Também pode configurar uma aplicação de autenticação.',
   'security.mfa.enable': 'Configurar',
   'security.mfa.scan': 'Leia isto com a sua aplicação de autenticação.',
   'security.mfa.qr_alt': 'Código QR para configurar a verificação em dois passos',
@@ -115,12 +141,16 @@ export const pt: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Para a desativar, indique um código atual ou a sua palavra-passe.',
   'security.mfa.code_or_password': 'Código da aplicação',
   'security.mfa.new_codes': 'Novos códigos de recuperação',
+  'security.mfa.reautenticar':
+    'Só é possível ativar a verificação em dois passos ou gerar novos códigos de recuperação pouco depois de iniciar sessão. Inicie sessão novamente e tente outra vez.',
   'security.codes.title': 'Códigos de recuperação',
   'security.codes.once':
     'Mostrados uma só vez. Guarde-os num sítio seguro: cada um funciona uma única vez.',
   'security.codes.saved': 'Já os guardei',
   'security.codes.regenerate_confirm':
     'Os seus códigos de recuperação atuais deixam de funcionar de imediato, incluindo os que tenha impresso ou guardado.',
+  'security.codes.replaced':
+    'Substituem os códigos de recuperação que já tinha: os anteriores deixam de funcionar, incluindo os que tenha impresso ou guardado.',
   'security.mfa.step.need': 'Antes de começar',
   'security.mfa.step.need.heading': 'O que precisa',
   'security.mfa.step.need.desc':
@@ -188,6 +218,8 @@ export const pt: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Já a copiei',
   'app_passwords.never_used': 'Nunca usada',
   'app_passwords.last_used': 'Última utilização: {date}',
+  'app_passwords.reautenticar':
+    'Só é possível criar uma palavra-passe de aplicação nos cinco minutos seguintes ao início de sessão. Inicie sessão de novo e tente outra vez.',
   'profile.apple': 'Configurar Mail e Calendário em dispositivos Apple',
   'profile.apple.hint': 'Transfere um perfil de configuração para iPhone, iPad e Mac.',
   'security.passkeys.hint':
@@ -199,6 +231,13 @@ export const pt: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Essa chave já está registada nesta conta.',
   'security.passkeys.no_soportado': 'Este navegador não suporta chaves de acesso.',
   'security.passkeys.error': 'Não foi possível adicionar a chave de acesso. Tente de novo.',
+  'security.passkeys.reautenticar':
+    'Só é possível adicionar ou remover uma chave de acesso nos cinco minutos seguintes ao início de sessão. Inicie sessão de novo e tente outra vez.',
+  'security.passkeys.sin_prf':
+    'Chave de acesso adicionada. Serve para iniciar sessão, mas não consegue abrir os seus dados encriptados: este autenticador ou este navegador não o suportam. Adicione outra; a deste dispositivo costuma servir.',
+  'security.passkeys.codes':
+    'A sua primeira chave de acesso traz códigos de recuperação. Se perder as suas chaves de acesso, introduza um deles quando o Sytue ID lhe pedir para confirmar a sua identidade. Não desbloqueiam os seus dados encriptados.',
+  'security.passkeys.codes.continue': 'Continuar',
   'plan.title': 'Plano e armazenamento',
   'plan.loading': 'A carregar o seu plano…',
   'plan.free': 'Plano gratuito',
@@ -244,7 +283,11 @@ export const pt: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Esse nome de utilizador não está disponível.',
   'recovery.username.recent': 'Mudaste o nome de utilizador há menos de 30 dias.',
   'recovery.username.is_address':
-    'Numa conta pessoal, o nome de utilizador é o teu endereço Sytue, por isso não se muda aqui.',
+    'O teu nome de utilizador é o teu endereço Sytue e não foi possível mudar a sua caixa de correio, por isso nada mudou.',
+  'recovery.username.address_hint':
+    'O teu nome de utilizador é o teu endereço Sytue: alterá-lo altera o teu endereço. O anterior continua a receber o teu correio e mais ninguém o poderá usar. Podes alterá-lo uma vez a cada 30 dias.',
+  'recovery.username.address_changed':
+    'O teu endereço passa a ser {address}. O correio enviado para o anterior continua a chegar-te.',
   'recovery.phone.none': 'Ainda não tens telemóvel: adiciona um para entrares também com ele.',
   'recovery.phone.new': 'Novo telemóvel',
   'recovery.phone.format': 'Com o indicativo do país, por exemplo +351 910 000 000.',

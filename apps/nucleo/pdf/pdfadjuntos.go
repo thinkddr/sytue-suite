@@ -17,6 +17,7 @@ package pdf
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -33,29 +34,72 @@ type Adjunto struct {
 	// Pagina es donde está pegado si vino de una anotación; -1 si cuelga del
 	// documento entero, que es lo normal en una factura electrónica.
 	Pagina int `json:"pagina"`
+	// Carpeta y Valores solo los tiene un Portfolio (pdfportfolio.go): la ruta de
+	// la carpeta donde va, «» en la raíz, y lo que dice de él cada columna, por su
+	// clave en Portfolio.Columnas.
+	Carpeta string            `json:"carpeta,omitempty"`
+	Valores map[string]string `json:"valores,omitempty"`
+	// Cual dice cuál de los que se llaman igual es: 0 el primero. Dos ficheros
+	// distintos pueden llamarse igual —en una cartera, un «informe.pdf» en cada
+	// carpeta— y con (Nombre, Cual) se pide cada uno a ExtraerAdjunto.
+	Cual int `json:"cual,omitempty"`
 }
 
 // maxAdjuntos acota un documento con cientos de ficheros dentro.
 const maxAdjuntos = 200
 
-// AdjuntosDelDocumento lista los ficheros incrustados.
+// AdjuntosDelDocumento lista los ficheros incrustados. En un Portfolio van en
+// el orden que pide su /Sort, con su carpeta y sus columnas.
 func (d *PDFDoc) AdjuntosDelDocumento() []Adjunto {
 	var out []Adjunto
-	vistos := map[string]bool{}
+	col := d.coleccion()
+	var valores []map[string]valorDeCampo
 
-	d.recorrerFilespecs(func(spec pdfDict, pagina int) bool {
+	d.recorrerAdjuntos(func(e filespec, a Adjunto, _ *pdfStream) bool {
 		if len(out) >= maxAdjuntos {
 			return false // parar: ya hay de sobra
 		}
-		a, ok := d.adjuntoDe(spec, pagina)
-		if !ok || vistos[a.Nombre] {
-			return true
+		if col != nil && e.pagina < 0 {
+			a.Carpeta = col.carpetaDe(e.clave)
+			v := col.valoresDe(d, e.dict, a)
+			valores = append(valores, v)
+			a.Valores = textosDeValores(v)
 		}
-		vistos[a.Nombre] = true
 		out = append(out, a)
 		return true
 	})
+	if col != nil {
+		// Los del catálogo van delante (recorrerFilespecs los visita primero), y son
+		// los únicos del Portfolio: los clips de las páginas se quedan detrás.
+		col.ordenar(out[:len(valores)], valores)
+	}
 	return out
+}
+
+// recorrerAdjuntos visita cada fichero incrustado UNA vez, con su ficha y su flujo,
+// y numera los que se llaman igual (Adjunto.Cual). Lo que identifica un fichero es
+// el objeto de su flujo y no su nombre: el mismo puede colgar del catálogo y de un
+// clip de una página, y dos distintos pueden llamarse igual. La lista y
+// ExtraerAdjunto cuentan con este mismo recorrido, y por eso (nombre, cual) pide
+// el fichero que la lista enseñó.
+func (d *PDFDoc) recorrerAdjuntos(f func(e filespec, a Adjunto, st *pdfStream) bool) {
+	vistos := map[int]bool{}
+	porNombre := map[string]int{}
+	d.recorrerFilespecs(func(e filespec) bool {
+		a, st, num, ok := d.adjuntoDe(e.dict, e.pagina)
+		if !ok {
+			return true
+		}
+		if num > 0 {
+			if vistos[num] {
+				return true
+			}
+			vistos[num] = true
+		}
+		a.Cual = porNombre[a.Nombre]
+		porNombre[a.Nombre]++
+		return f(e, a, st)
+	})
 }
 
 // recorrerFilespecs visita cada /Filespec del documento y para si `f` devuelve
@@ -66,17 +110,26 @@ func (d *PDFDoc) AdjuntosDelDocumento() []Adjunto {
 // anotaciones /FileAttachment, que es el clip que se ve en una página. Mirar
 // solo uno deja fuera la mitad de los documentos, y por eso el recorrido está
 // aquí una vez y no copiado en cada función que lo necesita.
-func (d *PDFDoc) recorrerFilespecs(f func(spec pdfDict, pagina int) bool) {
+func (d *PDFDoc) recorrerFilespecs(f func(e filespec) bool) {
 	if !d.filespecsDelCatalogo(f) {
 		return
 	}
 	d.filespecsDeLasPaginas(f)
 }
 
+// filespec es un /Filespec y de dónde cuelga: `pagina` es -1 en el catálogo, y
+// `clave` es su nombre en el árbol /EmbeddedFiles, que en un Portfolio dice en
+// qué carpeta va y es como lo nombra su documento inicial.
+type filespec struct {
+	dict   pdfDict
+	pagina int
+	clave  string
+}
+
 // filespecsDelCatalogo recorre el árbol de nombres /EmbeddedFiles, que es por
 // donde viaja el XML de una factura electrónica. Devuelve falso si `f` pidió
 // parar.
-func (d *PDFDoc) filespecsDelCatalogo(f func(spec pdfDict, pagina int) bool) bool {
+func (d *PDFDoc) filespecsDelCatalogo(f func(e filespec) bool) bool {
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
 		return true
@@ -89,13 +142,13 @@ func (d *PDFDoc) filespecsDelCatalogo(f func(spec pdfDict, pagina int) bool) boo
 	if arbol == nil {
 		return true
 	}
-	for _, v := range d.hojasDelArbolDeNombres(arbol, 0) {
-		spec, ok := d.resolver(v).(pdfDict)
+	for _, h := range d.hojasDelArbolDeNombres(arbol, 0) {
+		spec, ok := d.resolver(h.valor).(pdfDict)
 		if !ok {
 			continue
 		}
 		// -1: cuelga del documento entero, no de una página.
-		if !f(spec, -1) {
+		if !f(filespec{dict: spec, pagina: -1, clave: h.clave}) {
 			return false
 		}
 	}
@@ -104,7 +157,7 @@ func (d *PDFDoc) filespecsDelCatalogo(f func(spec pdfDict, pagina int) bool) boo
 
 // filespecsDeLasPaginas recorre las anotaciones /FileAttachment, que es el clip
 // que se ve sobre una página.
-func (d *PDFDoc) filespecsDeLasPaginas(f func(spec pdfDict, pagina int) bool) {
+func (d *PDFDoc) filespecsDeLasPaginas(f func(e filespec) bool) {
 	for i := range d.paginas {
 		anots, _ := d.resolver(d.paginas[i].dict["Annots"]).(pdfArray)
 		for _, a := range anots {
@@ -119,7 +172,7 @@ func (d *PDFDoc) filespecsDeLasPaginas(f func(spec pdfDict, pagina int) bool) {
 			if !ok {
 				continue
 			}
-			if !f(spec, i) {
+			if !f(filespec{dict: spec, pagina: i}) {
 				return
 			}
 		}
@@ -127,27 +180,22 @@ func (d *PDFDoc) filespecsDeLasPaginas(f func(spec pdfDict, pagina int) bool) {
 }
 
 // adjuntoDe lee un /Filespec (§7.11.3).
-func (d *PDFDoc) adjuntoDe(spec pdfDict, pagina int) (Adjunto, bool) {
+func (d *PDFDoc) adjuntoDe(spec pdfDict, pagina int) (a Adjunto, st *pdfStream, num int, ok bool) {
 	ef, _ := d.resolver(spec["EF"]).(pdfDict)
 	if ef == nil {
-		return Adjunto{}, false
+		return Adjunto{}, nil, 0, false
 	}
-	st := d.flujoDelAdjunto(ef)
+	st, num = d.flujoDelAdjunto(ef)
 	if st == nil {
-		return Adjunto{}, false
+		return Adjunto{}, nil, 0, false
 	}
 
-	// /UF es la versión en Unicode y manda sobre /F, que es la heredada.
-	nombre := textoDelTitulo(d.resolver(spec["UF"]))
+	nombre := nombreDeAdjuntoSeguro(d.nombreDelFilespec(spec))
 	if nombre == "" {
-		nombre = textoDelTitulo(d.resolver(spec["F"]))
-	}
-	nombre = nombreDeAdjuntoSeguro(nombre)
-	if nombre == "" {
-		return Adjunto{}, false
+		return Adjunto{}, nil, 0, false
 	}
 
-	a := Adjunto{
+	a = Adjunto{
 		Nombre:      nombre,
 		Descripcion: textoDelTitulo(d.resolver(spec["Desc"])),
 		Pagina:      pagina,
@@ -167,25 +215,36 @@ func (d *PDFDoc) adjuntoDe(spec pdfDict, pagina int) (Adjunto, bool) {
 	if a.TamanoBytes == 0 {
 		a.TamanoBytes = len(st.Raw)
 	}
-	return a, true
+	return a, st, num, true
 }
 
-// flujoDelAdjunto saca el flujo del /EF, que puede venir en /F o en /UF.
-func (d *PDFDoc) flujoDelAdjunto(ef pdfDict) *pdfStream {
+// nombreDelFilespec es el nombre tal y como lo escribe el documento, sin sanear:
+// /UF es la versión en Unicode y manda sobre /F, que es la heredada.
+func (d *PDFDoc) nombreDelFilespec(spec pdfDict) string {
+	if n := textoDelTitulo(d.resolver(spec["UF"])); n != "" {
+		return n
+	}
+	return textoDelTitulo(d.resolver(spec["F"]))
+}
+
+// flujoDelAdjunto saca el flujo del /EF, que puede venir en /F o en /UF, y el
+// número de su objeto (-1 si no va por referencia).
+func (d *PDFDoc) flujoDelAdjunto(ef pdfDict) (*pdfStream, int) {
 	for _, k := range []pdfName{"F", "UF", "DOS", "Mac", "Unix"} {
 		if st, ok := d.resolver(ef[k]).(*pdfStream); ok {
-			return st
+			return st, numDeRef(ef[k])
 		}
 	}
-	return nil
+	return nil, -1
 }
 
-// ExtraerAdjunto devuelve el contenido de un fichero incrustado.
+// ExtraerAdjunto devuelve el contenido de un fichero incrustado: el que la lista
+// enseña con ese nombre y ese `cual` (0 si no hay otro que se llame igual).
 //
 // El nombre se compara ya saneado, que es como se entrega en la lista: aceptar
 // el nombre crudo del documento permitiría pedir uno con «../» que la lista
 // nunca enseñó.
-func (d *PDFDoc) ExtraerAdjunto(nombre string) ([]byte, error) {
+func (d *PDFDoc) ExtraerAdjunto(nombre string, cual int) ([]byte, error) {
 	// Se busca por el nombre YA saneado, en los dos lados de la comparación: si
 	// se buscara por el crudo, un adjunto llamado `../../etc/passwd` se podría
 	// pedir escribiendo esa misma ruta.
@@ -195,16 +254,9 @@ func (d *PDFDoc) ExtraerAdjunto(nombre string) ([]byte, error) {
 	}
 
 	var encontrado *pdfStream
-	d.recorrerFilespecs(func(spec pdfDict, _ int) bool {
-		n := textoDelTitulo(d.resolver(spec["UF"]))
-		if n == "" {
-			n = textoDelTitulo(d.resolver(spec["F"]))
-		}
-		if nombreDeAdjuntoSeguro(n) != nombre {
-			return true
-		}
-		if ef, _ := d.resolver(spec["EF"]).(pdfDict); ef != nil {
-			encontrado = d.flujoDelAdjunto(ef)
+	d.recorrerAdjuntos(func(_ filespec, a Adjunto, st *pdfStream) bool {
+		if a.Nombre == nombre && a.Cual == cual {
+			encontrado = st
 		}
 		return encontrado == nil // en cuanto se tiene, no hay más que mirar
 	})
@@ -214,17 +266,47 @@ func (d *PDFDoc) ExtraerAdjunto(nombre string) ([]byte, error) {
 	return d.datosDeFlujo(encontrado)
 }
 
-// hojasDelArbolDeNombres devuelve los VALORES de todas las hojas. Es el recorrido
-// completo del árbol de §7.9.6, hermano de `buscarEnArbolDeNombres`: aquel busca
-// una clave y puede podar por /Limits, este los quiere todos.
-func (d *PDFDoc) hojasDelArbolDeNombres(nodo pdfDict, prof int) []pdfObj {
+// ExtractAttachment es `/pdf/attachment` en el servicio, la edición local y el motor
+// del dispositivo: el adjunto de los campos `nombre` y `cual` (opcional, 0 si no
+// hay otro que se llame igual). Devuelve también el nombre ya saneado, que es con
+// el que se sirve.
+func ExtractAttachment(doc *PDFDoc, fields map[string]string) ([]byte, string, error) {
+	nombre := nombreDeAdjuntoSeguro(strings.TrimSpace(fields["nombre"]))
+	if nombre == "" {
+		return nil, "", inputError("Say which attachment to extract.")
+	}
+	cual := 0
+	if s := strings.TrimSpace(fields["cual"]); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return nil, "", inputError(fmt.Sprintf("%q is not valid: a number from 0 up is expected.", s))
+		}
+		cual = n
+	}
+	datos, err := doc.ExtraerAdjunto(nombre, cual)
+	if err != nil {
+		return nil, "", &OperationFailure{Status: 404, Code: "not_found", Message: "This document has no such attachment."}
+	}
+	return datos, nombre, nil
+}
+
+// hojaDeNombres es una entrada del árbol: su clave, ya como texto, y su valor.
+type hojaDeNombres struct {
+	clave string
+	valor pdfObj
+}
+
+// hojasDelArbolDeNombres devuelve todas las hojas. Es el recorrido completo del
+// árbol de §7.9.6, hermano de `buscarEnArbolDeNombres`: aquel busca una clave y
+// puede podar por /Limits, este las quiere todas.
+func (d *PDFDoc) hojasDelArbolDeNombres(nodo pdfDict, prof int) []hojaDeNombres {
 	if prof > maxProfundidadIndice {
 		return nil
 	}
-	var out []pdfObj
+	var out []hojaDeNombres
 	if pares, ok := d.resolver(nodo["Names"]).(pdfArray); ok {
 		for i := 1; i < len(pares); i += 2 {
-			out = append(out, pares[i])
+			out = append(out, hojaDeNombres{clave: textoDelTitulo(d.resolver(pares[i-1])), valor: pares[i]})
 		}
 	}
 	hijos, _ := d.resolver(nodo["Kids"]).(pdfArray)

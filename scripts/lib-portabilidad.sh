@@ -44,3 +44,23 @@ reintentar() { # <intentos> <espera en segundos> <mandato...>
     sleep "$espera"
   done
 }
+
+# crane_reintentando es una orden de `crane` contra un registro, con su tope de tiempo
+# y los reintentos de `reintentar`. La construcción ya se reintentaba y las órdenes de
+# `crane` que la siguen no, así que un solo tropiezo del registro tumbaba el turno con
+# la imagen ya construida y subida. Pasó dos veces:
+#   - v3.27.8: `crane rebase` recibió «DENIED» de ghcr.io al leer el manifiesto que el
+#     mismo turno acababa de subir con la misma credencial, y en ese turno el frontend
+#     anterior hizo lo mismo sin problema.
+#   - v3.27.3: `crane digest` de la base (`oven/bun`, en Docker Hub) se topó con el
+#     límite de descargas sin cuenta (TOOMANYREQUESTS).
+# Todas son repetibles: `digest` e `index append` dan lo mismo, y `append`, `mutate` y
+# `rebase` reescriben la misma etiqueta. `rebase` se repite bien si falla antes de
+# subir, como aquí; si fallara después, el reintento también fallaría y el turno se
+# quedaría en rojo, como hasta ahora. CRANE_INTENTOS y CRANE_ESPERA (segundos)
+# ajustan los reintentos; las pruebas ponen la espera a 0.
+crane_reintentando() { # <tope en segundos> <argumentos de crane...>
+  local tope="$1"
+  shift
+  reintentar "${CRANE_INTENTOS:-4}" "${CRANE_ESPERA:-45}" timeout "$tope" crane "$@"
+}

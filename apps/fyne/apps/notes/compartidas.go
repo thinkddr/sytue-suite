@@ -34,8 +34,12 @@ type estadoCompartidas struct {
 	notas   []api.NotaCompartida
 	nombres map[string]string
 	// abierta es la nota que se enseña; vacío, la lista.
-	abierta string
-	lienzo  *Lienzo
+	abierta     string
+	lienzo      *Lienzo
+	desplazador *container.Scroll
+	// cache conserva el *Documento de cada nota compartida abierta (con sus desplegables
+	// alternados al leer) mientras no cambie su contenido.
+	cache map[string]Nota
 }
 
 // cargarCompartidas trae las notas y quién compartió cada una. Fuera del hilo.
@@ -89,6 +93,14 @@ func (p *Pantalla) compartida(id string) (api.NotaCompartida, bool) {
 	return api.NotaCompartida{}, false
 }
 
+// recargarCompartidas vuelve a pedir la lista desde cero: al entrar en la vista y en el
+// «Reintentar» de su fallo.
+func (p *Pantalla) recargarCompartidas() {
+	p.comp.abierta, p.comp.fase = "", Cargando
+	p.Repintar()
+	p.iniciar(p.cargarCompartidas)
+}
+
 // vistaCompartidas es la página: la lista, o la nota abierta.
 func (p *Pantalla) vistaCompartidas(v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
@@ -97,7 +109,8 @@ func (p *Pantalla) vistaCompartidas(v tema.Variante) fyne.CanvasObject {
 		// de cada fila (título y quién la compartió), no una rueda en medio de la nada.
 		return paginaDe(t("sharedWithMe.title", nil), nil, filasDeCarga(FilasEsqueletoCompartidas, 2), v)
 	}
-	if o, ok := estadoDeFase(p.tr, p.comp.fase, "sharedWithMe.title", "sharedWithMe.empty", v); ok {
+	vacio := vacioPagina{glifo: iconos.Trazo(iconos.Usuarios, ui.LadoGlifoVacio, "text-subtle", v), frase: "sharedWithMe.empty"}
+	if o, ok := estadoDeFase(p.tr, p.comp.fase, "sharedWithMe.title", vacio, p.recargarCompartidas, v); ok {
 		return o
 	}
 	if n, ok := p.compartida(p.comp.abierta); ok {
@@ -160,11 +173,48 @@ func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 	cabecera := container.New(&filaElastica{hueco: HuecoBarra}, derecha...)
 	l := p.comp.lienzo
 	l.Cuaderno = Cuaderno{ID: n.NotebookID, Vista: Lista}
-	l.Notas, l.Fase, l.Seleccionada = []Nota{p.deNota(n.Note)}, Exito, n.ID
+	nota := p.notaCompartidaCacheada(n.Note)
+	l.Notas, l.Fase, l.Seleccionada = []Nota{nota}, Exito, n.ID
 	l.Llenar, l.SinMenu = true, true
 	l.SoloLectura = n.Permiso != api.NivelEditar || !p.hayRed()
-	return conMargen(container.New(&acotado{ancho: AnchoLectura},
-		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v))))
+	d := container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
+		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v)))))
+	p.comp.desplazador = d
+	return d
+}
+
+// notaCompartidaCacheada devuelve la Nota interpretada conservando su `*Documento`
+// (y con él el estado abierto/cerrado de sus desplegables) mientras el contenido no cambie.
+func (p *Pantalla) notaCompartidaCacheada(n api.Note) Nota {
+	if p.comp.cache == nil {
+		p.comp.cache = map[string]Nota{}
+	}
+	if prev, ok := p.comp.cache[n.ID]; ok && prev.Contenido == n.Content && prev.Titulo == n.Title {
+		actual := p.deNota(n)
+		actual.Doc = prev.Doc
+		p.comp.cache[n.ID] = actual
+		return actual
+	}
+	actual := p.deNota(n)
+	p.comp.cache[n.ID] = actual
+	return actual
+}
+
+func (p *Pantalla) recolocarCompartida() {
+	if p.comp.lienzo != nil {
+		for _, cv := range p.comp.lienzo.virtuales {
+			if cv != nil && cv.c != nil {
+				cv.c.Refresh()
+			}
+		}
+	}
+	if d := p.comp.desplazador; d != nil && d.Content != nil {
+		if c, ok := d.Content.(*fyne.Container); ok && c.Layout != nil {
+			c.Layout.Layout(c.Objects, c.Size())
+		}
+		d.Content.Refresh()
+		d.Refresh()
+	}
 }
 
 // engancharCompartidas cuelga del lienzo de la nota compartida lo que hace con ella.
@@ -176,6 +226,28 @@ func (p *Pantalla) engancharCompartidas() {
 	l.AlMarcar = func(n Nota, m bool) {
 		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Marcada: &m}) })
 	}
+	l.AlPlegarLista = func(n Nota, i int) {
+		if n.Doc == nil {
+			return
+		}
+		d := n.Doc.copia()
+		if !d.AlternarPlegado(i) {
+			return
+		}
+		html := d.ParaGuardar()
+		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+	}
+	l.AlMarcarTarea = func(n Nota, bloque int, marcada bool) {
+		if n.Doc == nil {
+			return
+		}
+		d := n.Doc.copia()
+		d.MarcarTarea(bloque, marcada)
+		html := d.ParaGuardar()
+		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+	}
+	l.Previa = p.previaDe
+	l.AlCambiarAlto = p.recolocarCompartida
 	p.comp = estadoCompartidas{lienzo: l, fase: Cargando}
 }
 
@@ -203,7 +275,9 @@ func (p *Pantalla) abrirEditorCompartida(n Nota) {
 	s.guardado = s.html
 	ed.AlCambiar = func(html string) { p.alEscribir(s, html) }
 	ed.AlTerminar = p.cerrarEditor
-	ed.AlCrecer = p.recolocarLienzo
+	ed.AlCrecer = p.Repintar
+	ed.AlEnlazar = func(d fyne.CanvasObject) { p.herramientaEnlace(ed, d) }
+	ed.portal = p.portal
 	p.edicion = s
 	p.comp.lienzo.Editando, p.comp.lienzo.Editor = n.ID, ed
 	p.Repintar()

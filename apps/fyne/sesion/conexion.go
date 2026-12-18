@@ -294,7 +294,27 @@ func directorioAlmacenActivo(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return directorioReubicado(ctx, app, source, target)
+}
+
+// directorioReubicado es el almacén de `app` en Apple, con su caché de siempre
+// (`source`) y su destino en el App Group (`target`): el destino una vez retirada la
+// reubicación, y la caché de siempre mientras no empiece.
+//
+// Una reubicación a medias o dañada solo la termina la fábrica nativa de Matrix
+// (AlmacenPrivadoAplicacion), y desde la 0091 solo la abren Mail y Rooms: esas siguen
+// esperándola. En las demás no llega nunca, y con el error la app se quedaba sin su
+// almacén —la caché, la cola y los borradores de Notepads— y sin poder cerrar sesión.
+// Ahí manda el sello de la caché de siempre, que la reubicación pone al terminar de
+// copiar y verificar: sin sellar, sigue siendo el almacén; sellada, lo es el destino.
+func directorioReubicado(ctx context.Context, app, source, target string) (string, error) {
 	retired, err := offline.JournalRelocationRetired(ctx, source, target)
+	if err != nil && !ProductoConMatrix(app) {
+		if info, statErr := os.Lstat(source); statErr == nil && info.IsDir() && info.Mode().Perm() != 0 {
+			return source, nil
+		}
+		return target, nil
+	}
 	if err != nil {
 		return "", err
 	}

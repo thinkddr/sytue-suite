@@ -12,6 +12,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { SettingsSection, ChoiceCard, InlineHelp, Button, Spinner, useToast } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { useT } from '../i18n/index.js';
 import { organizacionesDe } from '../lib/firmas-de-fuera.js';
 
@@ -83,13 +84,14 @@ export function PoliticaDeFuera({
       toast.notify({ tone: 'success', title: t('externalSignatures.saved') });
       return;
     }
+    // El código con `codigoDeError`: sin sesión, el 401 lo trae en el sobre de httpx, y
+    // tomar `error` por texto era comparar un objeto.
     const e = (await res?.json().catch(() => null)) as {
-      error?: string;
       details?: { org?: string } | null;
     } | null;
     setError(
-      e?.error === codigoOrg
-        ? t('externalSignatures.badOrg', { org: e.details?.org ?? '' })
+      codigoDeError(e) === codigoOrg
+        ? t('externalSignatures.badOrg', { org: e?.details?.org ?? '' })
         : t('externalSignatures.saveFailed'),
     );
   }

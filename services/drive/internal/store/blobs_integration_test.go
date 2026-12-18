@@ -39,11 +39,11 @@ func TestBlobsCandidatos(t *testing.T) {
 
 	// Dentro del margen no se toca nada.
 	var borrados []string
-	borrar := func(_ context.Context, key string) error {
-		borrados = append(borrados, key)
+	borrar := func(_ context.Context, c store.BlobCandidato) error {
+		borrados = append(borrados, c.Clave)
 		return nil
 	}
-	if n, err := st.PurgarBlobsCandidatos(ctx, time.Now().Add(-time.Hour), 100, borrar); err != nil || n != 0 {
+	if n, err := pasarBarrido(ctx, st, time.Now().Add(-time.Hour), 100, borrar); err != nil || n != 0 {
 		t.Fatalf("dentro del margen: n=%d err=%v", n, err)
 	}
 	// Retirar uno (alguien lo reutiliza): sobrevive al barrido.
@@ -51,24 +51,24 @@ func TestBlobsCandidatos(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pasado el margen, el que queda se borra y desaparece de la lista.
-	if n, err := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 1 {
+	if n, err := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 1 {
 		t.Fatalf("pasado el margen: n=%d err=%v", n, err)
 	}
 	if len(borrados) != 1 || borrados[0] != "shared/drive/aaa" {
 		t.Fatalf("borrados = %v", borrados)
 	}
-	if n, _ := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, borrar); n != 0 {
+	if n, _ := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, borrar); n != 0 {
 		t.Fatalf("un candidato borrado no vuelve a salir: n=%d", n)
 	}
 
 	// Si el objeto no se puede borrar, el candidato se queda para el siguiente barrido.
 	_ = st.AnotarBlobCandidato(ctx, "shared/drive/ccc")
-	falla := func(context.Context, string) error { return errors.New("s3 caído") }
-	if n, err := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, falla); err != nil || n != 0 {
+	falla := func(context.Context, store.BlobCandidato) error { return errors.New("s3 caído") }
+	if n, err := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, falla); err != nil || n != 0 {
 		t.Fatalf("con fallo de S3: n=%d err=%v", n, err)
 	}
 	borrados = nil
-	if n, _ := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, borrar); n != 1 || borrados[0] != "shared/drive/ccc" {
+	if n, _ := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, borrar); n != 1 || borrados[0] != "shared/drive/ccc" {
 		t.Fatalf("el candidato debía seguir ahí: n=%d borrados=%v", n, borrados)
 	}
 }
@@ -100,8 +100,8 @@ func TestLaPurgaNoBorraLoQueOtraOrganizacionUsa(t *testing.T) {
 		fichero[org] = id
 	}
 	var borrados []string
-	borrar := func(_ context.Context, key string) error {
-		borrados = append(borrados, key)
+	borrar := func(_ context.Context, c store.BlobCandidato) error {
+		borrados = append(borrados, c.Clave)
 		return nil
 	}
 	soltar := func(org string) {
@@ -115,11 +115,20 @@ func TestLaPurgaNoBorraLoQueOtraOrganizacionUsa(t *testing.T) {
 	}
 
 	soltar("acme")
-	if n, err := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 0 || len(borrados) != 0 {
+	if n, err := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 0 || len(borrados) != 0 {
 		t.Fatalf("acme lo soltó y otra lo usa: n=%d err=%v borrados=%v; quiero que siga", n, err, borrados)
 	}
 	soltar("otra")
-	if n, err := st.PurgarBlobsCandidatos(ctx, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 1 || len(borrados) != 1 {
+	if n, err := pasarBarrido(ctx, st, time.Now().Add(time.Minute), 100, borrar); err != nil || n != 1 || len(borrados) != 1 {
 		t.Fatalf("ya no lo usa nadie: n=%d err=%v borrados=%v; quiero borrarlo", n, err, borrados)
 	}
+}
+
+// pasarBarrido pasa el barrido solo con el borrado del almacén y devuelve cuántos
+// objetos borró.
+func pasarBarrido(ctx context.Context, st *store.Store, antesDe time.Time, limit int,
+	borrar func(context.Context, store.BlobCandidato) error,
+) (int, error) {
+	r, err := st.PurgarBlobsCandidatos(ctx, antesDe, limit, store.AlmacenDelBarrido{Borrar: borrar})
+	return r.Borrados, err
 }

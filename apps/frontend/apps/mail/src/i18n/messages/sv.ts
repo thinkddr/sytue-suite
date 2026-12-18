@@ -121,6 +121,7 @@ export const sv: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Ångertiden har sparats',
   'settings.readingSaved': 'Läsinställningarna har sparats',
+  'settings.onThisDevice': 'På den här enheten',
   'settings.readingTitle': 'Läsning',
   'settings.autoAdvanceTitle': 'Efter arkivering eller borttagning',
   'settings.autoAdvanceDescription': 'Vad som öppnas när konversationen du läser lämnar mappen.',
@@ -288,6 +289,14 @@ export const sv: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Inga meddelanden i {folder}',
   'list.emptyDescription':
     'Meddelanden du tar emot visas här. Under tiden kan du skriva det första själv.',
+  'list.inboxEmptyTitle': 'Du är i fatt',
+  'list.inboxEmptyDescription': 'Det finns inget kvar i inkorgen. Nya meddelanden visas här.',
+  'list.junkEmptyTitle': 'Ingen skräppost',
+  'list.junkEmptyDescription':
+    'Meddelanden som ser ut som skräppost hamnar här, borta från inkorgen.',
+  'list.trashEmptyTitle': 'Papperskorgen är tom',
+  'list.trashEmptyDescription':
+    'Meddelanden du tar bort ligger kvar här tills du tömmer papperskorgen.',
   'list.selectConversation': 'Markera konversation: {subject}',
   'list.unreadPrefix': 'Oläst. ',
   'list.messagesInThread': {
@@ -413,6 +422,8 @@ export const sv: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} skrev {name}:',
   'reader.showQuoted': 'Visa citerad text',
   'reader.hideQuoted': 'Dölj citerad text',
+  'reader.expandAll': 'Expandera alla',
+  'reader.collapseAll': 'Fäll ihop alla',
   'reader.unknownSender': 'Okänd',
   'batch.toolbar': 'Massåtgärder',
   'batch.selected': { one: '{count} markerad', other: '{count} markerade' },
@@ -481,6 +492,9 @@ export const sv: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Skicka utan bilagor',
   'compose.noAttachmentBody': 'Meddelandet nämner en bilaga, men ingen är bifogad. Skicka ändå?',
   'compose.noAttachmentSend': 'Skicka ändå',
+  'compose.noSubjectTitle': 'Skicka utan ämne',
+  'compose.noSubjectBody': 'Meddelandet har inget ämne. Skicka ändå?',
+  'compose.noSubjectSend': 'Skicka ändå',
   'compose.sendFailed': 'Meddelandet kunde inte skickas',
   'compose.sendForbidden':
     'Din brevlåda kan inte skicka från den adressen. Kontrollera fältet Från.',
@@ -492,7 +506,16 @@ export const sv: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum och tid',
   'compose.scheduleFuture': 'Välj ett datum och en tid framåt i tiden',
   'compose.scheduled': 'Sändningen har schemalagts',
+  'compose.sendAfterMerge':
+    'Organisationen slås ihop just nu. Det har begärts att meddelandet skickas, och det går iväg när sammanslagningen är klar. Den här enheten fortsätter att försöka så länge du har din e-post öppen.',
+  'compose.scheduleAfterMerge':
+    'Organisationen slås ihop just nu. Det har begärts att meddelandet skickas vid den tiden, och det schemaläggs när sammanslagningen är klar. Den här enheten fortsätter att försöka så länge du har din e-post öppen.',
   'compose.scheduleFailed': 'Sändningen kunde inte schemaläggas',
+  'compose.sendUnconfirmed': 'Det gick inte att bekräfta sändningen',
+  'compose.sendUnconfirmedBody':
+    'Meddelandet kan redan ha skickats. Om du försöker igen skickas det inte två gånger.',
+  'compose.scheduleUnconfirmedBody':
+    'Sändningen kan redan vara schemalagd. Om du försöker igen schemaläggs den inte två gånger.',
   'editor.toolbar': 'Formatering av meddelandet',
   'editor.rule': 'Vågrät linje',
   'editor.image': 'Infoga bild',
@@ -592,6 +615,10 @@ export const sv: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Den här mappen är tom.',
   'drive.loadMoreFailed': 'Fler filer kunde inte läsas in.',
   'drive.footer': 'Välj en fil för att bifoga den som en länk till Sytue Drive.',
+  'drive.footerVault': 'Välj en fil att bifoga. Den dekrypteras på den här enheten.',
+  'drive.vaultSignIn': 'Logga in i Sytue ID igen för att låsa upp din krypterade Drive.',
+  'drive.vaultPending':
+    'Din Drive håller fortfarande på att flytta till end-to-end-kryptering. Öppna den i Sytue Drive för att slutföra.',
   'scheduled.title': 'Schemalagda sändningar',
   'scheduled.loading': 'Läser in schemalagda sändningar',
   'scheduled.loadError': 'De schemalagda sändningarna kunde inte läsas in.',
@@ -605,6 +632,42 @@ export const sv: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Det är för sent att avbryta; meddelandet har redan skickats',
   'scheduled.timeUpdated': 'Tiden har uppdaterats',
   'scheduled.rescheduleGone': 'Det är för sent att ändra tiden; meddelandet har redan skickats',
+  'scheduled.skippedTitle': 'Skickas inte',
+  'scheduled.skippedTraspaso':
+    'Inte skickat: det avbröts när din e-post flyttades till valvet eller när valvet tömdes. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.skippedDudoso':
+    'Det kan ha skickats. Kontrollera skickad e-post innan du skriver det igen.',
+  'scheduled.skippedCancelando':
+    'Avbryts: det skickas inte härifrån, och det avbryts så snart sändningsservern svarar.',
+  'scheduled.skippedNoVale': 'Kan inte skickas härifrån.',
+  'scheduled.skippedSalio':
+    'Det skickades innan det kunde avbrytas. Du behöver inte skriva det igen.',
+  'scheduled.skippedDiscard': 'Ta bort från listan',
+  'scheduled.skippedDiscardError': 'Det gick inte att ta bort från listan. Försök igen senare.',
+  'scheduled.skippedNotice': 'Det finns sändningar att kontrollera i Schemalagda sändningar.',
+  'scheduled.skippedView': 'Visa',
+  'scheduled.retainedTitle': 'Från servern, inte skickade',
+  'scheduled.retainedBody':
+    'De låg i serverns kö när din e-post flyttades till valvet, och de skickas inte av sig själva.',
+  'scheduled.retainedSend': 'Skicka',
+  'scheduled.retainedConfirmNow': 'Det skickas nu.',
+  'scheduled.retainedConfirmAt': 'Det skickas {date}.',
+  'scheduled.retainedQueued': 'Klart: det skickas vid den planerade tiden.',
+  'scheduled.retainedAlready':
+    'Det har redan begärts att det skickas, härifrån eller från en annan enhet, och det kan inte begäras igen.',
+  'scheduled.retainedError': 'Det gick inte att skicka. Försök igen senare.',
+  'scheduled.retainedNoLlego':
+    'Det nådde inte mottagarna, även om det ligger i skickad e-post, och det försöks inte igen. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.retainedDudoso':
+    'Det är okänt om det nådde fram: att det ligger i skickad e-post betyder inte att det skickades. Fråga mottagarna vid behov innan du skriver det igen.',
+  'scheduled.retainedDiscardStarted':
+    'Det har redan begärts att det skickas, så det kan inte tas bort. Om det fortfarande står i listan ovan, avbryt det där.',
+  'scheduled.retainedPending':
+    'Det har begärts att det skickas, men det har ännu inte kunnat bekräftas. Den här enheten fortsätter att försöka så länge du har din e-post öppen. Du ser det i listan ovan, där du kan avbryta det.',
+  'scheduled.retainedRemoved':
+    'Det togs bort eller avbröts på en annan enhet och skickas inte. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.retainedRemovedDraft':
+    'Det togs bort eller avbröts på en annan enhet och skickas inte. Det ligger i Utkast om du fortfarande behöver det.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Vad en etikett är',
   'labels.whatBody':

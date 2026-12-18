@@ -214,6 +214,9 @@ export const ro: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Mutați',
   'files.selection.download': 'Descărcați',
+  'files.zip.tooLarge':
+    'Selecția depășește 512 MB și nu încape într-o arhivă ZIP pregătită în browser. Se poate descărca pe bucăți.',
+  'files.zip.failed': 'Arhiva ZIP nu a putut fi pregătită.',
   'files.selection.trash': 'Coș de gunoi',
   'files.selection.clear': 'Goliți selecția',
   'shortcuts.title': 'Comenzi rapide de la tastatură',
@@ -252,6 +255,8 @@ export const ro: AppCatalog<typeof en> = {
   'files.loadMore': 'Încărcați mai multe',
   'files.loadMoreFailed': 'Nu s-au putut încărca mai multe fișiere.',
   'files.retry': 'Încercați din nou',
+  'files.waiting.hide': 'Ascunde',
+  'files.refresh': 'Reîmprospătează',
   'files.cancel': 'Anulați',
   'files.create': 'Creați',
   'files.error.sessionTitle': 'Sesiunea a expirat',
@@ -760,4 +765,21 @@ export const ro: AppCatalog<typeof en> = {
   'files.type.empty': 'Nimic de acest tip în acest dosar',
   'preview.prev': 'Anterior',
   'preview.next': 'Următor',
+  'preview.position': '{current} din {total}',
+  'preview.unsupported': 'Nu există previzualizare pentru acest tip de fișier.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Încă pe server',
+  'servidor.subtitle':
+    'Serverul încă păstrează și furnizează acestea: ce partajați, ce a apărut după criptarea datelor dvs. și ce s-a modificat de atunci.',
+  'servidor.shared': 'Partajat',
+  'servidor.changed': 'Modificat de la criptare',
+  'servidor.inVault':
+    'Datele dvs. criptate conțin o copie din momentul criptării; aceasta este cea pe care o văd persoanele cu care îl partajați.',
+  'servidor.link': 'Link public',
+  'servidor.stopSharing': 'Opriți partajarea',
+  'servidor.stopped': 'Nu mai este partajat.',
+  'servidor.stopFailed': 'Partajarea nu a putut fi oprită. Încercați din nou.',
+  'servidor.loadFailed': 'Nu s-a putut încărca ce se află încă pe server.',
+  'servidor.back': 'Înapoi',
 };

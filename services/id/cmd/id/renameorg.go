@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	idhttp "git.sytue.eu/sytue/one/services/id/internal/http"
 	"git.sytue.eu/sytue/one/services/id/internal/merge"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
@@ -107,12 +109,79 @@ func renameOrg(ctx context.Context, st *store.Store, idDSN, from, to string) (mo
 			resultErr = errors.Join(resultErr, closeErr)
 		}
 	}()
-	return renameOrgOwned(ctx, st.WithDatabase(owner.Identity()), owner, from, to)
+	return renameOrgOwned(ctx, st.WithDatabase(owner.Identity()), owner, from, to, intent.ID == "")
 }
 
-func renameOrgOwned(ctx context.Context, owned *store.Store, owner *merge.Ownership, from, to string) (moved int, resultErr error) {
+// renameNoSoportado es el informe de D2 como error: la CLI lo imprime entero, con
+// lo que puede hacer el operador en cada línea.
+type renameNoSoportado struct {
+	to      string
+	informe merge.Informe
+}
+
+// Error dice «no soportado» SOLO si hay bloqueos. Sin ellos es «no comprobado», y
+// el consejo depende de si se pasa solo: «vuelve a intentarlo» ante un índice que
+// no se sabe comprobar o una tabla sin política manda al operador a repetir algo que
+// va a salir igual (segunda revisión de D2).
+func (e *renameNoSoportado) Error() string {
+	cabecera := "no soportado: hay datos que esta versión no sabe mover"
+	switch {
+	case len(e.informe.Blockers) > 0:
+	case e.informe.SoloPasajeros():
+		cabecera = "no comprobado: algún servicio no ha respondido o ha fallado de forma pasajera; vuelve a intentarlo en un momento"
+	default:
+		cabecera = "no comprobado: hay servicios que esta versión no sabe comprobar, y reintentar no lo cambia; hay que arreglarlo en esos servicios"
+	}
+	msg := fmt.Sprintf("%s; no se ha reservado %q ni se ha movido nada:\n%s",
+		cabecera, e.to, strings.TrimRight(e.informe.Texto(), "\n"))
+	if muerto := e.informe.TextoDeLoMuerto(); muerto != "" {
+		msg += "\n" + cabeceraDeLoMuerto + "\n" + strings.TrimRight(muerto, "\n")
+	}
+	return msg
+}
+
+// cabeceraDeLoMuerto separa lo que no bloquea de lo que sí, en el error y en el
+// aviso antes de reservar el nombre.
+const cabeceraDeLoMuerto = "No bloquea, pero conviene saberlo:"
+
+// avisarDeLoMuerto: lo muerto no para el renombrado, pero el operador tiene que
+// saber antes de empezar que una parte se va a borrar: copias que nadie puede leer
+// y que, si se quedan, impiden mover la fila de estado.
+func avisarDeLoMuerto(informe merge.Informe) {
+	if len(informe.Dead) > 0 {
+		fmt.Printf("%s\n%s", cabeceraDeLoMuerto, informe.TextoDeLoMuerto())
+	}
+}
+
+// imprimirMovido dice lo movido de un servicio y, aparte, lo borrado: son filas
+// que no van a estar en el destino, y el operador no debe tener que adivinarlo
+// restando.
+func imprimirMovido(svc string, res merge.ServiceResult) {
+	fmt.Printf("  · %-13s %d filas\n", svc, res.Total)
+	for _, p := range res.Purged {
+		fmt.Printf("    borradas %d filas de %d personas en %s: nadie podía leerlas\n", p.Rows, p.People, p.Table)
+	}
+}
+
+func renameOrgOwned(ctx context.Context, owned *store.Store, owner *merge.Ownership, from, to string, nueva bool) (moved int, resultErr error) {
 	if err := configureCommandCallIdentity(ctx, owned); err != nil {
 		return 0, err
+	}
+	// D2: lo que el motor no sabe mover se dice ANTES de reservar el nombre. Sin
+	// esto, PrepareOrgRename apartaba el slug de destino y era el preflight de la
+	// admisión, después, el que fallaba: el nombre quedaba reservado por una
+	// intención que nunca podría completarse. Una intención que ya existe (un
+	// reintento) tiene el nombre apartado de antes y la comprueba la admisión,
+	// como siempre.
+	if nueva {
+		informe, err := merge.ComprobarFusionOwned(ctx, owner, from, to, idhttp.BajasRestaurablesDesde(time.Now()))
+		if err != nil {
+			return 0, err
+		}
+		if !informe.OK {
+			return 0, &renameNoSoportado{to: to, informe: informe}
+		}
+		avisarDeLoMuerto(informe)
 	}
 	intent, err := owned.PrepareOrgRename(ctx, owner.JobID(), from, to)
 	if err != nil {
@@ -141,15 +210,32 @@ func renameOrgOwned(ctx context.Context, owned *store.Store, owner *merge.Owners
 		}
 		resultErr = settleFailedRename(ctx, owned, admission, intent.ID, resultErr)
 	}()
-	for _, svc := range merge.Services {
+	mover := func(ctx context.Context, svc string) error {
 		res, err := merge.MoveService(ctx, owner.Service(svc), from, to, renameDocumentCallRevoker())
+		admission.Anotar(err)
 		if err != nil {
-			return moved, fmt.Errorf("%s: %w", svc, err)
+			return fmt.Errorf("%s: %w", svc, err)
 		}
 		moved += res.Total
-		fmt.Printf("  · %-13s %d filas\n", svc, res.Total)
+		imprimirMovido(svc, res)
+		return nil
 	}
-	leftovers, err := merge.VerifyOwned(ctx, owner, from)
+	for _, svc := range merge.Services {
+		if err := mover(ctx, svc); err != nil {
+			return moved, err
+		}
+	}
+	verificar := func(ctx context.Context) ([]merge.Leftover, error) { return merge.VerifyOwned(ctx, owner, from) }
+	leftovers, err := verificar(ctx)
+	if err != nil {
+		return moved, err
+	}
+	// Lo que el origen ha vuelto a crear mientras tanto (la cuota y la raíz del
+	// Drive de quien tiene su unidad abierta, el calendario por defecto, la
+	// presencia del Hub) se barre antes de parar, como en la fusión de la consola.
+	leftovers, err = merge.Barrer(ctx, leftovers, mover, verificar, func(ronda int, restos []merge.Leftover) {
+		fmt.Printf("  barrido %d: %v\n", ronda, merge.LeftoversError(restos))
+	})
 	if err != nil {
 		return moved, err
 	}
@@ -175,11 +261,11 @@ func settleFailedRename(ctx context.Context, owned *store.Store, admission *merg
 		return errors.Join(cause, fmt.Errorf("rename: identity outcome unknown; admission remains closed: %w", err))
 	}
 	if committed {
-		err = admission.Complete(cleanup)
-	} else {
-		err = admission.Abort(cleanup)
+		return errors.Join(cause, admission.Complete(cleanup))
 	}
-	return errors.Join(cause, err)
+	// Como en la fusión: se reabre solo si no se ha movido nada; con datos ya bajo el
+	// nombre nuevo, queda cerrada hasta repetir el renombrado.
+	return admission.Detener(cleanup, cause)
 }
 
 func renameDocumentCallRevoker() callaccess.Revoker {

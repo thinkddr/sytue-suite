@@ -132,6 +132,7 @@ export const it: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Intervallo di annullamento salvato',
   'settings.readingSaved': 'Impostazioni di lettura salvate',
+  'settings.onThisDevice': 'Su questo dispositivo',
   'settings.readingTitle': 'Lettura',
   'settings.autoAdvanceTitle': 'Dopo l’archiviazione o l’eliminazione',
   'settings.autoAdvanceDescription':
@@ -314,6 +315,14 @@ export const it: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Nessun messaggio in {folder}',
   'list.emptyDescription':
     'I messaggi che ricevi compariranno qui. Nel frattempo, scrivi tu il primo.',
+  'list.inboxEmptyTitle': 'Sei in pari',
+  'list.inboxEmptyDescription':
+    'Non resta niente nella posta in arrivo. I nuovi messaggi compariranno qui.',
+  'list.junkEmptyTitle': 'Nessuno spam',
+  'list.junkEmptyDescription':
+    'I messaggi che sembrano spam finiscono qui, lontano dalla posta in arrivo.',
+  'list.trashEmptyTitle': 'Il cestino è vuoto',
+  'list.trashEmptyDescription': 'I messaggi che elimini restano qui finché non svuoti il cestino.',
   'list.selectConversation': 'Seleziona la conversazione: {subject}',
   'list.unreadPrefix': 'Da leggere. ',
   'list.messagesInThread': {
@@ -440,6 +449,8 @@ export const it: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Il {date}, {name} ha scritto:',
   'reader.showQuoted': 'Mostra testo citato',
   'reader.hideQuoted': 'Nascondi testo citato',
+  'reader.expandAll': 'Espandi tutto',
+  'reader.collapseAll': 'Comprimi tutto',
   'reader.unknownSender': 'Sconosciuto',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -513,6 +524,9 @@ export const it: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Il messaggio parla di un allegato, ma non ce n’è nessuno. Inviarlo comunque?',
   'compose.noAttachmentSend': 'Invia comunque',
+  'compose.noSubjectTitle': 'Inviare senza oggetto',
+  'compose.noSubjectBody': 'Il messaggio non ha un oggetto. Inviarlo comunque?',
+  'compose.noSubjectSend': 'Invia comunque',
   'compose.sendFailed': 'Impossibile inviare il messaggio',
   'compose.sendForbidden':
     'La tua casella non può inviare da quell’indirizzo. Controlla il campo Da.',
@@ -523,7 +537,16 @@ export const it: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data e ora',
   'compose.scheduleFuture': 'Scegli una data e un’ora nel futuro',
   'compose.scheduled': 'Invio programmato',
+  'compose.sendAfterMerge':
+    'È in corso la fusione dell’organizzazione. L’invio è richiesto e il messaggio partirà quando la fusione sarà terminata. Questo dispositivo continuerà a provare finché tieni aperta la posta.',
+  'compose.scheduleAfterMerge':
+    'È in corso la fusione dell’organizzazione. L’invio è richiesto per quell’ora e sarà programmato quando la fusione sarà terminata. Questo dispositivo continuerà a provare finché tieni aperta la posta.',
   'compose.scheduleFailed': 'Impossibile programmare l’invio',
+  'compose.sendUnconfirmed': 'Impossibile confermare l’invio',
+  'compose.sendUnconfirmedBody':
+    'Il messaggio potrebbe essere già partito. Se riprovi, non verrà inviato due volte.',
+  'compose.scheduleUnconfirmedBody':
+    'L’invio potrebbe essere già programmato. Se riprovi, non verrà programmato due volte.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Formattazione del messaggio',
@@ -633,6 +656,10 @@ export const it: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Questa cartella è vuota.',
   'drive.loadMoreFailed': 'Impossibile caricare altri file.',
   'drive.footer': 'Scegli un file per allegarlo come link a Sytue Drive.',
+  'drive.footerVault': 'Scegli un file da allegare. Viene decifrato su questo dispositivo.',
+  'drive.vaultSignIn': 'Accedi di nuovo a Sytue ID per sbloccare il tuo Drive cifrato.',
+  'drive.vaultPending':
+    'Il tuo Drive sta ancora passando alla crittografia end-to-end. Aprilo in Sytue Drive per completare.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Invii programmati',
@@ -648,6 +675,43 @@ export const it: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Troppo tardi per annullare: il messaggio è già partito',
   'scheduled.timeUpdated': 'Orario aggiornato',
   'scheduled.rescheduleGone': 'Troppo tardi per riprogrammare: il messaggio è già partito',
+  'scheduled.skippedTitle': 'Non partiranno',
+  'scheduled.skippedTraspaso':
+    'Non inviato: è stato annullato quando la tua posta è passata alla cassaforte o quando è stata svuotata. Se serve ancora, scrivilo di nuovo.',
+  'scheduled.skippedDudoso':
+    'Potrebbe essere stato inviato. Controlla nella posta inviata prima di scriverlo di nuovo.',
+  'scheduled.skippedCancelando':
+    'Annullamento in corso: da qui non parte, e sarà annullato appena il server di invio risponde.',
+  'scheduled.skippedNoVale': 'Non può partire da qui.',
+  'scheduled.skippedSalio':
+    'È partito prima che si potesse annullare. Non serve scriverlo di nuovo.',
+  'scheduled.skippedDiscard': 'Togli dall’elenco',
+  'scheduled.skippedDiscardError':
+    'Non è stato possibile toglierlo dall’elenco. Riprova più tardi.',
+  'scheduled.skippedNotice': 'Ci sono invii da controllare in Invii programmati.',
+  'scheduled.skippedView': 'Vedi',
+  'scheduled.retainedTitle': 'Dal server, non inviati',
+  'scheduled.retainedBody':
+    'Erano nella coda del server quando la tua posta è passata alla cassaforte, e non partono da soli.',
+  'scheduled.retainedSend': 'Invia',
+  'scheduled.retainedConfirmNow': 'Partirà adesso.',
+  'scheduled.retainedConfirmAt': 'Partirà il {date}.',
+  'scheduled.retainedQueued': 'Fatto: partirà all’ora prevista.',
+  'scheduled.retainedAlready':
+    'L’invio è già stato richiesto, da qui o da un altro dispositivo, e non si può richiedere di nuovo.',
+  'scheduled.retainedError': 'Non è stato possibile inviarlo. Riprova più tardi.',
+  'scheduled.retainedNoLlego':
+    'Non è arrivato a destinazione, anche se è nella posta inviata, e non verrà ritentato. Se serve ancora, scrivilo di nuovo.',
+  'scheduled.retainedDudoso':
+    'Non si sa se sia arrivato a destinazione: essere nella posta inviata non vuol dire che sia partito. Se serve, chiedi prima di scriverlo di nuovo.',
+  'scheduled.retainedDiscardStarted':
+    'L’invio è già stato richiesto, quindi non si può togliere. Se è ancora nell’elenco sopra, annullalo lì.',
+  'scheduled.retainedPending':
+    'L’invio è richiesto, ma non è stato ancora possibile confermarlo. Questo dispositivo continuerà a provare finché tieni aperta la posta. Lo vedrai nell’elenco sopra, dove puoi annullarlo.',
+  'scheduled.retainedRemoved':
+    'È stato rimosso o annullato da un altro dispositivo e non partirà. Se serve ancora, scrivilo di nuovo.',
+  'scheduled.retainedRemovedDraft':
+    'È stato rimosso o annullato da un altro dispositivo e non partirà. Lo trovi nelle Bozze, se ti serve ancora.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Etichette',

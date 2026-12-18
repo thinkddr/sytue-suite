@@ -13,6 +13,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
 
 // handleRevoke implementa la revocación de tokens (RFC 7009). Acepta refresh
@@ -68,7 +69,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// borra de este navegador la clave de desbloqueo del cifrado (ADR 0084).
 	barrido := s.suiteLogoutURIs(r.Context())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(logoutSweepPage(barrido, destino)))
+	_, _ = w.Write([]byte(logoutSweepPage(i18n.From(r), barrido, destino)))
 }
 
 // postLogoutTarget resuelve a dónde vuelve quien cierra sesión.
@@ -194,17 +195,20 @@ func sweepURI(redirectURI, suite string) string {
 // en las diez; una imagen no lo necesita y lleva la cookie igual (misma suite =
 // mismo site). No se pinta nada de ellas: lo único que importa es el Set-Cookie
 // de borrado que devuelven.
-func logoutSweepPage(uris []string, destino string) string {
+//
+// loc es el idioma de quien cierra: los textos ya estaban en el catálogo
+// (logout.title, logout.sweeping), pero la página los escribía en castellano.
+func logoutSweepPage(loc string, uris []string, destino string) string {
 	var b strings.Builder
-	b.WriteString(`<p class="sub">Cerrando sesión en todas tus aplicaciones…</p>`)
+	b.WriteString(`<p class="sub">` + html.EscapeString(i18n.T(loc, "logout.sweeping")) + `</p>`)
 	for _, u := range uris {
 		b.WriteString(`<img src="` + html.EscapeString(u) + `" alt="" width="1" height="1">`)
 	}
 	// Sin JS no hay evento de carga que esperar: el enlace es la salida manual.
 	b.WriteString(`<noscript><p class="alt"><a class="btn-link" href="` +
-		html.EscapeString(destino) + `">Continuar</a></p></noscript>`)
+		html.EscapeString(destino) + `">` + html.EscapeString(i18n.T(loc, "common.continue")) + `</a></p></noscript>`)
 	b.WriteString(`<script>` + e2eComunJS + `</script><script>` + logoutSweepScript + `</script>`)
-	return logoutPage("Cerrando sesión", destino, b.String())
+	return logoutPage(loc, i18n.T(loc, "logout.title"), destino, b.String())
 }
 
 // logoutSweepScript navega al destino en cuanto las diez superficies han
@@ -228,8 +232,8 @@ const logoutSweepScript = `(function(){` +
 
 // logoutPage es el shell de la página de cierre: mismo marco que loginPage, con
 // el destino en el <body> para el script de barrido.
-func logoutPage(title, destino, body string) string {
-	return `<!doctype html><html data-theme="light" lang="es"><head><meta charset="utf-8">` +
+func logoutPage(loc, title, destino, body string) string {
+	return `<!doctype html><html data-theme="light" lang="` + html.EscapeString(loc) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">` +
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">` +

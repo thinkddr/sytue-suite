@@ -340,7 +340,9 @@ func TestLaLetraDeArenaEsLaDelEquipo(t *testing.T) {
 	if got := letra("arena"); got != georgia {
 		t.Errorf("«arena» pinta con %v y quiero la Georgia del equipo (%v)", got.Name(), georgia.Name())
 	}
-	if got := letra(""); got != tema.Regular {
+	// La diapositiva es contenido: lleva la letra de documento (Figtree), no la de la
+	// interfaz (ADR 0092).
+	if got := letra(""); got != tema.DocRegular {
 		t.Errorf("sin tema pinta con %v y quiero Figtree", got.Name())
 	}
 }

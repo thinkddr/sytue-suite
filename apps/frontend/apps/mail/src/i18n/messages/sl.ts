@@ -122,6 +122,7 @@ export const sl: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Čas za razveljavitev je shranjen',
   'settings.readingSaved': 'Nastavitve branja shranjene',
+  'settings.onThisDevice': 'Na tej napravi',
   'settings.readingTitle': 'Branje',
   'settings.autoAdvanceTitle': 'Po arhiviranju ali brisanju',
   'settings.autoAdvanceDescription': 'Kaj se odpre, ko pogovor, ki ga berete, zapusti mapo.',
@@ -318,6 +319,14 @@ export const sl: AppCatalog<typeof en> = {
     'Poskusite z drugimi besedami ali iščite po polju »Od« ali zadevi.',
   'list.emptyTitle': '{folder}: ni sporočil',
   'list.emptyDescription': 'Prejeta sporočila bodo prikazana tukaj. Medtem lahko napišete prvo.',
+  'list.inboxEmptyTitle': 'Vse je urejeno',
+  'list.inboxEmptyDescription':
+    'V mapi Prejeto ni ostalo nič. Nova sporočila bodo prikazana tukaj.',
+  'list.junkEmptyTitle': 'Ni vsiljene pošte',
+  'list.junkEmptyDescription':
+    'Sporočila, ki so videti kot vsiljena pošta, pristanejo tukaj, stran od mape Prejeto.',
+  'list.trashEmptyTitle': 'Koš je prazen',
+  'list.trashEmptyDescription': 'Izbrisana sporočila ostanejo tukaj, dokler ne izpraznite koša.',
   'list.selectConversation': 'Izberi pogovor: {subject}',
   'list.unreadPrefix': 'Neprebrano. ',
   'list.messagesInThread': {
@@ -453,6 +462,8 @@ export const sl: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} piše:',
   'reader.showQuoted': 'Prikaži citirano besedilo',
   'reader.hideQuoted': 'Skrij citirano besedilo',
+  'reader.expandAll': 'Razširi vse',
+  'reader.collapseAll': 'Strni vse',
   'reader.unknownSender': 'Neznan naslov',
   'batch.toolbar': 'Skupinska dejanja',
   'batch.selected': {
@@ -537,6 +548,9 @@ export const sl: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Sporočilo omenja prilogo, vendar ni priložena nobena. Ga vseeno pošljem?',
   'compose.noAttachmentSend': 'Vseeno pošlji',
+  'compose.noSubjectTitle': 'Pošiljanje brez zadeve',
+  'compose.noSubjectBody': 'Sporočilo nima zadeve. Ga vseeno pošljem?',
+  'compose.noSubjectSend': 'Vseeno pošlji',
   'compose.sendFailed': 'Sporočila ni bilo mogoče poslati',
   'compose.sendForbidden': 'Vaš predal ne more pošiljati s tega naslova. Preverite polje Od.',
   'compose.sendInvalid': 'Sporočilo je bilo zavrnjeno: preverite naslove in datum pošiljanja.',
@@ -546,7 +560,16 @@ export const sl: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum in ura',
   'compose.scheduleFuture': 'Izberite datum in uro v prihodnosti',
   'compose.scheduled': 'Pošiljanje načrtovano',
+  'compose.sendAfterMerge':
+    'Organizacija se pravkar združuje. Pošiljanje je zahtevano in sporočilo bo odšlo, ko se združevanje konča. Ta naprava bo poskušala naprej, dokler imate pošto odprto.',
+  'compose.scheduleAfterMerge':
+    'Organizacija se pravkar združuje. Pošiljanje je zahtevano za ta čas in bo načrtovano, ko se združevanje konča. Ta naprava bo poskušala naprej, dokler imate pošto odprto.',
   'compose.scheduleFailed': 'Pošiljanja ni bilo mogoče načrtovati',
+  'compose.sendUnconfirmed': 'Pošiljanja ni bilo mogoče potrditi',
+  'compose.sendUnconfirmedBody':
+    'Sporočilo je morda že odšlo. Če poskusite znova, ne bo poslano dvakrat.',
+  'compose.scheduleUnconfirmedBody':
+    'Pošiljanje je morda že načrtovano. Če poskusite znova, ne bo načrtovano dvakrat.',
   'editor.toolbar': 'Oblikovanje sporočila',
   'editor.rule': 'Vodoravna črta',
   'editor.image': 'Vstavi sliko',
@@ -647,6 +670,10 @@ export const sl: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ta mapa je prazna.',
   'drive.loadMoreFailed': 'Dodatnih datotek ni bilo mogoče naložiti.',
   'drive.footer': 'Izberite datoteko, da jo priložite kot povezavo do Sytue Drive.',
+  'drive.footerVault': 'Izberite datoteko, ki jo želite priložiti. Dešifrira se v tej napravi.',
+  'drive.vaultSignIn': 'Znova se prijavite v Sytue ID, da odklenete svoj šifrirani Drive.',
+  'drive.vaultPending':
+    'Vaš Drive še prehaja na šifriranje od konca do konca. Odprite ga v Sytue Drive, da to dokončate.',
   'scheduled.title': 'Načrtovana pošiljanja',
   'scheduled.loading': 'Nalaganje načrtovanih pošiljanj',
   'scheduled.loadError': 'Načrtovanih pošiljanj ni bilo mogoče naložiti.',
@@ -660,6 +687,42 @@ export const sl: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Za preklic je prepozno; sporočilo je že odšlo',
   'scheduled.timeUpdated': 'Čas posodobljen',
   'scheduled.rescheduleGone': 'Za spremembo časa je prepozno; sporočilo je že odšlo',
+  'scheduled.skippedTitle': 'Ne bodo poslana',
+  'scheduled.skippedTraspaso':
+    'Ni poslano: preklicano ob prestavitvi vaše pošte v trezor ali ob njegovem praznjenju. Če sporočilo še potrebujete, ga napišite znova.',
+  'scheduled.skippedDudoso':
+    'Morda je bilo poslano. Preden ga napišete znova, preverite poslano pošto.',
+  'scheduled.skippedCancelando':
+    'Preklic poteka: od tod ne bo poslano in bo preklicano, takoj ko se odzove strežnik za pošiljanje.',
+  'scheduled.skippedNoVale': 'Od tod ga ni mogoče poslati.',
+  'scheduled.skippedSalio':
+    'Sporočilo je bilo poslano, preden ga je bilo mogoče preklicati. Ni ga treba napisati znova.',
+  'scheduled.skippedDiscard': 'Odstrani s seznama',
+  'scheduled.skippedDiscardError': 'Odstranitev s seznama ni uspela. Poskusite znova pozneje.',
+  'scheduled.skippedNotice': 'V razdelku Načrtovana pošiljanja je nekaj za pregledati.',
+  'scheduled.skippedView': 'Prikaži',
+  'scheduled.retainedTitle': 'S strežnika, neposlano',
+  'scheduled.retainedBody':
+    'Bila so v čakalni vrsti strežnika, ko je bila vaša pošta prestavljena v trezor, in se ne pošljejo sama.',
+  'scheduled.retainedSend': 'Pošlji',
+  'scheduled.retainedConfirmNow': 'Sporočilo bo poslano zdaj.',
+  'scheduled.retainedConfirmAt': 'Sporočilo bo poslano {date}.',
+  'scheduled.retainedQueued': 'Končano: sporočilo bo odšlo ob načrtovanem času.',
+  'scheduled.retainedAlready':
+    'Pošiljanje je že zahtevano, od tod ali z druge naprave, in ga ni mogoče zahtevati znova.',
+  'scheduled.retainedError': 'Sporočila ni bilo mogoče poslati. Poskusite znova pozneje.',
+  'scheduled.retainedNoLlego':
+    'Ni bilo dostavljeno, čeprav je v poslani pošti, in ne bo znova poskušano. Če ga še potrebujete, ga napišite znova.',
+  'scheduled.retainedDudoso':
+    'Ni znano, ali je bilo dostavljeno: to, da je v poslani pošti, ne pomeni, da je bilo poslano. Po potrebi vprašajte, preden ga napišete znova.',
+  'scheduled.retainedDiscardStarted':
+    'Pošiljanje je že zahtevano, zato ga ni mogoče odstraniti. Če je še na seznamu zgoraj, ga prekličite tam.',
+  'scheduled.retainedPending':
+    'Pošiljanje je zahtevano, vendar ga še ni bilo mogoče potrditi. Ta naprava bo poskušala naprej, dokler imate pošto odprto. Videli ga boste na seznamu zgoraj, kjer ga lahko prekličete.',
+  'scheduled.retainedRemoved':
+    'Odstranjeno ali preklicano je bilo v drugi napravi in ne bo poslano. Če je še potrebno, ga napišite znova.',
+  'scheduled.retainedRemovedDraft':
+    'Odstranjeno ali preklicano je bilo v drugi napravi in ne bo poslano. Najdete ga v Osnutkih, če ga še potrebujete.',
   'labels.title': 'Oznake',
   'labels.whatTitle': 'Kaj je oznaka',
   'labels.whatBody':

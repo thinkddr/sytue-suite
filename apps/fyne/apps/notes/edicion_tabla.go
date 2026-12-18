@@ -171,44 +171,26 @@ func (d *Documento) EditarTabla(orden string, p Pos) Pos {
 	}
 	celdas := d.desplegar(i, j)
 	f, c := en.Fila, en.Col
-	anchura := 0
-	for _, fila := range filas {
-		anchura = max(anchura, len(fila.Celdas))
-	}
+	// La celda del cursor, para encontrarla donde quede: con celdas combinadas una orden
+	// puede llevarla a otra fila (borrar la fila donde empieza) o a otro índice.
+	marca := primerBloque(celdas[f][c])
+	vieja := en.Tabla
+	cursor := rejillaDe(vieja).de(f, c)
+	ok := true
 	switch orden {
-	case "filaEncima", "filaDebajo":
-		fila := FilaTabla{Seccion: filas[f].Seccion, AtributosSeccion: filas[f].AtributosSeccion}
-		var nuevas [][]Bloque
-		for range filas[f].Celdas {
-			fila.Celdas = append(fila.Celdas, celdaNueva())
-			nuevas = append(nuevas, celdaVacia())
-		}
-		donde := f + 1
-		if orden == "filaEncima" {
+	case "filaEncima":
+		filas, celdas, ok = insertarFila(vieja, filas, celdas, cursor.fila, filas[f])
+		if ok {
 			// La nueva pasa a abrir la sección si la de encima la abría.
-			donde, fila.Nueva, filas[f].Nueva = f, filas[f].Nueva, false
-			f++
+			filas[cursor.fila].Nueva, filas[cursor.fila+1].Nueva = filas[cursor.fila+1].Nueva, false
 		}
-		filas = slices.Insert(filas, donde, fila)
-		celdas = slices.Insert(celdas, donde, nuevas)
-	case "colAntes", "colDespues":
-		for g := range filas {
-			// Nivelar las filas cortas ANTES de insertar, como tabla.ts: si no, la
-			// columna nueva caería en otra posición en cada fila.
-			for len(filas[g].Celdas) < anchura {
-				filas[g].Celdas = append(filas[g].Celdas, celdaNueva())
-				celdas[g] = append(celdas[g], celdaVacia())
-			}
-			donde := c + 1
-			if orden == "colAntes" {
-				donde = c
-			}
-			filas[g].Celdas = slices.Insert(filas[g].Celdas, donde, celdaNueva())
-			celdas[g] = slices.Insert(celdas[g], donde, celdaVacia())
-		}
-		if orden == "colAntes" {
-			c++
-		}
+	case "filaDebajo":
+		// Debajo de la ÚLTIMA fila de la celda: debajo de la primera partiría la combinada.
+		filas, celdas, ok = insertarFila(vieja, filas, celdas, cursor.fila+cursor.filas, filas[f])
+	case "colAntes":
+		filas, celdas, ok = insertarColumna(filas, celdas, cursor.col)
+	case "colDespues":
+		filas, celdas, ok = insertarColumna(filas, celdas, cursor.col+cursor.cols)
 	case "borrarFila":
 		// La última fila se lleva la tabla: una sin filas no se ve ni se alcanza.
 		if len(filas) <= 1 {
@@ -217,17 +199,19 @@ func (d *Documento) EditarTabla(orden string, p Pos) Pos {
 		if filas[f].Nueva && f+1 < len(filas) && !filas[f+1].Nueva {
 			filas[f+1].Nueva = true
 		}
-		filas, celdas = slices.Delete(filas, f, f+1), slices.Delete(celdas, f, f+1)
-		f = min(f, len(filas)-1)
+		filas, celdas = borrarFila(vieja, filas, celdas, f)
 		dentro = 0
 	case "borrarCol":
-		if anchura <= 1 {
+		if rejillaDe(vieja).ancho <= 1 {
 			return d.quitarTabla(i, j)
 		}
-		for g := range filas {
-			if c < len(filas[g].Celdas) {
-				filas[g].Celdas = slices.Delete(filas[g].Celdas, c, c+1)
-				celdas[g] = slices.Delete(celdas[g], c, c+1)
+		filas, celdas = borrarColumna(vieja, filas, celdas, cursor.col)
+		// Una fila que se queda sin celdas propias (todo lo tapaba una de arriba) sobra:
+		// se quita como una fila, encogiendo lo que la cruza.
+		for f := 0; f < len(filas); f++ {
+			if len(filas[f].Celdas) == 0 && len(filas) > 1 {
+				filas, celdas = borrarFila(&Tabla{Filas: filas}, filas, celdas, f)
+				f--
 			}
 		}
 		dentro = 0
@@ -236,12 +220,19 @@ func (d *Documento) EditarTabla(orden string, p Pos) Pos {
 	default:
 		return p
 	}
+	if !ok {
+		return p
+	}
 	t := &Tabla{Atributos: en.Tabla.Atributos, Filas: filas}
 	nuevos := aplanar(t, celdas)
 	d.Bloques = slices.Concat(d.Bloques[:i], nuevos, d.Bloques[j:])
-	// Vuelta a la celda del cursor (o a la que quede en su sitio).
-	f = min(f, len(filas)-1)
-	c = min(c, len(filas[f].Celdas)-1)
+	// Vuelta a la celda del cursor o, si se fue, a la que quede en su sitio.
+	if g, k, esta := buscarCelda(celdas, marca); esta {
+		f, c = g, k
+	} else {
+		f = min(f, len(filas)-1)
+		c = max(0, min(c, len(filas[f].Celdas)-1))
+	}
 	for k := i; k < i+len(nuevos); k++ {
 		if b := d.Bloques[k]; b.Celda.Fila == f && b.Celda.Col == c {
 			k += min(dentro, len(celdas[f][c])-1)
@@ -252,6 +243,199 @@ func (d *Documento) EditarTabla(orden string, p Pos) Pos {
 		}
 	}
 	return Pos{i, 0}
+}
+
+// ---- La rejilla ----
+//
+// Las órdenes de fila y columna miran la tabla como la pinta el navegador, por RANURAS,
+// y no por el índice de cada celda en su fila. Por índice, con celdas combinadas, una
+// fila nueva salía con menos columnas que las demás, borrar la fila donde empieza un
+// `rowspan` corría hacia la izquierda la fila de debajo, y una columna nueva caía en un
+// sitio distinto en cada fila: la tabla quedaba dentada. tabla.ts hace lo mismo en la web.
+
+// enRejilla es una celda en la rejilla: su fila y su índice en ella, la ranura donde
+// empieza y cuántas filas y columnas ocupa (el `rowspan`, recortado al final de la tabla,
+// como lo recorta el navegador).
+type enRejilla struct{ fila, celda, col, filas, cols int }
+
+// rejilla son las celdas de una tabla en la rejilla, fila a fila y de izquierda a
+// derecha, y su ancho en ranuras.
+type rejilla struct {
+	celdas []enRejilla
+	ancho  int
+}
+
+func rejillaDe(t *Tabla) rejilla {
+	var r rejilla
+	pos := ranuras(t)
+	for f, fila := range t.Filas {
+		for c, celda := range fila.Celdas {
+			e := enRejilla{f, c, pos[f][c], min(tramo(celda, "rowspan"), len(t.Filas)-f), tramo(celda, "colspan")}
+			r.ancho = max(r.ancho, e.col+e.cols)
+			r.celdas = append(r.celdas, e)
+		}
+	}
+	return r
+}
+
+// de es la celda (f, c) en la rejilla.
+func (r rejilla) de(f, c int) enRejilla {
+	for _, e := range r.celdas {
+		if e.fila == f && e.celda == c {
+			return e
+		}
+	}
+	return enRejilla{fila: f, celda: c, filas: 1, cols: 1}
+}
+
+// insertarFila mete una fila en `donde` con una celda nueva en cada ranura que quede
+// libre: las celdas de arriba que cruzan el hueco crecen una fila y la tapan. Si alguna
+// pasaría del tope del saneador, no hace nada (false): recortada al guardar, dejaría la
+// tabla dentada.
+func insertarFila(t *Tabla, filas []FilaTabla, celdas [][][]Bloque, donde int, como FilaTabla) ([]FilaTabla, [][][]Bloque, bool) {
+	r := rejillaDe(t)
+	tapada := make([]bool, r.ancho)
+	for _, e := range r.celdas {
+		if e.fila < donde && e.fila+e.filas > donde {
+			if e.filas+1 > MaxRowspan {
+				return filas, celdas, false
+			}
+			filas[e.fila].Celdas[e.celda] = conTramo(filas[e.fila].Celdas[e.celda], "rowspan", e.filas+1)
+			for k := e.col; k < e.col+e.cols; k++ {
+				tapada[k] = true
+			}
+		}
+	}
+	fila := FilaTabla{Seccion: como.Seccion, AtributosSeccion: como.AtributosSeccion}
+	var nuevas [][]Bloque
+	for k := range r.ancho {
+		if !tapada[k] {
+			fila.Celdas = append(fila.Celdas, celdaNueva())
+			nuevas = append(nuevas, celdaVacia())
+		}
+	}
+	return slices.Insert(filas, donde, fila), slices.Insert(celdas, donde, nuevas), true
+}
+
+// borrarFila quita la fila `f`: las celdas de arriba que la cruzan pierden una fila, y
+// las que empiezan en ella y ocupan más bajan a la siguiente, en su ranura y con lo que
+// llevan dentro, con una fila menos.
+func borrarFila(t *Tabla, filas []FilaTabla, celdas [][][]Bloque, f int) ([]FilaTabla, [][][]Bloque) {
+	r := rejillaDe(t)
+	pos := ranuras(t)
+	bajadas := 0
+	for _, e := range r.celdas {
+		switch {
+		case e.fila < f && e.fila+e.filas > f:
+			filas[e.fila].Celdas[e.celda] = conTramo(filas[e.fila].Celdas[e.celda], "rowspan", e.filas-1)
+		case e.fila == f && e.filas > 1:
+			// Delante de la primera de la fila de debajo que empiece más a la derecha;
+			// las bajadas antes que ella, más a la izquierda, ya están puestas.
+			donde := bajadas
+			for _, col := range pos[f+1] {
+				if col < e.col {
+					donde++
+				}
+			}
+			celda := conTramo(filas[f].Celdas[e.celda], "rowspan", e.filas-1)
+			filas[f+1].Celdas = slices.Insert(filas[f+1].Celdas, donde, celda)
+			celdas[f+1] = slices.Insert(celdas[f+1], donde, celdas[f][e.celda])
+			bajadas++
+		}
+	}
+	return slices.Delete(filas, f, f+1), slices.Delete(celdas, f, f+1)
+}
+
+// insertarColumna mete una columna en la ranura `g`. Primero nivela las filas cortas
+// (con celdas nuevas en las ranuras que les faltan, que van al final porque el
+// navegador las llena por orden); después, las celdas que cruzan el hueco crecen una
+// columna y las demás filas reciben una celda nueva en su sitio. Con el tope de
+// `colspan` pasado, no hace nada (false).
+func insertarColumna(filas []FilaTabla, celdas [][][]Bloque, g int) ([]FilaTabla, [][][]Bloque, bool) {
+	r := rejillaDe(&Tabla{Filas: filas})
+	cubre := make([]int, len(filas))
+	for _, e := range r.celdas {
+		for df := range e.filas {
+			cubre[e.fila+df] += e.cols
+		}
+	}
+	for f := range filas {
+		for ; cubre[f] < r.ancho; cubre[f]++ {
+			filas[f].Celdas = append(filas[f].Celdas, celdaNueva())
+			celdas[f] = append(celdas[f], celdaVacia())
+		}
+	}
+	nivelada := &Tabla{Filas: filas}
+	r, pos := rejillaDe(nivelada), ranuras(nivelada)
+	hecha := make([]bool, len(filas))
+	for _, e := range r.celdas {
+		if e.col < g && e.col+e.cols > g {
+			if e.cols+1 > MaxColspan {
+				return filas, celdas, false
+			}
+			filas[e.fila].Celdas[e.celda] = conTramo(filas[e.fila].Celdas[e.celda], "colspan", e.cols+1)
+			for df := range e.filas {
+				hecha[e.fila+df] = true
+			}
+		}
+	}
+	for f := range filas {
+		if hecha[f] {
+			continue
+		}
+		donde := 0
+		for _, col := range pos[f] {
+			if col < g {
+				donde++
+			}
+		}
+		filas[f].Celdas = slices.Insert(filas[f].Celdas, donde, celdaNueva())
+		celdas[f] = slices.Insert(celdas[f], donde, celdaVacia())
+	}
+	return filas, celdas, true
+}
+
+// borrarColumna quita la ranura `g`: las celdas que la ocupan con más columnas pierden
+// una, y las que solo ocupan esa se van (con todas sus filas).
+func borrarColumna(t *Tabla, filas []FilaTabla, celdas [][][]Bloque, g int) ([]FilaTabla, [][][]Bloque) {
+	r := rejillaDe(t)
+	// De atrás adelante: así quitar una no mueve el índice de las que quedan por mirar.
+	for _, e := range slices.Backward(r.celdas) {
+		if e.col > g || e.col+e.cols <= g {
+			continue
+		}
+		if e.cols > 1 {
+			filas[e.fila].Celdas[e.celda] = conTramo(filas[e.fila].Celdas[e.celda], "colspan", e.cols-1)
+			continue
+		}
+		filas[e.fila].Celdas = slices.Delete(filas[e.fila].Celdas, e.celda, e.celda+1)
+		celdas[e.fila] = slices.Delete(celdas[e.fila], e.celda, e.celda+1)
+	}
+	return filas, celdas
+}
+
+// primerBloque es la seña de una celda: la dirección de su primer bloque, que no cambia
+// aunque la celda cambie de fila o de índice. Nil si no tiene.
+func primerBloque(bs []Bloque) *Bloque {
+	if len(bs) == 0 {
+		return nil
+	}
+	return &bs[0]
+}
+
+// buscarCelda es dónde quedó la celda de seña `marca`.
+func buscarCelda(celdas [][][]Bloque, marca *Bloque) (int, int, bool) {
+	if marca == nil {
+		return 0, 0, false
+	}
+	for f, fila := range celdas {
+		for c, bs := range fila {
+			if primerBloque(bs) == marca {
+				return f, c, true
+			}
+		}
+	}
+	return 0, 0, false
 }
 
 // quitarTabla borra la tabla entera y deja el cursor en lo que venía detrás, o en lo de
@@ -268,8 +452,8 @@ func (d *Documento) quitarTabla(i, j int) Pos {
 }
 
 // enCelda prepara lo que se pega DENTRO de una celda: todo pasa a ser de esa celda, y una
-// tabla pegada va entera como bloque opaco, que es como se lee una tabla dentro de otra
-// (documento.go). Aplanada, sus bloques partirían la de fuera en dos.
+// tabla o unas columnas pegadas van enteras como bloque opaco, que es como se leen dentro
+// de otra (documento.go). Aplanada, sus bloques partirían la de fuera en dos.
 func enCelda(bloques []Bloque, celda Celda) []Bloque {
 	var out []Bloque
 	for i := 0; i < len(bloques); i++ {
@@ -285,8 +469,12 @@ func enCelda(bloques []Bloque, celda Celda) []Bloque {
 			for _, c := range bloques[i:j] {
 				texto = append(texto, c.Texto())
 			}
+			etiqueta := "table"
+			if b.Celda.Tabla.EsColumnas() {
+				etiqueta = opacoColumnas // unas columnas se pintan como columnas, no con rejilla
+			}
 			b = Bloque{
-				Tipo: BloqueOpaco, Etiqueta: "table", Crudo: h.String(),
+				Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: h.String(),
 				Tramos: []Tramo{{Texto: strings.Join(texto, " ")}},
 			}
 			i = j - 1

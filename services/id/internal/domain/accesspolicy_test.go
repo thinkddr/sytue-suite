@@ -252,3 +252,59 @@ func TestEvaluate_AllConditionsAreAND(t *testing.T) {
 		t.Fatalf("si una condición no casa, no debe aplicar, got %q", d.Action)
 	}
 }
+
+// Apagar el último segundo paso se niega si alguna `require_mfa` puede pedírselo a la
+// persona al entrar (D25): la incluye y no la exime, sea cual sea la red, la app, el
+// dispositivo o la hora de ese intento. Un block, una deshabilitada, una exención o una
+// política de otras personas no cuentan.
+// VISTO EN ROJO (2026-12-13): evaluando la política con un intento concreto (applies,
+// desde la oficina un martes a mediodía), «fuera de la oficina: false, quiero true», y
+// lo mismo «los lunes» y «solo en una app».
+func TestExigeSegundoPaso(t *testing.T) {
+	mfa := allPolicy("mfa", AccessRequireMFA)
+	fuera := allPolicy("fuera", AccessRequireMFA)
+	fuera.IPRanges, fuera.IPNegate = []string{"0.0.0.0/0", "::/0"}, true
+	lunes := allPolicy("lunes", AccessRequireMFA)
+	lunes.DaysMask, lunes.StartMinute, lunes.EndMinute = 1<<uint(time.Monday), 0, 1
+	deUnaApp := allPolicy("app", AccessRequireMFA)
+	deUnaApp.ClientIDs = []string{"otra-app"}
+	conDispositivo := allPolicy("disp", AccessRequireMFA)
+	conDispositivo.RequireTrustedDevice = true
+	deshabilitada := allPolicy("off", AccessRequireMFA)
+	deshabilitada.Enabled = false
+	exenta := allPolicy("exenta", AccessRequireMFA)
+	exenta.ExcludeUsers = []string{"u1"}
+	exentaPorGrupo := allPolicy("exenta-g", AccessRequireMFA)
+	exentaPorGrupo.ExcludeGroups = []string{"g-admin"}
+	deOtras := allPolicy("otras", AccessRequireMFA)
+	deOtras.IncludeUsers = []string{"u2"}
+	deSuGrupo := allPolicy("grupo", AccessRequireMFA)
+	deSuGrupo.IncludeGroups = []string{"g-ventas"}
+
+	for _, c := range []struct {
+		nombre string
+		p      AccessPolicy
+		grupos []string
+		quiero bool
+	}{
+		{"para todas", mfa, nil, true},
+		{"fuera de la oficina", fuera, nil, true},
+		{"los lunes", lunes, nil, true},
+		{"solo en una app", deUnaApp, nil, true},
+		{"sin dispositivo de confianza", conDispositivo, nil, true},
+		{"por su grupo", deSuGrupo, []string{"g-ventas"}, true},
+		{"un block", allPolicy("b", AccessBlock), nil, false},
+		{"deshabilitada", deshabilitada, nil, false},
+		{"exenta por nombre", exenta, nil, false},
+		{"exenta por grupo", exentaPorGrupo, []string{"g-admin"}, false},
+		{"de otras personas", deOtras, nil, false},
+		{"de otro grupo", deSuGrupo, []string{"g-soporte"}, false},
+	} {
+		if got := ExigeSegundoPaso([]AccessPolicy{c.p}, "u1", c.grupos); got != c.quiero {
+			t.Errorf("%s: %v, quiero %v", c.nombre, got, c.quiero)
+		}
+	}
+	if ExigeSegundoPaso(nil, "u1", nil) {
+		t.Error("sin políticas no se exige nada")
+	}
+}

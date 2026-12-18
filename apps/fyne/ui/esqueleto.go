@@ -61,9 +61,9 @@ type Esqueleto struct {
 	// de una tarjeta, que en la web va recortado por el `overflow-hidden rounded-lg`
 	// de la tarjeta y por abajo es recto.
 	SoloArriba bool
-	// Tinte es el token del relleno. Vacío es `bg-subtle`, que es el de la hoja; sobre
-	// el cromo oscuro del menú la web pide `sidebar-hover-bg`, porque ahí un gris claro
-	// sería un destello.
+	// Tinte es el token del relleno. Vacío es `skeleton`, que es el de la hoja (TokenEsqueleto);
+	// sobre el cromo oscuro del menú la web pide `sidebar-hover-bg`, porque ahí un gris
+	// claro sería un destello.
 	Tinte string
 
 	mu     sync.Mutex
@@ -158,11 +158,18 @@ func (e *Esqueleto) tinta() color.NRGBA {
 	return tintaEsqueleto(e.Tinte, fase)
 }
 
-// tintaEsqueleto es el relleno del token `tinte` (vacío es `bg-subtle`) en el instante
+// TokenEsqueleto es el `background-color: var(--sytue-skeleton)` de `.sytue-skeleton`: la
+// tinta del filete, translúcida, que el pintor compone sobre lo que el bloque tenga
+// debajo. Fue `bg-subtle`, el hover de una fila, que sobre el lienzo quedaba a 1,07:1 (y a
+// 1,08:1 sobre una tarjeta en oscuro): el bloque no se veía y la pantalla parecía vacía
+// en vez de cargando. La cifra sale de la hoja, la misma que lee la web.
+const TokenEsqueleto = "skeleton"
+
+// tintaEsqueleto es el relleno del token `tinte` (vacío es TokenEsqueleto) en el instante
 // `fase` del pulso. La comparten el bloque suelto y las filas de carga.
 func tintaEsqueleto(tinte string, fase float32) color.NRGBA {
 	if tinte == "" {
-		tinte = "bg-subtle"
+		tinte = TokenEsqueleto
 	}
 	c := tema.Color(tinte, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	o := opacidadPulso(fase)

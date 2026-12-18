@@ -36,8 +36,13 @@ func conSuite(t *testing.T, p *Pantalla, respuestas map[string]string) *servicio
 	return falso
 }
 
-// «Compartir en Rooms» va entre «Exportar» e «Información», en la tarjeta y en el
-// árbol, como en NoteCard.tsx y NoteTree.tsx. Sin con qué publicar, no se ofrece.
+// «Compartir en Rooms» va justo antes de «Exportar», en la sección de lo que sale de la
+// nota, en la tarjeta y en el árbol, como en NoteCard.tsx y NoteTree.tsx. Sin con qué
+// publicar, no se ofrece.
+//
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): con el «…» por secciones de NoteCard.tsx, compartir va
+// delante de exportar; antes iba entre «Exportar» e «Información».
 func TestCompartirEnRoomsEstaEnSuSitio(t *testing.T) {
 	p, _ := pantallaConServicio(t, nil, api.Note{ID: "a", NotebookID: "c1"})
 	n, _ := p.nota("a")
@@ -58,8 +63,8 @@ func TestCompartirEnRoomsEstaEnSuSitio(t *testing.T) {
 	for _, arbol := range []bool{false, true} {
 		got := textos(p.menuNota(n, arbol))
 		i := slices.Index(got, tr("share.toRoom", nil))
-		if i < 1 || got[i-1] != tr("note.export", nil) || got[i+1] != tr("note.info", nil) {
-			t.Errorf("árbol=%v: «Compartir en Rooms» no va entre «Exportar» e «Información»: %v", arbol, got)
+		if i < 1 || got[i+1] != tr("note.export", nil) {
+			t.Errorf("árbol=%v: «Compartir en Rooms» no va justo antes de «Exportar»: %v", arbol, got)
 		}
 	}
 }

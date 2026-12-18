@@ -20,8 +20,11 @@ import {
   CardTitle,
   EmptyState,
   FieldGroup,
+  Icon,
+  InlineHelp,
   Input,
   Modal,
+  Select,
   Table,
   Tabs,
   ToastProvider,
@@ -46,6 +49,19 @@ import type {
   PlatformUsage,
   SeatGrant,
 } from '../lib/platform.js';
+import {
+  estadoDeAprobacion,
+  estadoDelInforme,
+  lineasDelInforme,
+  motivoDeAprobacion,
+  motivoDeFusion,
+  muertasDelInforme,
+  problemasDelInforme,
+  rutaDelInforme,
+  type ErrorDeFusion,
+  type InformeDeFusion,
+} from '../lib/fusion.js';
+import { motivoSinRooms } from '../lib/sin-rooms.js';
 import { contiene } from '@sytue/i18n';
 
 interface Props {
@@ -285,8 +301,7 @@ function ElevateModal({ t, onClose, toast }: { t: T; onClose: () => void; toast:
         </label>
         <label>
           {t('platform.pim.duration')}
-          <select
-            class="sy-select"
+          <Select
             value={String(minutos)}
             onChange={(e) => setMinutos(Number((e.target as HTMLSelectElement).value))}
           >
@@ -295,7 +310,7 @@ function ElevateModal({ t, onClose, toast }: { t: T; onClose: () => void; toast:
                 {ventanaLabel(m, t)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <div class="sy-form__actions">
           <Button variant="ghost" onClick={onClose}>
@@ -605,9 +620,12 @@ async function quedoEsperando(res: Response, t: T, toast: Toast): Promise<boolea
   return true;
 }
 
-function approvalTone(s: PlatformApproval['effective_status']): 'warning' | 'success' | 'neutral' {
+function approvalTone(
+  s: ReturnType<typeof estadoDeAprobacion>,
+): 'warning' | 'success' | 'danger' | 'neutral' {
   if (s === 'pending') return 'warning';
   if (s === 'executed') return 'success';
+  if (s === 'failed') return 'danger';
   return 'neutral';
 }
 
@@ -650,14 +668,18 @@ function ApprovalsPanel({
     }
     setOcupada('');
     // El 403 de «no puedes aprobar lo tuyo» es la regla, no una avería: se dice
-    // tal cual en vez de un «no se pudo» que parece un error del sistema.
-    const cuerpo = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
+    // tal cual en vez de un «no se pudo» que parece un error del sistema. Y una
+    // fusión que ahora no se puede deja la solicitud pendiente: se dice en el idioma
+    // de quien mira y no con el respaldo en inglés de Sytue ID.
+    const cuerpo = (await res.json().catch(() => ({}))) as ErrorDeFusion;
     toast.notify({
       title:
         cuerpo.code === 'same_person'
           ? t('platform.approval.samePerson')
           : t('platform.toast.failed'),
-      ...(cuerpo.code === 'same_person' ? {} : { description: cuerpo.message ?? '' }),
+      ...(cuerpo.code === 'same_person'
+        ? {}
+        : { description: motivoDeAprobacion(cuerpo, t) ?? cuerpo.message ?? '' }),
       tone: 'danger',
     });
   }
@@ -701,11 +723,14 @@ function ApprovalsPanel({
               {
                 key: 'status',
                 header: t('platform.col.status'),
-                cell: (a) => (
-                  <Badge tone={approvalTone(a.effective_status)}>
-                    {t(`platform.approval.state.${a.effective_status}`)}
-                  </Badge>
-                ),
+                cell: (a) => {
+                  const estado = estadoDeAprobacion(a);
+                  return (
+                    <Badge tone={approvalTone(estado)}>
+                      {t(`platform.approval.state.${estado}`)}
+                    </Badge>
+                  );
+                },
               },
               {
                 key: 'actions',
@@ -803,22 +828,26 @@ function PlatformAudit({
     <Card>
       <CardHeader>
         <CardTitle>{t('platform.audit.title')}</CardTitle>
-        <select
-          class="sy-select"
-          aria-label={t('platform.audit.filter')}
-          value={familia}
-          onChange={(e) => {
-            const v = (e.target as HTMLSelectElement).value;
-            setFamilia(v);
-            void pedir(v, '');
-          }}
-        >
-          {FAMILIAS.map((f) => (
-            <option key={f} value={f}>
-              {t(`platform.audit.family.${f || 'all'}` as MessageKey)}
-            </option>
-          ))}
-        </select>
+        {/* Encogible en la fila: un <select> mide por su opción más larga, y en
+            alemán («Globaler Geltungsbereich») eso vale más que media pantalla de
+            un teléfono. Sin este tope el filtro empujaba main#contenido +59 px. */}
+        <div class="max-w-full min-w-0">
+          <Select
+            aria-label={t('platform.audit.filter')}
+            value={familia}
+            onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value;
+              setFamilia(v);
+              void pedir(v, '');
+            }}
+          >
+            {FAMILIAS.map((f) => (
+              <option key={f} value={f}>
+                {t(`platform.audit.family.${f || 'all'}` as MessageKey)}
+              </option>
+            ))}
+          </Select>
+        </div>
       </CardHeader>
       <CardBody>
         {items.length === 0 ? (
@@ -1019,7 +1048,15 @@ function Inner({
       window.location.reload();
       return;
     }
-    toast.notify({ title: t('platform.toast.failed'), tone: 'danger' });
+    // Con un solo admin global van directos, y siguen esperando a Rooms (D1): si no
+    // confirma, no cambia nada y se dice, para que nadie repita en bucle algo que
+    // falla igual hasta que Rooms vuelva.
+    const motivo = motivoSinRooms((await res.json().catch(() => ({}))) as ErrorDeFusion, t);
+    toast.notify({
+      title: t('platform.toast.failed'),
+      ...(motivo ? { description: motivo } : {}),
+      tone: 'danger',
+    });
   }
 
   return (
@@ -1061,13 +1098,22 @@ function Inner({
               <Card>
                 <CardHeader>
                   <CardTitle>{t('platform.orgs.title')}</CardTitle>
-                  <Input
-                    type="search"
-                    value={filtro}
-                    placeholder={t('platform.orgs.filter')}
-                    onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
-                  />
-                  <CrearOrganizacion t={t} activation={activation} />
+                  {/* Buscador y alta en UNA fila, a la derecha del título. El
+                      `Input` es `w-full`: suelto en la cabecera se quedaba con una
+                      fila entera y el botón bajaba a una tercera. */}
+                  <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <div class="w-full sm:w-72">
+                      <Input
+                        type="search"
+                        value={filtro}
+                        placeholder={t('platform.orgs.filter')}
+                        aria-label={t('platform.orgs.filter')}
+                        leadingIcon={<Icon name="search" size={16} />}
+                        onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
+                      />
+                    </div>
+                    <CrearOrganizacion t={t} activation={activation} />
+                  </div>
                 </CardHeader>
                 <CardBody>
                   {visibles.length === 0 ? (
@@ -1163,8 +1209,16 @@ function Inner({
                                     : t('platform.action.reactivate')}
                                 </Button>
                               )}
+                              {/* Peligro SIN relleno en la fila: con `danger` salían dos
+                                  botones rojos macizos por organización y la tabla
+                                  entera gritaba. El rojo macizo se queda para el
+                                  diálogo que confirma cada una. */}
                               {!o.is_platform && o.status === 'active' && (
-                                <Button size="sm" variant="danger" onClick={() => setMergeOrg(o)}>
+                                <Button
+                                  size="sm"
+                                  variant="danger-ghost"
+                                  onClick={() => setMergeOrg(o)}
+                                >
                                   {t('platform.action.merge')}
                                 </Button>
                               )}
@@ -1182,7 +1236,7 @@ function Inner({
                               {!o.is_platform && (
                                 <Button
                                   size="sm"
-                                  variant="danger"
+                                  variant="danger-ghost"
                                   onClick={() => setCambioEstado({ org: o, accion: 'delete' })}
                                 >
                                   {t('platform.action.delete')}
@@ -1277,7 +1331,17 @@ function Inner({
                               {Object.entries(m.services)
                                 .map(([svc, st]) => `${svc}:${st}`)
                                 .join(' · ') || '—'}
-                              {m.error ? <em class="sy-merge-error"> {m.error}</em> : null}
+                              {/* El porqué en el idioma de quien mira cuando Sytue ID
+                                  manda su código; el texto guardado queda a mano en
+                                  el title, que es el que lleva la causa técnica. Una
+                                  cancelada dice por qué y cuándo, no lo de la parada
+                                  (motivoDeFusion). */}
+                              {m.error || m.status === 'aborted' ? (
+                                <em class="sy-merge-error" title={m.error || undefined}>
+                                  {' '}
+                                  {motivoDeFusion(m, t, locale)}
+                                </em>
+                              ) : null}
                             </span>
                           ),
                         },
@@ -1684,8 +1748,7 @@ function SeatGrantModal({
         </label>
         <label>
           {t('platform.seats.kind')}
-          <select
-            class="sy-select"
+          <Select
             value={kind}
             onChange={(e) => setKind((e.target as HTMLSelectElement).value as typeof kind)}
           >
@@ -1693,7 +1756,7 @@ function SeatGrantModal({
             <option value="employee">{t('platform.seats.kind.employee')}</option>
             <option value="trial">{t('platform.seats.kind.trial')}</option>
             <option value="migration">{t('platform.seats.kind.migration')}</option>
-          </select>
+          </Select>
         </label>
         <label>
           {t('platform.seats.reason')}
@@ -1724,6 +1787,12 @@ function SeatGrantModal({
  * Fusión: exige elegir destino y REESCRIBIR el identificador del origen. Es la
  * única operación irreversible de la consola; un desplegable mal pulsado no
  * puede bastar para fusionar al cliente equivocado.
+ *
+ * Y antes de nada dice si se PUEDE (decisión D2): al elegir el destino pide el
+ * informe de lo que esta versión no sabe mover y, si hay algo, lo enseña por
+ * organización, servicio, tipo y cuántas personas, sin nombres, y no deja pedir la
+ * fusión. Antes se pedía la firma de otro admin para algo imposible y se enteraba
+ * quien firmaba, al fallar el proceso un día después.
  */
 function MergeModal({
   org,
@@ -1741,7 +1810,48 @@ function MergeModal({
   const [target, setTarget] = useState('');
   const [confirm, setConfirm] = useState('');
   const [saving, setSaving] = useState(false);
-  const invalid = target === '' || confirm !== org.slug;
+  const [informe, setInforme] = useState<InformeDeFusion | null>(null);
+  const [comprobando, setComprobando] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  // Sube para volver a pedir el informe del mismo destino (tras un 409).
+  const [reintento, setReintento] = useState(0);
+  const estado = informe ? estadoDelInforme(informe) : null;
+  const soportada = estado === 'ok';
+  const invalid = target === '' || confirm !== org.slug || !soportada;
+
+  // Lo que había se borra al pedir, no aquí: un informe de otra pareja de
+  // organizaciones no puede quedarse pintado mientras llega el nuevo.
+  function pedirInforme(destino: string) {
+    setInforme(null);
+    setFallo(false);
+    setComprobando(destino !== '');
+  }
+
+  useEffect(() => {
+    if (target === '') return;
+    // Cambiar de destino con la respuesta del anterior en vuelo no debe pintarla.
+    let vigente = true;
+    void (async () => {
+      let leido: InformeDeFusion | null = null;
+      try {
+        const res = await call(rutaDelInforme(org.id, target), 'GET');
+        if (res.ok) leido = (await res.json()) as InformeDeFusion;
+      } catch {
+        leido = null;
+      }
+      if (!vigente) return;
+      setComprobando(false);
+      // Lo que no se ha podido comprobar no se da por bueno: sin informe, no hay botón.
+      if (leido && Array.isArray(leido.blockers) && Array.isArray(leido.problems)) {
+        setInforme(leido);
+      } else {
+        setFallo(true);
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [org.id, target, reintento]);
 
   async function fusionar() {
     if (invalid || saving) return;
@@ -1757,6 +1867,20 @@ function MergeModal({
       window.location.reload();
       return;
     }
+    // Entre comprobar y pulsar ha cambiado algo (alguien ha congelado una fuente,
+    // ha llegado un aviso cifrado): Sytue ID no ha pedido nada y aquí se vuelve a
+    // pedir el informe para enseñar qué. Con una copia: quedoEsperando lee el cuerpo.
+    if (res.status === 409) {
+      const cuerpo = (await res
+        .clone()
+        .json()
+        .catch(() => ({}))) as { code?: string };
+      if (cuerpo.code === 'merge_blocked' || cuerpo.code === 'merge_unverified') {
+        pedirInforme(target);
+        setReintento((n) => n + 1);
+        return;
+      }
+    }
     // Fusionar ya no arranca al pedirlo: espera la firma de otro admin global.
     if (await quedoEsperando(res, t, toast)) {
       window.location.reload();
@@ -1768,13 +1892,16 @@ function MergeModal({
   return (
     <Modal open title={`${t('platform.action.merge')} — ${org.name}`} onClose={onClose}>
       <div class="sy-form">
-        <p class="sy-warning">{t('platform.merge.warning')}</p>
+        <InlineHelp tone="warning">{t('platform.merge.warning')}</InlineHelp>
         <label>
           {t('platform.merge.target')}
-          <select
-            class="sy-select"
+          <Select
             value={target}
-            onChange={(e) => setTarget((e.target as HTMLSelectElement).value)}
+            onChange={(e) => {
+              const destino = (e.target as HTMLSelectElement).value;
+              setTarget(destino);
+              pedirInforme(destino);
+            }}
           >
             <option value="">—</option>
             {orgs.map((o) => (
@@ -1782,15 +1909,57 @@ function MergeModal({
                 {o.name} ({o.slug})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
-        <label>
-          {t('platform.merge.confirm').replace('{slug}', org.slug)}
-          <Input
-            value={confirm}
-            onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
-          />
-        </label>
+        {comprobando && <InlineHelp tone="neutral">{t('platform.merge.checking')}</InlineHelp>}
+        {fallo && <InlineHelp tone="danger">{t('platform.merge.checkFailed')}</InlineHelp>}
+        {soportada && <InlineHelp tone="success">{t('platform.merge.supported')}</InlineHelp>}
+        {informe && estado !== 'ok' && (
+          <InlineHelp tone="danger">
+            {estado === 'blocked' ? (
+              <>
+                <strong>{t('platform.merge.blocked.title')}</strong>
+                <p>{t('platform.merge.blocked.hint')}</p>
+              </>
+            ) : (
+              <>
+                <strong>{t('platform.merge.unverified.title')}</strong>
+                <p>{t('platform.merge.unverified.hint')}</p>
+              </>
+            )}
+            <ul>
+              {lineasDelInforme(informe, t).map((l, i) => (
+                <li key={`b${i}`}>
+                  <strong>{l.titulo}</strong>: {l.cuantos}. {l.queHacer}
+                </li>
+              ))}
+              {problemasDelInforme(informe, t).map((p, i) => (
+                <li key={`p${i}`}>{p}</li>
+              ))}
+            </ul>
+          </InlineHelp>
+        )}
+        {informe && (informe.dead?.length ?? 0) > 0 && (
+          <InlineHelp tone="neutral">
+            <strong>{t('platform.merge.dead.title')}</strong>
+            <ul>
+              {muertasDelInforme(informe, t).map((l, i) => (
+                <li key={`m${i}`}>
+                  <strong>{l.titulo}</strong>: {l.cuantos}. {l.queHacer}
+                </li>
+              ))}
+            </ul>
+          </InlineHelp>
+        )}
+        {soportada && (
+          <label>
+            {t('platform.merge.confirm').replace('{slug}', org.slug)}
+            <Input
+              value={confirm}
+              onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
+            />
+          </label>
+        )}
         <div class="sy-form__actions">
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}

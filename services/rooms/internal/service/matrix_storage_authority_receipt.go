@@ -10,7 +10,9 @@ import (
 )
 
 func (s *Service) VerifyMatrixStorageReceipt(ctx context.Context, actor, product string, target storage.PublicationTarget, receipt storage.Reference) error {
-	if err := s.matrixAuthorityScope(ctx, actor, product); err != nil {
+	// Un recibo de Matrix sigue pasando por el espejo en el store; uno de la
+	// bóveda va a Drive (recibo_boveda.go).
+	if err := s.ambitoDeLaBoveda(ctx, actor, product); err != nil {
 		return err
 	}
 	tenant, err := tenancy.From(ctx)

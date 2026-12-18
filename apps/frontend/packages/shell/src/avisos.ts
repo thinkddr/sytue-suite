@@ -563,6 +563,7 @@ export const ORIGENES_DE_AVISOS: readonly {
 /** Los rótulos de las filas de «por tipo» (`inbox.prefsKind.<id>` del portal). */
 export type IdTipoDeAviso =
   | 'messages'
+  | 'heldMail'
   | 'directMessages'
   | 'mentions'
   | 'invitations'
@@ -633,7 +634,14 @@ const documentos: readonly TipoDeAviso[] = [
 export const TIPOS_DE_AVISOS: Readonly<
   Partial<Record<NotificationSource, readonly TipoDeAviso[]>>
 > = {
-  mail: [{ id: 'messages', tipos: ['mail.message.received'] }, ...peticiones('mail')],
+  mail: [
+    { id: 'messages', tipos: ['mail.message.received'] },
+    // El correo nuevo espera a que la persona pase a la bóveda (ADR 0087) y en unos
+    // días se devuelve: es crítico, y callar Mail entero no lo calla (quien lee por
+    // IMAP es justo quien más lo necesita).
+    { id: 'heldMail', tipos: ['mail.inbound.deferred'], critico: true },
+    ...peticiones('mail'),
+  ],
   rooms: [
     { id: 'directMessages', tipos: ['rooms.message'] },
     { id: 'mentions', tipos: ['rooms.mention'] },

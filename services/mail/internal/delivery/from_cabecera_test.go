@@ -38,6 +38,12 @@ func correoCon(cabecerasFrom ...string) []byte {
 // COM-04. El remitente de SOBRE ya llega autorizado; lo que el cliente escribe en la
 // cabecera `From:` —lo que se enseña y lo que firma el relé— tiene que ser una
 // dirección de esa misma cuenta.
+//
+// La dirección que devuelve es la que firma S/MIME: la del `From:` y no la del
+// sobre, que cada dirección tiene su certificado. VISTO EN ROJO devolviendo la del
+// sobre: «firmaría S/MIME con "ana@corporate.sytue.eu", quiero
+// "ana.garcia@corporate.sytue.eu"»; y sin pasarla a minúsculas: «firmaría S/MIME
+// con "ANA@Corporate.Sytue.eu", quiero "ana@corporate.sytue.eu"».
 func TestElFromDeCabeceraTieneQueSerDeLaCuentaQueEnvia(t *testing.T) {
 	ana, bea := uuid.New(), uuid.New()
 	st := direcciones{
@@ -48,36 +54,40 @@ func TestElFromDeCabeceraTieneQueSerDeLaCuentaQueEnvia(t *testing.T) {
 	}
 	const sobre = "ana@corporate.sytue.eu"
 
+	// de es la dirección que devuelve, la que firma S/MIME; vacía, que se rechaza.
 	for _, c := range []struct {
 		nombre string
 		raw    []byte
-		vale   bool
+		de     string
 	}{
-		{"su dirección", correoCon("Ana <ana@corporate.sytue.eu>"), true},
-		{"su dirección, sin nombre y en otra caja", correoCon("ANA@Corporate.Sytue.eu"), true},
-		{"un alias suyo", correoCon(`"Ana García" <ana.garcia@corporate.sytue.eu>`), true},
-		{"el nombre visible en otro juego de caracteres", correoCon("=?windows-1252?Q?Ana_Garc=EDa?= <ana@corporate.sytue.eu>"), true},
-		{"una compañera", correoCon("Bea <bea@corporate.sytue.eu>"), false},
-		{"la plataforma", correoCon("Soporte de Sytue <soporte@sytue.eu>"), false},
-		{"una dirección de fuera", correoCon("jefa@otra-empresa.example"), false},
-		{"dos direcciones en la cabecera", correoCon("ana@corporate.sytue.eu, bea@corporate.sytue.eu"), false},
-		{"dos cabeceras From", correoCon("ana@corporate.sytue.eu", "bea@corporate.sytue.eu"), false},
-		{"sin cabecera From", correoCon(), false},
-		{"una cabecera que no se puede leer", correoCon("bea@corporate.sytue.eu <ana@corporate.sytue.eu"), false},
+		{"su dirección", correoCon("Ana <ana@corporate.sytue.eu>"), "ana@corporate.sytue.eu"},
+		{"su dirección, sin nombre y en otra caja", correoCon("ANA@Corporate.Sytue.eu"), "ana@corporate.sytue.eu"},
+		{"un alias suyo", correoCon(`"Ana García" <ana.garcia@corporate.sytue.eu>`), "ana.garcia@corporate.sytue.eu"},
+		{"el nombre visible en otro juego de caracteres", correoCon("=?windows-1252?Q?Ana_Garc=EDa?= <ana@corporate.sytue.eu>"), "ana@corporate.sytue.eu"},
+		{"una compañera", correoCon("Bea <bea@corporate.sytue.eu>"), ""},
+		{"la plataforma", correoCon("Soporte de Sytue <soporte@sytue.eu>"), ""},
+		{"una dirección de fuera", correoCon("jefa@otra-empresa.example"), ""},
+		{"dos direcciones en la cabecera", correoCon("ana@corporate.sytue.eu, bea@corporate.sytue.eu"), ""},
+		{"dos cabeceras From", correoCon("ana@corporate.sytue.eu", "bea@corporate.sytue.eu"), ""},
+		{"sin cabecera From", correoCon(), ""},
+		{"una cabecera que no se puede leer", correoCon("bea@corporate.sytue.eu <ana@corporate.sytue.eu"), ""},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
-			err := exigirFromDeLaCuenta(t.Context(), st, c.raw, sobre, ana)
-			if c.vale && err != nil {
+			de, err := exigirFromDeLaCuenta(t.Context(), st, c.raw, sobre, ana)
+			if c.de != "" && err != nil {
 				t.Fatalf("rechazado: %v", err)
 			}
-			if !c.vale && !errors.Is(err, domain.ErrFromNoAutorizado) {
+			if c.de == "" && !errors.Is(err, domain.ErrFromNoAutorizado) {
 				t.Fatalf("err = %v, quiero ErrFromNoAutorizado", err)
+			}
+			if de != c.de {
+				t.Fatalf("firmaría S/MIME con %q, quiero %q", de, c.de)
 			}
 		})
 	}
 
 	t.Run("un fallo del store no se confunde con un From ajeno", func(t *testing.T) {
-		err := exigirFromDeLaCuenta(t.Context(), storeCaido{}, correoCon("bea@corporate.sytue.eu"), sobre, ana)
+		_, err := exigirFromDeLaCuenta(t.Context(), storeCaido{}, correoCon("bea@corporate.sytue.eu"), sobre, ana)
 		if err == nil || errors.Is(err, domain.ErrFromNoAutorizado) {
 			t.Fatalf("err = %v, quiero el error del store", err)
 		}

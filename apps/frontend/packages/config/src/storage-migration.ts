@@ -30,6 +30,24 @@ export interface LegacySourcePage {
   rows: LegacySourceRow[];
   next?: LegacySourceCursor;
 }
+/**
+ * El `code` con el que un servicio rechaza ESCRIBIR (409) porque la fuente de esa
+ * persona ya no está en `legacy`: una app nativa la congeló al pasarla a Matrix (ADR
+ * 0086) y las apps ya no usan ese cifrado (ADR 0091). Leer sigue funcionando, con la
+ * copia de entonces; la salida es soltar la fuente desde la app del producto. Lo
+ * devuelven, entre otros, Contacts (`privateSourceAPIError`), Notes, Bases y Drive.
+ *
+ * Vive aquí, y no en cada app, porque lo reconocen varias (Drive en Photos y en la
+ * ofimática, Contacts en Mail): un código escrito a mano en tres sitios es como uno
+ * de ellos acaba mirando solo el estado y toma cualquier 409 por la fuente retenida.
+ */
+export const codigoFuenteRetenida = 'private_storage_migration_required';
+
+/** ¿Es ese rechazo? Solo un 409 con ese código: otro 409 es otro fallo. */
+export function esFuenteRetenida(status: number, code: unknown): boolean {
+  return status === 409 && code === codigoFuenteRetenida;
+}
+
 export class StorageMigrationError extends Error {
   constructor() {
     super('private_storage_source_invalid');

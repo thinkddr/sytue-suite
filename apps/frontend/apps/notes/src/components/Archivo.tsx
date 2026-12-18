@@ -7,10 +7,11 @@
  * del árbol sin borrarse). La lista de resultados es la de la búsqueda.
  */
 import type { JSX } from 'preact';
-import { Button, Resaltado, EmptyState } from '@sytue/ui';
+import { Button, Resaltado } from '@sytue/ui';
 import type { Notebook, NoteHit } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { Glyph } from './glyphs.js';
+import { CargaDePagina, FalloDePagina, PaginaConTitulo, VacioDePagina } from './EstadosPagina.js';
 
 /**
  * Filas de notas de varios cuadernos: título y fragmento, y lleva a la nota. Con
@@ -19,10 +20,13 @@ import { Glyph } from './glyphs.js';
 export function ListaDeHits({
   hits,
   consulta = '',
+  colorDe,
   onAbrir,
 }: {
   hits: readonly NoteHit[];
   consulta?: string;
+  /** El color (ya resuelto) del cuaderno de cada nota: su punto, como en el lateral. */
+  colorDe?: (notebookId: string) => string | undefined;
   /**
    * Abre la nota dentro de la app, sin recargar la página. Devuelve `false` si no
    * puede (un cuaderno que no está en el árbol) y entonces se sigue el enlace. Con
@@ -36,6 +40,7 @@ export function ListaDeHits({
         // Una nota sin título es su propio texto, no el nombre de su cuaderno.
         const titulo = h.title || h.snippet.split('\n')[0]!.trim() || h.notebook;
         const fragmento = h.title ? h.snippet : '';
+        const color = colorDe?.(h.notebook_id);
         return (
           <li key={h.id}>
             <a
@@ -65,8 +70,15 @@ export function ListaDeHits({
                 ) : null}
               </span>
               {h.notebook ? (
-                <span class="text-text-subtle max-w-40 shrink-0 truncate pt-0.5 text-xs">
-                  {h.notebook}
+                <span class="text-text-subtle flex max-w-40 shrink-0 items-center gap-1.5 pt-0.5 text-xs">
+                  {color ? (
+                    <span
+                      aria-hidden="true"
+                      class="notes-group-dot"
+                      style={{ background: color }}
+                    />
+                  ) : null}
+                  <span class="truncate">{h.notebook}</span>
                 </span>
               ) : null}
             </a>
@@ -77,37 +89,48 @@ export function ListaDeHits({
   );
 }
 
-/** Una página sin nada: su título y el vacío compacto de la suite, sin ilustración. */
-function Vacia({ titulo, frase }: { titulo: string; frase: string }): JSX.Element {
-  return (
-    <div class="notes-col notes-page">
-      <div class="notes-page-head">
-        <h2 class="notes-page-title">{titulo}</h2>
-      </div>
-      <EmptyState compact title={frase} />
-    </div>
-  );
-}
-
-/** «Fijadas»: las notas fijadas de todos los cuadernos visibles. */
+/**
+ * «Fijadas»: las notas fijadas de todos los cuadernos visibles. Con su título desde el
+ * principio: filas en gris mientras llegan, el vacío con la chincheta y qué hacer, o el
+ * fallo con «Reintentar».
+ */
 export function PanelFijadas({
   t,
   hits,
+  fallo = false,
+  onReintentar,
+  colorDe,
   onAbrir,
 }: {
   t: T;
+  /** null mientras carga. */
   hits: NoteHit[] | null;
+  colorDe?: (notebookId: string) => string | undefined;
+  /** No han llegado: se dice, no se enseña «no hay notas fijadas». */
+  fallo?: boolean;
+  onReintentar?: () => void;
   onAbrir?: (h: NoteHit) => boolean;
-}): JSX.Element | null {
-  if (hits === null) return null;
-  if (hits.length === 0) return <Vacia titulo={t('focus.pinned')} frase={t('pinned.empty')} />;
+}): JSX.Element {
   return (
-    <div class="notes-col notes-page">
-      <div class="notes-page-head">
-        <h2 class="notes-page-title">{t('focus.pinned')}</h2>
-      </div>
-      <ListaDeHits hits={hits} {...(onAbrir ? { onAbrir } : {})} />
-    </div>
+    <PaginaConTitulo titulo={t('focus.pinned')}>
+      {fallo && onReintentar ? (
+        <FalloDePagina t={t} onReintentar={onReintentar} />
+      ) : hits === null ? (
+        <CargaDePagina />
+      ) : hits.length === 0 ? (
+        <VacioDePagina
+          frase={t('pinned.empty')}
+          pista={t('pinned.emptyHint')}
+          glifo={<Glyph name="pin" size={32} />}
+        />
+      ) : (
+        <ListaDeHits
+          hits={hits}
+          {...(colorDe ? { colorDe } : {})}
+          {...(onAbrir ? { onAbrir } : {})}
+        />
+      )}
+    </PaginaConTitulo>
   );
 }
 
@@ -127,7 +150,15 @@ export function PanelArchivo({
   onDesarchivar: (nb: Notebook) => void;
 }): JSX.Element {
   if (cuadernos.length === 0)
-    return <Vacia titulo={t('archive.title')} frase={t('archive.empty')} />;
+    return (
+      <PaginaConTitulo titulo={t('archive.title')}>
+        <VacioDePagina
+          frase={t('archive.empty')}
+          pista={t('archive.emptyHint')}
+          glifo={<Glyph name="archive" size={32} />}
+        />
+      </PaginaConTitulo>
+    );
   return (
     <div class="notes-col notes-page">
       <div class="notes-page-head">

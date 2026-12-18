@@ -26,8 +26,8 @@ import (
 // # El subrayado
 //
 // Es el de la LETRA (`fyne.TextStyle.Underline`): Fyne lo centra 2 px por debajo de la
-// línea base, con 1 px de grueso. La web lo pone con el `post` de Figtree (posición
-// −0,1 em, grueso 0,05 em) —1,2 px bajo la línea base en `text-sm`— o, con
+// línea base, con 1 px de grueso. La web lo pone con el `post` de la fuente (en IBM Plex
+// Sans, posición −0,095 em y grueso 0,06 em) —1,2 px bajo la línea base en `text-sm`— o, con
 // `underline-offset-2` como el de Contactos, a 2 px. Calculado, no medido en un
 // navegador: queda a medio píxel en los dos casos. El rectángulo pegado al fondo de la
 // caja de línea que llevaba el Hub caía casi 4 px por debajo de la línea base.

@@ -11,23 +11,23 @@
  * `data-numerada` en la tabla y el fondo `data-fondo` con el nombre de un token
  * (`gris|azul|…`), nunca un color crudo. Todo pasa el saneador del servicio.
  */
-import { BLOQUES_DE_NOTAS } from '@sytue/ui/browser/bloques-de-notas';
+import {
+  celdasDe,
+  filasDe,
+  ponerTramo,
+  rejillaDe,
+  TOPE_COLSPAN,
+  TOPE_ROWSPAN,
+  tramo,
+} from '@sytue/ui/browser/tabla';
 import type { ColorDeBloque } from './bloques.js';
 
 // Sin las colecciones de tabla (`rows`, `tBodies`, `cells`): consultas del DOM, que
 // valen igual en el navegador y en el DOM de las pruebas.
 const hijos = <E extends Element>(el: Element, etiquetas: string): E[] =>
   [...el.children].filter((h): h is E => etiquetas.split(',').includes(h.tagName.toLowerCase()));
-const celdasDe = (fila: Element) => hijos<HTMLTableCellElement>(fila, 'td,th');
 const filasDeSeccion = (s: Element) => hijos<HTMLTableRowElement>(s, 'tr');
 const cabezaDe = (tabla: HTMLTableElement) => hijos<HTMLElement>(tabla, 'thead')[0] ?? null;
-
-/** Las filas de la tabla, las de la cabecera incluidas, en orden. */
-function filasDe(tabla: HTMLTableElement): HTMLTableRowElement[] {
-  return [...tabla.querySelectorAll<HTMLTableRowElement>('tr')].filter(
-    (f) => f.closest('table') === tabla,
-  );
-}
 
 /** La posición de la celda en su fila. */
 function columnaDe(celda: HTMLTableCellElement): number {
@@ -194,37 +194,10 @@ export function celdaEn(
  *   - separar: la celda vuelve a una ranura y las que tapaba vuelven, vacías.
  */
 
-const TOPE = BLOQUES_DE_NOTAS.numericos['td'] ?? {};
-
-/** Un `colspan` o un `rowspan` de la celda: 1 si no lo trae o no es un número. */
-function tramo(celda: Element, k: 'colspan' | 'rowspan'): number {
-  const n = Number(celda.getAttribute(k));
-  return Number.isInteger(n) && n >= 1 ? n : 1;
-}
-
-function ponerTramo(celda: Element, k: 'colspan' | 'rowspan', n: number): void {
-  if (n > 1) celda.setAttribute(k, String(n));
-  else celda.removeAttribute(k);
-}
-
 /** Dónde empieza cada celda en la rejilla: su fila y su columna, contando lo que tapan
- *  las combinadas de arriba. */
+ *  las combinadas de arriba (la rejilla del módulo común, la de filas y columnas). */
 function ranuras(tabla: HTMLTableElement): Map<HTMLTableCellElement, [number, number]> {
-  const filas = filasDe(tabla);
-  const ocupada = new Set<string>();
-  const out = new Map<HTMLTableCellElement, [number, number]>();
-  filas.forEach((fila, f) => {
-    let col = 0;
-    for (const c of celdasDe(fila)) {
-      while (ocupada.has(`${f},${col}`)) col++;
-      out.set(c, [f, col]);
-      const alto = Math.min(tramo(c, 'rowspan'), filas.length - f);
-      for (let df = 0; df < alto; df++)
-        for (let dc = 0; dc < tramo(c, 'colspan'); dc++) ocupada.add(`${f + df},${col + dc}`);
-      col += tramo(c, 'colspan');
-    }
-  });
-  return out;
+  return new Map(rejillaDe(tabla).celdas.map((e) => [e.celda, [e.fila, e.col]]));
 }
 
 const vacia = (c: Element): boolean =>
@@ -244,7 +217,7 @@ export function vecinaDerecha(celda: HTMLTableCellElement): HTMLTableCellElement
   if (!tabla || !fila) return null;
   const otra = celdasDe(fila)[celdasDe(fila).indexOf(celda) + 1];
   if (!otra || tramo(otra, 'rowspan') !== tramo(celda, 'rowspan')) return null;
-  if (tramo(celda, 'colspan') + tramo(otra, 'colspan') > (TOPE['colspan'] ?? 1)) return null;
+  if (tramo(celda, 'colspan') + tramo(otra, 'colspan') > TOPE_COLSPAN) return null;
   const r = ranuras(tabla);
   return r.get(otra)?.[1] === (r.get(celda)?.[1] ?? -1) + tramo(celda, 'colspan') ? otra : null;
 }
@@ -259,7 +232,7 @@ export function vecinaAbajo(celda: HTMLTableCellElement): HTMLTableCellElement |
   if (!fila || fila.parentElement !== celda.parentElement?.parentElement) return null;
   const otra = celdasDe(fila).find((c) => r.get(c)?.[1] === col);
   if (!otra || tramo(otra, 'colspan') !== tramo(celda, 'colspan')) return null;
-  return tramo(celda, 'rowspan') + tramo(otra, 'rowspan') > (TOPE['rowspan'] ?? 1) ? null : otra;
+  return tramo(celda, 'rowspan') + tramo(otra, 'rowspan') > TOPE_ROWSPAN ? null : otra;
 }
 
 /** Si la celda ocupa más de una ranura. */

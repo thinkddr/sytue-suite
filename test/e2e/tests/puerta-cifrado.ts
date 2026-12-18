@@ -135,3 +135,108 @@ export function estadoPuertaCifrado(perfil: string): EstadoPuertaCifrado {
     ? "abriendo"
     : "cerrada";
 }
+
+/**
+ * Cuántas entradas del espejo de la bóveda hay guardadas en este navegador
+ * (`packages/offline/src/vault/record-mirror.ts`): las del espacio
+ * `pq-vault-mirror-v1` del almacén cifrado del equipo (base `sytue-offline`, almacén
+ * `records`). Solo cuenta claves; el contenido va cifrado y no se lee.
+ *
+ * La web no dice su versión, y esto distingue «lo desplegado aún no trae el espejo» de
+ * «lo trae y no sirve»: sin él, volver a entrar cuesta el historial entero de la bóveda
+ * y parece el mismo fallo. `0` si no hay nada (o ni siquiera existe la base, que no se
+ * crea desde aquí) y `-1` si no se pudo mirar.
+ *
+ * Va a `page.evaluate`: no puede tocar nada de fuera.
+ */
+export function espejoDeLaBovedaGuardado(): Promise<number> {
+  return new Promise((resolve) => {
+    let nueva = false;
+    const abrir = indexedDB.open("sytue-offline");
+    abrir.onupgradeneeded = () => {
+      nueva = true;
+      abrir.transaction?.abort();
+    };
+    abrir.onerror = () => resolve(nueva ? 0 : -1);
+    abrir.onblocked = () => resolve(-1);
+    abrir.onsuccess = () => {
+      const db = abrir.result;
+      if (!db.objectStoreNames.contains("records")) {
+        db.close();
+        resolve(0);
+        return;
+      }
+      const claves = db
+        .transaction("records", "readonly")
+        .objectStore("records")
+        .getAllKeys();
+      claves.onerror = () => {
+        db.close();
+        resolve(-1);
+      };
+      claves.onsuccess = () => {
+        db.close();
+        resolve(
+          claves.result.filter((clave) =>
+            String(clave).includes("pq-vault-mirror-v1"),
+          ).length,
+        );
+      };
+    };
+  });
+}
+
+/** Lo que se sabe del núcleo que sirve el despliegue (ver `nucleoDesplegado`). */
+export interface NucleoDesplegado {
+  /** SHA-256 del módulo, el que anuncia su manifiesto. */
+  sha256: string;
+  bytes: number;
+  /** El binario lleva la marca pedida. */
+  lleva: boolean;
+}
+
+/**
+ * Qué núcleo (Wasm) sirve el despliegue para `modulo`, y si lleva `marca`: un texto
+ * fijo que solo existe en el binario a partir de una versión (el nombre de un paso
+ * nuevo del motivo de fallo, por ejemplo). La web no dice qué versión sirve y un
+ * arreglo del núcleo no cambia nada de lo que se ve: esto es lo que dice si ya está
+ * desplegado. Baja el módulo entero, sin credenciales, por la misma ruta que el
+ * worker. `null` si no se pudo mirar.
+ *
+ * Va a `page.evaluate`: no puede tocar nada de fuera.
+ */
+export async function nucleoDesplegado(
+  args: [base: string, modulo: string, marca: string],
+): Promise<NucleoDesplegado | null> {
+  const [base, modulo, marca] = args;
+  try {
+    const raiz = `${location.origin}${base}/api/client-core/`;
+    const manifiesto = await fetch(
+      `${raiz}manifest.json?module=${encodeURIComponent(modulo)}`,
+      { credentials: "omit", cache: "no-store" },
+    );
+    if (!manifiesto.ok) return null;
+    const datos = (await manifiesto.json()) as { wasm_sha256?: unknown };
+    const sha256 = typeof datos.wasm_sha256 === "string" ? datos.wasm_sha256 : "";
+    if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+    const binario = await fetch(
+      `${raiz}core.wasm?module=${encodeURIComponent(modulo)}&sha256=${sha256}`,
+      { credentials: "omit" },
+    );
+    if (!binario.ok) return null;
+    const bytes = new Uint8Array(await binario.arrayBuffer());
+    const aguja = new TextEncoder().encode(marca);
+    let lleva = false;
+    buscar: for (let i = 0; i + aguja.length <= bytes.length; i++) {
+      if (bytes[i] !== aguja[0]) continue;
+      for (let j = 1; j < aguja.length; j++) {
+        if (bytes[i + j] !== aguja[j]) continue buscar;
+      }
+      lleva = true;
+      break;
+    }
+    return { sha256, bytes: bytes.length, lleva };
+  } catch {
+    return null;
+  }
+}

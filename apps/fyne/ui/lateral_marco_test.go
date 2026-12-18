@@ -208,6 +208,10 @@ func TestElFondoDelCajonMarcoQuedaAncladoALaVentana(t *testing.T) {
 	}
 }
 
+// Al cambiar de forma con el cajón abierto no se mezclan las dos pinturas: en Marco el
+// menú va sin fondo propio, sobre el del marco; en Carril lo pinta él y el fondo de Marco
+// se retira. La base opaca que el cajón de Carril llevaba bajo el carril traslúcido ya no
+// se pinta en ninguna —el carril es opaco en los tres temas (ADR 0092)—.
 func TestCarrilConservaLaBaseDelCajonAlCambiarDeForma(t *testing.T) {
 	enMarco(t)
 	sinAnimacionDelMenu(t)
@@ -223,7 +227,7 @@ func TestCarrilConservaLaBaseDelCajonAlCambiarDeForma(t *testing.T) {
 	for _, forma := range []string{"carril", "marco", "carril"} {
 		tema.ElegirForma(forma)
 		a.Refresh()
-		if r.base.Visible() != (forma == "carril") || l.SinFondo != (forma == "marco") {
+		if r.base.Visible() || l.SinFondo != (forma == "marco") {
 			t.Fatalf("%s: el cajón mezcla el suelo de Carril con el fondo de Marco", forma)
 		}
 		if forma == "carril" && (r.fondoCajon.liso.Visible() || r.fondoCajon.degradado.Visible()) {

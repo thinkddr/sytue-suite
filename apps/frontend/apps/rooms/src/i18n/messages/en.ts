@@ -195,6 +195,13 @@ export const en = {
   'channel.confirmDelete':
     'Delete “{name}” for everyone? Its messages will no longer be available. This cannot be undone.',
   'channel.deleteFailed': 'The channel could not be deleted.',
+  'channel.makePrivate': 'Make channel private',
+  'channel.confirmMakePrivate':
+    'Make “{name}” private? From now on only its members will see it and find it in search; the rest of the team will no longer see it or be able to join. Its messages stay. A private channel cannot be made public again.',
+  'channel.makePrivateFailed': 'The channel could not be made private.',
+  'channel.makePrivateDefault':
+    'The team’s default channels stay public: everyone who joins the team is added to them.',
+  'channel.nowPrivate': '“{name}” is now private: only its members can see it.',
   'dm.delete': 'Delete chat',
   'dm.confirmDelete':
     'Delete the chat with {name}? It is only deleted for you: the others keep it. If someone writes again, it will come back with only the new messages.',

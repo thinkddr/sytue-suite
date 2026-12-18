@@ -27,10 +27,13 @@ import (
 type consultasDNS interface {
 	LookupSRV(ctx context.Context, servicio, proto, nombre string) (string, []*net.SRV, error)
 	LookupTXT(ctx context.Context, nombre string) ([]string, error)
+	LookupMX(ctx context.Context, nombre string) ([]*net.MX, error)
+	LookupHost(ctx context.Context, host string) ([]string, error)
 }
 
 // Resolvedor es el DNS del alta de una cuenta, por el portero ([Portero.Resolvedor]).
-// Cumple lo que piden `correo.Descubridor.Resolver` y `dav.Resolutor`.
+// Cumple lo que piden `correo.Descubridor.Resolver` y `dav.Resolutor`, y el `erp.DNS` de
+// «Comprobar la web y el correo» de un contacto del ERP ([WebYCorreo]).
 type Resolvedor struct {
 	p      *Portero
 	pr     Proposito
@@ -61,6 +64,27 @@ func (r *Resolvedor) LookupTXT(ctx context.Context, nombre string) ([]string, er
 	}
 	defer cerrar()
 	return dns.LookupTXT(ctx, nombre)
+}
+
+// LookupMX consulta los registros MX de nombre: si su dominio recibe correo, y dónde.
+func (r *Resolvedor) LookupMX(ctx context.Context, nombre string) ([]*net.MX, error) {
+	dns, cerrar, err := r.abrir(nombre, nombre)
+	if err != nil {
+		return nil, err
+	}
+	defer cerrar()
+	return dns.LookupMX(ctx, nombre)
+}
+
+// LookupHost consulta las direcciones de host (A y AAAA). Solo para saberlas: la conexión
+// con ellas, si la hay, va por el portero.
+func (r *Resolvedor) LookupHost(ctx context.Context, host string) ([]string, error) {
+	dns, cerrar, err := r.abrir(host, host)
+	if err != nil {
+		return nil, err
+	}
+	defer cerrar()
+	return dns.LookupHost(ctx, host)
 }
 
 // abrir deja pasar la consulta de consulta, del nombre host, si se puede: no con «Sin

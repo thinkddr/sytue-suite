@@ -5,7 +5,7 @@ import { isStorageProduct, type MatrixStorageProduct } from '@sytue/config/matri
 import { ChatClient, bearer, upstreamStatus } from '@sytue/api-clients';
 import { cifradoE2EDesactivado, serverEnv, type EnvLike } from '../config.js';
 import { sesionApi } from './app-bff.js';
-import type { Bff } from './bff.js';
+import { respuestaSinSesion, type Bff } from './bff.js';
 
 /** BFF metadata only. Matrix credentials, content and recovery keys never belong on this route. */
 export function rutaBootstrapMatrixPrivado(options: {
@@ -22,7 +22,7 @@ export function rutaBootstrapMatrixPrivado(options: {
   const headers = { 'cache-control': 'no-store', vary: 'Cookie' };
   return async (context) => {
     const session = await sessionFor(context);
-    if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers });
+    if (!session) return respuestaSinSesion(headers);
     const actor = session.user.id,
       tenant = session.user.tenant;
     if (!tenant) return Response.json({ error: 'organisation_required' }, { status: 409, headers });

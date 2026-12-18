@@ -208,6 +208,7 @@ export const en = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Undo send window saved',
   'settings.readingSaved': 'Reading settings saved',
+  'settings.onThisDevice': 'On this device',
   'settings.readingTitle': 'Reading',
   'settings.autoAdvanceTitle': 'After archiving or deleting',
   'settings.autoAdvanceDescription':
@@ -388,6 +389,13 @@ export const en = {
   'list.emptyTitle': 'No messages in {folder}',
   'list.emptyDescription':
     'Messages you receive will show up here. In the meantime, write the first one yourself.',
+  'list.inboxEmptyTitle': 'You’re all caught up',
+  'list.inboxEmptyDescription':
+    'There’s nothing left in your inbox. New messages will show up here.',
+  'list.junkEmptyTitle': 'No spam',
+  'list.junkEmptyDescription': 'Messages that look like spam land here, away from your inbox.',
+  'list.trashEmptyTitle': 'The trash is empty',
+  'list.trashEmptyDescription': 'Messages you delete stay here until you empty the trash.',
   'list.selectConversation': 'Select conversation: {subject}',
   'list.unreadPrefix': 'Unread. ',
   'list.messagesInThread': {
@@ -512,6 +520,8 @@ export const en = {
   'reader.quoteHeader': 'On {date}, {name} wrote:',
   'reader.showQuoted': 'Show quoted text',
   'reader.hideQuoted': 'Hide quoted text',
+  'reader.expandAll': 'Expand all',
+  'reader.collapseAll': 'Collapse all',
   'reader.unknownSender': 'Unknown',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -585,6 +595,9 @@ export const en = {
   'compose.noAttachmentBody':
     'The message mentions an attachment, but none is attached. Send it anyway?',
   'compose.noAttachmentSend': 'Send anyway',
+  'compose.noSubjectTitle': 'Send without a subject',
+  'compose.noSubjectBody': 'The message has no subject. Send it anyway?',
+  'compose.noSubjectSend': 'Send anyway',
   'compose.sendFailed': 'The message could not be sent',
   'compose.sendForbidden': 'Your mailbox cannot send from that address. Check the From field.',
   'compose.sendInvalid': 'The message was rejected: check the recipients and the schedule date.',
@@ -594,7 +607,16 @@ export const en = {
   'compose.scheduleDateTime': 'Date and time',
   'compose.scheduleFuture': 'Pick a date and time in the future',
   'compose.scheduled': 'Send scheduled',
+  'compose.sendAfterMerge':
+    'The organisation is being merged. Your message has been requested and will go out once the merge has finished. This device will keep trying while you have your mail open.',
+  'compose.scheduleAfterMerge':
+    'The organisation is being merged. The send has been requested for that time and will be scheduled once the merge has finished. This device will keep trying while you have your mail open.',
   'compose.scheduleFailed': 'The send could not be scheduled',
+  'compose.sendUnconfirmed': 'The send could not be confirmed',
+  'compose.sendUnconfirmedBody':
+    'It may already have gone out. If you try again, it will not be sent twice.',
+  'compose.scheduleUnconfirmedBody':
+    'It may already be scheduled. If you try again, it will not be scheduled twice.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Message formatting',
@@ -703,6 +725,10 @@ export const en = {
   'drive.emptyFolder': 'This folder is empty.',
   'drive.loadMoreFailed': 'No more files could be loaded.',
   'drive.footer': 'Pick a file to attach it as a link to Sytue Drive.',
+  'drive.footerVault': 'Pick a file to attach it. It is decrypted on this device.',
+  'drive.vaultSignIn': 'Sign in to Sytue ID again to unlock your encrypted Drive.',
+  'drive.vaultPending':
+    'Your Drive is still moving to end-to-end encryption. Open it in Sytue Drive to finish.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Scheduled sends',
@@ -718,6 +744,41 @@ export const en = {
   'scheduled.cancelGone': 'It is too late to cancel; the message has already gone out',
   'scheduled.timeUpdated': 'Time updated',
   'scheduled.rescheduleGone': 'It is too late to reschedule; the message has already gone out',
+  'scheduled.skippedTitle': 'Won’t be sent',
+  'scheduled.skippedTraspaso':
+    'Not sent: it was cancelled when your mail moved to the vault or when the vault was emptied. If it’s still needed, write it again.',
+  'scheduled.skippedDudoso': 'It may have been sent. Check your sent mail before writing it again.',
+  'scheduled.skippedCancelando':
+    'Being cancelled: it isn’t sent from here, and it will be cancelled as soon as the sending server responds.',
+  'scheduled.skippedNoVale': 'Can’t be sent from here.',
+  'scheduled.skippedSalio':
+    'It went out before it could be cancelled. There’s no need to write it again.',
+  'scheduled.skippedDiscard': 'Remove from list',
+  'scheduled.skippedDiscardError': 'It couldn’t be removed from the list. Try again later.',
+  'scheduled.skippedNotice': 'Some sends need checking in Scheduled sends.',
+  'scheduled.skippedView': 'View',
+  'scheduled.retainedTitle': 'From the server, not sent',
+  'scheduled.retainedBody':
+    'These were in the server’s queue when your mail moved to the vault, and they aren’t sent on their own.',
+  'scheduled.retainedSend': 'Send',
+  'scheduled.retainedConfirmNow': 'It will be sent now.',
+  'scheduled.retainedConfirmAt': 'It will be sent on {date}.',
+  'scheduled.retainedQueued': 'Done: it will be sent at its scheduled time.',
+  'scheduled.retainedAlready':
+    'Sending it was already requested, from here or another device, and it can’t be requested again.',
+  'scheduled.retainedError': 'It couldn’t be sent. Try again later.',
+  'scheduled.retainedNoLlego':
+    'It didn’t reach them, even if it’s in your sent mail, and it won’t be retried. If it’s still needed, write it again.',
+  'scheduled.retainedDudoso':
+    'It’s not known whether it reached them: being in your sent mail doesn’t mean it went out. If needed, ask them before writing it again.',
+  'scheduled.retainedDiscardStarted':
+    'Sending it was already requested, so it can’t be removed. If it’s still in the list above, cancel it there.',
+  'scheduled.retainedPending':
+    'It has been requested but couldn’t be confirmed yet. This device will keep trying while you have your mail open. You’ll see it in the list above, where you can cancel it.',
+  'scheduled.retainedRemoved':
+    'It was removed or cancelled on another device and won’t be sent. If it’s still needed, write it again.',
+  'scheduled.retainedRemovedDraft':
+    'It was removed or cancelled on another device and won’t be sent. It’s in Drafts in case you still need it.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

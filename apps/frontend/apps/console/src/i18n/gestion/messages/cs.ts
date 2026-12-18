@@ -46,6 +46,40 @@ export const cs: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': 'Účet {name} obnoven',
   'gestion.bajas.reactivar': 'Je pozastavený: přístup vrátíte jeho aktivací v adresáři.',
   'gestion.bajas.fallo': 'Účet se nepodařilo obnovit',
+  'gestion.retenidas.titulo': 'Zadržené aplikace lidí, kteří odešli',
+  'gestion.retenidas.ayuda':
+    'Když někdo přesunul aplikaci do svého soukromého trezoru, serverová kopie jeho dat v ní se zmrazila. Pokud tu už není, aby ji uvolnil, můžete ji vrátit k datům na serveru. Mail se odsud nikdy neuvolňuje.',
+  'gestion.retenidas.personales':
+    '{drive} a {hub} patří dané osobě: uvolnit je tady lze až tehdy, když se účet už nemůže vrátit.',
+  'gestion.retenidas.situacion.former_member': 'Už není členem',
+  'gestion.retenidas.situacion.deleted': 'Účet smazán',
+  'gestion.retenidas.situacion.erasing': 'Účet se maže',
+  'gestion.retenidas.situacion.closed': 'Účet uzavřen',
+  'gestion.retenidas.situacion.restorable': 'Uzavřen, ještě lze obnovit',
+  'gestion.retenidas.situacion.unknown': 'Neznámý účet',
+  'gestion.retenidas.desde': 'zmrazeno od {when}',
+  'gestion.retenidas.noSoltable': 'odsud nelze uvolnit',
+  'gestion.retenidas.salio': 'Odchod z organizace: {when}.',
+  'gestion.retenidas.salioAntes': 'Odchod z organizace: před {date}.',
+  'gestion.retenidas.gracia':
+    'Pokud se tato osoba vrátí před {date}, najde své aplikace beze změny. Uvolnění teď na ten den nečeká a nedá se vrátit zpět.',
+  'gestion.retenidas.soltar': 'Uvolnit',
+  'gestion.retenidas.confirmarTitulo': 'Vrátit aplikace uživatele {name} k datům na serveru?',
+  'gestion.retenidas.confirmar':
+    'Vrátí se k datům na serveru ve stavu z doby zmrazení: {products}. Osoba dostane upozornění, pokud je její účet stále otevřený a patří do jiné organizace.',
+  'gestion.retenidas.entiendo':
+    'Rozumím, že se ztratí to, co se po zmrazení zapsalo jen do trezoru',
+  'gestion.retenidas.resultado.released': 'Zpět u dat na serveru: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Od načtení seznamu se to změnilo; nic se neudělalo: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Pro tento účet nelze uvolnit: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizace se slučuje; nic se neuvolnilo. Zkuste to znovu, až sloučení skončí: {products}',
+  'gestion.retenidas.resultado.error': 'Nepodařilo se uvolnit; zkuste to znovu: {products}',
+  'gestion.retenidas.nada': 'Tato osoba tu už nemá nic zadrženého',
+  'gestion.retenidas.esMiembro': 'Je znovu členem: své aplikace může uvolnit jen tato osoba',
+  'gestion.retenidas.fallo':
+    'Uvolnění se nedokončilo: v seznamu zkontrolujte, co je stále zadrženo.',
   'gestion.directorio.exportar': 'Exportovat CSV',
   'gestion.dispositivos.buscar': 'Hledat osobu, zařízení nebo IP',
   'gestion.dispositivos.confianza': 'Filtrovat podle důvěry',
@@ -79,6 +113,8 @@ export const cs: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'účet je uzavřený',
   'gestion.lote.codigo.last_owner': 'je posledním vlastníkem organizace',
   'gestion.lote.codigo.last_admin': 'je posledním správcem organizace',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms to nepotvrdil; nic se nezměnilo, zkuste to znovu, až bude Rooms zpět',
   'gestion.lote.codigo.error': 'neočekávaná chyba; zkuste to znovu',
   'gestion.lote.seleccionarVisibles': 'Vybrat všechny viditelné ({count})',
   'gestion.lote.recortado':

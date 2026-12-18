@@ -196,8 +196,7 @@ function Inner({ project, rules, live, locale }: Props) {
                   </Select>
                 </div>
                 <Button
-                  variant="ghost"
-                  class="text-danger-text"
+                  variant="danger-ghost"
                   aria-label={t('rules.remove')}
                   onClick={() => setRedirects((prev) => prev.filter((_, j) => j !== i))}
                 >
@@ -258,8 +257,7 @@ function Inner({ project, rules, live, locale }: Props) {
                   />
                 </div>
                 <Button
-                  variant="ghost"
-                  class="text-danger-text"
+                  variant="danger-ghost"
                   aria-label={t('rules.remove')}
                   onClick={() => setHeaders((prev) => prev.filter((_, j) => j !== i))}
                 >

@@ -122,6 +122,7 @@ export const cs: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Doba pro vrácení odeslání byla uložena',
   'settings.readingSaved': 'Nastavení čtení uloženo',
+  'settings.onThisDevice': 'Na tomto zařízení',
   'settings.readingTitle': 'Čtení',
   'settings.autoAdvanceTitle': 'Po archivaci nebo smazání',
   'settings.autoAdvanceDescription': 'Co se otevře, když čtená konverzace opustí složku.',
@@ -317,6 +318,14 @@ export const cs: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Zkuste jiná slova nebo hledejte podle pole Od či předmětu.',
   'list.emptyTitle': '{folder}: žádné zprávy',
   'list.emptyDescription': 'Přijaté zprávy se zobrazí tady. Mezitím můžete napsat první.',
+  'list.inboxEmptyTitle': 'Vše vyřízeno',
+  'list.inboxEmptyDescription':
+    'Ve složce Doručená pošta nic nezbývá. Nové zprávy se zobrazí tady.',
+  'list.junkEmptyTitle': 'Žádný spam',
+  'list.junkEmptyDescription':
+    'Zprávy, které vypadají jako spam, končí tady, mimo doručenou poštu.',
+  'list.trashEmptyTitle': 'Koš je prázdný',
+  'list.trashEmptyDescription': 'Smazané zprávy tu zůstanou, dokud koš nevysypete.',
   'list.selectConversation': 'Vybrat konverzaci: {subject}',
   'list.unreadPrefix': 'Nepřečtené. ',
   'list.messagesInThread': {
@@ -451,6 +460,8 @@ export const cs: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} píše:',
   'reader.showQuoted': 'Zobrazit citovaný text',
   'reader.hideQuoted': 'Skrýt citovaný text',
+  'reader.expandAll': 'Rozbalit vše',
+  'reader.collapseAll': 'Sbalit vše',
   'reader.unknownSender': 'Neznámá adresa',
   'batch.toolbar': 'Hromadné akce',
   'batch.selected': {
@@ -534,6 +545,9 @@ export const cs: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Odeslat bez příloh',
   'compose.noAttachmentBody': 'Zpráva zmiňuje přílohu, ale žádná není připojena. Přesto odeslat?',
   'compose.noAttachmentSend': 'Přesto odeslat',
+  'compose.noSubjectTitle': 'Odeslat bez předmětu',
+  'compose.noSubjectBody': 'Zpráva nemá předmět. Přesto odeslat?',
+  'compose.noSubjectSend': 'Přesto odeslat',
   'compose.sendFailed': 'Zprávu se nepodařilo odeslat',
   'compose.sendForbidden': 'Z této adresy vaše schránka nemůže odesílat. Zkontrolujte pole Od.',
   'compose.sendInvalid': 'Zpráva byla odmítnuta: zkontrolujte adresy a datum odeslání.',
@@ -543,7 +557,16 @@ export const cs: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum a čas',
   'compose.scheduleFuture': 'Vyberte datum a čas v budoucnosti',
   'compose.scheduled': 'Odeslání naplánováno',
+  'compose.sendAfterMerge':
+    'Organizace se právě slučuje. Odeslání je vyžádáno a zpráva odejde, až sloučení skončí. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou.',
+  'compose.scheduleAfterMerge':
+    'Organizace se právě slučuje. Odeslání je vyžádáno na tento čas a naplánuje se, až sloučení skončí. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou.',
   'compose.scheduleFailed': 'Odeslání se nepodařilo naplánovat',
+  'compose.sendUnconfirmed': 'Odeslání se nepodařilo potvrdit',
+  'compose.sendUnconfirmedBody':
+    'Zpráva už možná odešla. Pokud to zkusíte znovu, neodejde dvakrát.',
+  'compose.scheduleUnconfirmedBody':
+    'Odeslání už možná je naplánované. Pokud to zkusíte znovu, nenaplánuje se dvakrát.',
   'editor.toolbar': 'Formátování zprávy',
   'editor.rule': 'Vodorovná čára',
   'editor.image': 'Vložit obrázek',
@@ -643,6 +666,10 @@ export const cs: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tato složka je prázdná.',
   'drive.loadMoreFailed': 'Další soubory se nepodařilo načíst.',
   'drive.footer': 'Vyberte soubor a připojte ho jako odkaz na Sytue Drive.',
+  'drive.footerVault': 'Vyberte soubor, který chcete připojit. Dešifruje se v tomto zařízení.',
+  'drive.vaultSignIn': 'Znovu se přihlaste do Sytue ID a odemkněte svůj šifrovaný Drive.',
+  'drive.vaultPending':
+    'Váš Drive stále přechází na koncové šifrování. Dokončete to otevřením v Sytue Drive.',
   'scheduled.title': 'Naplánovaná odeslání',
   'scheduled.loading': 'Načítání naplánovaných odeslání',
   'scheduled.loadError': 'Naplánovaná odeslání se nepodařilo načíst.',
@@ -656,6 +683,42 @@ export const cs: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Na zrušení je pozdě; zpráva už byla odeslána',
   'scheduled.timeUpdated': 'Čas aktualizován',
   'scheduled.rescheduleGone': 'Na změnu času je pozdě; zpráva už byla odeslána',
+  'scheduled.skippedTitle': 'Neodejdou',
+  'scheduled.skippedTraspaso':
+    'Neodesláno: zrušeno při přesunu vaší pošty do trezoru nebo při jeho vyprázdnění. Pokud je zpráva stále potřeba, napište ji znovu.',
+  'scheduled.skippedDudoso':
+    'Možná byla odeslána. Než ji napíšete znovu, zkontrolujte odeslanou poštu.',
+  'scheduled.skippedCancelando':
+    'Ruší se: odsud neodejde a zruší se, jakmile server pro odesílání odpoví.',
+  'scheduled.skippedNoVale': 'Odsud ji nelze odeslat.',
+  'scheduled.skippedSalio':
+    'Zpráva odešla dřív, než ji bylo možné zrušit. Není třeba ji psát znovu.',
+  'scheduled.skippedDiscard': 'Odebrat ze seznamu',
+  'scheduled.skippedDiscardError': 'Ze seznamu ji nelze odebrat. Zkuste to později.',
+  'scheduled.skippedNotice': 'V části Naplánovaná odeslání je co zkontrolovat.',
+  'scheduled.skippedView': 'Zobrazit',
+  'scheduled.retainedTitle': 'Ze serveru, neodeslané',
+  'scheduled.retainedBody':
+    'Byly ve frontě serveru, když se vaše pošta přesouvala do trezoru, a samy neodejdou.',
+  'scheduled.retainedSend': 'Odeslat',
+  'scheduled.retainedConfirmNow': 'Zpráva se odešle hned.',
+  'scheduled.retainedConfirmAt': 'Zpráva se odešle {date}.',
+  'scheduled.retainedQueued': 'Hotovo: zpráva odejde v naplánovaný čas.',
+  'scheduled.retainedAlready':
+    'Odeslání už bylo vyžádáno, odsud nebo z jiného zařízení, a znovu ho vyžádat nelze.',
+  'scheduled.retainedError': 'Zprávu se nepodařilo odeslat. Zkuste to později.',
+  'scheduled.retainedNoLlego':
+    'Nedorazila, i když je v odeslané poště, a znovu se odesílat nebude. Pokud je zpráva stále potřeba, napište ji znovu.',
+  'scheduled.retainedDudoso':
+    'Není známo, zda dorazila: to, že je v odeslané poště, neznamená, že odešla. V případě potřeby se zeptejte, než ji napíšete znovu.',
+  'scheduled.retainedDiscardStarted':
+    'Odeslání už bylo vyžádáno, proto ji nelze odebrat. Pokud je stále v seznamu výše, zrušte ji tam.',
+  'scheduled.retainedPending':
+    'Odeslání je vyžádáno, ale zatím se ho nepodařilo potvrdit. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou. Uvidíte ho v seznamu výše, kde ho můžete zrušit.',
+  'scheduled.retainedRemoved':
+    'Bylo odebráno nebo zrušeno na jiném zařízení a neodejde. Pokud je stále potřeba, napište ho znovu.',
+  'scheduled.retainedRemovedDraft':
+    'Bylo odebráno nebo zrušeno na jiném zařízení a neodejde. Najdete ho v Konceptech, kdyby bylo ještě potřeba.',
   'labels.title': 'Štítky',
   'labels.whatTitle': 'Co je štítek',
   'labels.whatBody':

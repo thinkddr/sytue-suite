@@ -12,8 +12,17 @@
 //   - los documentos de Docus, Calcus y Diapos: un JSON por documento en
 //     `<datos>/Documentos/<producto>/` (`local/biblioteca`), con su título y el texto
 //     de su contenido (contenido.go);
-//   - las notas, los eventos, las fotos y álbumes y las bases: el diario
-//     `registros.jsonl` de `<datos>/Datos/<producto>/`, con [almacen.Leer];
+//   - las notas: los cuadernos SQLite de Notepads (`<datos>/Datos/notes/cuadernos.sqlite`,
+//     `local/cuadernos`), abiertos en solo lectura; mientras Notepads no los haya
+//     estrenado, su diario `registros.jsonl` (cuadernos.go);
+//   - las bases: la base SQLite de Bases (`<datos>/Datos/bases/tablas.sqlite`,
+//     `local/tablas`), abierta en solo lectura; mientras Bases no la haya estrenado, su
+//     diario `registros.jsonl` (bases.go);
+//   - las fotos y los álbumes: la fototeca SQLite de Photos (`local/fototeca`), en solo
+//     lectura; mientras Photos no la haya estrenado, su diario (contenido.go);
+//   - los eventos: el almanaque SQLite de Calendar (`<datos>/Datos/calendar/almanaque.sqlite`,
+//     `local/almanaque`), abierto en solo lectura; mientras Calendar no lo haya estrenado,
+//     su diario `registros.jsonl`;
 //   - los contactos: la libreta SQLite de Contacts (`<datos>/Datos/contacts/libreta.sqlite`,
 //     `local/libreta`), abierta en solo lectura; mientras Contacts no la haya estrenado
 //     (y pasado a ella su almacén de antes), su diario `registros.jsonl`;
@@ -44,6 +53,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
@@ -140,8 +150,15 @@ func Leer(datos string) Instantanea {
 	for _, p := range []struct {
 		producto string
 		leer     func([]almacen.Fila) []Elemento
-	}{{"notes", notas}, {"contacts", contactos}, {"calendar", eventos}, {"bases", bases}} {
+	}{{"notes", notas}, {"contacts", contactos}} {
 		dir := filepath.Join(datos, "Datos", p.producto)
+		if p.producto == "notes" {
+			// Notepads guarda sus cuadernos en SQLite (`local/cuadernos`); los de antes,
+			// en el almacén.
+			filas, err := filasDeNotas(dir)
+			anotar(p.producto, p.leer(filas), err)
+			continue
+		}
 		if p.producto == "contacts" {
 			if es, hay, err := contactosDeLaLibreta(dir); hay {
 				anotar(p.producto, es, err)
@@ -151,6 +168,13 @@ func Leer(datos string) Instantanea {
 		filas, err := almacen.Leer(dir)
 		anotar(p.producto, p.leer(filas), err)
 	}
+	// Calendar guarda sus calendarios en SQLite (`local/almanaque`); los de antes, en el
+	// almacén.
+	filas, err := filasDeCalendario(filepath.Join(datos, "Datos", "calendar"))
+	anotar("calendar", eventos(filas), err)
+	// Bases guarda sus bases en SQLite (`local/tablas`); las de antes, en el almacén.
+	deBases, err := filasDeBases(filepath.Join(datos, "Datos", "bases"))
+	anotar("bases", bases(deBases), err)
 	// Photos guarda su fototeca en SQLite (`local/fototeca`); la de antes, en el almacén.
 	fotos, err := fototeca(filepath.Join(datos, "Datos", "photos"))
 	anotar("photos", fotos, err)
@@ -399,35 +423,30 @@ func contactosDeLaLibreta(dir string) (es []Elemento, hay bool, err error) {
 	return es, true, err
 }
 
-func eventos(filas []almacen.Fila) []Elemento {
+// eventos son los eventos vivos de las filas de Calendar (filasDeCalendario).
+func eventos(filas []model.Row) []Elemento {
 	var out []Elemento
-	for _, f := range filas {
-		var a agregado
-		if f.Entidad != "object_state" || json.Unmarshal(f.JSON, &a) != nil {
+	for _, r := range filas {
+		if r.Kind != "event" {
 			continue
 		}
-		for _, r := range a.Rows {
-			if r.Kind != "event" {
-				continue
-			}
-			var ev struct {
-				ID           string     `json:"id"`
-				Summary      string     `json:"summary"`
-				Location     string     `json:"location"`
-				Description  string     `json:"description"`
-				Start        time.Time  `json:"dtstart"`
-				DeletedAt    *time.Time `json:"deleted_at"`
-				RecurrenceID *string    `json:"recurrence_id"`
-			}
-			// Las excepciones de una serie repiten el título: basta con la serie.
-			if json.Unmarshal(r.JSON, &ev) != nil || ev.DeletedAt != nil || ev.RecurrenceID != nil {
-				continue
-			}
-			out = append(out, Elemento{
-				Producto: "calendar", Clase: Evento, ID: cmp.Or(ev.ID, r.ID), Titulo: ev.Summary,
-				Detalle: ev.Location, Texto: ev.Description, Fecha: ev.Start,
-			})
+		var ev struct {
+			ID           string     `json:"id"`
+			Summary      string     `json:"summary"`
+			Location     string     `json:"location"`
+			Description  string     `json:"description"`
+			Start        time.Time  `json:"dtstart"`
+			DeletedAt    *time.Time `json:"deleted_at"`
+			RecurrenceID *string    `json:"recurrence_id"`
 		}
+		// Las excepciones de una serie repiten el título: basta con la serie.
+		if json.Unmarshal(r.JSON, &ev) != nil || ev.DeletedAt != nil || ev.RecurrenceID != nil {
+			continue
+		}
+		out = append(out, Elemento{
+			Producto: "calendar", Clase: Evento, ID: cmp.Or(ev.ID, r.ID), Titulo: ev.Summary,
+			Detalle: ev.Location, Texto: ev.Description, Fecha: ev.Start,
+		})
 	}
 	return out
 }

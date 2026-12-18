@@ -670,8 +670,14 @@ func TestPedirFirmaAFuera(t *testing.T) {
 		firmas: &firmasEnMemoria{}, peticionesFirma: pet, ficheros: ficheros, sealer: sellador,
 		idBaseURL: directorioDePrueba(t).URL, idSecreto: "s",
 	}
+	// A quién va la señal de cambios de la última petición (lo que suma AvisarTambien).
+	var avisados func() []string
 	pedir := func(cuerpo string) *httptest.ResponseRecorder {
-		return llamarJSON(t, h.pedirFirma, http.MethodPost, "/", ana, cuerpo, nil)
+		return llamarJSON(t, func(w http.ResponseWriter, r *http.Request) {
+			ctx, a := hubnotify.EscrituraDePrueba(r.Context())
+			avisados = a
+			h.pedirFirma(w, r.WithContext(ctx))
+		}, http.MethodPost, "/", ana, cuerpo, nil)
 	}
 	enlaces := func() int {
 		n := 0
@@ -702,6 +708,9 @@ func TestPedirFirmaAFuera(t *testing.T) {
 	if rec := pedir(`{"file_id":"original","path":"/Legal/Contrato.pdf","email":"@irati"}`); rec.Code != http.StatusCreated || enlaces() != 0 || pet.filas[0].Externo {
 		t.Fatalf("@usuario de dentro: %d %s", rec.Code, rec.Body)
 	}
+	if got := avisados(); !slices.Equal(got, []string{pet.filas[0].Destinatario}) {
+		t.Fatalf("la señal de una petición de dentro va a %v, no a quien firma en la organización", got)
+	}
 	pet.filas = nil
 	// Sin un PDF suyo, no se pregunta por nadie.
 	if rec := pedir(`{"file_id":"ajeno","path":"/Legal/Contrato.pdf","email":"@leire"}`); rec.Code != http.StatusNotFound {
@@ -725,6 +734,13 @@ func TestPedirFirmaAFuera(t *testing.T) {
 	fila := pet.filas[0]
 	if !fila.Externo || fila.Destinatario != leire || fila.EnlaceShare == "" || len(fila.Enlace) == 0 || fila.Huella == "" {
 		t.Fatalf("fila = %+v", fila)
+	}
+	// Leire la lista desde SU organización (docs_firmas_de_fuera), no desde la de Ana,
+	// que es donde se escribe: su señal va a todas sus sesiones. VISTO EN ROJO
+	// (2026-12-05) con senalDeFirma devolviendo siempre el `sub`: la señal salía al
+	// `sub` de Leire a secas, que el Hub entrega solo en la organización de Ana.
+	if got := avisados(); !slices.Equal(got, []string{hubnotify.ALaPersona(leire)}) {
+		t.Fatalf("la señal de una petición de fuera va a %v, no a la persona", got)
 	}
 	for k := range ficheros {
 		if tok, ok := strings.CutPrefix(k, "enlace:"); ok && (bytes.Contains(fila.Enlace, []byte(tok)) || strings.Contains(rec.Body.String(), tok)) {

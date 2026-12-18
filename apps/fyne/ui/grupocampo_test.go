@@ -49,8 +49,10 @@ func TestElHuecoDeUnBotonSeRespeta(t *testing.T) {
 
 // TestLaLineaDeErrorSeParteAlAncho: un error que cabe es la LineaError de una línea; uno
 // que no cabe se parte en las de debajo sin pasarse del hueco, con el texto tras el
-// icono y su `gap-1`, y el icono centrado en el bloque (`items-center`). VISTO EN ROJO con
-// LineaError en la pregunta de renombrar una hoja: el aviso se salía del diálogo de 390.
+// icono y su `gap-1`, y el icono con la PRIMERA línea (`items-start` y medio renglón menos
+// medio icono; hasta el 2026-11-29 iba centrado en el bloque y con tres líneas flotaba
+// frente a la segunda). VISTO EN ROJO con LineaError en la pregunta de renombrar una
+// hoja: el aviso se salía del diálogo de 390.
 func TestLaLineaDeErrorSeParteAlAncho(t *testing.T) {
 	corto := LineaErrorA("Obligatorio", 300)
 	if _, partido := corto.Layout.(*errorPartido); partido || corto.MinSize().Height > tema.TextoXS.Linea {
@@ -67,8 +69,8 @@ func TestLaLineaDeErrorSeParteAlAncho(t *testing.T) {
 	if x := texto.Position().X; x != LadoIconoError+HuecoLineaError {
 		t.Errorf("el texto empieza en x=%v y va tras el icono y su gap-1 (%v)", x, LadoIconoError+HuecoLineaError)
 	}
-	if medio, quiero := icono.Position().Y+icono.Size().Height/2, m.Height/2; medio != quiero {
-		t.Errorf("el centro del icono cae en y=%v y el del bloque en %v", medio, quiero)
+	if medio, quiero := icono.Position().Y+icono.Size().Height/2, tema.TextoXS.Linea/2; medio != quiero {
+		t.Errorf("el centro del icono cae en y=%v y el de la primera línea en %v", medio, quiero)
 	}
 	if got := LineaErrorA(largo, 0); got.MinSize().Height > tema.TextoXS.Linea {
 		t.Error("sin ancho conocido el error no es la línea de siempre")

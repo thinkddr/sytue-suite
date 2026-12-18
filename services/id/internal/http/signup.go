@@ -371,12 +371,7 @@ func (s *Server) handleSignupCode(w http.ResponseWriter, r *http.Request) {
 	// puede decir que ese móvil ya tiene cuenta.
 	_ = s.store.DeleteSignupCode(ctx, id)
 	if _, err := s.store.GetUserByPhone(ctx, alta.Phone); err == nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusConflict)
-		_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "signup.title"),
-			alertHTML(i18n.T(loc, "signup.phone_has_account"))+
-				`<p class="alt"><a class="btn-link" href="`+html.EscapeString(withReturnTo("/login/", returnTo))+`">`+
-				html.EscapeString(i18n.T(loc, "signup.have_account"))+`</a></p>`)))
+		movilConCuentaPage(w, loc, returnTo)
 		return
 	}
 
@@ -416,14 +411,46 @@ func (s *Server) handleSignupCode(w http.ResponseWriter, r *http.Request) {
 	signupListoPage(w, loc, user, returnTo, s.suiteHomeURL())
 }
 
+// movilConCuentaPage es lo que ve quien acaba de demostrar que un móvil es suyo y ese
+// móvil ya tiene cuenta: que entre con él, y que con una passkey entra sin contraseña.
+// NO promete recuperar la contraseña: en una cuenta creada por @usuario sin passkey
+// ni correo de recuperación fuera de Sytue, el enlace de «olvidé mi contraseña» llega
+// a su buzón de Sytue, que sin entrar no se lee (ADR 0041). La pista de la passkey es
+// la misma frase que en «olvidé mi contraseña».
+func movilConCuentaPage(w http.ResponseWriter, loc, returnTo string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusConflict)
+	_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "signup.title"),
+		alertHTML(i18n.T(loc, "signup.phone_has_account"))+
+			`<p class="fp hint">`+html.EscapeString(i18n.T(loc, "forgot.passkey_hint"))+`</p>`+
+			`<p class="alt"><a class="btn-link" href="`+html.EscapeString(withReturnTo("/login/", returnTo))+`">`+
+			html.EscapeString(i18n.T(loc, "signup.have_account"))+`</a></p>`)))
+}
+
 // signupListoPage es el final del alta: «Todo listo», lo que hace falta para
 // volver —@usuario, correo y móvil, y que se entra con cualquiera— y un solo
 // botón. Lleva a Sytue Hub; si el alta empezó en una app que pidió entrar, a esa
 // app, que es a donde iba (la regla de siempre: solo rutas internas).
+//
+// Debajo del botón, y sin competir con él, una frase y un enlace a «Acceso y
+// recuperación» de Mi cuenta (ADR 0041): el enlace de «olvidé mi contraseña» llega
+// a este buzón de Sytue, que sin entrar no se lee, y el móvil no recupera nada.
+// La frase va siempre, porque quien acaba de darse de alta todavía no tiene ni
+// passkey ni correo de recuperación; y va aquí porque es el único momento en que la
+// sesión es lo bastante reciente para dar de alta una passkey sin volver a entrar.
+// Saltarlo es no pulsarlo: el alta no gana ningún paso.
+//
+// El ENLACE, en cambio, solo cuando el botón lleva al Hub. Si el alta empezó en una
+// app, el botón la devuelve a su `/oauth2/authorize`, y una app nativa (RFC 8252:
+// loopback o la hoja de autenticación del sistema) espera ese redirect en esta misma
+// pestaña: ir a Mi cuenta desde aquí la dejaría esperando, y habría que cancelar y
+// volver a entrar. Esa persona ve el mismo paso en los «Primeros pasos» del Hub y
+// del portal; la frase de aquí le dice ya por qué importa.
 func signupListoPage(w http.ResponseWriter, loc string, u domain.User, returnTo, hub string) {
 	esc := html.EscapeString
+	alHub := !rutaInternaSegura(returnTo)
 	destino, boton := hub, i18n.T(loc, "signup.done_hub")
-	if rutaInternaSegura(returnTo) {
+	if !alHub {
 		destino, boton = returnTo, i18n.T(loc, "common.continue")
 	}
 	fila := func(dt, dd string) string { return `<div><dt>` + esc(dt) + `</dt><dd>` + esc(dd) + `</dd></div>` }
@@ -432,7 +459,12 @@ func signupListoPage(w http.ResponseWriter, loc string, u domain.User, returnTo,
 		`<dl class="resumen">` + fila(i18n.T(loc, "signup.username"), "@"+u.Username) +
 		fila(i18n.T(loc, "common.email"), u.Email) + fila(i18n.T(loc, "signup.phone"), u.Phone) + `</dl>` +
 		`<p class="fp hint">` + esc(i18n.T(loc, "signup.done_signin")) + `</p>` +
-		`<a class="cta" href="` + esc(destino) + `">` + esc(boton) + `</a>`
+		`<a class="cta" href="` + esc(destino) + `">` + esc(boton) + `</a>` +
+		`<p class="fp hint">` + esc(i18n.T(loc, "signup.done_recovery")) + `</p>`
+	if alHub {
+		body += `<p class="alt"><a class="btn-link" href="/account#recuperacion">` +
+			esc(i18n.T(loc, "signup.done_recovery_link")) + `</a></p>`
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "signup.done_title"), body)))

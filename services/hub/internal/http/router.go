@@ -53,9 +53,6 @@ type Deps struct {
 	// Despertador despierta las apps de iOS cuando llega la señal de cambios. Nil =
 	// sin credenciales de Apple: el registro de aparatos sigue y nadie se despierta.
 	Despertador *despertar.Despertador
-	// PrivateIngress es la cola de entrada privada de avisos (ADR 0086). Nil = sin
-	// montar (pruebas).
-	PrivateIngress httpx.PrivateIngressPort
 	// Traza escribe la traza de acceso (ReglasDeTraza) y sirve su lectura admin.
 	// Nil = sin traza.
 	Traza         *auditlog.Registro
@@ -181,9 +178,7 @@ func NewRouter(d Deps) http.Handler {
 		api.Get("/instaladores/{fichero}", h.BajarInstalador)
 
 		mountHubPrivateSource(api, d.Store)
-		if d.PrivateIngress != nil {
-			mountHubPrivateIngress(api, d.PrivateIngress)
-		}
+		mountHubPrivateIngress(api)
 		soltarfuente.Montar(api, soltarfuente.Config{Product: "hub", Soltar: d.Store.ReleasePrivateStorage, Avisar: avisoPropio(d.Notify)})
 	})
 

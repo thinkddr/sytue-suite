@@ -9,16 +9,14 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3" // el motor del índice de Mail
-
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 )
 
 // # El correo de Mail, en solo lectura
@@ -41,18 +39,9 @@ func rutaCorreo(datos string) string {
 	return ruta
 }
 
-// abrirCorreo abre el índice en solo lectura.
+// abrirCorreo abre el índice en solo lectura; sin índice, un error que es fs.ErrNotExist.
 func abrirCorreo(ruta string) (*sql.DB, error) {
-	if ruta == "" {
-		return nil, fs.ErrNotExist
-	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(ruta), RawQuery: "mode=ro&_busy_timeout=2000"}
-	db, err := sql.Open("sqlite3", u.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	return db, nil
+	return basesqlite.Lectura(ruta, 2*time.Second, 1)
 }
 
 // noBuscados son los roles de carpeta cuyo correo no se enseña: lo tirado y el spam.

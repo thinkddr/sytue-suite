@@ -80,8 +80,9 @@ func comprobarSpot(t *testing.T, caso string, o fyne.CanvasObject, quiere marcaV
 }
 
 // TestLosVaciosDeLaBandejaLlevanSuIlustracion: cada estado de fin de la lista lleva el
-// mismo spot que `MessageList.tsx` —`errorRetry` en el error, `emptyMail` en los tres
-// vacíos— y «sin permiso», que no tiene equivalente, ninguno.
+// mismo spot que `MessageList.tsx` —`errorRetry` en el error, `emptyMail` en una carpeta
+// vacía, `allDone` en Recibidos vacío y `emptySearch` en una búsqueda o un filtro sin
+// resultados— y «sin permiso», que no tiene equivalente, ninguno.
 func TestLosVaciosDeLaBandejaLlevanSuIlustracion(t *testing.T) {
 	tr := traductor(t)
 	casos := []struct {
@@ -90,12 +91,13 @@ func TestLosVaciosDeLaBandejaLlevanSuIlustracion(t *testing.T) {
 		quiere marcaVacio
 	}{
 		{"carpeta vacía", func(b *Bandeja) { b.Estado = Vacio }, conIlustracion(iconos.VacioMail)},
+		{"Recibidos vacío", func(b *Bandeja) { b.Estado, b.Rol = Vacio, "inbox" }, conIlustracion(iconos.TodoHecho)},
 		{"búsqueda sin resultados", func(b *Bandeja) {
 			b.Estado, b.Buscando, b.Consulta = Vacio, true, "factura"
-		}, conIlustracion(iconos.VacioMail)},
+		}, conIlustracion(iconos.VacioBusqueda)},
 		{"filtro sin resultados", func(b *Bandeja) {
 			b.Estado, b.Filtro, b.AlFiltrar = Vacio, FiltroNoLeidas, func(FiltroRapido) {}
-		}, conIlustracion(iconos.VacioMail)},
+		}, conIlustracion(iconos.VacioBusqueda)},
 		{"error", func(b *Bandeja) { b.Estado = Error }, conIlustracion(iconos.ErrorReintentar)},
 		{"sin conexión", func(b *Bandeja) { b.Estado = SinConexion }, conIlustracion(iconos.ErrorReintentar)},
 		{"sin permiso", func(b *Bandeja) { b.Estado = SinPermiso }, marcaVacio{}},

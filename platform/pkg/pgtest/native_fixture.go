@@ -60,7 +60,7 @@ func (f NativeFixture) validPackage() bool {
 	switch f.Package {
 	case "./api", "./matrix", "./ingress":
 		return true
-	case "./cifrado", "./cmd/notes":
+	case "./cifrado", "./secciones/notes":
 		if filepath.Clean(f.Module) != "../../../../apps/fyne" {
 			return false
 		}
@@ -116,7 +116,7 @@ func RunNativeFixture(ctx context.Context, t *testing.T, fixture NativeFixture) 
 	life, cancel := context.WithTimeout(ctx, fixture.Timeout+30*time.Second)
 	defer cancel()
 	tags := []string{"goolm"}
-	if fixture.Package == "./cifrado" || fixture.Package == "./cmd/notes" {
+	if fixture.Package == "./cifrado" || fixture.Package == "./secciones/notes" {
 		tags = append(tags, "ci")
 	}
 	for _, flag := range strings.Fields(os.Getenv("GOFLAGS")) {

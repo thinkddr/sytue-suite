@@ -36,7 +36,8 @@ func TestElOrdenDeTonosEsElQueDistribuyeElLanzadorWeb(t *testing.T) {
 
 // Los colores literales proceden de branding/tokens/colors.css: los tres bloques
 // :root, [data-theme='dark'] y [data-theme='translucent']. Los alfa de rgba se
-// expresan en bytes; no se obtienen del resolver que debe proteger esta prueba.
+// expresan en bytes; no se obtienen del resolver que debe proteger esta prueba. La
+// superficie es opaca en los tres: la del traslúcido fue blanca al 66 % hasta el ADR 0092.
 func TestLosNueveTonosDeTarjetaSiguenLosTresTemas(t *testing.T) {
 	hex := func(rgb uint32) color.NRGBA {
 		return color.NRGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 255}
@@ -49,7 +50,8 @@ func TestLosNueveTonosDeTarjetaSiguenLosTresTemas(t *testing.T) {
 	// `normal` es el PASTEL del tono, que la tarjeta ya no pinta —sin `Solida` es la
 	// superficie blanca, como Card.tsx—; el token `card-<tono>` sigue en la hoja y lo
 	// usan el Hub y el ERP, así que su vector se sigue comprobando.
-	superficie := [3]color.NRGBA{hex(0xffffff), hex(0x131c1e), rgba(255, 255, 255, 168)}
+	// `surface`, el papel de cada bloque; más abajo, por apariencia, su `text`.
+	superficie := [3]color.NRGBA{hex(0xffffff), hex(0x1d2224), hex(0xffffff)}
 	todas := func(rgb uint32) [3]uint32 { return [3]uint32{rgb, rgb, rgb} }
 	tonos := []struct {
 		tono   TonoTarjeta
@@ -73,7 +75,7 @@ func TestLosNueveTonosDeTarjetaSiguenLosTresTemas(t *testing.T) {
 		tinta    uint32
 	}{
 		{"claro", tema.Claro, 0x0f1d20},
-		{"oscuro", tema.Oscuro, 0xe7efef},
+		{"oscuro", tema.Oscuro, 0xe5ebec},
 		{"traslucido", tema.Translucido, 0x0f1d20},
 	}
 	t.Cleanup(func() { tema.Elegir("") })
@@ -133,8 +135,9 @@ func TestElTonoCeroYNeutralDeLaTarjeta(t *testing.T) {
 		tinta      color.NRGBA
 	}{
 		{"claro", tema.Claro, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, color.NRGBA{R: 15, G: 29, B: 32, A: 255}},
-		{"oscuro", tema.Oscuro, color.NRGBA{R: 19, G: 28, B: 30, A: 255}, color.NRGBA{R: 231, G: 239, B: 239, A: 255}},
-		{"traslucido", tema.Translucido, color.NRGBA{R: 255, G: 255, B: 255, A: 168}, color.NRGBA{R: 15, G: 29, B: 32, A: 255}},
+		// `surface` #1d2224 y `text` #e5ebec del bloque oscuro.
+		{"oscuro", tema.Oscuro, color.NRGBA{R: 29, G: 34, B: 36, A: 255}, color.NRGBA{R: 229, G: 235, B: 236, A: 255}},
+		{"traslucido", tema.Translucido, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, color.NRGBA{R: 15, G: 29, B: 32, A: 255}},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			tema.Elegir(caso.nombre)
@@ -167,10 +170,11 @@ func TestElTonoCeroYNeutralDeLaTarjeta(t *testing.T) {
 }
 
 // Los filetes sólidos se componen sobre el fondo de recurso. Estos vectores son la
-// mezcla CSS, hecha a mano, de `border` (tinta 15, 29, 32 al 12 %; en oscuro 230, 240,
-// 235 al 11 %) y `border-subtle` (7 % en claro, 6 % en oscuro y traslúcido) sobre cada
-// relleno; no llaman BordeSobre. La tarjeta blanca lleva `border-subtle` también en el
-// contorno (la sombra ya dibuja el canto); la sólida, `border`.
+// mezcla CSS, hecha a mano, de `border` (la tinta al 14 %) y `border-subtle` (al 9 %)
+// sobre cada relleno: fondo + α·(tinta − fondo), con la tinta 15, 29, 32 en claro y en
+// traslúcido y 229, 235, 236 en oscuro; no llaman BordeSobre. La tarjeta blanca lleva
+// `border-subtle` también en el contorno (la sombra ya dibuja el canto); la sólida,
+// `border`.
 func TestLosFiletesDeTarjetaSeComponenSobreSuTono(t *testing.T) {
 	hex := func(rgb uint32) color.NRGBA {
 		return color.NRGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 255}
@@ -185,22 +189,23 @@ func TestLosFiletesDeTarjetaSeComponenSobreSuTono(t *testing.T) {
 		alfaBorde uint8
 		alfaLinea uint8
 	}{
-		// Sobre la superficie #ffffff: 255 − .07·(255 − tinta), con la tinta 15, 29, 32.
-		{"claro", TarjetaAzul, false, 0xeeefef, 0xeeefef, 255, 255},
-		// Sobre la superficie #131c1e, con el 6 % ya en bytes (15/255) de 231, 239, 239.
-		{"oscuro", TarjetaAzul, false, 0x1f282a, 0x1f282a, 255, 255},
-		// Sobre rgba(255, 255, 255, .66): el alfa combinado es .059 + .659·.941 = .679
-		// (173/255) y el color, (tinta·.059 + 255·.620) / .679. La línea de la cabecera
-		// va cruda, encima del relleno ya pintado.
-		{"traslucido", TarjetaAzul, false, 0xeaebec, 0x0f1d20, 173, 15},
-		// Sobre el sólido #2457e8 (claro y traslúcido) y #3d6cf0 (oscuro).
-		{"claro", TarjetaAzul, true, 0x2150d1, 0x2253da, 255, 255},
-		{"oscuro", TarjetaAzul, true, 0x507bf0, 0x4875f0, 255, 255},
-		{"traslucido", TarjetaAzul, true, 0x2150d1, 0x2353dc, 255, 255},
+		// Sobre la superficie #ffffff: 255 − .09·(255 − tinta), con la tinta 15, 29, 32.
+		{"claro", TarjetaAzul, false, 0xe9ebeb, 0xe9ebeb, 255, 255},
+		// Sobre la superficie #1d2224: fondo + .09·(tinta − fondo), con la tinta 229, 235, 236.
+		{"oscuro", TarjetaAzul, false, 0x2f3436, 0x2f3436, 255, 255},
+		// Sobre la superficie #ffffff del traslúcido, opaca desde el ADR 0092 (fue blanca
+		// al 66 % y el filete salía con alfa). Lleva la tinta y el 9 % del claro, así que
+		// sale su mismo color macizo, en el contorno y en la línea de cabecera.
+		{"traslucido", TarjetaAzul, false, 0xe9ebeb, 0xe9ebeb, 255, 255},
+		// Sobre el sólido #2457e8 (claro y traslúcido) y #3d6cf0 (oscuro): el contorno al
+		// 14 % y la línea de cabecera al 9 %.
+		{"claro", TarjetaAzul, true, 0x214fcc, 0x2252d6, 255, 255},
+		{"oscuro", TarjetaAzul, true, 0x557eef, 0x4c77f0, 255, 255},
+		{"traslucido", TarjetaAzul, true, 0x214fcc, 0x2252d6, 255, 255},
 		// Sobre el ámbar sólido #f2c230.
-		{"claro", TarjetaAmbar, true, 0xd7ad2e, 0xe2b730, 255, 255},
-		{"oscuro", TarjetaAmbar, true, 0xf1c745, 0xf2c53c, 255, 255},
-		{"traslucido", TarjetaAmbar, true, 0xd7ad2e, 0xe5b830, 255, 255},
+		{"claro", TarjetaAmbar, true, 0xd2ab2e, 0xdeb32f, 255, 255},
+		{"oscuro", TarjetaAmbar, true, 0xf0c84a, 0xf1c641, 255, 255},
+		{"traslucido", TarjetaAmbar, true, 0xd2ab2e, 0xdeb32f, 255, 255},
 	} {
 		t.Run(caso.nombre+"/"+string(caso.tono), func(t *testing.T) {
 			tema.Elegir(caso.nombre)
@@ -232,8 +237,8 @@ func TestLosTonosDeTarjetaConservanElRellenoYLaSombra(t *testing.T) {
 	tarjeta.Tono, tarjeta.Solida = TarjetaPizarra, true
 	tarjeta.SinRelleno = true
 	r := test.WidgetRenderer(tarjeta).(*tarjetaRenderer)
-	// `rounded-lg` (14) por fuera y, descontado el borde de 1, 13 por dentro.
-	if r.sombra == nil || r.caja.fuera.CornerRadius != 14 || r.caja.dentro.CornerRadius != 13 {
+	// `rounded-card` (8) por fuera y, descontado el borde de 1, 7 por dentro.
+	if r.sombra == nil || r.caja.fuera.CornerRadius != 8 || r.caja.dentro.CornerRadius != 7 {
 		t.Errorf("el tono cambió la sombra o los radios: sombra=%v radios=%v/%v", r.sombra, r.caja.fuera.CornerRadius, r.caja.dentro.CornerRadius)
 	}
 	if got := tarjeta.MinSize(); got != fyne.NewSize(122, 93) {
@@ -253,47 +258,37 @@ func TestLosTonosDeTarjetaConservanElRellenoYLaSombra(t *testing.T) {
 	}
 }
 
-// Esta captura comprueba el source-over real de Fyne contra la opacidad escrita
-// en la hoja, sobre el FondoSuite que se pintó sin tarjeta. No obtiene la espera
-// de Color, BordeSobre, SobreSRGB ni del generador del degradado.
-// Chromium real confirma23/34/66 para blue oscuro sobre#131313. El pintor
-// software de Fyne cuantiza dos veces a8bits: rasterx en image.RGBA y draw.Over.
-// Sólo estos asserts de composición admiten ese error acotado de2niveles;
-// tintas, alfa, radio, piezas y geometría se comprueban exactamente aparte.
-func TestLaTarjetaTraslucidaDejaVerFondoSuiteSinBordeNiSombraInterior(t *testing.T) {
+// TestLaTarjetaTapaLoQueTieneDetras es el guardián de «nada de transparencias» (ADR 0092)
+// en la pieza que más se repite: en las TRES apariencias el interior de una tarjeta es el
+// color de su superficie, y no una mezcla con el lienzo. Hasta entonces la del traslúcido
+// era blanca al 66 % y dejaba ver el FondoSuite: aquí se pinta sobre un lienzo magenta, que
+// no es de ningún tema, para que cualquier alfa que vuelva a la superficie se vea.
+//
+// Compara contra los colores de la hoja escritos a mano, no contra `tema.Color`. VISTO EN
+// ROJO con la superficie del traslúcido al 66 %: el interior sale rosa.
+func TestLaTarjetaTapaLoQueTieneDetras(t *testing.T) {
 	t.Cleanup(func() { tema.Elegir("") })
-	// La superficie de cada apariencia, de la hoja: opaca en claro y en oscuro y blanca
-	// al 66 % en el traslúcido, que es donde la tarjeta deja ver el lienzo.
 	for _, caso := range []struct {
-		nombre   string
-		variante tema.Variante
-		tinta    color.NRGBA
-		opacidad float64
+		nombre     string
+		superficie color.NRGBA
 	}{
-		{"claro", tema.Claro, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, 1},
-		{"oscuro", tema.Oscuro, color.NRGBA{R: 19, G: 28, B: 30, A: 255}, 1},
-		{"traslucido", tema.Translucido, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, .66},
+		{"claro", color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
+		{"oscuro", color.NRGBA{R: 29, G: 34, B: 36, A: 255}}, // `surface` #1d2224
+		{"traslucido", color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			tema.Elegir(caso.nombre)
-			fondo := NuevoFondoSuite(caso.variante)
-			fondo.Resize(fyne.NewSize(300, 180))
-			base := pinta(t, 300, 180, fondo)
+			detras := canvas.NewRectangle(color.NRGBA{R: 255, B: 255, A: 255})
+			detras.Resize(fyne.NewSize(300, 180))
 			for _, plana := range []bool{false, true} {
 				tarjeta := NuevaTarjeta("", nil)
 				tarjeta.Plana = plana
 				tarjeta.Move(fyne.NewPos(40, 40))
 				tarjeta.Resize(fyne.NewSize(220, 100))
-				img := pinta(t, 300, 180, fondo, tarjeta)
+				img := pinta(t, 300, 180, detras, tarjeta)
 				for _, punto := range []fyne.Position{{X: 60, Y: 65}, {X: 150, Y: 90}, {X: 230, Y: 115}} {
-					x, y := int(punto.X*escala), int(punto.Y*escala)
-					debajo := px(base, x, y)
-					mezcla := func(tinta, papel uint8) uint8 {
-						return uint8(float64(tinta)*caso.opacidad + float64(papel)*(1-caso.opacidad) + .5)
-					}
-					css := color.NRGBA{R: mezcla(caso.tinta.R, debajo.R), G: mezcla(caso.tinta.G, debajo.G), B: mezcla(caso.tinta.B, debajo.B), A: 255}
-					if got := px(img, x, y); !cercaDe(got, css, 2) {
-						t.Errorf("plana=%v, %v: interior = %v; rgba CSS sobre FondoSuite = %v (base %v)", plana, punto, got, css, debajo)
+					if got := px(img, int(punto.X*escala), int(punto.Y*escala)); got != caso.superficie {
+						t.Errorf("plana=%v, %v: interior = %v; la superficie es %v, opaca", plana, punto, got, caso.superficie)
 					}
 				}
 			}
@@ -390,51 +385,47 @@ func TestLaSombraSinInteriorConservaSuAlcanceYCache(t *testing.T) {
 	}
 }
 
-// El contorno combina borde+relleno una vez y deja ver el mesh. El filete de la
-// cabecera se aplica sobre el relleno ya pintado. Las opacidades son las de CSS.
-func TestLosFiletesTraslucidosDeTarjetaDejanVerFondoSuite(t *testing.T) {
+// El contorno y el filete de la cabecera son `border-subtle` (9 % de la tinta) compuesto
+// sobre la superficie de la tarjeta, que es opaca en las tres apariencias: el resultado no
+// depende de lo que haya detrás. Las opacidades, la tinta y la superficie son las de CSS:
+// #1d2224 con la tinta 229, 235, 236 en oscuro, y blanco con 15, 29, 32 en traslúcido.
+func TestLosFiletesDeTarjetaNoDependenDelFondo(t *testing.T) {
 	t.Cleanup(func() { tema.Elegir("") })
 	for _, caso := range []struct {
-		nombre    string
-		variante  tema.Variante
-		relleno   color.NRGBA
-		alfaFondo float64
-		ink       color.NRGBA
-		alfaBorde float64
-		alfaLinea float64
+		nombre  string
+		relleno color.NRGBA
+		ink     color.NRGBA
+		alfa    float64
 	}{
-		// La superficie de la tarjeta blanca y `border-subtle` (6 %) en contorno y línea.
-		{"oscuro", tema.Oscuro, color.NRGBA{R: 19, G: 28, B: 30, A: 255}, 1, color.NRGBA{R: 231, G: 239, B: 239, A: 255}, .06, .06},
-		{"traslucido", tema.Translucido, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, .66, color.NRGBA{R: 15, G: 29, B: 32, A: 255}, .06, .06},
+		{"oscuro", color.NRGBA{R: 29, G: 34, B: 36, A: 255}, color.NRGBA{R: 229, G: 235, B: 236, A: 255}, .09},
+		{"traslucido", color.NRGBA{R: 255, G: 255, B: 255, A: 255}, color.NRGBA{R: 15, G: 29, B: 32, A: 255}, .09},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			tema.Elegir(caso.nombre)
-			fondo := NuevoFondoSuite(caso.variante)
-			fondo.Resize(fyne.NewSize(300, 180))
-			base := pinta(t, 300, 180, fondo)
-			tarjeta := NuevaTarjeta("Resumen", nil)
-			tarjeta.Plana = true
-			tarjeta.Move(fyne.NewPos(40, 40))
-			tarjeta.Resize(fyne.NewSize(220, 100))
-			img := pinta(t, 300, 180, fondo, tarjeta)
-			for _, punto := range []struct {
-				x, y int
-				alfa float64
-			}{{80, 160, caso.alfaBorde}, {519, 160, caso.alfaBorde}, {300, 182, caso.alfaLinea}} {
-				papel := px(base, punto.x, punto.y)
-				canal := func(tinte, ink, bg uint8) uint8 {
-					relleno := float64(tinte)*caso.alfaFondo + float64(bg)*(1-caso.alfaFondo)
-					return uint8(float64(ink)*punto.alfa + relleno*(1-punto.alfa) + .5)
+			canal := func(relleno, ink uint8) uint8 {
+				return uint8(float64(ink)*caso.alfa + float64(relleno)*(1-caso.alfa) + .5)
+			}
+			css := color.NRGBA{R: canal(caso.relleno.R, caso.ink.R), G: canal(caso.relleno.G, caso.ink.G), B: canal(caso.relleno.B, caso.ink.B), A: 255}
+			var pintado [2][3]color.NRGBA
+			for i, detras := range []color.NRGBA{{R: 255, B: 255, A: 255}, {G: 255, A: 255}} {
+				fondo := canvas.NewRectangle(detras)
+				fondo.Resize(fyne.NewSize(300, 180))
+				tarjeta := NuevaTarjeta("Resumen", nil)
+				tarjeta.Plana = true
+				tarjeta.Move(fyne.NewPos(40, 40))
+				tarjeta.Resize(fyne.NewSize(220, 100))
+				img := pinta(t, 300, 180, fondo, tarjeta)
+				// El contorno a izquierda y derecha y la línea de la cabecera.
+				for j, punto := range [][2]int{{80, 160}, {519, 160}, {300, 182}} {
+					pintado[i][j] = px(img, punto[0], punto[1])
+					// A 1 nivel: el 9 % son 23/255 y no 0,09 exactos.
+					if !cercaDe(pintado[i][j], css, 1) {
+						t.Errorf("filete (%v,%v) sobre %v = %v; `border-subtle` sobre la superficie = %v", punto[0], punto[1], detras, pintado[i][j], css)
+					}
 				}
-				css := color.NRGBA{R: canal(caso.relleno.R, caso.ink.R, papel.R), G: canal(caso.relleno.G, caso.ink.G, papel.G), B: canal(caso.relleno.B, caso.ink.B, papel.B), A: 255}
-				// A 3 niveles y no a 2: el pintor de pruebas compone en bytes premultiplicados
-				// y TRUNCA en cada capa, y aquí hay dos (el relleno al 22 % y el filete).
-				// Con el filete al 6 % (15/255) el rojo pierde casi un nivel por capa: da 26
-				// donde la cuenta exacta da 28,6. Un alfa equivocado se va mucho más lejos
-				// (al 12 % serían 41).
-				if got := px(img, punto.x, punto.y); !cercaDe(got, css, 3) {
-					t.Errorf("filete (%v,%v) = %v; source-over CSS sobre el canvas = %v", punto.x, punto.y, got, css)
-				}
+			}
+			if pintado[0] != pintado[1] {
+				t.Errorf("el filete cambia con lo que tiene detrás: %v sobre magenta y %v sobre verde", pintado[0], pintado[1])
 			}
 		})
 	}

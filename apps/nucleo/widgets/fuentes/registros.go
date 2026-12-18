@@ -160,13 +160,29 @@ func conModo(producto string, c Comunes, url func(string) string, ses api.Sessio
 // repositorio privado (`datos`, el *api.Calendars, *api.Notes… de WithPrivateData) y, para
 // lo que no es dato privado —la cuota de Cast—, el servicio con la sesión de esa cuenta
 // (`cuenta`). false si `producto` no es de registros o `datos` no es su fachada.
+//
+// One no es de registros, pero su agenda es la de Calendar: con el calendario que abre
+// (la fachada de Calendar), su Fuente es Hub sobre él, y el correo y la actividad reciente
+// del servidor con `cuenta`. De la actividad, el Hub ya deja fuera la de los productos
+// cuya fuente no sigue `legacy` (services/hub/internal/connectors/fuente.go): lo suyo
+// vive en su repositorio y lo del servidor está congelado. Por eso One monta DeOne: su
+// calendario y la actividad con la de los repositorios privados que ha abierto.
 func Privados(producto string, c Comunes, datos any, url func(string) string, cuenta api.Session) (widgets.Fuente, bool) {
 	var f widgets.Fuente
 	switch d := datos.(type) {
 	case *api.Bases:
 		f = siEs(producto == "bases", func() widgets.Fuente { return Bases(c, d) })
 	case *api.Calendars:
-		f = siEs(producto == "calendar", func() widgets.Fuente { return Calendar(c, d) })
+		switch producto {
+		case "calendar":
+			f = Calendar(c, d)
+		case "one":
+			return Hub(c, api.NewHub(url("hub"), cuenta, nil), d, api.NewMail(url("mail"), cuenta, nil)), true
+		}
+	case DeOne:
+		if producto == "one" && d.Calendario != nil && d.Recientes != nil {
+			return Hub(c, d.Recientes, d.Calendario, api.NewMail(url("mail"), cuenta, nil)), true
+		}
 	case *api.Cast:
 		f = siEs(producto == "cast", func() widgets.Fuente { return Cast(c, d, api.NewCast(url("cast"), cuenta, nil)) })
 	case *api.Contacts:

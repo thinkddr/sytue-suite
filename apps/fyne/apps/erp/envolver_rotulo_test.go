@@ -81,7 +81,10 @@ func TestLasEtapasDelTelefonoNoSePartenUnaASola(t *testing.T) {
 			t.Errorf("la etapa %d va centrada en y=%v y la primera en %v: el control se parte", i, centro(i), centro(1))
 		}
 	}
-	if b.posE[1].Y <= b.posE[0].Y {
-		t.Errorf("a 390 «Etapa:» va en su línea, encima de las etapas")
+	// «Etapa:» iba en su propia línea a 390; escrito sin versalitas ni tracking (ADR
+	// 0090) mide menos y cabe delante de las etapas. Lo que no puede pasar es que quede
+	// por DEBAJO de ellas.
+	if b.posE[0].Y > b.posE[1].Y+b.etapas[1].alto {
+		t.Errorf("a 390 «Etapa:» queda debajo de las etapas: %v y %v", b.posE[0], b.posE[1])
 	}
 }

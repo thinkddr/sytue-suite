@@ -3,7 +3,6 @@ package mail
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -17,24 +16,18 @@ func (r *Repository) Scheduled(parent context.Context) ([]api.MailScheduled, err
 		return nil, err
 	}
 	var out []api.MailScheduled
-	err := r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
-		rows, err := r.cfg.Journal.List(r.outboundOwner(), outboundNamespace)
+	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+		// Lo que no vale se salta, como en PendingOutbound: no es un programado que se
+		// pueda cancelar ni cambiar de hora, y no puede dejar sin lista a los demás. Lo
+		// de otro catálogo tampoco sale de aquí: está en EnviosSaltados.
+		_, _, err := r.recorrerEnvios(ctx, s, func(work outboundIntent) {
+			if work.Canceled || work.Receipt != nil && work.Receipt.Accepted() {
+				return
+			}
+			out = append(out, programado(work.Attempt.Operation, work.Input, work.Message, work.ReleaseAt))
+		})
 		if err != nil {
 			return err
-		}
-		for _, row := range rows {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			var work outboundIntent
-			if json.Unmarshal(row.Value, &work) != nil || work.Attempt.Operation != row.ID || r.validateOutbound(work) != nil {
-				return ErrRecord
-			}
-			clear(work.Envelope)
-			if work.Canceled || work.Receipt != nil && work.Receipt.Accepted() {
-				continue
-			}
-			out = append(out, api.MailScheduled{ID: work.Attempt.Operation, From: work.Input.From, Recipients: slices.Clone(work.Input.Recipients), Subject: work.Message.Subject, ReleaseAt: work.ReleaseAt, CreatedAt: work.Message.Date})
 		}
 		slices.SortFunc(out, func(a, b api.MailScheduled) int {
 			if n := a.ReleaseAt.Compare(b.ReleaseAt); n != 0 {

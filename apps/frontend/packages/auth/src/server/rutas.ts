@@ -32,7 +32,7 @@
  * El contexto de Astro entra por genérico: ningún paquete de este monorepo
  * depende de `astro`, y no vamos a empezar por el de autenticación.
  */
-import { json, type Bff, type BffContext } from './bff.js';
+import { json, respuestaSinSesion, type Bff, type BffContext } from './bff.js';
 
 /**
  * Los handlers de `/auth/*` listos para reexportar desde `src/pages/auth/`.
@@ -79,7 +79,7 @@ export function rutasDeAuth<C>(bff: () => Bff, toBffContext: (ctx: C) => BffCont
       const guard = await current.sessionGuard(toBffContext(ctx));
       if (guard) return guard;
       const session = await current.getSession(toBffContext(ctx));
-      if (!session) return json({ error: 'unauthenticated' }, 401);
+      if (!session) return respuestaSinSesion();
       return json({
         accessToken: session.tokens.accessToken,
         expiresAt: session.tokens.expiresAt,

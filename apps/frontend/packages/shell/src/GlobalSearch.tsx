@@ -250,14 +250,11 @@ export function GlobalSearch(): JSX.Element {
         onKeyDown={onKeyDown}
         placeholder={t('search.placeholder')}
         aria-label={t('search.label')}
-        // Píldora PERFILADA sobre la barra de tinta —velo y borde blancos—: un campo
-        // blanco macizo en mitad de la barra oscura pesaría más que el título de la
-        // página.
-        //
-        // `rounded-pill!` con `!`: el radio base del campo (`rounded-md`) es otra
-        // utilidad de la misma propiedad, y entre dos así manda el orden de la hoja
-        // generada, no el de la cadena.
-        class="border-chrome-border bg-chrome-hover text-on-chrome placeholder:text-on-chrome-muted hover:border-on-chrome-muted rounded-pill!"
+        // Campo PERFILADO sobre la barra —velo y borde del cromo—: un campo blanco
+        // macizo en mitad de la barra pesaría más que el título de la página. Lleva
+        // la esquina de cualquier otro campo (`rounded-md`, la de `Input`); fue píldora
+        // hasta el ADR 0092.
+        class="border-chrome-border bg-chrome-hover text-on-chrome placeholder:text-on-chrome-muted hover:border-on-chrome-muted"
         leadingIcon={
           loading || entendiendo ? (
             <Spinner

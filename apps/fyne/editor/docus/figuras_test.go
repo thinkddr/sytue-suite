@@ -89,7 +89,7 @@ func TestElGraficoSeInsertaYSePinta(t *testing.T) {
 		t.Fatalf("el gráfico no queda activo: %s", f.Serializar())
 	}
 	var textos []string
-	for _, o := range f.pintarContenido(nil, fyne.Position{}, 0, 0, 1) {
+	for _, o := range f.pintarContenido(nil) {
 		if tx, ok := o.(*canvas.Text); ok {
 			textos = append(textos, tx.Text)
 		}
@@ -133,7 +133,7 @@ func TestElSmartArtSeInsertaYSePinta(t *testing.T) {
 		t.Fatalf("el cambio no lo rehornea en su sitio: %s", h)
 	}
 	var textos []string
-	for _, o := range f.pintarContenido(nil, fyne.Position{}, 0, 0, 1) {
+	for _, o := range f.pintarContenido(nil) {
 		if tx, ok := o.(*canvas.Text); ok {
 			textos = append(textos, tx.Text)
 		}

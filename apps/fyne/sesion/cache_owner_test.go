@@ -17,9 +17,9 @@ import (
 
 func suiteCacheIdentity(apex, issuer, sub, tenant string) *Suite {
 	claims, _ := json.Marshal(map[string]string{"tenant": tenant})
-	return &Suite{apex: apex, oidc: &auth.OIDC{Issuer: issuer}, Sesion: auth.NewSession(auth.Tokens{
+	return &Suite{compartida: &compartida{apex: apex, oidc: &auth.OIDC{Issuer: issuer}, Sesion: auth.NewSession(auth.Tokens{
 		Subject: sub, Access: "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".artificial",
-	}, nil, nil)}
+	}, nil, nil)}}
 }
 
 func TestHTTPCacheOwnerSeparatesDeploymentsIssuersAndUnambiguousComponents(t *testing.T) {
@@ -57,7 +57,7 @@ func TestHTTPNamespaceChangePreservesNotesQueueIdentity(t *testing.T) {
 	if s.dueñoNotas() != "ada/acme" || s.dueñoCache() == s.dueñoNotas() {
 		t.Fatal("queue/draft namespace changed")
 	}
-	if (&Suite{}).dueñoCache() != "" || (&Suite{}).dueñoNotas() != "" {
+	if (&Suite{compartida: &compartida{}}).dueñoCache() != "" || (&Suite{compartida: &compartida{}}).dueñoNotas() != "" {
 		t.Fatal("anonymous cache owner")
 	}
 }

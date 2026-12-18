@@ -13,6 +13,7 @@
  */
 import type { APIRoute } from 'astro';
 import { DriveClient, bearer, HttpError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { driveBaseUrl } from '../../lib/drive.js';
 
@@ -20,7 +21,7 @@ export const prerender = false;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { fileId?: unknown; channelId?: unknown };
   try {

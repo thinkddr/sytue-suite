@@ -86,12 +86,12 @@ func federatedError(w http.ResponseWriter, r *http.Request, status int, msg stri
 func (s *Server) handleFederatedStart(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if _, err := uuid.Parse(id); err != nil {
-		federatedError(w, r, http.StatusNotFound, "Proveedor de identidad desconocido.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "federated.unknown_provider"))
 		return
 	}
 	prov, err := s.store.GetIdentityProviderByID(r.Context(), id)
 	if err != nil || !prov.Enabled || !prov.Configured() {
-		federatedError(w, r, http.StatusNotFound, "Este inicio de sesión no está disponible.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "federated.unavailable"))
 		return
 	}
 	returnTo := safeInternalPath(r.URL.Query().Get("return_to"))
@@ -101,7 +101,7 @@ func (s *Server) handleFederatedStart(w http.ResponseWriter, r *http.Request) {
 	state, err1 := domain.GenerateToken(32)
 	nonce, err2 := domain.GenerateToken(32)
 	if err1 != nil || err2 != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 		return
 	}
 
@@ -110,7 +110,7 @@ func (s *Server) handleFederatedStart(w http.ResponseWriter, r *http.Request) {
 	if prov.PKCE {
 		verifier, err = domain.GenerateToken(32)
 		if err != nil {
-			federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+			federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 			return
 		}
 		sum := sha256.Sum256([]byte(verifier))
@@ -120,14 +120,14 @@ func (s *Server) handleFederatedStart(w http.ResponseWriter, r *http.Request) {
 	exp := time.Now().Add(fedStateTTL)
 	if err := s.store.InsertFederatedAuthState(r.Context(), nil,
 		domain.HashToken(state), prov.ID, nonce, verifier, returnTo, exp); err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 		return
 	}
 	s.setFedCookie(w, state, exp)
 
 	authURL, perr := url.Parse(prov.AuthorizationEndpoint)
 	if perr != nil {
-		federatedError(w, r, http.StatusInternalServerError, "Configuración del proveedor inválida.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.bad_config"))
 		return
 	}
 	v := authURL.Query()
@@ -157,7 +157,7 @@ func (s *Server) handleFederatedCallback(w http.ResponseWriter, r *http.Request)
 	if e := q.Get("error"); e != "" {
 		s.clearFedCookie(w)
 		_ = s.store.Audit(r.Context(), nil, auditEntry("", "", "auth.federated.failed", e, r))
-		federatedError(w, r, http.StatusUnauthorized, "Tu proveedor de identidad rechazó el acceso.")
+		federatedError(w, r, http.StatusUnauthorized, i18n.T(i18n.From(r), "federated.denied"))
 		return
 	}
 	state, code := q.Get("state"), q.Get("code")
@@ -168,20 +168,20 @@ func (s *Server) handleFederatedCallback(w http.ResponseWriter, r *http.Request)
 	s.clearFedCookie(w)
 	if state == "" || code == "" || cerr != nil ||
 		!constTimeEqual(cookie.Value, state) {
-		federatedError(w, r, http.StatusBadRequest, "El enlace de acceso caducó o no es válido. Vuelve a intentarlo.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "federated.expired"))
 		return
 	}
 
 	// Consumir el estado (un solo uso, atómico) y validar que es de ESTE provider.
 	st, err := s.store.ConsumeFederatedAuthState(r.Context(), nil, domain.HashToken(state), time.Now())
 	if err != nil || st.ProviderID != id {
-		federatedError(w, r, http.StatusBadRequest, "El enlace de acceso caducó o no es válido. Vuelve a intentarlo.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "federated.expired"))
 		return
 	}
 
 	prov, err := s.store.GetIdentityProviderByID(r.Context(), id)
 	if err != nil || !prov.Enabled || !prov.Configured() {
-		federatedError(w, r, http.StatusNotFound, "Este inicio de sesión no está disponible.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "federated.unavailable"))
 		return
 	}
 
@@ -190,21 +190,21 @@ func (s *Server) handleFederatedCallback(w http.ResponseWriter, r *http.Request)
 		s.federatedRedirectURI(prov.ID), st.CodeVerifier, st.Nonce)
 	if err != nil {
 		_ = s.store.Audit(r.Context(), nil, auditEntry("", prov.OrgID, "auth.federated.failed", prov.Slug, r))
-		federatedError(w, r, http.StatusUnauthorized, "No se pudo validar la respuesta de tu proveedor de identidad.")
+		federatedError(w, r, http.StatusUnauthorized, i18n.T(i18n.From(r), "federated.bad_response"))
 		return
 	}
 
 	// El email (si el provider acota dominios) debe caer dentro de allowed_email_domains.
 	if !prov.DomainAllowed(claims.Email) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry("", prov.OrgID, "auth.federated.domain_rejected", prov.Slug, r))
-		federatedError(w, r, http.StatusForbidden, "Tu dirección de correo no está autorizada para este acceso.")
+		federatedError(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "federated.email_not_allowed"))
 		return
 	}
 
 	userID, outcome, err := s.resolveFederatedUser(r, prov, claims)
 	if err != nil {
 		s.auditFederatedRefusal(r, prov, claims, err)
-		federatedError(w, r, http.StatusForbidden, federatedRefusalMessage(err))
+		federatedError(w, r, http.StatusForbidden, federatedRefusalMessage(i18n.From(r), err))
 		return
 	}
 
@@ -355,16 +355,16 @@ func (s *Server) auditFederatedRefusal(r *http.Request, prov domain.IdentityProv
 	_ = s.store.Audit(r.Context(), nil, entry)
 }
 
-func federatedRefusalMessage(err error) string {
+func federatedRefusalMessage(loc string, err error) string {
 	switch {
 	case errors.Is(err, errFedEmailUnverified):
-		return "Tu proveedor de identidad no confirmó tu correo. Contacta con tu administrador."
+		return i18n.T(loc, "federated.refused_unverified")
 	case errors.Is(err, errFedCrossOrg):
-		return "Ya existe una cuenta con ese correo en otra organización. Contacta con tu administrador."
+		return i18n.T(loc, "federated.refused_cross_org")
 	case errors.Is(err, errFedSuspended):
-		return "Tu cuenta está suspendida. Contacta con tu administrador."
+		return i18n.T(loc, "federated.refused_suspended")
 	default:
-		return "No se pudo completar el acceso. Contacta con tu administrador."
+		return i18n.T(loc, "federated.refused_other")
 	}
 }
 
@@ -418,12 +418,12 @@ func (s *Server) handleSSOSubmit(w http.ResponseWriter, r *http.Request) {
 			ssoFormHTML(loc, html.EscapeString(returnTo), html.EscapeString(email), msg))))
 	}
 	if dom == "" {
-		ssoFail("Introduce un correo válido.")
+		ssoFail(i18n.T(loc, "federated.sso_bad_email"))
 		return
 	}
 	prov, err := s.store.FindProviderByEmailDomain(r.Context(), dom)
 	if err != nil {
-		ssoFail("No hay inicio de sesión único configurado para ese dominio. Usa tu contraseña.")
+		ssoFail(i18n.T(loc, "federated.sso_no_provider"))
 		return
 	}
 	// El provider del dominio puede ser OIDC (flujo /federated) o SAML (flujo /saml).

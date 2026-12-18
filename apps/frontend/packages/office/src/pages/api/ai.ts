@@ -18,7 +18,7 @@
  */
 import type { APIRoute } from 'astro';
 import { bff, toBffContext } from '../../lib/auth';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { cuerpoDeError } from '@sytue/api-clients';
 
 export const prerender = false;
@@ -80,7 +80,7 @@ function endpointAsistencia(base: string): string {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const url = aiUrl();
   if (!url) return json({ error: 'ai_not_configured' }, 503);

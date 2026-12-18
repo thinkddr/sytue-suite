@@ -63,7 +63,7 @@ func montarAmbitos(t *testing.T) ambitos {
 	if a.raiz, _, err = a.st.EnsureBase(a.ctx, 1<<30, false); err != nil {
 		t.Fatal(err)
 	}
-	a.personal = seedFile(t, a.ctx, a.st, a.raiz.ID, "personal.txt", 10)
+	a.personal = seedFile(a.ctx, t, a.st, a.raiz.ID, "personal.txt", 10)
 	if a.legal, err = a.st.CreateTeamDrive(a.ctx, "Legal", "ana"); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestSinRLSMiUnidadAisladaPorPersona(t *testing.T) {
 				t.Fatalf("ListSharedWithMe de bob = %+v (%v), esperaba el fichero compartido por alice", compartidos, err)
 			}
 			// Bob no puede revocar el share creado por Alice sobre el fichero de Alice.
-			if err := st.RevokeShare(ctxBob, sh.ID); !errors.Is(err, domain.ErrNotFound) {
+			if _, err := st.RevokeShare(ctxBob, sh.ID); !errors.Is(err, domain.ErrNotFound) {
 				t.Errorf("RevokeShare por bob sobre share de alice: %v, esperaba ErrNotFound", err)
 			}
 		})

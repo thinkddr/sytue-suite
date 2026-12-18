@@ -19,7 +19,7 @@ type Repository struct {
 	scope storage.Scope
 	// fotos guarda la última instantánea con la revisión del catálogo de la que salió
 	// (foto.go): mientras no cambie, no se vuelve a leer el almacén.
-	fotos fotos
+	fotos records.PorRevision[*fotoGuardada]
 }
 
 func New(cfg Config) (*Repository, error) {
@@ -43,7 +43,7 @@ func New(cfg Config) (*Repository, error) {
 			return err
 		}
 		if core != nil && core == repo.core {
-			repo.fotos.poner(&fotoGuardada{revision: revision, snapshot: read.snapshot, favorites: read.favorites, trash: read.trash})
+			repo.fotos.Poner(revision, &fotoGuardada{revision: revision, snapshot: read.snapshot, favorites: read.favorites, trash: read.trash})
 		}
 		return nil
 	}
@@ -83,7 +83,7 @@ func (r *Repository) ImportLegacySnapshot(ctx context.Context) error {
 
 func (r *Repository) Close() {
 	r.core.Close()
-	r.fotos.olvidar()
+	r.fotos.Olvidar()
 }
 
 // Snapshot es la libreta entera, validada. Es la guardada si el catálogo no ha cambiado

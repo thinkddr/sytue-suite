@@ -122,6 +122,7 @@ export const is: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tíminn til að hætta við var vistaður',
   'settings.readingSaved': 'Lestrarstillingar vistaðar',
+  'settings.onThisDevice': 'Á þessu tæki',
   'settings.readingTitle': 'Lestur',
   'settings.autoAdvanceTitle': 'Eftir að setja í safn eða eyða',
   'settings.autoAdvanceDescription': 'Hvað opnast þegar samtalið sem þú lest fer úr möppunni.',
@@ -289,6 +290,13 @@ export const is: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Engin skilaboð í {folder}',
   'list.emptyDescription':
     'Skilaboð sem þú færð birtast hér. Á meðan geturðu skrifað fyrstu skilaboðin.',
+  'list.inboxEmptyTitle': 'Allt er klárt',
+  'list.inboxEmptyDescription': 'Ekkert er eftir í innhólfinu. Ný skilaboð birtast hér.',
+  'list.junkEmptyTitle': 'Enginn ruslpóstur',
+  'list.junkEmptyDescription':
+    'Skilaboð sem líta út fyrir að vera ruslpóstur lenda hér, fjarri innhólfinu.',
+  'list.trashEmptyTitle': 'Ruslið er tómt',
+  'list.trashEmptyDescription': 'Skilaboð sem þú eyðir eru hér þar til þú tæmir ruslið.',
   'list.selectConversation': 'Velja samtal: {subject}',
   'list.unreadPrefix': 'Ólesið. ',
   'list.messagesInThread': {
@@ -411,6 +419,8 @@ export const is: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} skrifaði {name}:',
   'reader.showQuoted': 'Sýna tilvitnaðan texta',
   'reader.hideQuoted': 'Fela tilvitnaðan texta',
+  'reader.expandAll': 'Opna allt',
+  'reader.collapseAll': 'Fella allt saman',
   'reader.unknownSender': 'Óþekkt',
   'batch.toolbar': 'Magnaðgerðir',
   'batch.selected': { one: '{count} valið', other: '{count} valin' },
@@ -479,6 +489,9 @@ export const is: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Senda án viðhengja',
   'compose.noAttachmentBody': 'Skilaboðin minnast á viðhengi en ekkert er viðhengt. Senda samt?',
   'compose.noAttachmentSend': 'Senda samt',
+  'compose.noSubjectTitle': 'Senda án efnis',
+  'compose.noSubjectBody': 'Skilaboðin hafa ekkert efni. Senda samt?',
+  'compose.noSubjectSend': 'Senda samt',
   'compose.sendFailed': 'Ekki tókst að senda skilaboðin',
   'compose.sendForbidden':
     'Pósthólfið þitt getur ekki sent frá þessu netfangi. Athugaðu reitinn Frá.',
@@ -489,7 +502,16 @@ export const is: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dagsetning og tími',
   'compose.scheduleFuture': 'Veldu dagsetningu og tíma fram í tímann',
   'compose.scheduled': 'Sending tímasett',
+  'compose.sendAfterMerge':
+    'Verið er að sameina stofnunina. Beðið hefur verið um að senda póstinn og hann fer þegar sameiningunni er lokið. Þetta tæki reynir áfram meðan pósturinn þinn er opinn.',
+  'compose.scheduleAfterMerge':
+    'Verið er að sameina stofnunina. Beðið hefur verið um sendingu á þeim tíma og hún verður tímasett þegar sameiningunni er lokið. Þetta tæki reynir áfram meðan pósturinn þinn er opinn.',
   'compose.scheduleFailed': 'Ekki tókst að tímasetja sendinguna',
+  'compose.sendUnconfirmed': 'Ekki tókst að staðfesta sendinguna',
+  'compose.sendUnconfirmedBody':
+    'Skilaboðin gætu þegar hafa verið send. Ef þú reynir aftur verða þau ekki send tvisvar.',
+  'compose.scheduleUnconfirmedBody':
+    'Sendingin gæti þegar verið tímasett. Ef þú reynir aftur verður hún ekki tímasett tvisvar.',
   'editor.toolbar': 'Snið skilaboðanna',
   'editor.rule': 'Lárétt lína',
   'editor.image': 'Setja inn mynd',
@@ -589,6 +611,10 @@ export const is: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Þessi mappa er tóm.',
   'drive.loadMoreFailed': 'Ekki tókst að hlaða fleiri skrám.',
   'drive.footer': 'Veldu skrá til að hengja hana við sem tengil í Sytue Drive.',
+  'drive.footerVault': 'Veldu skrá til að hengja við. Hún er afkóðuð í þessu tæki.',
+  'drive.vaultSignIn': 'Skráðu þig aftur inn í Sytue ID til að opna dulkóðaða Drive-ið þitt.',
+  'drive.vaultPending':
+    'Drive-ið þitt er enn að færast yfir í dulkóðun frá enda til enda. Opnaðu það í Sytue Drive til að ljúka því.',
   'scheduled.title': 'Tímasettar sendingar',
   'scheduled.loading': 'Hleður tímasettum sendingum',
   'scheduled.loadError': 'Ekki tókst að hlaða tímasettum sendingum.',
@@ -602,6 +628,42 @@ export const is: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Of seint að hætta við; skilaboðin eru þegar farin',
   'scheduled.timeUpdated': 'Tími uppfærður',
   'scheduled.rescheduleGone': 'Of seint að breyta tímanum; skilaboðin eru þegar farin',
+  'scheduled.skippedTitle': 'Verða ekki send',
+  'scheduled.skippedTraspaso':
+    'Ekki sent: hætt var við það þegar pósturinn þinn var færður í hvelfinguna eða hún tæmd. Ef þess er enn þörf skaltu skrifa það aftur.',
+  'scheduled.skippedDudoso':
+    'Það gæti hafa verið sent. Athugaðu sendan póst áður en þú skrifar það aftur.',
+  'scheduled.skippedCancelando':
+    'Verið er að hætta við: það er ekki sent héðan og hætt verður við það um leið og sendiþjónninn svarar.',
+  'scheduled.skippedNoVale': 'Ekki hægt að senda héðan.',
+  'scheduled.skippedSalio':
+    'Það var sent áður en hægt var að hætta við það. Ekki þarf að skrifa það aftur.',
+  'scheduled.skippedDiscard': 'Fjarlægja af lista',
+  'scheduled.skippedDiscardError': 'Ekki tókst að fjarlægja af listanum. Reyndu aftur síðar.',
+  'scheduled.skippedNotice': 'Það eru sendingar til að athuga í Tímasettum sendingum.',
+  'scheduled.skippedView': 'Skoða',
+  'scheduled.retainedTitle': 'Af þjóninum, ekki sent',
+  'scheduled.retainedBody':
+    'Þetta var í biðröð þjónsins þegar pósturinn þinn var færður í hvelfinguna og fer ekki af sjálfu sér.',
+  'scheduled.retainedSend': 'Senda',
+  'scheduled.retainedConfirmNow': 'Það verður sent núna.',
+  'scheduled.retainedConfirmAt': 'Það verður sent {date}.',
+  'scheduled.retainedQueued': 'Lokið: það verður sent á áætluðum tíma.',
+  'scheduled.retainedAlready':
+    'Þegar hefur verið beðið um að senda það, héðan eða úr öðru tæki, og ekki er hægt að biðja um það aftur.',
+  'scheduled.retainedError': 'Ekki tókst að senda. Reyndu aftur síðar.',
+  'scheduled.retainedNoLlego':
+    'Það barst ekki viðtakendum, þótt það sé í sendum pósti, og ekki verður reynt aftur. Ef þess er enn þörf skaltu skrifa það aftur.',
+  'scheduled.retainedDudoso':
+    'Ekki er vitað hvort það barst viðtakendum: þótt það sé í sendum pósti þýðir það ekki að það hafi verið sent. Spurðu þá ef þörf er á áður en þú skrifar það aftur.',
+  'scheduled.retainedDiscardStarted':
+    'Þegar hefur verið beðið um að senda það, svo ekki er hægt að fjarlægja það. Ef það er enn á listanum að ofan skaltu hætta við það þar.',
+  'scheduled.retainedPending':
+    'Beðið hefur verið um að senda það, en ekki hefur enn tekist að staðfesta það. Þetta tæki reynir áfram meðan pósturinn þinn er opinn. Þú sérð það á listanum að ofan, þar sem þú getur hætt við það.',
+  'scheduled.retainedRemoved':
+    'Það var fjarlægt eða hætt við það í öðru tæki og það verður ekki sent. Ef enn er þörf á því skaltu skrifa það aftur.',
+  'scheduled.retainedRemovedDraft':
+    'Það var fjarlægt eða hætt við það í öðru tæki og það verður ekki sent. Það er í Drögum ef þú þarft enn á því að halda.',
   'labels.title': 'Merki',
   'labels.whatTitle': 'Hvað merki er',
   'labels.whatBody':

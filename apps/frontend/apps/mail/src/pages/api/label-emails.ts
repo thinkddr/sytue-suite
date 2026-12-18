@@ -6,6 +6,7 @@
  * devuelve { emails, nextCursor } — nextCursor vacío = no hay más.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, toEmailSummary } from '../../lib/mailrest.js';
 
@@ -18,7 +19,7 @@ interface ListResponse {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const labelId = ctx.url.searchParams.get('labelId');
   if (!labelId || !/^[0-9a-f-]{36}$/i.test(labelId)) return json({ error: 'missing_labelId' }, 400);

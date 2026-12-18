@@ -160,10 +160,7 @@ func (s *Server) handleDirectoryList(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Invalid cursor."))
 		return
 	}
-	q := strings.TrimSpace(params.Get("q"))
-	if len(q) > 128 {
-		q = q[:128]
-	}
+	q := acotarBusqueda(params.Get("q"))
 	// LA AGENDA SE CACHEA, y es de los pocos sitios donde sale a cuenta: la pide
 	// el autocompletado del compositor de Mail cada vez que alguien escribe un
 	// destinatario, cuesta DOS consultas —la página de usuarios y los buzones de

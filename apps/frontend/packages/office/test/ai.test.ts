@@ -11,7 +11,13 @@
  *   cd apps/frontend && bun test packages/office/test/ai.test.ts
  */
 import { expect, test } from 'bun:test';
-import { aiErrorKey, buildAiRequest, MAX_CONTEXT_CHARS, parseAiResponse } from '../src/editor/ai';
+import {
+  aiErrorCode,
+  aiErrorKey,
+  buildAiRequest,
+  MAX_CONTEXT_CHARS,
+  parseAiResponse,
+} from '../src/editor/ai';
 import { en } from '../src/i18n/messages/en';
 
 test('buildAiRequest: una acción rápida resuelve su directiva y recorta el contexto', () => {
@@ -82,4 +88,14 @@ test('aiErrorKey: códigos conocidos, genérico y claves existentes en el catál
   ]) {
     expect(en[aiErrorKey(code)]).toBeDefined();
   }
+});
+
+// VISTO EN ROJO (2026-12-14): con `aiErrorCode` leyendo solo el texto de la raíz, el sobre
+// del 401 sin sesión daba `undefined` y el panel decía `ai.error.generic`.
+test('aiErrorCode: el texto del BFF y el sobre del 401 sin sesión', () => {
+  expect(aiErrorCode({ error: 'ai_timeout' })).toBe('ai_timeout');
+  const sinSesion = { error: { code: 'unauthenticated', message: 'Sign in again.' } };
+  expect(aiErrorKey(aiErrorCode(sinSesion))).toBe('ai.error.unauthenticated');
+  expect(aiErrorCode({ error: {} })).toBeUndefined();
+  expect(aiErrorCode(null)).toBeUndefined();
 });

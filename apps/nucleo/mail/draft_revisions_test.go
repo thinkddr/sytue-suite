@@ -15,7 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-func revisionMIME(t *testing.T, subject string) []byte {
+func revisionMIME(t testing.TB, subject string) []byte {
 	t.Helper()
 	raw, err := eml.Componer(eml.Salida{De: "writing@example.test", Asunto: subject, Texto: "PRIVATE-IMMUTABLE-REVISION", Cco: []string{"hidden@example.test"}, Borrador: true}, time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC))
 	if err != nil {

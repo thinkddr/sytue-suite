@@ -2,12 +2,14 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * El hilo del lector va sobre la hoja y no sobre `bg-bg`: sobre papel (ADR 0080) la
- * hoja es blanca y `bg` es el gris del lienzo, que salía como una mancha dentro de ella.
- * En el cromo de color la hoja es `bg`, así que allí no cambia nada. Se mira el código
- * porque montar el lector exige el servicio detrás. Ejecutar: `bun test`.
+ * El hilo del lector va sobre la hoja (`--sytue-sheet-bg`) y no sobre `bg-bg`. La hoja
+ * tiene su token porque no siempre es el lienzo: con el cromo «papel» vale lo mismo que
+ * `bg` (ADR 0092), pero con el cromo de color, en el traslúcido, es `surface-raised`, y
+ * un `bg-bg` dentro de ella sale como una mancha. Se mira el código porque montar el
+ * lector exige el servicio detrás. Ejecutar: `bun test`.
  *
- * VISTO EN ROJO (2026-11-06): el contenedor del hilo llevaba `bg-bg`.
+ * VISTO EN ROJO (2026-11-06): el contenedor del hilo llevaba `bg-bg`, entonces el gris
+ * del lienzo dentro de una hoja blanca.
  */
 import { expect, test } from 'bun:test';
 

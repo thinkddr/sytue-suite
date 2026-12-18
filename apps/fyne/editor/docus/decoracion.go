@@ -4,7 +4,9 @@
 package docus
 
 import (
+	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"strconv"
 	"sync"
@@ -76,6 +78,7 @@ func baldosaDe(m rico.MarcaAgua) image.Image {
 	if m.Diagonal {
 		out = girar(recto, -45)
 	}
+	out = aRGBA(out)
 	baldosas.mu.Lock()
 	baldosas.m[m] = out
 	baldosas.mu.Unlock()
@@ -157,22 +160,33 @@ func girar(src *image.NRGBA, grados float64) image.Image {
 // pintarDecoracion añade la marca de agua (baldosa a baldosa, detrás del texto) y el borde
 // de página, con el papel en `papel` y el zoom z.
 func (f *Folio) pintarDecoracion(objs []fyne.CanvasObject, papel fyne.Position, z float32) []fyne.CanvasObject {
+	return f.pintarDecoracionVentana(objs, papel, z, map[string]*canvas.Image{}, -1e9, 1e9)
+}
+
+func (f *Folio) pintarDecoracionVentana(objs []fyne.CanvasObject, papel fyne.Position, z float32, usadas map[string]*canvas.Image, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
 	anchoPag, _ := f.pagina.medidas()
 	alto := f.altoPapel()
 	if m := f.doc.MarcaAguaDe(); m != nil {
 		if b := baldosaDe(*m); b != nil {
 			x := papel.X + (anchoPag-baldosaAncho)/2*z
+			claveBase := fmt.Sprintf("marca\x00%v\x00%s\x00%s\x00%s\x00%.3f\x00%d\x00%v",
+				m.Imagen, m.Texto, m.Src, m.Color, m.Opacidad, m.Tamano, m.Diagonal)
 			for y := float32(0); y < alto; y += baldosaAlto {
 				// La última baldosa se corta en el pie del papel, como un fondo.
 				visible := min(baldosaAlto, alto-y)
-				trozo := b
-				if s, ok := b.(interface {
-					SubImage(image.Rectangle) image.Image
-				}); ok && visible < baldosaAlto {
-					trozo = s.SubImage(image.Rect(0, 0, b.Bounds().Dx(), int(visible*escalaBaldosa)))
+				if y+visible < yMinPapel || y > yMaxPapel {
+					continue
 				}
-				img := canvas.NewImageFromImage(trozo)
-				img.FillMode, img.ScaleMode = canvas.ImageFillStretch, canvas.ImageScaleSmooth
+				altoPx := int(visible * escalaBaldosa)
+				clave := claveBase + "\x00" + strconv.Itoa(altoPx)
+				img := f.reutilizar(usadas, clave, func() image.Image {
+					if s, ok := b.(interface {
+						SubImage(image.Rectangle) image.Image
+					}); ok && visible < baldosaAlto {
+						return s.SubImage(image.Rect(0, 0, b.Bounds().Dx(), altoPx))
+					}
+					return b
+				})
 				img.Translucency = 1 - m.Opacidad
 				img.Move(fyne.NewPos(x, papel.Y+y*z))
 				img.Resize(fyne.NewSize(baldosaAncho*z, visible*z))
@@ -181,50 +195,24 @@ func (f *Folio) pintarDecoracion(objs []fyne.CanvasObject, papel fyne.Position, 
 		}
 	}
 	if b := f.doc.BordeDe(); b != nil {
-		objs = append(objs, pintarBorde(b, papel, anchoPag, alto, f.pagina.margenes()[3], z)...)
+		objs = append(objs, pintarBordeVentana(b, papel, anchoPag, alto, f.pagina.margenes()[3], z, yMinPapel, yMaxPapel)...)
 	}
 	return objs
 }
 
-// pintarBorde es `border: <grosor>px <estilo> <color>` a `margen / 2` de cada lado del
-// papel. Discontinuo y punteado como los pinta Chromium: trazos de tres grosores con el
-// mismo hueco, y puntos de un grosor con el hueco de otro; el doble, dos rayas de un tercio
-// con un tercio entre ellas.
-func pintarBorde(b *rico.BordePagina, papel fyne.Position, ancho, alto, margen, z float32) []fyne.CanvasObject {
+// pintarBordeVentana es `border: <grosor>px <estilo> <color>` a `margen / 2` de cada lado del
+// papel, recortando los lados verticales discontinuos a [yMinPapel, yMaxPapel].
+func pintarBordeVentana(b *rico.BordePagina, papel fyne.Position, ancho, alto, margen, z, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
 	col, _ := editor.Hex(b.Color)
 	g := float32(b.Grosor)
 	x0, y0 := margen/2, margen/2
 	w, h := ancho-margen, alto-margen
 	var objs []fyne.CanvasObject
-	rect := func(x, y, rw, rh float32) {
-		r := canvas.NewRectangle(col)
-		r.Move(fyne.NewPos(papel.X+x*z, papel.Y+y*z))
-		r.Resize(fyne.NewSize(max(rw*z, 1), max(rh*z, 1)))
-		objs = append(objs, r)
-	}
-	lado := func(x, y, largo, grueso float32, horizontal bool, trazo, hueco float32) {
-		if trazo <= 0 {
-			if horizontal {
-				rect(x, y, largo, grueso)
-			} else {
-				rect(x, y, grueso, largo)
-			}
-			return
-		}
-		for p := float32(0); p < largo; p += trazo + hueco {
-			l := min(trazo, largo-p)
-			if horizontal {
-				rect(x+p, y, l, grueso)
-			} else {
-				rect(x, y+p, grueso, l)
-			}
-		}
-	}
 	marco := func(x, y, mw, mh, grueso, trazo, hueco float32) {
-		lado(x, y, mw, grueso, true, trazo, hueco)
-		lado(x, y+mh-grueso, mw, grueso, true, trazo, hueco)
-		lado(x, y, mh, grueso, false, trazo, hueco)
-		lado(x+mw-grueso, y, mh, grueso, false, trazo, hueco)
+		objs = pintarLadoBorde(objs, col, papel, z, x, y, mw, grueso, true, trazo, hueco, yMinPapel, yMaxPapel)
+		objs = pintarLadoBorde(objs, col, papel, z, x, y+mh-grueso, mw, grueso, true, trazo, hueco, yMinPapel, yMaxPapel)
+		objs = pintarLadoBorde(objs, col, papel, z, x, y, mh, grueso, false, trazo, hueco, yMinPapel, yMaxPapel)
+		objs = pintarLadoBorde(objs, col, papel, z, x+mw-grueso, y, mh, grueso, false, trazo, hueco, yMinPapel, yMaxPapel)
 	}
 	switch b.Estilo {
 	case "dashed":
@@ -243,6 +231,59 @@ func pintarBorde(b *rico.BordePagina, papel fyne.Position, ancho, alto, margen, 
 		marco(x0, y0, w, h, g, 0, 0)
 	}
 	return objs
+}
+
+func pintarLadoBorde(objs []fyne.CanvasObject, col color.Color, papel fyne.Position, z, x, y, largo, grueso float32, horizontal bool, trazo, hueco, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
+	rect := func(rx, ry, rw, rh float32) {
+		r := canvas.NewRectangle(col)
+		r.Move(fyne.NewPos(papel.X+rx*z, papel.Y+ry*z))
+		r.Resize(fyne.NewSize(max(rw*z, 1), max(rh*z, 1)))
+		objs = append(objs, r)
+	}
+	if horizontal && (y+grueso < yMinPapel || y > yMaxPapel) {
+		return objs
+	}
+	if trazo <= 0 {
+		if horizontal {
+			rect(x, y, largo, grueso)
+		} else {
+			rect(x, y, grueso, largo)
+		}
+		return objs
+	}
+	inicio, fin, ok := tramoVisibleBorde(y, largo, horizontal, trazo+hueco, yMinPapel, yMaxPapel)
+	if !ok {
+		return objs
+	}
+	for p := inicio; p < fin; p += trazo + hueco {
+		l := min(trazo, largo-p)
+		if l <= 0 {
+			continue
+		}
+		if horizontal {
+			rect(x+p, y, l, grueso)
+		} else {
+			rect(x, y+p, grueso, l)
+		}
+	}
+	return objs
+}
+
+func tramoVisibleBorde(y, largo float32, horizontal bool, paso, yMinPapel, yMaxPapel float32) (inicio, fin float32, ok bool) {
+	if horizontal {
+		return 0, largo, true
+	}
+	if y+largo < yMinPapel || y > yMaxPapel {
+		return 0, 0, false
+	}
+	fin = largo
+	if y < yMinPapel {
+		inicio = max(float32(math.Floor(float64((yMinPapel-y)/paso)))*paso, 0)
+	}
+	if y+fin > yMaxPapel {
+		fin = yMaxPapel - y
+	}
+	return inicio, fin, true
 }
 
 // Las órdenes de Disposición que escriben en el folio; en la web no pasan por `exec`.

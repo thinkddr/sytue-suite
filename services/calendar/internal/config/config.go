@@ -84,6 +84,9 @@ type Config struct {
 	// visible de la organización que convoca. Vacío ⇒ solo su identificador.
 	IDNombresOrgsSecret string
 	HubInternalSecret   string
+	// RoomsURL y RoomsInternalSecret eran la autoridad de Rooms para la entrada
+	// privada cifrada, que Calendar ya no monta (ADR 0091). Se siguen leyendo sin
+	// efecto mientras el chart las ponga; se quitan con él.
 	RoomsURL            string
 	RoomsInternalSecret string
 

@@ -163,7 +163,7 @@ func TestElPanelDePrioridadPoneYQuitaLaFicha(t *testing.T) {
 		t.Fatalf("elegir en el panel deja prioridad %v, acuse %v y %d fichas", c.Prioridad, c.Acuse, len(c.objFichas))
 	}
 	f := c.objFichas[0].(*FichaOpcion)
-	if f.Rotulo != strings.ToUpper(sa.P.T.T("priority.urgent", nil)) || f.Fondo != "danger-bg" {
+	if f.Rotulo != sa.P.T.T("priority.urgent", nil) || f.Fondo != "danger-bg" {
 		t.Errorf("la ficha de la prioridad es %+v", f)
 	}
 	test.Tap(f.quitar)

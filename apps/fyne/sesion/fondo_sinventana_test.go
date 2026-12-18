@@ -269,11 +269,11 @@ func TestSoloOneReleva(t *testing.T) {
 	relevarWidget = func(p string) { relevados <- p }
 	app := test.NewApp()
 	t.Cleanup(app.Quit)
-	one := &Suite{app: appDeWidget{App: app, id: "eu.sytue.one", esquema: "sytue-one"}}
+	one := &Suite{compartida: &compartida{app: appDeWidget{App: app, id: "eu.sytue.one", esquema: "sytue-one"}}}
 	for _, p := range []string{"mail", "sheets", "one", "id", ""} {
 		one.AvisoDelHub(p)
 	}
-	docus := &Suite{app: widgetApp{app}}
+	docus := &Suite{compartida: &compartida{app: widgetApp{app}}}
 	docus.AvisoDelHub("mail")
 	var vistos []string
 	for {
@@ -296,10 +296,10 @@ func TestSoloOneReleva(t *testing.T) {
 func TestFuenteWidgetEsLaRegistrada(t *testing.T) {
 	app := test.NewApp()
 	t.Cleanup(app.Quit)
-	if (&Suite{app: widgetApp{app}, apex: api.ApexProd}).FuenteWidget(nil) == nil {
+	if (&Suite{compartida: &compartida{app: widgetApp{app}, apex: api.ApexProd}}).FuenteWidget(nil) == nil {
 		t.Fatal("Docus sin Fuente")
 	}
-	demo := &Suite{app: appDeWidget{App: app, id: "eu.sytue.fyne.demo", esquema: "sytue-fyne-demo"}}
+	demo := &Suite{compartida: &compartida{app: appDeWidget{App: app, id: "eu.sytue.fyne.demo", esquema: "sytue-fyne-demo"}}}
 	if demo.FuenteWidget(nil) != nil {
 		t.Fatal("la demo con Fuente")
 	}

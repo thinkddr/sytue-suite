@@ -205,6 +205,9 @@ export const is: AppCatalog<typeof en> = {
   'files.selection.count': { one: '{count} valið', other: '{count} valin' },
   'files.selection.move': 'Færa',
   'files.selection.download': 'Sækja',
+  'files.zip.tooLarge':
+    'Valið er stærra en 512 MB og kemst ekki í ZIP sem er útbúin í vafranum. Það má sækja í hlutum.',
+  'files.zip.failed': 'Ekki tókst að útbúa ZIP-skrána.',
   'files.selection.trash': 'Rusl',
   'files.selection.clear': 'Hreinsa val',
   'shortcuts.title': 'Flýtilyklar',
@@ -243,6 +246,8 @@ export const is: AppCatalog<typeof en> = {
   'files.loadMore': 'Hlaða fleiri',
   'files.loadMoreFailed': 'Ekki tókst að hlaða fleiri skrám.',
   'files.retry': 'Reyna aftur',
+  'files.waiting.hide': 'Fela',
+  'files.refresh': 'Uppfæra',
   'files.cancel': 'Hætta við',
   'files.create': 'Búa til',
   'files.error.sessionTitle': 'Setan þín er útrunnin',
@@ -715,4 +720,21 @@ export const is: AppCatalog<typeof en> = {
   'files.type.empty': 'Ekkert af þessari tegund í möppunni',
   'preview.prev': 'Fyrri',
   'preview.next': 'Næsta',
+  'preview.position': '{current} af {total}',
+  'preview.unsupported': 'Engin forskoðun er í boði fyrir þessa skráartegund.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Enn á þjóninum',
+  'servidor.subtitle':
+    'Þjónninn geymir og afhendir þetta enn: það sem þú deilir, það sem bættist við eftir að gögnin þín voru dulkóðuð og það sem hefur breyst síðan.',
+  'servidor.shared': 'Deilt',
+  'servidor.changed': 'Breytt eftir dulkóðun',
+  'servidor.inVault':
+    'Dulkóðuðu gögnin þín innihalda afrit frá því þau voru dulkóðuð; þetta hér sjá þau sem þú deilir með.',
+  'servidor.link': 'Opinber tengill',
+  'servidor.stopSharing': 'Hætta að deila',
+  'servidor.stopped': 'Því er ekki lengur deilt.',
+  'servidor.stopFailed': 'Ekki tókst að hætta að deila. Reyndu aftur.',
+  'servidor.loadFailed': 'Ekki tókst að hlaða því sem er enn á þjóninum.',
+  'servidor.back': 'Til baka',
 };

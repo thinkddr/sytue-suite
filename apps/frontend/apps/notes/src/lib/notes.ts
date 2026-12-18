@@ -7,7 +7,7 @@
  * cliente pueda saltársela reenviando la petición a mano.
  */
 import { NotesClient, bearer, HttpError } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import type { APIContext } from 'astro';
 import { getApiSession } from './session.js';
 
@@ -44,7 +44,7 @@ export function json(body: unknown, status = 200): Response {
  */
 export async function conCliente(ctx: APIContext): Promise<{ client: NotesClient } | Response> {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   return {
     client: new NotesClient({ baseUrl: notesApiUrl(), auth: bearer(session.accessToken) }),
   };

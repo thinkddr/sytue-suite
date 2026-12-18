@@ -148,6 +148,9 @@ type App struct {
 	// Notepads, la vista rápida no enseña la sección.
 	Notas      func(ctx context.Context, uid string) ([]api.Note, error)
 	AbrirNotas func(ruta string)
+	// AbrirCorreo abre una ruta de Sytue Mail (su app o, si no está, su web): el
+	// redactor de «Escribir a las personas invitadas». nil: sin Mail, sin el botón.
+	AbrirCorreo func(ruta string)
 	// Almacen guarda lo que la web deja en `localStorage` por persona: la vista y los
 	// calendarios ocultos (preferencias.go). nil: viven lo que dure la ventana.
 	Almacen Almacen
@@ -206,8 +209,16 @@ type huellaCalendario struct {
 }
 
 // eventosFundidos es `Fundir` y `ordenar`, reutilizando el resultado anterior si nada de
-// lo que lo decide ha cambiado. Quien lo lee no lo modifica: el arrastre del mes copia.
+// lo que lo decide ha cambiado, con las marcas de `apagados.go`: tachado lo que he
+// rechazado y en tenue lo que ya terminó (`conPasadas` devuelve la misma lista mientras
+// nada termine). Quien lo lee no lo modifica: el arrastre del mes copia.
 func (a *App) eventosFundidos() []Ocurrencia {
+	a.fundidos = conPasadas(a.fundirSiCambia(), a.P.ahora(), a.P.zona())
+	return a.fundidos
+}
+
+// fundirSiCambia es la fusión, rehecha solo si cambia lo que la decide.
+func (a *App) fundirSiCambia() []Ocurrencia {
 	p := a.P
 	cals := a.todos()
 	huella := make([]huellaCalendario, 0, len(cals))
@@ -225,6 +236,10 @@ func (a *App) eventosFundidos() []Ocurrencia {
 	eventos := Fundir(cals, p.Visibles, a.porCal, p.SinConexion)
 	if !rechazados {
 		eventos = slices.DeleteFunc(eventos, func(o Ocurrencia) bool { return OcultoPorRechazo(p.ajustes(), o, a.Correo) })
+	}
+	for i := range eventos {
+		// Solo queda alguno con «Mostrar los eventos que he rechazado»: se ve, tachado.
+		eventos[i].Rechazada = respuestaDe(eventos[i], a.Correo) == "declined"
 	}
 	ordenar(eventos)
 	a.fundidos, a.huellaFundidos, a.sinRedFundidos, a.rechazadosFundidos = eventos, huella, p.SinConexion, rechazados
@@ -269,6 +284,12 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 		a.vistaDelEnlace = false
 		a.guardarVista(v)
 		a.cambiar(func() { p.Vista = v })
+	}
+	// Abrir un día es elegirlo y pasar a la vista de día de una vez: una sola carga.
+	p.AlAbrirDia = func(d time.Time) {
+		a.vistaDelEnlace = false
+		a.guardarVista(VistaDia)
+		a.cambiar(func() { p.Cursor, p.Vista = d, VistaDia })
 	}
 	p.AlConmutarCalendario = a.conmutar
 	p.AlReintentar = a.reintentar
@@ -391,6 +412,38 @@ func (a *App) conmutar(id string) {
 	p.Visibles[id] = !p.Visibles[id]
 	a.guardarOcultos()
 	a.cargarEventos()
+}
+
+// mostrarSolo es «Mostrar solo este calendario» del menú «⋮» (`mostrarSolo` de la
+// web): deja a la vista ese y apaga los demás, también los compartidos. Con el id vacío
+// es «Mostrar todos los calendarios». Se recuerda como cualquier casilla.
+func (a *App) mostrarSolo(id string) {
+	if a.vida.Err() != nil {
+		return
+	}
+	p := a.P
+	p.Visibles = map[string]bool{}
+	for _, c := range a.todos() {
+		p.Visibles[c.ID] = id == "" || c.ID == id
+	}
+	a.guardarOcultos()
+	a.cargarEventos()
+}
+
+// verCalendarios es lo que decide `VerCalendarios` de la web: si ese calendario es el
+// único a la vista y si falta alguno por ver. `conocido` es falso si no está en la
+// lista, y entonces no se ofrece ninguna de las dos.
+func (a *App) verCalendarios(id string) (unico, falta, conocido bool) {
+	vistos := 0
+	for _, c := range a.todos() {
+		conocido = conocido || c.ID == id
+		if a.P.visible(c.ID) {
+			vistos++
+		} else {
+			falta = true
+		}
+	}
+	return vistos == 1 && a.P.visible(id), falta, conocido
 }
 
 // reintentar es el botón del estado de error: sin calendarios, los calendarios; con

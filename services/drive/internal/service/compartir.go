@@ -116,6 +116,12 @@ func (s *Service) hashDe(ctx context.Context, t tenancy.Tenant, key string, tope
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// anotadorDeCandidatos es lo que soltarBlob necesita del store (*store.Store lo
+// cumple): anotar una clave compartida para el barrido.
+type anotadorDeCandidatos interface {
+	AnotarBlobCandidato(ctx context.Context, key string) error
+}
+
 // soltarBlob es lo que se hace con una clave que una fila dejó de referenciar:
 // las propias se borran; las compartidas se anotan para el barrido.
 func (s *Service) soltarBlob(ctx context.Context, t tenancy.Tenant, key string) {
@@ -125,22 +131,55 @@ func (s *Service) soltarBlob(ctx context.Context, t tenancy.Tenant, key string) 
 		}
 		return
 	}
-	if s.team == nil {
+	if s.candidatos == nil {
 		return
 	}
-	if err := s.team.AnotarBlobCandidato(ctx, key); err != nil {
+	// La fila que usaba la clave ya se borró, en otra transacción: si esta
+	// anotación no entra, nadie la vuelve a encolar y el objeto se queda para
+	// siempre. Por eso no se corta con la petición que la soltó (quien purga la
+	// papelera puede cerrar la pestaña), sino con un plazo propio.
+	anotar, cancelar := context.WithTimeout(context.WithoutCancel(ctx), plazoDeAnotar)
+	defer cancelar()
+	if err := s.candidatos.AnotarBlobCandidato(anotar, key); err != nil {
 		log.From(ctx).Warn("drive: anotar candidato", "key", logsafe.Text(key), "error", err)
 	}
 }
 
+// plazoDeAnotar acota la anotación de una clave soltada. Espera, como mucho, a
+// que el barrido termine con una clave (store.PurgarBlobsCandidatos); sobra.
+const plazoDeAnotar = 30 * time.Second
+
 // purgarBlobsCompartidos borra de S3 los candidatos que, pasado el margen, no
-// usa ninguna organización. Lo llama el worker de papelera en cada ciclo.
-func (s *Service) purgarBlobsCompartidos(ctx context.Context) (int, error) {
+// usa ninguna organización. Lo llama el worker de papelera en cada ciclo. Desde la
+// 0051 la cola trae también claves propias (las que deja la baja de una persona):
+// ver borrarCandidato.
+func (s *Service) purgarBlobsCompartidos(ctx context.Context) (store.ResultadoDelBarrido, error) {
 	if s.team == nil {
-		return 0, nil
+		return store.ResultadoDelBarrido{}, nil
 	}
-	return s.team.PurgarBlobsCandidatos(ctx, time.Now().Add(-gracia), trashGCBatch,
-		func(ctx context.Context, key string) error {
-			return s.blobs.Delete(ctx, tenancy.Tenant{}, key)
-		})
+	return s.team.PurgarBlobsCandidatos(ctx, time.Now().Add(-gracia), trashGCBatch, store.AlmacenDelBarrido{
+		Borrar: s.borrarCandidato,
+		Existe: s.existeCandidato,
+	})
+}
+
+// existeCandidato dice si hay objeto con `clave` bajo tenants/<organizacion>/: el
+// barrido lo pregunta para saber dónde está el objeto de una clave propia dudosa
+// (migración 0052).
+func (s *Service) existeCandidato(ctx context.Context, organizacion, clave string) (bool, error) {
+	return s.blobs.Existe(ctx, tenancy.Tenant{Slug: organizacion}, clave)
+}
+
+// borrarCandidato borra el objeto de un candidato del barrido. Una compartida no
+// tiene organización y su clave ya es absoluta; una propia está bajo
+// tenants/<almacén>/, y esa organización decide también el almacén (las cuentas
+// personales pueden tener otro). Con tenancy.Tenant{} se buscaría en
+// «tenants//<clave>», no se encontraría nada y el candidato se daría por hecho
+// con el objeto en su sitio.
+//
+// El almacén no es la organización de la fila que soltó la clave cuando esa fila
+// llegó por una fusión: el objeto sigue bajo el nombre del origen (migración 0052,
+// que el barrido resuelve en store.BlobCandidato.Almacen).
+func (s *Service) borrarCandidato(ctx context.Context, c store.BlobCandidato) error {
+	return s.blobs.Delete(ctx, tenancy.Tenant{Slug: c.Almacen}, c.Clave)
 }

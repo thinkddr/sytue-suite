@@ -12,29 +12,44 @@ import (
 	"time"
 )
 
-// locCache memoiza TZID IANA -> *time.Location. La expansión de una serie resuelve
-// MUCHAS ocurrencias con la MISMA zona; cargar tzdata por ocurrencia dispararía el
-// coste a escala. sync.Map: lecturas concurrentes sin contención, escritura rara.
-var locCache sync.Map // string -> *time.Location
+// locCache memoiza TZID IANA -> zona cargada (zonaCargada). La expansión de una serie
+// resuelve MUCHAS ocurrencias con la MISMA zona, y leer un calendario, el DTSTART de cada
+// evento; cargar tzdata cada vez dispararía el coste a escala. sync.Map: lecturas
+// concurrentes sin contención, escritura rara.
+var locCache sync.Map // string -> zonaCargada
+
+// zonaCargada es lo que dio time.LoadLocation para un TZID, error incluido.
+type zonaCargada struct {
+	loc *time.Location
+	err error
+}
+
+// CargarZona es time.LoadLocation guardado: lo mismo, error incluido, sin volver a leer
+// la tzdata. Leer 20.000 eventos con su TZID la cargaba 20.000 veces desde go-ical
+// (el 10 % de abrir Calendar en la prueba de carga del almacén, §5.6).
+func CargarZona(tzid string) (*time.Location, error) {
+	if v, ok := locCache.Load(tzid); ok {
+		if z, ok := v.(zonaCargada); ok {
+			return z.loc, z.err
+		}
+	}
+	loc, err := time.LoadLocation(tzid)
+	locCache.Store(tzid, zonaCargada{loc, err})
+	return loc, err
+}
 
 // LoadLocationCached resuelve un TZID IANA (p. ej. "Europe/Madrid") a su
 // *time.Location, cacheado. Un TZID vacío o desconocido degrada a UTC (nunca
-// devuelve nil ni rompe la expansión). Cachea también los fallos (como UTC) para
-// no reintentar la carga de una zona inexistente en cada llamada.
+// devuelve nil ni rompe la expansión). El fallo también queda guardado (CargarZona),
+// para no reintentar la carga de una zona inexistente en cada llamada.
 func LoadLocationCached(tzid string) *time.Location {
 	if tzid == "" || tzid == "UTC" {
 		return time.UTC
 	}
-	if v, ok := locCache.Load(tzid); ok {
-		if loc, ok := v.(*time.Location); ok {
-			return loc
-		}
-	}
-	loc, err := time.LoadLocation(tzid)
+	loc, err := CargarZona(tzid)
 	if err != nil {
-		loc = time.UTC // TZID desconocido: floating/UTC en vez de fallar.
+		return time.UTC // TZID desconocido: floating/UTC en vez de fallar.
 	}
-	locCache.Store(tzid, loc)
 	return loc
 }
 

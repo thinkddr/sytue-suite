@@ -16,6 +16,7 @@
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
 import { HttpError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { calDavClient, fallo, json, rutaDav } from '../../lib/caldav.js';
 import {
   buildVevent,
@@ -37,7 +38,7 @@ interface PostPayload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as PostPayload;
   const calendarUrl = rutaDav(body.calendarUrl);
@@ -159,7 +160,7 @@ async function leer(
  */
 export const PUT: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { href?: unknown; ical?: unknown };
   const href = rutaDav(body.href);
@@ -176,7 +177,7 @@ export const PUT: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { href?: string };
   const href = rutaDav(body.href);

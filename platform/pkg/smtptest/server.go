@@ -23,7 +23,14 @@ import (
 )
 
 type (
-	Config struct{ LoseDataACK, LoseQuitACK bool }
+	Config struct {
+		LoseDataACK, LoseQuitACK bool
+		// RCPT decide la respuesta a cada destinatario, con su código: «450 4.2.1
+		// ...» para aplazarlo o «550 5.1.1 ...» para rechazarlo. Nil, o una
+		// respuesta vacía, es 250. Sirve para probar lo que hace un cliente cuando
+		// el destino acepta a unos destinatarios del mensaje y a otros no.
+		RCPT func(address string) string
+	}
 	Server struct {
 		Host, Port     string
 		Roots          *x509.CertPool
@@ -33,6 +40,8 @@ type (
 		config         Config
 		listener       net.Listener
 		connections    sync.Map
+		mu             sync.Mutex
+		envelopes      [][]string
 	}
 )
 
@@ -79,6 +88,20 @@ func New(t *testing.T, config Config) *Server {
 }
 
 func (s *Server) Accepted() int32 { return s.accepted.Load() }
+
+// AcceptedRecipients devuelve, por cada mensaje aceptado en DATA y en orden, los
+// destinatarios a los que el servidor contestó 250 en esa transacción: a quién
+// le ha llegado de verdad.
+func (s *Server) AcceptedRecipients() [][]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([][]string, len(s.envelopes))
+	for i, rcpts := range s.envelopes {
+		out[i] = append([]string(nil), rcpts...)
+	}
+	return out
+}
+
 func (s *Server) Close() {
 	_ = s.listener.Close()
 	s.connections.Range(func(key, _ any) bool {
@@ -105,6 +128,7 @@ func (s *Server) serve(connection net.Conn, config *tls.Config) {
 		return
 	}
 	encrypted := false
+	var rcpts []string
 	for {
 		line, err := reader.ReadLine()
 		if err != nil {
@@ -128,11 +152,11 @@ func (s *Server) serve(connection net.Conn, config *tls.Config) {
 			reader = textproto.NewReader(bufio.NewReader(secure))
 			encrypted = true
 		case strings.HasPrefix(line, "MAIL FROM:"), strings.HasPrefix(line, "RCPT TO:"):
-			if !encrypted || !reply("250 OK") {
+			if !s.handleEnvelope(encrypted, line, reply, &rcpts) {
 				return
 			}
 		case line == "DATA":
-			if !s.handleData(encrypted, reader, reply) {
+			if !s.handleData(encrypted, reader, reply, rcpts) {
 				return
 			}
 		case line == "QUIT":
@@ -148,6 +172,44 @@ func (s *Server) serve(connection net.Conn, config *tls.Config) {
 	}
 }
 
+// handleEnvelope contesta a MAIL FROM, que empieza una transacción sin
+// destinatarios, y a RCPT TO, con la respuesta configurada: solo los que reciben
+// 250 cuentan como destinatarios del mensaje.
+func (s *Server) handleEnvelope(encrypted bool, line string, reply func(string) bool, rcpts *[]string) bool {
+	if !encrypted {
+		return false
+	}
+	if strings.HasPrefix(line, "MAIL FROM:") {
+		*rcpts = nil
+		return reply("250 OK")
+	}
+	answer := s.rcptReply(line)
+	if strings.HasPrefix(answer, "250") {
+		*rcpts = append(*rcpts, rcptAddress(line))
+	}
+	return reply(answer)
+}
+
+// rcptReply es la respuesta a una línea «RCPT TO:<dirección> ...».
+func (s *Server) rcptReply(line string) string {
+	if s.config.RCPT != nil {
+		if answer := s.config.RCPT(rcptAddress(line)); answer != "" {
+			return answer
+		}
+	}
+	return "250 OK"
+}
+
+// rcptAddress saca la dirección de entre los ángulos de «RCPT TO:<...>».
+func rcptAddress(line string) string {
+	rest := strings.TrimPrefix(line, "RCPT TO:")
+	start, end := strings.IndexByte(rest, '<'), strings.IndexByte(rest, '>')
+	if start < 0 || end < start {
+		return strings.TrimSpace(rest)
+	}
+	return rest[start+1 : end]
+}
+
 func ehloReply(encrypted bool, reply func(string) bool) bool {
 	if !encrypted {
 		return reply("250-localhost\r\n250 STARTTLS")
@@ -155,7 +217,7 @@ func ehloReply(encrypted bool, reply func(string) bool) bool {
 	return reply("250 localhost")
 }
 
-func (s *Server) handleData(encrypted bool, reader *textproto.Reader, reply func(string) bool) bool {
+func (s *Server) handleData(encrypted bool, reader *textproto.Reader, reply func(string) bool, rcpts []string) bool {
 	if !encrypted || !reply("354 Send message") {
 		return false
 	}
@@ -164,6 +226,9 @@ func (s *Server) handleData(encrypted bool, reader *textproto.Reader, reply func
 		return false
 	}
 	s.accepted.Add(1)
+	s.mu.Lock()
+	s.envelopes = append(s.envelopes, append([]string(nil), rcpts...))
+	s.mu.Unlock()
 	select {
 	case s.Received <- raw:
 	default:

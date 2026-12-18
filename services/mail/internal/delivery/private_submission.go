@@ -78,7 +78,7 @@ func (out *Outbound) preparePrivateSubmission(ctx context.Context, owner string,
 	if resolved.AccountID != account.ID {
 		return "", nil, domain.ErrFromNoAutorizado
 	}
-	if err := exigirFromDeLaCuenta(ctx, out.store, raw, input.From, account.ID); err != nil {
+	if _, err := exigirFromDeLaCuenta(ctx, out.store, raw, input.From, account.ID); err != nil {
 		return "", nil, err
 	}
 	signed, err := out.signer.Sign(raw)

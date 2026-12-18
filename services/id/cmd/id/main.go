@@ -15,6 +15,20 @@
 //	id rename-org <actual> <nuevo>    cambia el slug de una org y reetiqueta sus
 //	                                  datos en las nueve bases de servicio
 //	                                  (operación de plataforma, ver delegate.go)
+//	id purge-departed-ingress [--dry] borra la entrada privada del Hub y de Calendar
+//	                                  que dejaron las purgas y supresiones anteriores
+//	                                  a Hub 0021 y Calendar 0034 (una vez; repetirlo
+//	                                  es seguro, ver entradaprivada.go)
+//	id matrix-delete-purged           pide a Rooms que borre lo que custodia de
+//	                                  las cuentas purgadas antes de D1 (una vez;
+//	                                  repetirlo es seguro, ver matrixpurgadas.go)
+//	id purge-departed-dead [--dry]    borra lo muerto de las bajas propias y las
+//	                                  supresiones anteriores a D2 tanda 2 (una vez;
+//	                                  repetirlo es seguro, ver lomuerto.go)
+//	id cancel-merge <id> --motivo "…" [--dry]
+//	                                  cancela una fusión detenida antes del punto
+//	                                  sin vuelta y reabre la admisión de las dos
+//	                                  (operación de plataforma, ver cancelmerge.go)
 //
 // AVISO DE SEGURIDAD: este servicio es la pieza de autenticación crítica de la
 // suite. DEBE superar una auditoría de seguridad independiente ANTES de
@@ -23,7 +37,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -96,6 +109,32 @@ func main() {
 	// la Console lo declara inmutable y esto vive en el binario. Ver renameorg.go.
 	if len(os.Args) > 1 && os.Args[1] == "rename-org" {
 		os.Exit(runRenameOrg(os.Args[2:]))
+	}
+	// Subcomando purge-departed-ingress (operación de una vez, tras desplegar la
+	// 0021 del Hub y la 0034 de Calendar): borra la entrada privada que dejaron las
+	// purgas de organización y las supresiones de antes, con --dry para solo contar.
+	// Idempotente. Ver entradaprivada.go.
+	if len(os.Args) > 1 && os.Args[1] == "purge-departed-ingress" {
+		os.Exit(runPurgarEntradaPrivada(os.Args[2:]))
+	}
+	// Subcomando matrix-delete-purged (operación de una vez, tras desplegar D1):
+	// encola el borrado en Rooms de lo que custodia de las cuentas purgadas antes
+	// de que la purga lo pidiera. Idempotente. Ver matrixpurgadas.go.
+	if len(os.Args) > 1 && os.Args[1] == "matrix-delete-purged" {
+		os.Exit(runMatrixBorrarPurgadas(os.Args[2:]))
+	}
+	// Subcomando purge-departed-dead (operación de una vez, tras desplegar D2
+	// tanda 2): borra lo muerto de las cuentas que no vuelven y que ningún barrido
+	// va a volver a mirar, con --dry para solo contar. Idempotente. Ver lomuerto.go.
+	if len(os.Args) > 1 && os.Args[1] == "purge-departed-dead" {
+		os.Exit(runPurgarLoMuerto(os.Args[2:]))
+	}
+	// Subcomando cancel-merge (operación de PLATAFORMA, decisión D2): cancela una
+	// fusión detenida solo si ningún servicio ha empezado a mover y la identidad
+	// sigue en su sitio, reabre la admisión de las dos organizaciones y la deja en
+	// `aborted` con su motivo, auditado. No borra nada. Ver cancelmerge.go.
+	if len(os.Args) > 1 && os.Args[1] == "cancel-merge" {
+		os.Exit(runCancelMerge(os.Args[2:]))
 	}
 	// Subcomando bootstrap-owner (operación de DESPLIEGUE, idempotente): crea la
 	// organización que opera la plataforma, su propietario y su inscripción en
@@ -244,17 +283,7 @@ func run(ctx context.Context, cfg idhttp.Config, logger *slog.Logger, capturados
 	}
 	st.SetExternalAccessGuard(roomsAccess)
 	if roomsAccess.Apply != nil {
-		dispatcher := events.NewDispatcher(pool, func(ctx context.Context, ev events.Event) error {
-			var change store.MatrixAccessChange
-			if err := json.Unmarshal(ev.Payload, &change); err != nil {
-				return err
-			}
-			return roomsAccess.Apply(ctx, change)
-		}, events.DispatcherConfig{
-			Channels: []events.Channel{store.MatrixAccessChannel},
-			Types:    []string{store.MatrixAccessActive}, PollInterval: time.Second,
-			MaxAttempts: -1,
-		})
+		dispatcher := idhttp.RepartidorMatrix(pool, roomsAccess)
 		go func() { _ = dispatcher.Run(ctx) }()
 	}
 	// A partir de aquí los avisos y errores se guardan y la consola de
@@ -476,8 +505,12 @@ func mailboxProvisionLoop(ctx context.Context, st *store.Store, cfg idhttp.Confi
 
 // cuentasBorradasLoop termina las bajas propias pendientes y las purgas de
 // organizaciones al arrancar y cada diez minutos (ver
-// idhttp.BarrerCuentasBorradas e idhttp.BarrerPurgasDeTenant). Sin nada
-// pendiente son dos consultas sobre índices parciales vacíos.
+// idhttp.BarrerCuentasBorradas e idhttp.BarrerPurgasDeTenant), y mira las
+// retiradas de Rooms que ninguna purga espera y no se confirman
+// (idhttp.AvisarRetiradasSinConfirmar). Sin nada pendiente son tres consultas
+// sobre índices parciales vacíos. Detrás va el
+// barrido de las fuentes de quien se va (idhttp.BarrerFuentesDeBajas), que lee
+// las tablas de estado de diez bases.
 func cuentasBorradasLoop(ctx context.Context, srv *idhttp.Server, st *store.Store, logger *slog.Logger) {
 	ticker := time.NewTicker(idhttp.BarridoCuentasBorradas)
 	defer ticker.Stop()
@@ -489,6 +522,20 @@ func cuentasBorradasLoop(ctx context.Context, srv *idhttp.Server, st *store.Stor
 		// detrás porque la purga de una cuenta personal es la que las encola.
 		if err := srv.BarrerPurgasDeTenant(ctx); err != nil && ctx.Err() == nil {
 			logger.Warn("purga de organizaciones: el barrido falló", "error", err)
+		}
+		// Y las retiradas de Rooms que siguen en el outbox sin que ninguna purga
+		// las espere (la de una organización eliminada y el borrado de las
+		// cuentas purgadas): la regla de la semana de las bajas no las ve
+		// (idhttp.AvisarRetiradasSinConfirmar).
+		if err := srv.AvisarRetiradasSinConfirmar(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("matrix: no se pudo mirar si quedan retiradas de Rooms sin confirmar", "error", err)
+		}
+		// Y las fuentes retenidas de quien se fue (D6): detrás de las bajas y las
+		// purgas, que son las que dejan a alguien fuera. Con
+		// SYTUE_ID_RELEASE_DEPARTED_SOURCES apagado cuenta y solo suelta las de
+		// las supresiones RGPD, que no esperan al interruptor.
+		if err := srv.BarrerFuentesDeBajas(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("fuentes de quien se va: el barrido falló", "error", err)
 		}
 		// Y la retención del registro de solicitudes RGPD (mig 0130).
 		if n, err := st.PurgarSolicitudesRGPDVencidas(ctx); err != nil && ctx.Err() == nil {

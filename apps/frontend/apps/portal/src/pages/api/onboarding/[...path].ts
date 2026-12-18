@@ -21,6 +21,7 @@
  * asistente enseña el motivo REAL en vez de fingir que funcionó.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession, idBaseUrl } from '../../../lib/auth';
 
 export const prerender = false;
@@ -50,7 +51,7 @@ function json(body: unknown, status = 200): Response {
 
 const proxy: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const sub = (ctx.params.path ?? '').replace(/^\/+|\/+$/g, '');
   if (!ALLOWED.has(sub)) return json({ error: 'not_found' }, 404);

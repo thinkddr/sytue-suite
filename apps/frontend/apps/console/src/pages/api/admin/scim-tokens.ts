@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { createScimToken, proxyStatus, revokeScimToken } from '../../../lib/admin.js';
 
 export const prerender = false;
@@ -27,7 +28,7 @@ export const POST: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return json({ error: 'forbidden' }, 403);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const b = (await ctx.request.json().catch(() => null)) as { label?: unknown } | null;
   const label = typeof b?.label === 'string' ? b.label.trim().slice(0, 80) : '';
   try {
@@ -42,7 +43,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return json({ error: 'forbidden' }, 403);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.url.searchParams.get('id') ?? '';
   if (!id) return json({ error: 'bad_request' }, 400);
   try {

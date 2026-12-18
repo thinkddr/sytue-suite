@@ -10,8 +10,8 @@
   "lang": "es",
   "dir": "ltr",
   "categories": ["business", "productivity"],
-  "theme_color": "#ffffff",
-  "background_color": "#f8f5f3",
+  "theme_color": "#eaeced",
+  "background_color": "#f5f7f8",
   "icons": [
     { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }

@@ -21,7 +21,8 @@ import { bff, toBffContext } from '../lib/bff.js';
 import { EncryptedPipCall } from '../components/PipCall.js';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { roomsT } from '../i18n/index.js';
-import { themeInitScript } from '@sytue/ui';
+import { withBase } from '@sytue/ui';
+import { serverEnv } from '@sytue/auth/server';
 import { canonicaConOrg, returnToCanonico, rutaConOrg } from '@sytue/config';
 import '../styles/app.css';
 
@@ -72,7 +73,14 @@ const esAdmin = session.user.roles?.includes('admin') || session.user.roles?.inc
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{t('meet.pip.title', { room: titulo })}</title>
-    <script is:inline set:html={themeInitScript}></script>
+    <!-- Tema (y prefijo de /api): de este origen, no en línea, como en el layout. -->
+    <script
+      is:inline
+      src={withBase(
+        serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
+        '/arranque.js',
+      )}
+    ></script>
   </head>
   <!-- `overflow-hidden`: la ventana es del tamaño de la llamada, no se desplaza. -->
   <body class="bg-neutral-1000 h-dvh overflow-auto">

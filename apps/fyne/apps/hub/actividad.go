@@ -111,8 +111,11 @@ type Actividad struct {
 	// Origen es el filtro por producto; vacío es «Todo».
 	Origen string
 
-	AlFiltrar    func(origen string)
-	AlAbrirURL   func(string)
+	AlFiltrar  func(origen string)
+	AlAbrirURL func(string)
+	// AlAbrirHit abre una fila: lo leído del repositorio privado va a la app de su
+	// producto (Vista.AbrirHit). Sin él, AlAbrirURL con su enlace.
+	AlAbrirHit   func(api.HubHit)
 	AlReintentar func()
 }
 
@@ -263,7 +266,10 @@ func (r *actividadRenderer) filaDe(h api.HubHit) *FilaActividad {
 	p, ok := ProductoDe(h.Source)
 	enlace := h.URL
 	f := NuevaFilaActividad(h.Title, ui.DetalleHit(r.a.T.Locale(), h), func() {
-		if r.a.AlAbrirURL != nil {
+		switch {
+		case r.a.AlAbrirHit != nil:
+			r.a.AlAbrirHit(h)
+		case r.a.AlAbrirURL != nil:
 			r.a.AlAbrirURL(enlace)
 		}
 	})

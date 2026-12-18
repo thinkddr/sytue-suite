@@ -453,8 +453,8 @@ func TestArchivoEsUnChipCentradoYSuMenuCuelgaDeLaTira(t *testing.T) {
 		// 358 = los 328 medidos en Chromium más la entrada «PDF accesible» (un MenuItem `size="sm"`,
 		// 30 px), añadida el 2026-10-04 sin volver a medir en el navegador.
 		if ancho >= 768 {
-			if pos != fyne.NewPos(8, 83) || math.Abs(float64(m.Size().Width-317.17188)) > 2 || m.Size().Height != 358 {
-				t.Errorf("a %g menú %v/%v; DOM (8,83),317.17188×358", ancho, pos, m.Size())
+			if pos != fyne.NewPos(8, 83) || math.Abs(float64(m.Size().Width-314.844)) > 2 || m.Size().Height != 358 {
+				t.Errorf("a %g menú %v/%v; DOM (8,83),314.844×358", ancho, pos, m.Size())
 			}
 		} else {
 			// Por debajo de 768 px (enHoja), el menú es la hoja inferior a todo el ancho.

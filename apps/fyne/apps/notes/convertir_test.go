@@ -6,6 +6,7 @@ package notes
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,6 +180,10 @@ func TestUnaConversionQueFallaVuelveEntera(t *testing.T) {
 //
 // VISTO EN ROJO (2026-11-05, en el frontal): sin `!enArbol` en menuNota, la fila del
 // árbol ofrecía convertir, y en la web (NoteTree.tsx) no está.
+//
+// VISTO EN ROJO (2026-12-06, en el runner del CI con carga y a mano, retrasando 50 ms
+// el servicio falso antes de apuntar la petición): esperando solo a la pantalla, «no ha
+// llegado PUT /notes/b; llegaron []».
 func TestElMenuConvierteEnLosDosSentidos(t *testing.T) {
 	p, falso := diarioConServicio(t, map[string]string{"PUT /notes/b": `{"id":"b","notebook_id":"c1","kind":"text"}`},
 		api.Note{ID: "a", NotebookID: "c1", Kind: "text", Content: "<p>Comprar pan</p>"},
@@ -206,6 +211,8 @@ func TestElMenuConvierteEnLosDosSentidos(t *testing.T) {
 	}
 	m[aTexto].AlPulsar()
 	esperar(t, func() bool { n, _ := p.nota("b"); return n.Tipo == "text" })
+	// La nota cambia en la pantalla antes de que salga el PUT: se espera a que llegue.
+	esperar(t, func() bool { return slices.Contains(falso.rutas(), "PUT /notes/b") })
 	c := falso.ultima(t, "PUT /notes/b")
 	if c["kind"] != "text" || c["title"] != "" || c["content"] != "<p>Comprar pan</p>" || c["checked"] != false || c["cancelled"] != false {
 		t.Errorf("tarea a texto viaja como %v", c)

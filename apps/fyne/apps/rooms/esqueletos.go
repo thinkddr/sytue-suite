@@ -27,9 +27,13 @@ var (
 )
 
 // Medidas del esqueleto del historial (`MessageView.tsx`): `px-4 py-3` y cinco filas
-// `mt-5 flex gap-3`, cada una con un cuadro de `2rem` y una columna `gap-2 pt-1` con
-// dos barras de `0.75rem`: la del nombre de `7rem` y la del texto al 70, 48, 62, 40 y
-// 55 % del ancho. HOJA.
+// `mt-5 flex gap-3 px-2`, cada una con el avatar REDONDO de `2rem` en su columna de
+// `w-9` y una columna `gap-2 pt-1` con dos barras de `0.75rem`: la del nombre de `7rem`
+// y la del texto al 70, 48, 62, 40 y 55 % del ancho. HOJA.
+//
+// Es la geometría de la fila de verdad —el `px-2`, la columna del avatar y su círculo—:
+// hasta el 2026-11-29 era un cuadrado a ras del canalón, y al llegar los mensajes el
+// texto se corría 12 px y el avatar cambiaba de forma.
 var (
 	ArribaEsqueletoMensajes          = tema.Espacio(3)
 	AireEsqueletoMensaje             = tema.Espacio(5)
@@ -77,14 +81,16 @@ func (m RecetaMensajes) Filas(nombre string) *ui.FilasEsqueleto {
 	if !m.SinAireArriba {
 		encima += m.Aire
 	}
-	return ui.NuevasFilasEsqueleto(len(m.Partes), ui.DelanteroTesela, 2).ConReceta(ui.RecetaEsqueleto{
-		Alto:           altoFilaEsqueletoMensaje,
-		Hueco:          m.Aire,
-		Encima:         encima,
-		Izq:            m.Canalon,
-		Der:            m.Canalon,
-		Delantero:      fyne.NewSize(LadoEsqueletoAvatar, LadoEsqueletoAvatar),
-		HuecoDelantero: HuecoEsqueletoMensaje,
+	return ui.NuevasFilasEsqueleto(len(m.Partes), ui.DelanteroAvatar, 2).ConReceta(ui.RecetaEsqueleto{
+		Alto:      altoFilaEsqueletoMensaje,
+		Hueco:     m.Aire,
+		Encima:    encima,
+		Izq:       m.Canalon,
+		Der:       m.Canalon,
+		Delantero: fyne.NewSize(LadoEsqueletoAvatar, LadoEsqueletoAvatar),
+		// El avatar va en la columna de `w-9` de la fila: lo que le sobra a la columna
+		// se suma al `gap-3`.
+		HuecoDelantero: ColumnaAvatar - LadoEsqueletoAvatar + HuecoEsqueletoMensaje,
 		Rayas: []ui.RayaEsqueleto{
 			{Alto: AltoEsqueletoTexto, Ancho: m.AnchoNombre},
 			{Alto: AltoEsqueletoTexto, Partes: m.Partes},
@@ -99,7 +105,7 @@ func (m RecetaMensajes) Filas(nombre string) *ui.FilasEsqueleto {
 func recetaHistorial() RecetaMensajes {
 	return RecetaMensajes{
 		Partes: PartesEsqueletoMensajes, AnchoNombre: AnchoEsqueletoNombre,
-		Arriba: ArribaEsqueletoMensajes, Aire: AireEsqueletoMensaje,
+		Arriba: ArribaEsqueletoMensajes, Aire: AireEsqueletoMensaje, Canalon: CanalonFila,
 	}
 }
 

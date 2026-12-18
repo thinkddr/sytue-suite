@@ -88,6 +88,7 @@ export const nb: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Varsler fra {app} etter type',
   'inbox.prefsKindCritical': 'Alltid på: disse krever at du handler',
   'inbox.prefsKind.messages': 'Nye e-poster',
+  'inbox.prefsKind.heldMail': 'E-post som venter på flyttingen til hvelvet',
   'inbox.prefsKind.directMessages': 'Direktemeldinger',
   'inbox.prefsKind.mentions': 'Omtaler',
   'inbox.prefsKind.invitations': 'Invitasjoner',
@@ -228,6 +229,9 @@ export const nb: AppCatalog<typeof en> = {
     'Lager et apppassord bare for dette programmet, kopierer det og viser det for deg én gang.',
   'devices.oneClick.failTitle': 'Apppassordet kunne ikke opprettes',
   'devices.oneClick.failBody': 'Prøv igjen om et øyeblikk. Du kan også lage et under Min konto.',
+  'devices.reauth.body':
+    'Dette oppretter et nytt app-passord, og det er bare mulig innen fem minutter etter pålogging. Logg inn igjen og prøv en gang til.',
+  'devices.reauth.action': 'Logg inn igjen',
   'devices.oneClick.onceTitle': 'Kopiert. Det vises bare denne ene gangen',
   'devices.oneClick.onceBody':
     'Lim det inn der programmet ber om passordet. Mister du det, tilbakekaller du det under Min konto og lager et nytt.',
@@ -722,7 +726,7 @@ export const nb: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'En kode eller sikkerhetsnøkkel i tillegg til passordet holder andre ute.',
   'firstSteps.recovery.title': 'Legg til en måte å gjenopprette kontoen på',
   'firstSteps.recovery.body':
-    'En ekstra e-postadresse eller et mobilnummer så du kommer inn igjen hvis du glemmer passordet.',
+    'En passnøkkel eller en e-postadresse utenfor Sytue, så du kommer inn igjen hvis du glemmer passordet.',
   'firstSteps.photo.title': 'Legg til et profilbilde',
   'firstSteps.photo.body': 'Så kollegene dine kjenner deg igjen i e-post, chatter og møter.',
   'firstSteps.install.title': 'Installer Sytue One',
@@ -745,6 +749,8 @@ export const nb: AppCatalog<typeof en> = {
   'recent.hubDown': 'Huben svarer ikke akkurat nå. Arbeidet ditt er trygt; prøv igjen.',
   'search.partial': '{sources} svarte ikke, så noen resultater kan mangle. Prøv igjen om litt.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Aktiviteten fra {sources} er kryptert på enhetene dine og vises ikke her: du ser den i den aktuelle appen.',
   'search.showing': 'Viser {count} av {total} resultater.',
   'search.loadMore': 'Last inn flere resultater',
   'search.loadMoreFailed': 'Kunne ikke laste inn flere resultater. Prøv igjen.',

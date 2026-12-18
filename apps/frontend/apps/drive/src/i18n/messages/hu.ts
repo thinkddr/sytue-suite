@@ -206,6 +206,9 @@ export const hu: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 kijelölve', other: '{count} kijelölve' },
   'files.selection.move': 'Áthelyezés',
   'files.selection.download': 'Letöltés',
+  'files.zip.tooLarge':
+    'A kijelölés nagyobb 512 MB-nál, és nem fér el a böngészőben készített ZIP-ben. Részletekben tölthető le.',
+  'files.zip.failed': 'Nem sikerült elkészíteni a ZIP-et.',
   'files.selection.trash': 'Kuka',
   'files.selection.clear': 'Kijelölés törlése',
   'shortcuts.title': 'Billentyűparancsok',
@@ -244,6 +247,8 @@ export const hu: AppCatalog<typeof en> = {
   'files.loadMore': 'Továbbiak betöltése',
   'files.loadMoreFailed': 'További fájlokat nem sikerült betölteni.',
   'files.retry': 'Újra',
+  'files.waiting.hide': 'Elrejtés',
+  'files.refresh': 'Frissítés',
   'files.cancel': 'Mégse',
   'files.create': 'Létrehozás',
   'files.error.sessionTitle': 'A munkamenet lejárt',
@@ -715,4 +720,21 @@ export const hu: AppCatalog<typeof en> = {
   'files.type.empty': 'Ebben a mappában nincs ilyen típusú elem',
   'preview.prev': 'Előző',
   'preview.next': 'Következő',
+  'preview.position': '{current} / {total}',
+  'preview.unsupported': 'Ehhez a fájltípushoz nincs előnézet.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Még a kiszolgálón',
+  'servidor.subtitle':
+    'A kiszolgáló ezeket továbbra is megőrzi és kiszolgálja: amit megoszt, ami az adatai titkosítása után érkezett, és ami azóta megváltozott.',
+  'servidor.shared': 'Megosztva',
+  'servidor.changed': 'Módosult a titkosítás óta',
+  'servidor.inVault':
+    'A titkosított adatai között van egy másolat a titkosítás idejéből; ezt itt azok látják, akikkel megosztja.',
+  'servidor.link': 'Nyilvános hivatkozás',
+  'servidor.stopSharing': 'Megosztás leállítása',
+  'servidor.stopped': 'Már nincs megosztva.',
+  'servidor.stopFailed': 'A megosztást nem sikerült leállítani. Próbálja újra.',
+  'servidor.loadFailed': 'Nem sikerült betölteni, ami még a kiszolgálón van.',
+  'servidor.back': 'Vissza',
 };

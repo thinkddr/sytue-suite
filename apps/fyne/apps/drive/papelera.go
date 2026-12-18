@@ -102,7 +102,7 @@ func Urgente(ahora, purga time.Time) bool {
 // Objeto arma la pantalla: cabecera de sección y cuerpo.
 func (p *VistaPapelera) Objeto(v tema.Variante) fyne.CanvasObject {
 	cab := ui.NuevaCabeceraApp(p.t("trash.title"))
-	cab.Subtitulo = p.t("trash.subtitle")
+	cab.Subtitulo = subtituloDeSeccion(p.Ventana, p.t("trash.subtitle"))
 	cab.Icono = iconos.Trazo(iconos.Papelera, ui.GlifoMenu, "text", v).Objeto()
 	if b := p.BotonVaciar(v); b != nil {
 		cab.Acciones = []fyne.CanvasObject{b}
@@ -188,6 +188,8 @@ func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
 	hijos := make([]fyne.CanvasObject, 0, 2+len(p.Elementos))
 	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), ayuda)
 	l := &listaPapelera{ayuda: ayuda, ayudaAlto: ui.AltoAyudaEnLinea(ayuda, ancho)}
+	// El ancho de las filas, que es de lo que depende su alto (ver filaPapelera).
+	l.ancho = max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-2*CanalonLista, 0)
 	for _, e := range p.Elementos {
 		f := p.fila(v, e)
 		l.filas = append(l.filas, f)
@@ -200,13 +202,21 @@ func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
 	return p.desplazable
 }
 
-// MedidaFilaPapelera es el alto de una fila: `py-2` a cada lado más la tesela de 36 y
-// el `border-b` por dentro. Los mismos 51 que la fila del explorador, y por la misma
-// razón: manda la tesela, no el texto ni los botones (36 > 28).
+// MedidaFilaPapelera es el alto de una fila de UN renglón: `py-2` a cada lado más la
+// tesela de 36 y el `border-b` por dentro. Los mismos 51 que la fila del explorador, y
+// por la misma razón: manda la tesela, no el texto ni los botones (36 > 28).
 func MedidaFilaPapelera() float32 { return 2*ui.AltoFila + ui.TeselaDrive + tema.Borde }
 
+// BaseNombrePapelera es el `basis-40` del nombre: lo mínimo que se le deja junto a los
+// botones antes de que estos bajen de renglón. BajoNombrePapelera es el `gap-y-1` entre
+// los dos renglones.
+const (
+	BaseNombrePapelera float32 = 40 * 0.25 * tema.Rem
+	BajoNombrePapelera float32 = 1 * 0.25 * tema.Rem
+)
+
 // fila es una fila de la papelera: tesela, nombre, meta con la cuenta atrás y los dos
-// botones a la derecha.
+// botones a la derecha —o debajo, si no caben junto al nombre (ver filaPapelera)—.
 //
 // Es un CONTENEDOR y no un widget: la fila no se pulsa, no se enfoca y no se selecciona
 // —lo interactivo son sus dos botones, que ya son widgets—. La regla del catálogo es
@@ -237,19 +247,51 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 	inerte := p.Ocupado || p.SinRed()
 	f.restaurar.Inerte, f.eliminar.Inerte = inerte, inerte
 
+	f.completo, f.metaCompleta = e.Nombre, f.meta.Text
 	hijos := append(f.tesela.Objetos(), f.nombre, f.meta, f.restaurar, f.eliminar, f.linea)
 	return container.New(f, hijos...)
 }
 
-// filaPapelera coloca la fila.
+// filaPapelera coloca la fila: `flex flex-wrap items-center gap-x-3 gap-y-1`, con el
+// nombre en `min-w-0 flex-1 basis-40` y los botones en `ms-auto shrink-0`.
+//
+// Si los botones no caben junto a 160 px de nombre, bajan a un segundo renglón, a la
+// derecha, y el nombre se queda con el ancho entero. En línea siempre, en el teléfono
+// «Restaurar» y «Eliminar definitivamente» se comían la fila y el nombre se quedaba en
+// cero: no se sabía qué se estaba restaurando.
 type filaPapelera struct {
 	tesela              *ui.TeselaTipo
 	nombre, meta        *canvas.Text
 	restaurar, eliminar *ui.Boton
 	linea               *canvas.Rectangle
+	// completo y metaCompleta son los textos sin truncar: `Truncar` parte siempre de
+	// ellos, o al ensanchar la ventana se quedaría con lo ya recortado.
+	completo, metaCompleta string
 }
 
 var _ fyne.Layout = (*filaPapelera)(nil)
+
+// anchoBotones es lo que ocupan los dos botones con el hueco entre ellos.
+func (f *filaPapelera) anchoBotones() float32 {
+	return f.restaurar.MinSize().Width + ui.HuecoFila + f.eliminar.MinSize().Width
+}
+
+// envuelve dice si a ese ancho los botones bajan de renglón.
+func (f *filaPapelera) envuelve(ancho float32) bool {
+	if ancho <= 0 {
+		return false
+	}
+	return 2*ui.MargenFila+ui.TeselaDrive+ui.HuecoFila+BaseNombrePapelera+ui.HuecoFila+f.anchoBotones() > ancho
+}
+
+// alto es lo que mide la fila a ese ancho: la única cuenta, la del mínimo, la de la
+// lista y la del guardián.
+func (f *filaPapelera) alto(ancho float32) float32 {
+	if f.envuelve(ancho) {
+		return MedidaFilaPapelera() + BajoNombrePapelera + max(f.restaurar.MinSize().Height, f.eliminar.MinSize().Height)
+	}
+	return MedidaFilaPapelera()
+}
 
 func (f *filaPapelera) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive, MedidaFilaPapelera())
@@ -260,26 +302,38 @@ func (f *filaPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.linea.Move(fyne.NewPos(0, contenido))
 	f.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 
-	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
+	// El primer renglón mide lo que la tesela; si los botones bajan, van debajo.
+	renglon := ui.TeselaDrive
+	arriba := ui.AltoFila
+	centro := func(alto float32) float32 { return arriba + (renglon-alto)/2 }
 	x := ui.MargenFila
 	f.tesela.Colocar(x, centro(ui.TeselaDrive))
 	x += ui.TeselaDrive + ui.HuecoFila
 
 	derecha := t.Width - ui.MargenFila
+	debajo := f.envuelve(t.Width)
+	finNombre := derecha
 	for _, b := range []*ui.Boton{f.eliminar, f.restaurar} {
 		m := b.MinSize()
-		b.Move(fyne.NewPos(derecha-m.Width, centro(m.Height)))
+		y := centro(m.Height)
+		if debajo {
+			y = arriba + renglon + BajoNombrePapelera
+		}
+		b.Move(fyne.NewPos(derecha-m.Width, y))
 		b.Resize(m)
 		derecha -= m.Width + ui.HuecoFila
 	}
+	if !debajo {
+		finNombre = derecha
+	}
 
-	cabe := max(derecha-x, 0)
+	cabe := max(finNombre-x, 0)
 	// Nombre y meta apilados y centrados juntos, como el `flex-col` de la web.
 	alto := tema.TextoBase.Linea + SeparaMeta + tema.TextoXS.Linea
 	y := centro(alto)
-	ui.Truncar(f.nombre, f.nombre.Text, tema.TextoBase, ui.Medio, cabe)
+	ui.Truncar(f.nombre, f.completo, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(f.nombre, tema.TextoBase, x, y)
-	ui.Truncar(f.meta, f.meta.Text, tema.TextoXS, ui.Normal, cabe)
+	ui.Truncar(f.meta, f.metaCompleta, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea+SeparaMeta)
 }
 
@@ -380,6 +434,19 @@ type listaPapelera struct {
 	ayuda     fyne.CanvasObject
 	ayudaAlto float32
 	filas     []fyne.CanvasObject
+	// ancho es el de las filas: su alto depende de él (los botones bajan de renglón si
+	// no caben), y el desplazable pregunta el mínimo antes de colocar.
+	ancho float32
+}
+
+// altoFila es lo que mide esa fila al ancho de la lista.
+func (l *listaPapelera) altoFila(o fyne.CanvasObject) float32 {
+	if c, es := o.(*fyne.Container); es {
+		if f, es := c.Layout.(*filaPapelera); es {
+			return f.alto(l.ancho)
+		}
+	}
+	return MedidaFilaPapelera()
 }
 
 var _ fyne.Layout = (*listaPapelera)(nil)
@@ -393,8 +460,8 @@ const (
 
 func (l *listaPapelera) MinSize([]fyne.CanvasObject) fyne.Size {
 	alto := ArribaAyuda + l.ayudaAlto + DebajoAyuda
-	for range l.filas {
-		alto += MedidaFilaPapelera()
+	for _, f := range l.filas {
+		alto += l.altoFila(f)
 	}
 	return fyne.NewSize(0, alto+PieLista)
 }
@@ -409,9 +476,11 @@ func (l *listaPapelera) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	l.ayuda.Move(fyne.NewPos(izq, ArribaAyuda))
 	l.ayuda.Resize(fyne.NewSize(ancho, l.ayudaAlto))
 	y := ArribaAyuda + l.ayudaAlto + DebajoAyuda
+	l.ancho = max(t.Width-2*CanalonLista, 0)
 	for _, f := range l.filas {
+		h := l.altoFila(f)
 		f.Move(fyne.NewPos(CanalonLista, y))
-		f.Resize(fyne.NewSize(max(t.Width-2*CanalonLista, 0), MedidaFilaPapelera()))
-		y += MedidaFilaPapelera()
+		f.Resize(fyne.NewSize(l.ancho, h))
+		y += h
 	}
 }

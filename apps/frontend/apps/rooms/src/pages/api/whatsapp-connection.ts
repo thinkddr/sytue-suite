@@ -8,6 +8,7 @@ import {
   upstreamStatus,
 } from '@sytue/api-clients';
 import type { WhatsAppSignupFinish } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { appConnectionsClient } from '../../lib/app-connections.js';
 import { chatSdk } from '../../lib/chat.js';
@@ -21,7 +22,7 @@ const json = (body: unknown, status = 200): Response =>
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   if (!session.user.roles.some((role) => role === 'owner' || role === 'admin'))
     return json({ available: false }, 403);
   try {
@@ -37,7 +38,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   if (!session.user.roles.some((role) => role === 'owner' || role === 'admin'))
     return json({ error: 'forbidden' }, 403);
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;

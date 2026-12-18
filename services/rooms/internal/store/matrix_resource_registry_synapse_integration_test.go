@@ -148,7 +148,7 @@ func TestResourceSessionRegistryRealSynapseDirectoryAndDeviceRetirement(t *testi
 		t.Fatal("public HTTP session included private leaf")
 	}
 
-	exerciseResourceSourceControlWithActualRegistry(t, ctx, s, cfg, a, chain)
+	exerciseResourceSourceControlWithActualRegistry(ctx, t, s, cfg, a, chain)
 	second, err := mautrix.NewClient(target.String(), "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestResourceSessionRegistryRealSynapseDirectoryAndDeviceRetirement(t *testi
 	if b.Actor().RootKey != a.Actor().RootKey || b.Binding().ProductKeyID == a.Binding().ProductKeyID || b.Actor().DeviceID == a.Actor().DeviceID {
 		t.Fatal("directory lost distinct SDK device leaf")
 	}
-	rotateRelay := prepareRegistryRelayFreshB(t, ctx, directory, provider, a, b, chain, bChain, key, bKey, func() error { _, err := second.Logout(ctx); return err })
+	rotateRelay := prepareRegistryRelayFreshB(ctx, t, directory, provider, a, b, chain, bChain, key, bKey, func() error { _, err := second.Logout(ctx); return err })
 	if _, err := sdk.Logout(ctx); err != nil {
 		t.Fatal(err)
 	}

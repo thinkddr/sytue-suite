@@ -149,7 +149,14 @@ func (d *Despertador) Cambio(ctx context.Context, tenant, subject, producto stri
 	}
 	bs := BundlesDe(producto)
 	subject = strings.TrimSpace(subject)
-	if len(bs) == 0 || subject == "" || strings.HasPrefix(subject, hubnotify.PorCorreo("")) {
+	// ALaPersona tampoco: los aparatos están aislados por organización
+	// (TestAparatosAisladosPorOrganizacion) y quien firma desde fuera los registró en
+	// la suya, que el emisor no conoce. Con la app abierta le llega; cerrada, al
+	// refresco periódico.
+	// Ni un destinatario colectivo: el emisor no sabe quiénes son y el Hub no guarda la
+	// pertenencia a grupos, solo la ve en el token de cada sesión abierta.
+	if len(bs) == 0 || subject == "" || strings.HasPrefix(subject, hubnotify.PorCorreo("")) ||
+		hubnotify.SoloParaLaSenal(subject) {
 		return
 	}
 	t, err := tenancy.New(strings.TrimSpace(tenant))

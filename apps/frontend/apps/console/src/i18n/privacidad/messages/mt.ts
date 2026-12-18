@@ -80,11 +80,23 @@ export const mt: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Skadenza estiża',
   'privacidad.evento.erasureStarted': 'Tħassir mibdi',
   'privacidad.evento.erasureCompleted': 'Tħassir lest',
+  'privacidad.copia.titulo': 'Kopja tad-data',
+  'privacidad.copia.explica':
+    'Il-kopja toħloqha l-persuna stess f’“Id-data tiegħek”, bis-sessjoni tagħha: hekk tinkludi dak li hu kriptat minn tarf sa tarf, li jinfetaħ biss fuq it-tagħmir tagħha, u ħadd fl-organizzazzjoni ma jaraha. Tirċievi email bil-link, u l-istorja tniżżel meta toħloqha.',
+  'privacidad.copia.pedir': 'Itlob il-kopja',
+  'privacidad.copia.pedida': 'Email mibgħut: il-persuna issa tista’ toħloq il-kopja tagħha.',
+  'privacidad.copia.sinCuenta':
+    'Din il-persuna m’għandhiex kont fl-organizzazzjoni tiegħek: ipprepara l-kopja bl-idejn u ikteb fir-riżoluzzjoni x’ingħatatilha.',
+  'privacidad.evento.copyRequested': 'Intalbet toħloq il-kopja tagħha',
+  'privacidad.evento.copyExported': 'Ħolqot il-kopja tagħha',
   'privacidad.supresion.titulo': 'Ħassar il-kont',
   'privacidad.supresion.explica':
     'Il-kont jingħalaq minnufih u b’mod irriversibbli, u l-metodi tad-dħul tiegħu jitħassru. Fi ftit minuti l-profil isir anonimu u jitħassar dak li servizzi oħra jżommu dwar il-persuna. Dak li l-persuna ħolqot għall-organizzazzjoni (kaxxa postali, fajls, avvenimenti) jibqa’ tal-organizzazzjoni.',
   'privacidad.supresion.confirmar': 'Ikteb {correo} biex tikkonferma',
   'privacidad.supresion.iniciada': 'It-tħassir beda. Jintemm fi ftit minuti.',
+  'privacidad.supresion.roomsPendiente': 'It-tħassir beda. Rooms għadu ma kkonfermahx.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Is-sessjonijiet ta’ Rooms tal-persuna jibqgħu miftuħa sakemm Rooms jerġa’ jkun disponibbli; imbagħad jingħalqu u t-tħassir jintemm. Meta l-aċċess irid jinqata’ minnufih, issospendi l-kont qabel ma tħassru.',
   'privacidad.supresion.enCurso': 'It-tħassir għaddej.',
   'privacidad.supresion.hecha': 'Il-kont tħassar.',
   'privacidad.supresion.sinCuenta':

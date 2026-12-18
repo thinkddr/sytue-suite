@@ -271,3 +271,96 @@ test('openVersionDownload entrega el cuerpo de la versión SIN LEER', async () =
   expect(cuerpoLeido()).toBe(false);
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(CONTENIDO);
 });
+
+test('serverItems lee «Lo que sigue en el servidor» y da a cada share la ruta de su elemento', async () => {
+  // La vista de la bóveda revoca con el `id` del share y abre por `path`: un share sin la
+  // ruta de su elemento, o un permiso sin traducir, dejaría el botón haciendo otra cosa.
+  // VISTO EN ROJO (2026-12-07): sin el método, «client.serverItems is not a function»; y
+  // con `enBoveda: s.en_boveda` cambiado por `s.cambiado`, la primera entrada no cuadraba.
+  const llamadas: Llamada[] = [];
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    llamadas.push({ url: String(input), method: init?.method ?? 'GET' });
+    return new Response(
+      JSON.stringify({
+        items: [
+          {
+            id: 'c1',
+            kind: 'folder',
+            name: 'Proyecto',
+            path: '/Proyecto',
+            shared: true,
+            shares: [
+              { id: 's1', kind: 'user', permission: 'write', subject: 'bob' },
+              { id: 's2', kind: 'link', permission: 'read' },
+            ],
+            en_boveda: true,
+            cambiado: false,
+          },
+          {
+            id: 'f1',
+            kind: 'file',
+            name: 'nota.txt',
+            path: '/Otra/nota.txt',
+            shared: false,
+            shares: [],
+            en_boveda: true,
+            cambiado: true,
+          },
+        ],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as unknown as typeof fetch;
+  const client = new DriveClient({
+    baseUrl: 'https://drive.test',
+    auth: { getAccessToken: () => 'tok' },
+    fetchImpl,
+  });
+
+  const items = await client.serverItems();
+
+  expect(llamadas).toEqual([
+    { url: 'https://drive.test/api/v1/private-storage/server-items', method: 'GET' },
+  ]);
+  expect(items).toEqual([
+    {
+      id: 'c1',
+      kind: 'folder',
+      name: 'Proyecto',
+      path: '/Proyecto',
+      shared: true,
+      shares: [
+        {
+          id: 's1',
+          url: '',
+          path: '/Proyecto',
+          hasPassword: false,
+          permission: 'edit',
+          kind: 'user',
+          subject: 'bob',
+        },
+        {
+          id: 's2',
+          url: '',
+          path: '/Proyecto',
+          hasPassword: false,
+          permission: 'view',
+          kind: 'link',
+          subject: '',
+        },
+      ],
+      enBoveda: true,
+      cambiado: false,
+    },
+    {
+      id: 'f1',
+      kind: 'file',
+      name: 'nota.txt',
+      path: '/Otra/nota.txt',
+      shared: false,
+      shares: [],
+      enBoveda: true,
+      cambiado: true,
+    },
+  ]);
+});

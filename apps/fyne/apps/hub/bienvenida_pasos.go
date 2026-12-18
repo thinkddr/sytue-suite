@@ -1429,9 +1429,7 @@ func (f *filaPendiente) objetos() []fyne.CanvasObject {
 
 // nuevaFicha es un permiso: `bg-bg-subtle rounded px-1.5 py-0.5 font-mono text-xs`.
 func nuevaFicha(texto string) fyne.CanvasObject {
-	i := ui.NuevaInsignia(texto, ui.InsigniaNeutra)
-	i.Cuadrada = true
-	return i
+	return ui.NuevaInsignia(texto, ui.InsigniaNeutra)
 }
 
 // enlaceSiguiente es `NextLink`: una fila pulsable con su icono, título y frase.

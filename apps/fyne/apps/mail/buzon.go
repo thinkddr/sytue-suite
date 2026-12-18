@@ -149,6 +149,9 @@ type Buzon struct {
 	// pública, con la que se escribe el enlace. Llegan con ConDrive.
 	Explorador ExploradorDrive
 	URLDrive   string
+	// driveCifrado es el Drive de la bóveda del buzón privado (ConDriveCifrado), que es
+	// también Drive y Explorador; nil con el del servidor.
+	driveCifrado *driveCifrado
 	// Invitaciones lee y contesta las invitaciones de calendario del lector, y fmto es
 	// el estado del lector con formato (formato_lector.go). Nil: como siempre.
 	Invitaciones Invitaciones
@@ -243,6 +246,9 @@ type Buzon struct {
 	hilo    []api.MailMessage
 	cuerpos map[string]Cuerpo
 
+	// leyendoTodo es «Marcar todo como leído» en camino (leertodo.go).
+	leyendoTodo bool
+
 	// cursorAtajo es la fila donde se quedó j/k: tras archivar, la siguiente ocupa su
 	// sitio y j/k sigue desde ahí.
 	cursorAtajo int
@@ -281,6 +287,16 @@ type Buzon struct {
 	// AjustesOcultos son las filas de la página de ajustes que no se ofrecen, por su
 	// clave (PaginaAjustes.Ocultas). Nil: todas.
 	AjustesOcultos map[string]bool
+	// Preferencias es donde se guardan «Deshacer el envío» y «Lectura» (preferencias.go):
+	// el almacén por persona de la sesión. Nil: valen lo que dure la ventana, y se
+	// quedan en deshacerSinAlmacen y lecturaSinAlmacen.
+	Preferencias       AlmacenAjustes
+	deshacerSinAlmacen int
+	lecturaSinAlmacen  lecturaGuardada
+	// AjustesDelDispositivo dice que esas dos filas se guardan en este dispositivo y no
+	// en la cuenta, y la página lo dice («En este dispositivo»). Solo con el correo en
+	// la bóveda, que es cuando en la web dejan de ser de la cuenta.
+	AjustesDelDispositivo bool
 	// autorespuestas es lo que contestó el servidor de cada cuenta sobre su respuesta
 	// automática la última vez que se abrieron los Ajustes, por cuenta; solo con un
 	// servicio que cumple api.MailRespuestas (la edición local, respuesta_cuenta.go).
@@ -309,6 +325,10 @@ type Cuerpo struct {
 	// ConFormato dice que el correo traía HTML: lo que se ve es texto y no su maqueta,
 	// y el lector lo avisa con `reader.plainTextOnly`.
 	ConFormato bool
+	// TextoPropio dice que Texto es la parte de texto que el propio correo trae, y no el
+	// HTML pasado a texto: solo entonces el lector con formato ofrece «Ver como texto sin
+	// formato», como la web (`CuerpoConFormato`), que no se la inventa desde el HTML.
+	TextoPropio bool
 	// Fallo dice que el .eml no se pudo bajar: se queda el extracto del sobre.
 	Fallo bool
 	// HTML es el cuerpo con formato ya saneado (`SanearHTML`), solo cuando el lector
@@ -374,6 +394,7 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Bandeja.AlFinal = b.MasPagina
 	p.Bandeja.AlMarcar = b.marcarFila
 	p.Bandeja.AlVaciar = b.pedirVaciado
+	p.Bandeja.AlLeerTodo = b.leerTodo
 	p.Lector.AlDesplegar = b.pedirCuerpo
 	p.Lector.Cuerpo = b.cuerpo
 	p.Lector.AlDarseDeBaja = b.darseDeBaja
@@ -396,7 +417,7 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 //
 // Si además sabe navegar (*api.Drive sí), el redactor ofrece «Adjuntar de Drive».
 func (b *Buzon) ConDrive(d Guardador) *Buzon {
-	b.Drive, b.Explorador = d, nil
+	b.Drive, b.Explorador, b.driveCifrado = d, nil, nil
 	b.P.Lector.AlGuardarEnDrive = nil
 	if d != nil {
 		b.P.Lector.AlGuardarEnDrive = b.guardarEnDrive
@@ -1190,7 +1211,7 @@ func (b *Buzon) pedirCuerpo(id string) {
 func CuerpoDe(m eml.Mensaje, err error) Cuerpo {
 	conFormato := strings.TrimSpace(m.HTML) != ""
 	if texto := strings.TrimSpace(m.Texto); texto != "" {
-		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, Adjuntos: m.Adjuntos}
+		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, TextoPropio: true, Adjuntos: m.Adjuntos}
 	}
 	if conFormato {
 		// Con sus destinos: sin ellos, «Restablece tu contraseña» no llevaba a ningún sitio.

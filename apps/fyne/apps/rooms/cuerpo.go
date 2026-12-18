@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -611,7 +612,63 @@ func MaquetarCuerpoDe(cuerpo, autor string, menciones []string, ancho float32) (
 	return m.y + tema.TextoBase.Linea, m.finX
 }
 
+// maquetaciones guarda los cuerpos ya repartidos. El historial rehacía y medía todas sus
+// filas con cada mensaje que llega (hoy solo las que cambian: filasguardadas.go), cada
+// fila mide su cuerpo cuatro veces y repartirlo es lo caro: sus expresiones regulares, la
+// de las menciones y medir cada palabra. MEDIDO (BenchmarkRoomsMensajeNuevo, 2026-12-05):
+// 116 ms por mensaje con 200 cargados, la mitad en esto; con la caché, 21. Un maquetador no cambia después de hecho —el renderer solo lo lee y resuelve
+// los colores al pintar— y depende de su clave y del catálogo de emoji de la
+// organización (si un `:nombre:` es suyo), que lleva su generación. El emoji solo no se
+// guarda: su tamaño espera a que llegue la imagen.
+var maquetaciones struct {
+	sync.Mutex
+	generacion uint64
+	hechos     map[claveMaquetacion]*maquetador
+}
+
+type claveMaquetacion struct {
+	cuerpo, autor, menciones string
+	ancho                    float32
+	generacion               uint64
+}
+
+// topeMaquetaciones vacía la caché al llenarse: un historial tiene como mucho 200
+// mensajes (TopeHistorial) a uno o dos anchos, más los hilos y los paneles abiertos.
+const topeMaquetaciones = 4096
+
+// olvidarMaquetaciones es lo que hace cambiar el catálogo de emoji de la organización.
+func olvidarMaquetaciones() {
+	maquetaciones.Lock()
+	defer maquetaciones.Unlock()
+	maquetaciones.generacion++
+	maquetaciones.hechos = nil
+}
+
 func maquetadorDe(cuerpo, autor string, menciones []string, ancho float32) *maquetador {
+	maquetaciones.Lock()
+	clave := claveMaquetacion{cuerpo, autor, strings.Join(menciones, "\x00"), ancho, maquetaciones.generacion}
+	m, hecho := maquetaciones.hechos[clave]
+	maquetaciones.Unlock()
+	if hecho {
+		return m
+	}
+	m = maquetadorNuevo(cuerpo, autor, menciones, ancho)
+	if m.solo != "" {
+		return m
+	}
+	maquetaciones.Lock()
+	defer maquetaciones.Unlock()
+	if clave.generacion != maquetaciones.generacion {
+		return m // el catálogo cambió mientras se repartía
+	}
+	if maquetaciones.hechos == nil || len(maquetaciones.hechos) >= topeMaquetaciones {
+		maquetaciones.hechos = make(map[claveMaquetacion]*maquetador)
+	}
+	maquetaciones.hechos[clave] = m
+	return m
+}
+
+func maquetadorNuevo(cuerpo, autor string, menciones []string, ancho float32) *maquetador {
 	m := &maquetador{ancho: ancho, menciones: reMenciones(menciones)}
 	if ancho <= 0 {
 		m.ancho = 1 << 20 // sin ancho aún: no se parte, como `Repartir`

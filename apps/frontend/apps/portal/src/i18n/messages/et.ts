@@ -90,6 +90,7 @@ export const et: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Rakenduse {app} teavitused tüübi järgi',
   'inbox.prefsKindCritical': 'Alati sees: need nõuavad teie tegutsemist',
   'inbox.prefsKind.messages': 'Uued e-kirjad',
+  'inbox.prefsKind.heldMail': 'Hoidlasse viimiseni ootel post',
   'inbox.prefsKind.directMessages': 'Otsesõnumid',
   'inbox.prefsKind.mentions': 'Mainimised',
   'inbox.prefsKind.invitations': 'Kutsed',
@@ -232,6 +233,9 @@ export const et: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Rakenduse parooli ei õnnestunud luua',
   'devices.oneClick.failBody':
     'Proovige mõne aja pärast uuesti. Parooli saate luua ka jaotises Minu konto.',
+  'devices.reauth.body':
+    'See loob uue rakenduse parooli, mida saab teha ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
+  'devices.reauth.action': 'Logi uuesti sisse',
   'devices.oneClick.onceTitle': 'Kopeeritud. Seda näidatakse ainult seekord',
   'devices.oneClick.onceBody':
     'Kleepige see sinna, kus programm parooli küsib. Kui see kaob, tühistage see jaotises Minu konto ja looge uus.',
@@ -720,7 +724,7 @@ export const et: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kood või turvavõti lisaks paroolile hoiab teised eemal.',
   'firstSteps.recovery.title': 'Lisa viis konto taastamiseks',
   'firstSteps.recovery.body':
-    'Teine e-posti aadress või mobiilinumber, et parooli unustamisel tagasi pääseda.',
+    'Pääsuvõti või e-posti aadress väljaspool Sytuet, et parooli unustamisel tagasi pääseda.',
   'firstSteps.photo.title': 'Lisa profiilifoto',
   'firstSteps.photo.body':
     'Et kolleegid tunneksid sind ära e-kirjades, vestlustes ja koosolekutel.',
@@ -745,6 +749,8 @@ export const et: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} ei vastanud, seega võib osa tulemusi puududa. Proovige mõne aja pärast uuesti.',
   'search.partialJoin': ' ja ',
+  'recent.onDevice':
+    'Siin ei kuvata: {sources}. Tegevused on teie seadmetes krüpteeritud; vaadake neid vastavas rakenduses.',
   'search.showing': 'Kuvatud {count} tulemust {total}-st.',
   'search.loadMore': 'Laadi rohkem tulemusi',
   'search.loadMoreFailed': 'Rohkem tulemusi ei õnnestunud laadida. Proovi uuesti.',

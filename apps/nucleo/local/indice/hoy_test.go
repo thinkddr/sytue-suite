@@ -18,12 +18,12 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/bases"
-	"git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/indice"
-	"git.sytue.eu/sytue/one/apps/nucleo/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
 
@@ -56,9 +56,9 @@ func hoyDePrueba(t *testing.T, ahora time.Time) string {
 		}
 	}
 
-	k, err := calendar.New(abrir("calendar").Config)
+	k, err := almanaque.AbrirRepositorio(ctx, filepath.Join(datos, "Datos", "calendar"), "instalacion", almanaque.Opciones{})
 	falla(err)
-	falla(almacen.Preparar(ctx, k))
+	t.Cleanup(k.Close)
 	cal, err := k.CreateCalendar(ctx, api.CalendarInput{Name: "casa", DisplayName: "Casa"})
 	falla(err)
 	diez := []int{10}
@@ -73,10 +73,9 @@ func hoyDePrueba(t *testing.T, ahora time.Time) string {
 	_, err = k.CreateEvent(ctx, cal.ID, api.EventInput{Summary: "Dentista", Location: "Calle Mayor 3", Start: hoy9.AddDate(0, 0, 1), End: hoy9.AddDate(0, 0, 1).Add(time.Hour)})
 	falla(err)
 
-	n, err := notes.New(abrir("notes").Config)
+	n, err := cuadernos.AbrirRepositorio(ctx, filepath.Join(datos, "Datos", "notes"), "instalacion", cuadernos.Opciones{})
 	falla(err)
 	t.Cleanup(n.Close)
-	falla(almacen.Preparar(ctx, n))
 	libro, err := n.CreateNotebook(ctx, api.NotebookInput{Title: "Casa"})
 	falla(err)
 	pan, err := n.CreateNote(ctx, libro.ID, api.NoteInput{Title: "Comprar pan", Kind: "todo"})

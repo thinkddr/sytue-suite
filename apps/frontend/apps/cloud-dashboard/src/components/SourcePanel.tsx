@@ -307,8 +307,7 @@ function Inner({
             </Button>
             {guarded ? (
               <Button
-                variant="ghost"
-                class="text-danger-text"
+                variant="danger-ghost"
                 disabled={guarding}
                 onClick={() => void togglePreviewGuard(true)}
               >

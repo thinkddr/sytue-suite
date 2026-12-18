@@ -49,7 +49,7 @@ type CanvasTheme = 'claro' | 'sepia';
 
 /**
  * Sepia sutil para el fondo del área de trabajo (tarea B6). Único hex local:
- * tono papel-cálido cercano al greige cálido de --editor-canvas-bg (#e9e6dd).
+ * tono papel-cálido, el único lienzo cálido que queda: lo elige quien lee, no el tema.
  * ponytail: debería vivir en editor.css (A1); migrar cuando se amplíe §8.
  */
 const SEPIA_CANVAS_BG = 'var(--editor-canvas-bg-sepia)';

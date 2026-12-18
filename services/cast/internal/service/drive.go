@@ -284,7 +284,7 @@ func (s *Servicio) copiarDeDrive(ctx context.Context, v domain.Video, cuerpo io.
 	}
 	// Los bytes ya están: registrarlos no depende del plazo de la copia.
 	fin := context.WithoutCancel(ctx)
-	if _, err := s.store.RecibirOriginal(fin, v.Tenant, v.ID, clave, tamano); err != nil {
+	if _, err := s.store.RecibirOriginalDe(fin, v.Tenant, v.ID, clave, tamano, contentType); err != nil {
 		// Lo más probable: lo borraron mientras se copiaba. Lo copiado sobra.
 		s.logger.Warn("cast: el vídeo copiado desde Drive ya no lo espera", "video", v.ID, "error", err)
 		s.purgar(fin, v)

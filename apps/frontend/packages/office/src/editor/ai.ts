@@ -8,7 +8,8 @@
  * testeada; el BFF (api/ai.ts) SOLO proxya al servicio Go configurable
  * (SYTUE_AI_URL), que hace la inferencia real (memoria «backend siempre Go»).
  */
-import type { DocKind } from '@sytue/api-clients';
+import { codigoDeError, type DocKind } from '@sytue/api-clients';
+import { SIN_SESION } from '@sytue/auth';
 import type { DocsKey } from '../i18n';
 
 /** Acciones rápidas del panel; 'chat' = petición libre («pide lo que quieras»). */
@@ -99,21 +100,20 @@ export const parseAiResponse = (raw: unknown): string | null => {
   return null;
 };
 
-/** Extrae el código de error del cuerpo del BFF ({ error }); undefined si no lo hay. */
-export const aiErrorCode = (data: unknown): string | undefined => {
-  if (data !== null && typeof data === 'object' && 'error' in data) {
-    const { error } = data;
-    if (typeof error === 'string') return error;
-  }
-  return undefined;
-};
+/**
+ * Extrae el código de error del cuerpo del BFF; undefined si no lo hay. Lee las dos
+ * formas (`codigoDeError`): el texto de sus errores propios (`{ error: 'ai_timeout' }`)
+ * y el sobre con que contesta sin sesión (`respuestaSinSesion`, D25). Leyendo solo la
+ * primera, la sesión caída salía como «no se ha podido» y no como volver a entrar.
+ */
+export const aiErrorCode = (data: unknown): string | undefined => codigoDeError(data);
 
 /** Clave del catálogo a partir del código de error que emite el BFF (o genérica). */
 export const aiErrorKey = (code?: string): DocsKey => {
   switch (code) {
     case 'ai_not_configured':
       return 'ai.error.notConfigured';
-    case 'unauthenticated':
+    case SIN_SESION:
       return 'ai.error.unauthenticated';
     case 'ai_timeout':
       return 'ai.error.timeout';

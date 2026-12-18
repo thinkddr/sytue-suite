@@ -220,7 +220,7 @@ func TestEditarVistaPorHTTP(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
 			t.Fatalf("registros: %d %s", w.Code, w.Body)
 		}
-		out := []string{}
+		out := make([]string, 0, len(p.Records))
 		for _, r := range p.Records {
 			s, _ := r.Data[nombre].(string)
 			out = append(out, s)

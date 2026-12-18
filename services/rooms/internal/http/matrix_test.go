@@ -11,6 +11,7 @@ import (
 
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 	"git.sytue.eu/sytue/one/services/rooms/internal/service"
+	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 )
 
 // Matrix endpoints use a dedicated fake below; legacy handler fixtures cannot
@@ -43,11 +44,11 @@ func (*fakeService) PutMatrixRecoveryWrapperRetiringOlder(context.Context, strin
 	return "", domain.ErrMatrixUnavailable
 }
 
-func (*fakeService) MatrixAccountAccess(context.Context, string, string, int64) error {
+func (*fakeService) MatrixAccountAccess(context.Context, string, string, int64, store.OrigenOrden) error {
 	return domain.ErrMatrixUnavailable
 }
 
-func (*fakeService) MatrixTenantAccess(context.Context, string, string, string, int64) error {
+func (*fakeService) MatrixTenantAccess(context.Context, string, string, string, int64, store.OrigenOrden) error {
 	return domain.ErrMatrixUnavailable
 }
 

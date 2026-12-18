@@ -51,7 +51,7 @@ func TestDriveConnectorDecodesFilesWrapper(t *testing.T) {
 // {"items":[...]} de GET /api/v1/recent (updated_at DESC), omite carpetas y
 // mapea los ficheros al modelo canónico con su deep-link y timestamp de recencia.
 func TestDriveConnectorRecent(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(conFuente(t, "drive", fuenteLegacy, func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Path; got != "/api/v1/recent" {
 			t.Errorf("ruta inesperada: %s (quiero /api/v1/recent)", got)
 		}
@@ -64,7 +64,7 @@ func TestDriveConnectorRecent(t *testing.T) {
 	defer srv.Close()
 
 	c := NewDriveConnector(srv.URL, "https://drive.sytue.localhost", time.Second)
-	hits, err := c.Recent(context.Background(), "tok", 5)
+	hits, err := c.Recent(deAna(), "tok", 5)
 	if err != nil {
 		t.Fatalf("Recent: %v", err)
 	}

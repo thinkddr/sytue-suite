@@ -163,13 +163,38 @@ func (h *PrivateIngressHandlers) Body(w http.ResponseWriter, r *http.Request) {
 	servePrivateStorageBody(w, r, row, body, err, row == request.Claim.Task.Cipher, h.cfg.MaxBodyBytes, h.cfg.MapError)
 }
 
+// privateIngressRoutes son las rutas de aparato de la entrada privada: el alta de
+// la clave, el reto y su aplicación, los pendientes, la revalidación, el cuerpo, la
+// inspección y el relevo. Las recorren Mount y MountPrivateIngressRetired, así que
+// una ruta nueva no puede quedarse abierta en un producto que retiró su entrada.
+var privateIngressRoutes = []struct {
+	path   string
+	handle func(*PrivateIngressHandlers, http.ResponseWriter, *http.Request)
+}{
+	{"/private-storage/ingress/enrollment", (*PrivateIngressHandlers).Enrollment},
+	{"/private-storage/ingress/challenge", (*PrivateIngressHandlers).Challenge},
+	{"/private-storage/ingress/apply", (*PrivateIngressHandlers).Apply},
+	{"/private-storage/ingress/pending", (*PrivateIngressHandlers).Pending},
+	{"/private-storage/ingress/revalidate", (*PrivateIngressHandlers).Revalidate},
+	{"/private-storage/ingress/body", (*PrivateIngressHandlers).Body},
+	{"/private-storage/ingress/inspect", (*PrivateIngressHandlers).Inspect},
+	{"/private-storage/ingress/handoff/body", (*PrivateIngressHandlers).HandoffBody},
+}
+
 func (h *PrivateIngressHandlers) Mount(api chi.Router) {
-	api.Post("/private-storage/ingress/enrollment", h.Enrollment)
-	api.Post("/private-storage/ingress/challenge", h.Challenge)
-	api.Post("/private-storage/ingress/apply", h.Apply)
-	api.Post("/private-storage/ingress/pending", h.Pending)
-	api.Post("/private-storage/ingress/revalidate", h.Revalidate)
-	api.Post("/private-storage/ingress/body", h.Body)
-	api.Post("/private-storage/ingress/inspect", h.Inspect)
-	api.Post("/private-storage/ingress/handoff/body", h.HandoffBody)
+	for _, route := range privateIngressRoutes {
+		api.Post(route.path, func(w http.ResponseWriter, r *http.Request) { route.handle(h, w, r) })
+	}
+}
+
+// MountPrivateIngressRetired monta las mismas rutas de aparato que Mount, todas con
+// PrivateStorageMatrixRetired (ADR 0091): para un producto cuya entrada ya no
+// recibe a ningún aparato. El Hub la retiró porque confirmar una entrega borraba
+// la copia del aviso en el servidor, y al soltar la fuente ese aviso ya no volvía:
+// solo quedaba en el Matrix de una app antigua. Con las rutas en 410, ningún
+// aparato confirma y soltar devuelve todos. No lee el cuerpo ni llega al dominio.
+func MountPrivateIngressRetired(api chi.Router) {
+	for _, route := range privateIngressRoutes {
+		api.Post(route.path, PrivateStorageMatrixRetired)
+	}
 }

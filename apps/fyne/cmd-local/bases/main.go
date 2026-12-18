@@ -7,11 +7,12 @@
 //
 // Comparado con `cmd/bases`: no hay `sesion.Abrir` (ni OIDC ni llavero de sesión), ni
 // `cifrado.NewPrivateApplication` (ni Matrix ni dispositivo verificado). El repositorio
-// de dominio es el mismo (`apps/nucleo/bases`), sobre el almacén en claro de la cáscara
-// (`l.Almacen`), y la fachada `api.Bases` va enchufada a él con `WithPrivateData`: lo que
-// no tiene camino local (compartir, formularios públicos, tiempo real) no se ofrece y, si
-// se llamara, falla cerrado sin abrir ni una conexión (R-RED). La actividad de cada base
-// la anota el propio repositorio en `Datos/bases/actividad.jsonl` (B-06).
+// de dominio es el mismo (`apps/nucleo/bases`), sobre la base SQLite en claro de
+// `local/tablas` (§5.6, plan B; antes, el almacén de `local/almacen`, que se pasa a ella
+// la primera vez), y la fachada `api.Bases` va enchufada a él con `WithPrivateData`: lo
+// que no tiene camino local (compartir, formularios públicos, tiempo real) no se ofrece
+// y, si se llamara, falla cerrado sin abrir ni una conexión (R-RED). La actividad de
+// cada base la anota el propio repositorio en `Datos/bases/actividad.jsonl` (B-06).
 package main
 
 import (
@@ -34,8 +35,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/tablas"
 )
 
 // sinRed es la raíz que se le da a la fachada: nunca se llama, porque `WithPrivateData`
@@ -64,14 +67,40 @@ func main() {
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(1280, 800))
 
-	fachada, err := abrirBases(l)
+	// La primera vez con las bases del almacén de antes, se pasan a la base SQLite (§5.6,
+	// plan B) enseñando cómo va, como Calendar: con 20.000 registros son unos segundos
+	// (nucleo/local/tablas/migrar.go).
+	if tablas.HayQueMigrar(l.Espacio.Rutas.Producto("bases")) {
+		avance := l.PantallaDeMigrar(w, iconos.Bases, texto(l, "migrar"), texto(l, "migrar.texto"), nil)
+		go func() {
+			fachada, err := abrirBases(context.Background(), l, avance)
+			fyne.Do(func() {
+				if err != nil {
+					slog.Error("bases: no se pudieron pasar las bases a la base SQLite", "error", err)
+					// Siguen en el almacén de antes y se vuelve a intentar al abrir.
+					w.SetContent(l.Montar(w, iconos.Bases, ui.NuevoVacio(texto(l, "migrar.fallo"), err.Error())))
+					return
+				}
+				montar(l, w, t, fachada)
+			})
+		}()
+		w.ShowAndRun()
+		return
+	}
+	fachada, err := abrirBases(context.Background(), l, nil)
 	if err != nil {
-		slog.Error("bases: no se pudo abrir el almacén", "error", err)
+		slog.Error("bases: no se pudo abrir la base", "error", err)
 		w.SetContent(l.Montar(w, iconos.Bases, ui.NuevoVacioError(t.T("matrix.failed", nil), err.Error())))
 		w.ShowAndRun()
 		return
 	}
+	montar(l, w, t, fachada)
+	w.ShowAndRun()
+}
 
+// montar pone las bases abiertas en la ventana: la pantalla compartida de Bases, sin lo
+// que necesita el servicio.
+func montar(l *local.App, w fyne.Window, t *i18n.Translator, fachada *api.Bases) {
 	// «Exportar en formatos abiertos»: cada tabla en CSV, en la carpeta de su base.
 	l.AlExportarTodo(func(ctx context.Context, carpeta string) error { return exportar.Bases(ctx, fachada, carpeta) })
 	p := bases.NuevaPantalla(t, fachada, w)
@@ -115,30 +144,29 @@ func main() {
 			}
 		}
 	})
-	w.ShowAndRun()
 }
 
-// abrirBases monta el repositorio de Bases sobre el almacén en claro y le pone delante
-// la fachada que usan las pantallas. El repositorio se cierra con la app, antes que el
-// almacén (AlCerrar va del último al primero).
-func abrirBases(l *local.App) (*api.Bases, error) {
-	ctx := context.Background()
-	rec, err := l.Almacen(ctx, "bases")
+// abrirBases monta el repositorio de Bases sobre la base SQLite de este equipo
+// (nucleo/local/tablas) y le pone delante la fachada que usan las pantallas. La primera
+// vez pasa a ella lo del almacén de antes, contándolo en avance. El repositorio, que
+// cierra la base, se cierra con la app.
+func abrirBases(ctx context.Context, l *local.App, avance func(almacen.Avance)) (*api.Bases, error) {
+	x, err := tablas.AbrirCon(ctx, l.Espacio.Rutas.Producto("bases"), l.Espacio.ID, tablas.Opciones{Avance: avance})
 	if err != nil {
 		return nil, err
 	}
-	repo, err := privateBases.New(rec.Config)
+	repo, err := x.Repositorio()
 	if err != nil {
+		x.Close()
 		return nil, err
 	}
 	l.AlCerrar(repo.Close)
-	// La actividad de cada base, en claro junto a su almacén (B-06).
+	// La copia de seguridad la copia abierta, sin cerrarla (copia.BaseAbierta).
+	l.AlCerrar(l.Copia.BaseAbierta(x.Ruta(), x.CopiarEnCaliente))
+	// La actividad de cada base, en claro junto a la base (B-06).
 	repo.Actividad = privateBases.NuevaActividad(filepath.Join(l.Espacio.Rutas.Producto("bases"), privateBases.FicheroActividad))
-	// Un adjunto borrado no se recupera aquí: su fichero se suelta y la compactación del
-	// almacén lo quita del disco.
+	// Un adjunto borrado no se recupera aquí: su fichero se suelta y la base lo quita del
+	// disco en el acto.
 	repo.SoltarAdjuntos = true
-	if err := almacen.Preparar(ctx, repo); err != nil {
-		return nil, err
-	}
 	return api.NewBases(sinRed, nil, nil).WithPrivateData(repo)
 }

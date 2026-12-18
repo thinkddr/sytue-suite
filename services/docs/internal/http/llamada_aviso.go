@@ -4,13 +4,15 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
+	"git.sytue.eu/sytue/one/services/docs/internal/store"
 )
 
 // «Llamar desde el documento» avisa por el Hub a quien colabora en él (ADR 0070).
@@ -28,40 +30,30 @@ const maxAvisosDeLlamada = 50
 // Una llamada que se cuelga y se vuelve a abrir no repite el aviso a todo el mundo.
 const ventanaAvisoLlamada = 10 * time.Minute
 
-// avisosDeLlamada recuerda cuándo avisó cada documento.
-//
-// ponytail: en memoria y por réplica; con N réplicas el peor caso son N avisos por
-// ventana. Si se notara, la misma clave con SumarTTL en Dragonfly.
-type avisosDeLlamada struct {
-	mu      sync.Mutex
-	ultimos map[string]time.Time
-	ahora   func() time.Time
+// fichasCompartidas cobra fichas de un cubo compartido entre réplicas
+// (pg.RateLimiter): solo si las hay, y si no, sin gastar ninguna.
+type fichasCompartidas interface {
+	AllowN(ctx context.Context, key string, n int) (httpx.RateLimitResult, error)
 }
 
-// toca dice si el documento puede avisar ahora y, si puede, lo apunta.
-func (a *avisosDeLlamada) toca(doc string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	ahora := time.Now()
-	if a.ahora != nil {
-		ahora = a.ahora()
+// cuboDeAvisosDeLlamada es una ficha por documento que vuelve cada
+// ventanaAvisoLlamada, en la base y no en memoria: con N réplicas, la llamada que se
+// cuelga y se vuelve a abrir en otra ya no avisaba otra vez a todos.
+func cuboDeAvisosDeLlamada(st *store.Store) *pg.RateLimiter {
+	return st.Limitador(pg.RateLimiterConfig{PerSecond: 1 / ventanaAvisoLlamada.Seconds(), Burst: 1})
+}
+
+// tocaAvisarLlamada dice si el documento puede avisar ahora y, si puede, gasta su
+// ficha. AllowN no cobra cuando no la hay, así que llamar dentro de la ventana no la
+// alarga. Si la base falla no se avisa: el aviso es el extra, y mejor callar que
+// despertar dos veces a cincuenta personas. Sin cubo (manejadores montados a mano en
+// las pruebas) se deja pasar, como un hubnotify.UnaVez nil.
+func (h *Handler) tocaAvisarLlamada(ctx context.Context, doc string) bool {
+	if h.avisosLlamada == nil {
+		return true
 	}
-	if a.ultimos == nil {
-		a.ultimos = map[string]time.Time{}
-	}
-	if t, ok := a.ultimos[doc]; ok && ahora.Sub(t) < ventanaAvisoLlamada {
-		return false
-	}
-	// Barrido de lo caducado cuando crece: el mapa no puede ser una fuga.
-	if len(a.ultimos) > 10_000 {
-		for k, t := range a.ultimos {
-			if ahora.Sub(t) >= ventanaAvisoLlamada {
-				delete(a.ultimos, k)
-			}
-		}
-	}
-	a.ultimos[doc] = ahora
-	return true
+	res, err := h.avisosLlamada.AllowN(ctx, "docs-llamada:"+doc, 1)
+	return err == nil && res.Allowed
 }
 
 // destinatariosDeLlamada son a quién avisar de una llamada en el documento: su dueño y
@@ -106,7 +98,7 @@ func (h *Handler) avisarLlamada(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	if h.hubNotifier == nil || !h.avisosLlamada.toca(doc.ID) {
+	if h.hubNotifier == nil || !h.tocaAvisarLlamada(r.Context(), doc.ID) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}

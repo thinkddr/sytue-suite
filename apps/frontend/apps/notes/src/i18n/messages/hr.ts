@@ -557,6 +557,7 @@ export const hr: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Odjeljak koji se otvara i zatvara',
   'editor.tableDesc': 'Retci i stupci',
   'editor.columnsDesc': 'Rasporedite sadržaj u stupce',
+  'editor.removeColumns': 'Ukloni stupce',
   'editor.hrDesc': 'Odvojite odjeljke crtom',
   'editor.statusDesc': 'Obojena oznaka za status',
   'editor.dateDesc': 'Datum odabran u kalendaru',
@@ -637,4 +638,19 @@ export const hr: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Na čekanju',
   'noteInfo.task.done': 'Gotovo',
   'noteInfo.task.cancelled': 'Otkazano',
+  'pinned.emptyHint':
+    'Prikvačite bilješku iz njezina izbornika i pojavit će se ovdje, bez obzira na bilježnicu.',
+  'archive.emptyHint':
+    'Arhivirajte bilježnicu iz njezina izbornika kako biste je bez brisanja maknuli s bočne trake.',
+  'trash.emptyHint': 'Izbrisane bilješke čekaju ovdje: možete ih vratiti ili trajno izbrisati.',
+  'tasks.emptyHint': 'Zadaci koje zapišete u bilo kojoj bilježnici ili danu pojavljuju se ovdje.',
+  'tasks.overdue': 'Zakašnjeli',
+  'tasks.filter': 'Filtriraj zadatke',
+  'tasks.noMatches': 'Nijedan zadatak ne odgovara filtru',
+  'task.toToday': 'Premjesti na danas',
+  'task.movedToday': 'Premješteno na danas',
+  'shortcuts.moveNote': 'Premjesti odabranu bilješku',
+  'shortcuts.deselect': 'Poništi odabir bilješke',
+  'shortcuts.group.notes': 'Bilješke',
+  'shortcuts.group.daily': 'Dnevnik',
 };

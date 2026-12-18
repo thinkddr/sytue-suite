@@ -393,8 +393,11 @@ func (dd *dialogoDetalles) pie() fyne.CanvasObject {
 	t := func(k string) string { return p.tr.T(k, nil) }
 	atajo := func(texto, glifo string, abrir func()) *ui.Boton {
 		b := ui.NuevoBoton(texto, func() { dd.d.Cerrar(); abrir() }).Con(ui.Secundario, ui.TallaMD)
-		// El secundario va en el rol primario (Button.tsx): el glifo, en su `currentColor`.
-		b.Glifo, b.TamIcono = glifoCon(glifo, 16, tema.Color("on-primary", v)), 16
+		// El secundario es de CONTORNO (`bg-surface text-text`, Button.tsx): el glifo, en
+		// su `currentColor`, que es `text`. Llevaba `on-primary` de cuando era el relleno
+		// de marca, y desde entonces era blanco sobre blanco: los dos botones salían con
+		// el hueco del glifo vacío. `conGlifo` ya lo hace bien; aquí el glifo es de 16.
+		b.Glifo, b.TamIcono = glifoCon(glifo, 16, tema.Color("text", v)), 16
 		return b
 	}
 	var botones []fyne.CanvasObject

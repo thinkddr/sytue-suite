@@ -55,6 +55,8 @@ func (r *Repository) RefreshWithProjection(parent context.Context, prepare Refre
 		r.noteHeadsLocked(candidate.heads, loaded)
 		r.loaded = loaded
 		r.binding, r.catalog, r.entries, r.byObject, r.heads = candidate.binding, candidate.catalog, candidate.entries, candidate.byObject, candidate.heads
+		r.selections = nil
+		r.listado = nil
 		if publish != nil {
 			publish()
 		}

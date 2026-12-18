@@ -51,7 +51,8 @@ func (h *Handler) upsertPermission(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
 	}
-	if _, _, err := h.svc.Authorize(r.Context(), docID(r), subj, domain.RoleOwner); err != nil {
+	doc, _, err := h.svc.Authorize(r.Context(), docID(r), subj, domain.RoleOwner)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -78,6 +79,12 @@ func (h *Handler) upsertPermission(w http.ResponseWriter, r *http.Request) {
 	if err := h.store.UpsertPermission(r.Context(), docID(r), perm); err != nil {
 		fail(w, r, err)
 		return
+	}
+	// Lo compartido aparece en los recientes de quien lo recibe: la señal de cambios,
+	// también a un grupo o a toda la organización (destinoDeLaSenal). conQuienesVen mira
+	// la ACL antes de escribir, así que la concesión nueva no está en ella.
+	if d := destinoDeLaSenal(perm, doc.Tenant); d != "" {
+		hubnotify.AvisarTambien(r.Context(), d)
 	}
 	// Aviso al centro de notificaciones cuando lo compartido es con una
 	// PERSONA: a grupos y a todo el tenant no hay buzón concreto al que avisar.

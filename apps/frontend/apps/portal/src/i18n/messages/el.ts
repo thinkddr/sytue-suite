@@ -91,6 +91,7 @@ export const el: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Ειδοποιήσεις του {app} ανά είδος',
   'inbox.prefsKindCritical': 'Πάντα ενεργές: χρειάζονται ενέργεια από εσάς',
   'inbox.prefsKind.messages': 'Νέα email',
+  'inbox.prefsKind.heldMail': 'Ταχυδρομείο σε αναμονή μέχρι τη μεταφορά στο θησαυροφυλάκιο',
   'inbox.prefsKind.directMessages': 'Άμεσα μηνύματα',
   'inbox.prefsKind.mentions': 'Αναφορές σε εσάς',
   'inbox.prefsKind.invitations': 'Προσκλήσεις',
@@ -237,6 +238,9 @@ export const el: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Δεν ήταν δυνατή η δημιουργία του κωδικού εφαρμογής',
   'devices.oneClick.failBody':
     'Δοκιμάστε ξανά σε λίγο. Μπορείτε επίσης να δημιουργήσετε έναν από τον Λογαριασμό μου.',
+  'devices.reauth.body':
+    'Αυτό δημιουργεί νέο κωδικό εφαρμογής, κάτι που είναι δυνατό μόνο μέσα σε πέντε λεπτά από τη σύνδεση. Συνδεθείτε ξανά και δοκιμάστε πάλι.',
+  'devices.reauth.action': 'Συνδεθείτε ξανά',
   'devices.oneClick.onceTitle': 'Αντιγράφηκε. Εμφανίζεται μόνο αυτή τη φορά',
   'devices.oneClick.onceBody':
     'Επικολλήστε τον εκεί όπου το πρόγραμμα ζητά τον κωδικό. Αν τον χάσετε, ανακαλέστε τον από τον Λογαριασμό μου και δημιουργήστε νέο.',
@@ -753,7 +757,7 @@ export const el: AppCatalog<typeof en> = {
     'Ένας κωδικός ή ένα κλειδί ασφαλείας πέρα από τον κωδικό πρόσβασης κρατά τους άλλους έξω.',
   'firstSteps.recovery.title': 'Προσθέστε τρόπο ανάκτησης του λογαριασμού',
   'firstSteps.recovery.body':
-    'Ένα δεύτερο email ή αριθμό κινητού για να μπείτε ξανά αν ξεχάσετε τον κωδικό.',
+    'Ένα κλειδί πρόσβασης ή ένα email εκτός Sytue, για να μπείτε ξανά αν ξεχάσετε τον κωδικό.',
   'firstSteps.photo.title': 'Προσθέστε φωτογραφία προφίλ',
   'firstSteps.photo.body':
     'Για να σας αναγνωρίζουν οι συνάδελφοι στο email, στις συνομιλίες και στις συσκέψεις.',
@@ -779,6 +783,8 @@ export const el: AppCatalog<typeof en> = {
   'search.partial':
     'Χωρίς απάντηση από: {sources}. Ίσως λείπουν ορισμένα αποτελέσματα. Δοκιμάστε ξανά σε λίγο.',
   'search.partialJoin': ' και ',
+  'recent.onDevice':
+    'Η δραστηριότητα από {sources} είναι κρυπτογραφημένη στις συσκευές σας και δεν εμφανίζεται εδώ: δείτε τη στην αντίστοιχη εφαρμογή.',
   'search.showing': 'Εμφανίζονται {count} από {total} αποτελέσματα.',
   'search.loadMore': 'Φόρτωση περισσότερων αποτελεσμάτων',
   'search.loadMoreFailed': 'Δεν ήταν δυνατή η φόρτωση περισσότερων αποτελεσμάτων. Δοκιμάστε ξανά.',

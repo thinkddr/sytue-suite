@@ -24,6 +24,8 @@ interface ImportMetaEnv {
   readonly SYTUE_MAIL_API_URL?: string;
   /** URL base del servicio Go de Sytue Drive (compliance: legal hold + eDiscovery). */
   readonly SYTUE_DRIVE_API_URL?: string;
+  /** API interna de Sytue Analytics (su traza de acceso); sin ella, la fuente no se pide. */
+  readonly SYTUE_ANALYTICS_API_URL?: string;
   readonly SYTUE_COOKIES_SECURE?: string;
 }
 

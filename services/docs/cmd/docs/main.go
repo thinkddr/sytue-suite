@@ -250,6 +250,7 @@ func run() error {
 	traza := auditlog.NuevoRegistro(pool, logger)
 	go traza.Ejecutar(ctx)
 	go traza.Retener(ctx, 0)
+	listaUE := arrancarListaUE(ctx, cfg, logger)
 	handler := dochttp.New(dochttp.Deps{
 		Traza:   traza,
 		Service: svc, Store: st, Hub: hub, Objects: objects,
@@ -285,6 +286,9 @@ func run() error {
 			Anclas:   cfg.SelloAnclas,
 		},
 		FirmaAnclas:            cfg.FirmaAnclas,
+		RevocacionEnLinea:      revocacionEnLinea(cfg, logger),
+		ListaUE:                listaUE,
+		RaicesSistema:          cfg.RaicesSistema,
 		Env:                    cfg.Base.Env,
 		SecretoInterno:         cfg.DriveInternalSecret,
 		ResourceSourceSecret:   cfg.ResourceSourceSecret,
@@ -491,4 +495,15 @@ func runOutboxPurge(ctx context.Context, st *store.Store) {
 			}
 		}
 	}
+}
+
+// revocacionEnLinea es la consulta de revocación en línea al verificar firmas, si
+// el despliegue la pide (SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA, ADR 0093); nil, que
+// no sale a la red, si no.
+func revocacionEnLinea(cfg config.Config, logger *slog.Logger) *domain.RevocacionEnLinea {
+	if !cfg.FirmaRevocacionEnLinea {
+		return nil
+	}
+	logger.Info("verificación de firmas: revocación en línea (OCSP y CRL) activada")
+	return dochttp.NuevaRevocacionEnLinea()
 }

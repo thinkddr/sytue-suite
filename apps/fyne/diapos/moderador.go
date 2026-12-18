@@ -47,7 +47,6 @@ const (
 	altoMinNotas          float32 = 92
 	fraccionNotas         float32 = 0.26 // `flex: 0 0 26%`
 	radioVistaPrevia      float32 = 4
-	trackingRotuloModerad float32 = 0.08 // `letterSpacing: 0.08em`
 	trackingTiempoModerad float32 = 0.02 // `letterSpacing: 0.02em`
 )
 
@@ -265,29 +264,26 @@ func AnchoVistaPrevia(ancho float32) float32 {
 func (m *Moderador) CreateRenderer() fyne.WidgetRenderer {
 	p := m.p
 	r := &moderadorRenderer{
-		m:        m,
-		fondo:    canvas.NewRectangle(tinta),
-		reloj:    ui.Texto("", escBase, ui.Normal, grisModerador),
-		posicion: ui.Texto("", escBase, ui.Normal, grisModerador),
-		pista:    ui.Texto(p.t("slides.present.hint", nil), escPequeno, ui.Normal, grisModerador),
-		rotActual: ui.NuevoVersalCon(p.t("slides.presenter.current", nil), escRotulo, ui.Normal,
-			grisModerador, trackingRotuloModerad),
-		rotSiguiente: ui.NuevoVersalCon(p.t("nav.nextItem", nil), escRotulo, ui.Normal,
-			grisModerador, trackingRotuloModerad),
-		rotNotas: ui.NuevoVersalCon(p.t("slides.notes", nil), escRotulo, ui.Normal,
-			grisModerador, trackingRotuloModerad),
-		fin:      ui.Texto(p.t("slides.presenter.endOfDeck", nil), escBase, ui.Normal, grisModerador),
-		sombraA:  ui.NuevaSombraCon(editor.CapasSombraPagina, radioVistaPrevia),
-		sombraS:  ui.NuevaSombraCon(editor.CapasSombraPagina, radioVistaPrevia),
-		diapo:    -1,
-		pausa:    nuevoBotonModerador(m.textoPausa(), true, m.Pausar),
-		reinicia: nuevoBotonModerador(p.t("slides.presenter.reset", nil), true, m.Reiniciar),
-		anterior: nuevoBotonModerador("← "+p.t("nav.previous", nil), false, func() { p.Avanzar(-1) }),
-		siguien:  nuevoBotonModerador(p.t("nav.nextItem", nil)+" →", false, func() { p.Avanzar(1) }),
-		terminar: nuevoBotonModerador(p.t("slides.presenter.end", nil), true, p.salir),
-		menos:    nuevoBotonModerador("A−", true, func() { m.CambiarTamNotas(-1) }),
-		mas:      nuevoBotonModerador("A+", true, func() { m.CambiarTamNotas(1) }),
-		notasDe:  -1,
+		m:            m,
+		fondo:        canvas.NewRectangle(tinta),
+		reloj:        ui.Texto("", escBase, ui.Normal, grisModerador),
+		posicion:     ui.Texto("", escBase, ui.Normal, grisModerador),
+		pista:        ui.Texto(p.t("slides.present.hint", nil), escPequeno, ui.Normal, grisModerador),
+		rotActual:    ui.NuevoVersal(p.t("slides.presenter.current", nil), escRotulo, ui.Normal, grisModerador),
+		rotSiguiente: ui.NuevoVersal(p.t("nav.nextItem", nil), escRotulo, ui.Normal, grisModerador),
+		rotNotas:     ui.NuevoVersal(p.t("slides.notes", nil), escRotulo, ui.Normal, grisModerador),
+		fin:          ui.Texto(p.t("slides.presenter.endOfDeck", nil), escBase, ui.Normal, grisModerador),
+		sombraA:      ui.NuevaSombraCon(editor.CapasSombraPagina, radioVistaPrevia),
+		sombraS:      ui.NuevaSombraCon(editor.CapasSombraPagina, radioVistaPrevia),
+		diapo:        -1,
+		pausa:        nuevoBotonModerador(m.textoPausa(), true, m.Pausar),
+		reinicia:     nuevoBotonModerador(p.t("slides.presenter.reset", nil), true, m.Reiniciar),
+		anterior:     nuevoBotonModerador("← "+p.t("nav.previous", nil), false, func() { p.Avanzar(-1) }),
+		siguien:      nuevoBotonModerador(p.t("nav.nextItem", nil)+" →", false, func() { p.Avanzar(1) }),
+		terminar:     nuevoBotonModerador(p.t("slides.presenter.end", nil), true, p.salir),
+		menos:        nuevoBotonModerador("A−", true, func() { m.CambiarTamNotas(-1) }),
+		mas:          nuevoBotonModerador("A+", true, func() { m.CambiarTamNotas(1) }),
+		notasDe:      -1,
 	}
 	r.menos.etiqueta = p.t("slides.presenter.notesSmaller", nil)
 	r.mas.etiqueta = p.t("slides.presenter.notesLarger", nil)

@@ -122,6 +122,7 @@ export const el: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Το διάστημα αναίρεσης αποθηκεύτηκε',
   'settings.readingSaved': 'Οι ρυθμίσεις ανάγνωσης αποθηκεύτηκαν',
+  'settings.onThisDevice': 'Σε αυτή τη συσκευή',
   'settings.readingTitle': 'Ανάγνωση',
   'settings.autoAdvanceTitle': 'Μετά την αρχειοθέτηση ή τη διαγραφή',
   'settings.autoAdvanceDescription':
@@ -294,6 +295,15 @@ export const el: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: κανένα μήνυμα',
   'list.emptyDescription':
     'Τα μηνύματα που λαμβάνετε θα εμφανίζονται εδώ. Στο μεταξύ, μπορείτε να γράψετε το πρώτο.',
+  'list.inboxEmptyTitle': 'Όλα τακτοποιημένα',
+  'list.inboxEmptyDescription':
+    'Δεν έχει μείνει τίποτα στα Εισερχόμενα. Τα νέα μηνύματα θα εμφανίζονται εδώ.',
+  'list.junkEmptyTitle': 'Κανένα ανεπιθύμητο',
+  'list.junkEmptyDescription':
+    'Τα μηνύματα που μοιάζουν ανεπιθύμητα καταλήγουν εδώ, μακριά από τα Εισερχόμενα.',
+  'list.trashEmptyTitle': 'Ο κάδος είναι άδειος',
+  'list.trashEmptyDescription':
+    'Τα μηνύματα που διαγράφετε μένουν εδώ μέχρι να αδειάσετε τον κάδο.',
   'list.selectConversation': 'Επιλογή συζήτησης: {subject}',
   'list.unreadPrefix': 'Μη αναγνωσμένο. ',
   'list.messagesInThread': { one: '{count} μήνυμα στο νήμα', other: '{count} μηνύματα στο νήμα' },
@@ -416,6 +426,8 @@ export const el: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Στις {date}, {name} έγραψε:',
   'reader.showQuoted': 'Εμφάνιση κειμένου παράθεσης',
   'reader.hideQuoted': 'Απόκρυψη κειμένου παράθεσης',
+  'reader.expandAll': 'Ανάπτυξη όλων',
+  'reader.collapseAll': 'Σύμπτυξη όλων',
   'reader.unknownSender': 'Άγνωστη διεύθυνση',
   'batch.toolbar': 'Μαζικές ενέργειες',
   'batch.selected': { one: '{count} επιλεγμένη', other: '{count} επιλεγμένες' },
@@ -485,6 +497,9 @@ export const el: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Το μήνυμα αναφέρει συνημμένο, αλλά δεν έχει επισυναφθεί κανένα. Να σταλεί παρ’ όλα αυτά;',
   'compose.noAttachmentSend': 'Αποστολή παρ’ όλα αυτά',
+  'compose.noSubjectTitle': 'Αποστολή χωρίς θέμα',
+  'compose.noSubjectBody': 'Το μήνυμα δεν έχει θέμα. Να σταλεί παρ’ όλα αυτά;',
+  'compose.noSubjectSend': 'Αποστολή παρ’ όλα αυτά',
   'compose.sendFailed': 'Δεν ήταν δυνατή η αποστολή του μηνύματος',
   'compose.sendForbidden':
     'Το γραμματοκιβώτιό σας δεν μπορεί να στείλει από αυτή τη διεύθυνση. Ελέγξτε το πεδίο «Από».',
@@ -496,7 +511,16 @@ export const el: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Ημερομηνία και ώρα',
   'compose.scheduleFuture': 'Επιλέξτε μελλοντική ημερομηνία και ώρα',
   'compose.scheduled': 'Η αποστολή προγραμματίστηκε',
+  'compose.sendAfterMerge':
+    'Ο οργανισμός συγχωνεύεται αυτή τη στιγμή. Η αποστολή έχει ζητηθεί και το μήνυμα θα σταλεί όταν ολοκληρωθεί η συγχώνευση. Αυτή η συσκευή θα συνεχίσει να προσπαθεί όσο έχετε ανοιχτή την αλληλογραφία σας.',
+  'compose.scheduleAfterMerge':
+    'Ο οργανισμός συγχωνεύεται αυτή τη στιγμή. Η αποστολή έχει ζητηθεί για εκείνη την ώρα και θα προγραμματιστεί όταν ολοκληρωθεί η συγχώνευση. Αυτή η συσκευή θα συνεχίσει να προσπαθεί όσο έχετε ανοιχτή την αλληλογραφία σας.',
   'compose.scheduleFailed': 'Δεν ήταν δυνατός ο προγραμματισμός της αποστολής',
+  'compose.sendUnconfirmed': 'Δεν ήταν δυνατή η επιβεβαίωση της αποστολής',
+  'compose.sendUnconfirmedBody':
+    'Το μήνυμα μπορεί να έχει ήδη σταλεί. Αν δοκιμάσετε ξανά, δεν θα σταλεί δύο φορές.',
+  'compose.scheduleUnconfirmedBody':
+    'Η αποστολή μπορεί να έχει ήδη προγραμματιστεί. Αν δοκιμάσετε ξανά, δεν θα προγραμματιστεί δύο φορές.',
   'editor.toolbar': 'Μορφοποίηση μηνύματος',
   'editor.rule': 'Οριζόντια γραμμή',
   'editor.image': 'Εισαγωγή εικόνας',
@@ -598,6 +622,11 @@ export const el: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Αυτός ο φάκελος είναι άδειος.',
   'drive.loadMoreFailed': 'Δεν ήταν δυνατή η φόρτωση περισσότερων αρχείων.',
   'drive.footer': 'Επιλέξτε ένα αρχείο για να το επισυνάψετε ως σύνδεσμο προς το Sytue Drive.',
+  'drive.footerVault': 'Επιλέξτε ένα αρχείο για επισύναψη. Αποκρυπτογραφείται σε αυτή τη συσκευή.',
+  'drive.vaultSignIn':
+    'Συνδεθείτε ξανά στο Sytue ID για να ξεκλειδώσετε το κρυπτογραφημένο σας Drive.',
+  'drive.vaultPending':
+    'Το Drive σας μεταφέρεται ακόμη σε κρυπτογράφηση από άκρο σε άκρο. Ανοίξτε το στο Sytue Drive για να ολοκληρωθεί.',
   'scheduled.title': 'Προγραμματισμένες αποστολές',
   'scheduled.loading': 'Φόρτωση προγραμματισμένων αποστολών',
   'scheduled.loadError': 'Δεν ήταν δυνατή η φόρτωση των προγραμματισμένων αποστολών.',
@@ -611,6 +640,42 @@ export const el: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Είναι αργά για ακύρωση· το μήνυμα έχει ήδη σταλεί',
   'scheduled.timeUpdated': 'Η ώρα ενημερώθηκε',
   'scheduled.rescheduleGone': 'Είναι αργά για αλλαγή ώρας· το μήνυμα έχει ήδη σταλεί',
+  'scheduled.skippedTitle': 'Δεν θα σταλούν',
+  'scheduled.skippedTraspaso':
+    'Δεν στάλθηκε: ακυρώθηκε κατά τη μεταφορά του ταχυδρομείου σας στο θησαυροφυλάκιο ή κατά το άδειασμά του. Αν χρειάζεται ακόμη, γράψτε το ξανά.',
+  'scheduled.skippedDudoso': 'Ίσως έχει σταλεί. Ελέγξτε τα απεσταλμένα πριν το γράψετε ξανά.',
+  'scheduled.skippedCancelando':
+    'Ακυρώνεται: δεν στέλνεται από εδώ και θα ακυρωθεί μόλις απαντήσει ο διακομιστής αποστολής.',
+  'scheduled.skippedNoVale': 'Δεν μπορεί να σταλεί από εδώ.',
+  'scheduled.skippedSalio':
+    'Στάλθηκε πριν προλάβει να ακυρωθεί. Δεν χρειάζεται να το γράψετε ξανά.',
+  'scheduled.skippedDiscard': 'Αφαίρεση από τη λίστα',
+  'scheduled.skippedDiscardError':
+    'Η αφαίρεση από τη λίστα δεν ήταν δυνατή. Δοκιμάστε ξανά αργότερα.',
+  'scheduled.skippedNotice': 'Υπάρχουν αποστολές προς έλεγχο στις Προγραμματισμένες αποστολές.',
+  'scheduled.skippedView': 'Προβολή',
+  'scheduled.retainedTitle': 'Από τον διακομιστή, χωρίς αποστολή',
+  'scheduled.retainedBody':
+    'Ήταν στην ουρά του διακομιστή όταν το ταχυδρομείο σας μεταφέρθηκε στο θησαυροφυλάκιο, και δεν στέλνονται μόνα τους.',
+  'scheduled.retainedSend': 'Αποστολή',
+  'scheduled.retainedConfirmNow': 'Θα σταλεί τώρα.',
+  'scheduled.retainedConfirmAt': 'Θα σταλεί στις {date}.',
+  'scheduled.retainedQueued': 'Έγινε: θα σταλεί την προγραμματισμένη ώρα.',
+  'scheduled.retainedAlready':
+    'Η αποστολή του έχει ήδη ζητηθεί, από εδώ ή από άλλη συσκευή, και δεν μπορεί να ζητηθεί ξανά.',
+  'scheduled.retainedError': 'Δεν ήταν δυνατή η αποστολή. Δοκιμάστε ξανά αργότερα.',
+  'scheduled.retainedNoLlego':
+    'Δεν παραδόθηκε, παρόλο που βρίσκεται στα απεσταλμένα, και δεν θα επιχειρηθεί ξανά. Αν χρειάζεται ακόμη, γράψτε το ξανά.',
+  'scheduled.retainedDudoso':
+    'Δεν είναι γνωστό αν παραδόθηκε: το ότι βρίσκεται στα απεσταλμένα δεν σημαίνει ότι στάλθηκε. Αν χρειάζεται, ρωτήστε πριν το γράψετε ξανά.',
+  'scheduled.retainedDiscardStarted':
+    'Η αποστολή του έχει ήδη ζητηθεί, γι’ αυτό δεν μπορεί να αφαιρεθεί. Αν βρίσκεται ακόμη στη λίστα παραπάνω, ακυρώστε το εκεί.',
+  'scheduled.retainedPending':
+    'Η αποστολή έχει ζητηθεί, αλλά δεν έχει επιβεβαιωθεί ακόμη. Αυτή η συσκευή θα συνεχίσει να προσπαθεί όσο έχετε ανοιχτή την αλληλογραφία σας. Θα το δείτε στη λίστα παραπάνω, όπου μπορείτε να το ακυρώσετε.',
+  'scheduled.retainedRemoved':
+    'Αφαιρέθηκε ή ακυρώθηκε από άλλη συσκευή και δεν θα σταλεί. Αν χρειάζεται ακόμη, γράψτε το ξανά.',
+  'scheduled.retainedRemovedDraft':
+    'Αφαιρέθηκε ή ακυρώθηκε από άλλη συσκευή και δεν θα σταλεί. Βρίσκεται στα Πρόχειρα, αν το χρειάζεστε ακόμη.',
   'labels.title': 'Ετικέτες',
   'labels.whatTitle': 'Τι είναι μια ετικέτα',
   'labels.whatBody':

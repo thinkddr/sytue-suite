@@ -403,10 +403,18 @@ public final class WidgetSnapshot {
     }
 
     /**
+     * Las horas en que cambia el saludo de One (hub.MomentoDelDia): «Buenos días» desde las
+     * 5, «Buenas tardes» desde las 12 y «Buenas noches» desde las 20 hasta las 5.
+     */
+    static final int[] FRANJAS_DEL_SALUDO = {5, 12, 20};
+
+    /**
      * Cuándo hay que volver a pintar aunque nadie publique: la caducidad, el próximo evento
-     * que deja de valer y la medianoche local (la rejilla y el «hoy» cambian). Sin
-     * snapshot, solo la medianoche: la rejilla de Calendar se pinta igual. Los segundos
-     * después de la medianoche dan margen a un reloj que llega justo.
+     * que deja de valer y la medianoche local (la rejilla y el «hoy» cambian). En Calendar
+     * y en One, también el INICIO de cada evento con hora (pasa a «Ahora» y el siguiente es
+     * otro); en One, además, su final (se apaga, no desaparece) y el próximo cambio de
+     * saludo. Sin snapshot, solo la medianoche: la rejilla de Calendar se pinta igual. Los
+     * segundos después de la medianoche dan margen a un reloj que llega justo.
      */
     public static long proximoRepintado(WidgetSnapshot snapshot, long now, TimeZone zona) {
         Calendar manana = Calendar.getInstance(zona, Locale.ROOT);
@@ -427,16 +435,55 @@ public final class WidgetSnapshot {
         if (snapshot.soloConLaApp && snapshot.updatedAt + FRESCO > now) {
             proximo = Math.min(proximo, snapshot.updatedAt + FRESCO);
         }
-        if ("calendar".equals(snapshot.product)) {
+        boolean calendario = "calendar".equals(snapshot.product);
+        boolean one = "one".equals(snapshot.product);
+        if (calendario || one) {
             for (Item item : snapshot.items) {
-                long cambio = item.allDay ? finDeDiaCompleto(item, zona)
-                        : item.endAt > now ? item.endAt : item.startAt >= now ? item.startAt + 1 : 0;
-                if (cambio > now) {
-                    proximo = Math.min(proximo, cambio);
+                if (calendario) {
+                    long cambio = item.allDay ? finDeDiaCompleto(item, zona)
+                            : item.endAt > now ? item.endAt : item.startAt >= now ? item.startAt + 1 : 0;
+                    if (cambio > now) {
+                        proximo = Math.min(proximo, cambio);
+                    }
+                }
+                if (item.allDay) {
+                    continue;
+                }
+                if (item.startAt > now) {
+                    proximo = Math.min(proximo, item.startAt);
+                }
+                if (one && item.endAt > now) {
+                    proximo = Math.min(proximo, item.endAt);
                 }
             }
         }
+        if (one) {
+            proximo = Math.min(proximo, proximaFranja(now, zona));
+        }
         return proximo;
+    }
+
+    /**
+     * El próximo cambio de saludo de One (FRANJAS_DEL_SALUDO), a la hora en punto: si el
+     * repintado llegara antes, el saludo sería aún el de antes y esto pediría otro.
+     */
+    private static long proximaFranja(long now, TimeZone zona) {
+        Calendar dia = Calendar.getInstance(zona, Locale.ROOT);
+        dia.setTimeInMillis(now * 1000L);
+        dia.set(Calendar.MINUTE, 0);
+        dia.set(Calendar.SECOND, 0);
+        dia.set(Calendar.MILLISECOND, 0);
+        while (true) {
+            for (int hora : FRANJAS_DEL_SALUDO) {
+                dia.set(Calendar.HOUR_OF_DAY, hora);
+                long cambio = dia.getTimeInMillis() / 1000L;
+                if (cambio > now) {
+                    return cambio;
+                }
+            }
+            // Pasadas las 20 h, la de las 5 de mañana.
+            dia.add(Calendar.DAY_OF_MONTH, 1);
+        }
     }
 
     /** Qué hacer con un widget ya puesto según el dispositivo y su anfitrión (Widgets.java). */

@@ -534,6 +534,7 @@ export const pt: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Uma secção que abre e fecha',
   'editor.tableDesc': 'Linhas e colunas',
   'editor.columnsDesc': 'Distribua o conteúdo em colunas',
+  'editor.removeColumns': 'Remover colunas',
   'editor.hrDesc': 'Separe secções com uma linha',
   'editor.statusDesc': 'Uma etiqueta de cor para o estado',
   'editor.dateDesc': 'Uma data escolhida no calendário',
@@ -610,4 +611,20 @@ export const pt: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Pendente',
   'noteInfo.task.done': 'Feita',
   'noteInfo.task.cancelled': 'Cancelada',
+  'pinned.emptyHint':
+    'Fixe uma nota a partir do respetivo menu e ela aparecerá aqui, seja de que bloco for.',
+  'archive.emptyHint':
+    'Arquive um bloco a partir do respetivo menu para o retirar da barra lateral sem o eliminar.',
+  'trash.emptyHint':
+    'As notas eliminadas aguardam aqui: pode restaurá-las ou eliminá-las definitivamente.',
+  'tasks.emptyHint': 'As tarefas que escrever em qualquer bloco ou dia aparecem aqui.',
+  'tasks.overdue': 'Em atraso',
+  'tasks.filter': 'Filtrar tarefas',
+  'tasks.noMatches': 'Nenhuma tarefa corresponde ao filtro',
+  'task.toToday': 'Passar para hoje',
+  'task.movedToday': 'Passada para hoje',
+  'shortcuts.moveNote': 'Mover a nota selecionada',
+  'shortcuts.deselect': 'Anular a seleção',
+  'shortcuts.group.notes': 'Notas',
+  'shortcuts.group.daily': 'Diário',
 };

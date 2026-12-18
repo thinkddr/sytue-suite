@@ -21,8 +21,11 @@
 package pdf
 
 import (
+	"bytes"
+	"compress/zlib"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -317,6 +320,7 @@ func PrepararArchivoPDF(doc *PDFDoc, opts OpcionesArchivo) ([]byte, error) {
 	// adjuntos que no son PDF/A, capas en la parte 1): aquí se conserva solo la
 	// lista de abajo, no el catálogo entero.
 	e.sinCatalogo = true
+	e.filtrosDeArchivo = true
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
@@ -449,4 +453,63 @@ func xmpPDFA(dec declaracionPDFA, opts OpcionesArchivo) string {
 	b.WriteString(strings.Repeat(strings.Repeat(" ", 99)+"\n", 4))
 	b.WriteString(`<?xpacket end="w"?>`)
 	return b.String()
+}
+
+// filtroSinArchivo dice si PDF/A prohíbe el filtro: LZWDecode expresamente, y todo lo
+// que no está en la Tabla 6 de ISO 32000-1, como BrotliDecode (ISO 19005-2 §6.1.7.2).
+func filtroSinArchivo(f pdfName) bool {
+	f = filtroCanonico(f)
+	if f == "LZWDecode" || f == "LZW" {
+		return true
+	}
+	_, normativo := filtrosConocidos[strings.ToLower(string(f))]
+	return !normativo || f == "BrotliDecode"
+}
+
+// filtrosParaArchivo rehace un flujo con un filtro que PDF/A no admite: lo deshace
+// hasta su filtro de imagen, si lo tiene, y lo vuelve a comprimir con FlateDecode
+// delante. Lo que viene detrás (un DCT, un CCITT) viaja como estaba, con sus
+// parámetros. Copiarlo tal cual declaraba PDF/A un fichero que no lo es; si no se
+// puede deshacer, el archivo falla en vez de mentir.
+func (e *PDFEnsamblador) filtrosParaArchivo(doc *PDFDoc, st *pdfStream, dict pdfDict, datos []byte) []byte {
+	filtros := doc.listaDeNombres(st.Dict["Filter"])
+	if !slices.ContainsFunc(filtros, filtroSinArchivo) {
+		return datos
+	}
+	claro, terminal, err := doc.datosDeFlujoHasta(st)
+	if err != nil {
+		if e.fallo == nil {
+			e.fallo = fmt.Errorf("pdf: un flujo con un filtro que PDF/A no admite no se puede rehacer: %w", err)
+		}
+		return datos
+	}
+	var z bytes.Buffer
+	zw, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
+	_, _ = zw.Write(claro)
+	_ = zw.Close()
+
+	delete(dict, "DP")
+	delete(dict, "DecodeParms")
+	dict["Filter"] = pdfName("FlateDecode")
+	if terminal == "" {
+		return z.Bytes()
+	}
+	i := slices.IndexFunc(filtros, func(f pdfName) bool { return filtroCanonico(f) == terminal })
+	nombres := pdfArray{pdfName("FlateDecode")}
+	parms := pdfArray{pdfNull{}}
+	conParms := false
+	for j := i; j < len(filtros); j++ {
+		nombres = append(nombres, filtroCanonico(filtros[j]))
+		if p := doc.parmsDeFiltro(st, j); p != nil {
+			parms = append(parms, e.copiarValor(doc, p))
+			conParms = true
+		} else {
+			parms = append(parms, pdfNull{})
+		}
+	}
+	dict["Filter"] = nombres
+	if conParms {
+		dict["DecodeParms"] = parms
+	}
+	return z.Bytes()
 }

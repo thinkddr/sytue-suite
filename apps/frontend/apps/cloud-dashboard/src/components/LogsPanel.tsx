@@ -29,6 +29,7 @@ import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { appendCapped, runtimeLine, takeLines } from '../lib/logstream.js';
 import { r } from '../lib/rutas.js';
+import { codigoDelBff } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
 import { contiene, rangos } from '@sytue/i18n';
 
@@ -198,7 +199,7 @@ function LiveLogs({
         if (!res.ok || !res.body) {
           const code = await res
             .json()
-            .then((b: { error?: string }) => b.error ?? 'backend_error')
+            .then(codigoDelBff)
             .catch(() => 'backend_error');
           if (!cancelled) {
             setFailure({ status: res.status, code });
@@ -529,7 +530,7 @@ export default function LogsPanel({
             placeholder={t('logs.search')}
             aria-label={t('logs.search')}
             leadingIcon={<Icon name="search" size={16} />}
-            class="w-72"
+            class="w-full sm:w-72"
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
           {/* Descarga lo MISMO que se está viendo (el filtro viaja en la URL), no

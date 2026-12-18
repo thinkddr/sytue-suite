@@ -256,7 +256,7 @@ export function PanelCapas({
   return (
     <div role="tree" aria-label="Capas" class="flex h-full flex-col overflow-y-auto p-2">
       <div class="mb-2 flex items-center justify-between px-2 pt-1">
-        <span class="text-text-muted text-[11px] font-semibold tracking-wider uppercase">
+        <span class="text-text-muted text-xs font-semibold">
           Capas de {paginaActiva?.title?.es || paginaActiva?.id}
         </span>
       </div>

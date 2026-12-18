@@ -14,6 +14,7 @@
  * Astro); el BFF traduce a PATCH contra el servicio. El token NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -27,7 +28,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/team-drives');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'list_failed' }, res.status >= 500 ? 502 : res.status);
   return json(await res.json());
 };
@@ -50,7 +51,7 @@ export const POST: APIRoute = async (ctx) => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name }),
     });
-    if (!res) return json({ error: 'unauthenticated' }, 401);
+    if (!res) return respuestaSinSesion();
     if (!res.ok) return json({ error: 'create_failed' }, res.status >= 500 ? 502 : res.status);
     return json(await res.json(), 201);
   }
@@ -66,7 +67,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'update_failed' }, res.status >= 500 ? 502 : res.status);
   return json(await res.json());
 };

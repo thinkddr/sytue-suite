@@ -522,4 +522,11 @@ export const nl: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopiëren is mislukt. Selecteer de tekst en kopieer hem zelf.',
   'availability.textHeader': 'Mijn beschikbaarheid ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Alleen deze agenda tonen',
+  'nav.showAll': "Alle agenda's tonen",
+  'popover.repeatsCustom': 'Herhaalt volgens een aangepast schema',
+  'popover.copyDetails': 'Details kopiëren',
+  'popover.detailsCopied': 'Details gekopieerd',
+  'popover.copyFailed': 'De details konden niet worden gekopieerd.',
+  'popover.emailGuests': 'De gasten mailen',
 };

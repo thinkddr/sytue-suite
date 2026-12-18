@@ -191,7 +191,7 @@ export function Catalogo({
           <Input
             type="search"
             value={busqueda}
-            class="w-64 max-w-full"
+            class="w-full sm:w-64"
             leadingIcon={<Icon name="search" size={16} />}
             placeholder={t('store.products_search')}
             aria-label={t('store.products_search')}
@@ -199,7 +199,7 @@ export function Catalogo({
           />
           <Select
             value={filtro}
-            class="w-52"
+            class="w-full sm:w-52"
             aria-label={t('store.products_filter')}
             onChange={(e) => setFiltro(e.currentTarget.value as FiltroCatalogo)}
           >

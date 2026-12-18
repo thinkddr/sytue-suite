@@ -107,9 +107,12 @@ func (r Red) marcar(ctx context.Context, s Servidor) (net.Conn, error) {
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
-	// La conexión muere con el contexto: cancelar la sincronización la corta.
-	parar := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	conn = &conexionParable{Conn: conn, parar: parar}
+	// La conexión muere con el contexto: cancelar la sincronización la corta. Con su
+	// propia copia: leer `conn` desde AfterFunc mientras la línea de abajo la reasigna
+	// era una carrera (la vio -race en ci-desktop de v4.0.11).
+	raw := conn
+	parar := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	conn = &conexionParable{Conn: raw, parar: parar}
 	if s.Seguridad != SeguridadTLS {
 		return conn, nil
 	}

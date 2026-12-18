@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,19 @@ type purgaStore struct {
 	storeAPI
 	pend     []store.ProjectToPurge
 	marcados []uuid.UUID
+	// purgados son los slugs de organizaciones purgadas con imágenes; libres, los
+	// que se marcaron sin ellas.
+	purgados []string
+	libres   []string
+}
+
+func (p *purgaStore) SlugsPurgadosConImagenes(context.Context, int) ([]string, error) {
+	return p.purgados, nil
+}
+
+func (p *purgaStore) MarcarImagenesDeSlugPurgadoBorradas(_ context.Context, slug string) error {
+	p.libres = append(p.libres, slug)
+	return nil
 }
 
 func (p *purgaStore) ListProjectsToPurge(context.Context, int) ([]store.ProjectToPurge, error) {
@@ -119,5 +133,30 @@ func TestPurgaDeProyectosBorrados(t *testing.T) {
 	c = &Controller{store: st, purgeRepo: func(context.Context, string) error { return errors.New("405") }}
 	if err := c.reconcilePurge(context.Background()); err == nil || len(st.marcados) != 0 {
 		t.Fatalf("un registry que no borra no puede liberar el slug: err=%v marcados=%v", err, st.marcados)
+	}
+}
+
+// Los proyectos de una organización purgada entera ya no tienen fila: sus slugs
+// esperan aparte, retenidos, y el controlador les borra las imágenes como a las de
+// un proyecto borrado. Si el registry no borra, el slug no se marca y sigue
+// retenido. Visto en rojo sin purgarImagenesDeSlugsPurgados en reconcilePurge.
+func TestPurgaDeImagenesDeOrganizacionesPurgadas(t *testing.T) {
+	st := &purgaStore{purgados: []string{"web-de-ana", "api-de-ana"}}
+	var purgados []string
+	c := &Controller{store: st, purgeRepo: func(_ context.Context, slug string) error {
+		purgados = append(purgados, slug)
+		return nil
+	}}
+	if err := c.reconcilePurge(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(purgados, st.purgados) || !slices.Equal(st.libres, st.purgados) {
+		t.Fatalf("purgados=%v marcados=%v", purgados, st.libres)
+	}
+
+	st = &purgaStore{purgados: []string{"web-de-ana"}}
+	c = &Controller{store: st, purgeRepo: func(context.Context, string) error { return errors.New("405") }}
+	if err := c.reconcilePurge(context.Background()); err == nil || len(st.libres) != 0 {
+		t.Fatalf("un registry que no borra no puede soltar el slug: err=%v marcados=%v", err, st.libres)
 	}
 }

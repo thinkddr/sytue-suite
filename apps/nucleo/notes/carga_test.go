@@ -7,71 +7,190 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen/cargaprueba"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes"
 )
 
 // # Prueba de carga del almacén: Notepads (PLAN-EDICION-LOCAL §5.6, R-MEDIR)
 //
 // 5.000 notas en 50 cuadernos, escritas con el repositorio de la edición conectada
-// (NewLocal, como `cmd-local/notes`) sobre el puerto real en disco: apertura en frío en
-// un proceso nuevo (preparar el motor y la primera pantalla: los cuadernos y las notas
-// del primero), su memoria, y guardar una nota. Las cifras están en SYTUE-OFFICE.md
-// («Pendiente → Compactar el almacén»):
+// (NewLocal) sobre el puerto real en disco, y medidas en los dos sitios donde las abre
+// `cmd-local/notes`:
+//
+//   - «motor»: el almacén de registros, de donde migra Notepads y lo que siguen abriendo
+//     las instalaciones que aún no lo han hecho.
+//   - «sqlite»: los cuadernos SQLite (`local/cuadernos`, plan B de §5.6), lo de hoy. Se
+//     mide también pasar a ellos el almacén, que es lo que espera la persona la primera
+//     vez que abre Notepads (con la barra de avance).
+//
+// En los dos: apertura en frío en un proceso nuevo (preparar y la primera pantalla: los
+// cuadernos y las notas del primero), su memoria, guardar una nota, abrir otro cuaderno y
+// buscar. Las cifras están en SYTUE-OFFICE.md («Notepads sobre SQLite» y «Pendiente →
+// Compactar el almacén»):
 //
 //	SYTUE_CARGA=1 go test -tags goolm -run 'CargaNotas' -v -timeout 0 ./notes/
 
 const sujetoCarga = "instalacion-carga"
 
-// TestCargaNotas mide 5.000 notas en 50 cuadernos.
+// palabrasDeNotas son lo que se busca: palabras de las notas de la carga (frases).
+var palabrasDeNotas = []string{"fontanero", "presupuesto", "harina", "capítulo", "estación", "tutoría", "plantilla", "dentista"}
+
+// TestCargaNotas mide 5.000 notas en 50 cuadernos, en el motor y en SQLite.
 func TestCargaNotas(t *testing.T) {
-	if dir, hija := cargaprueba.Hija(); hija {
-		cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return abrirNotasMidiendo(dir, r) })
+	if _, hija := cargaprueba.Hija(); hija {
+		// El proceso de una apertura en frío: solo corre la subprueba que lo pidió.
+		t.Run("motor", func(t *testing.T) { responderEnFrio(t, abrirNotasMidiendo) })
+		t.Run("sqlite", func(t *testing.T) { responderEnFrio(t, abrirCuadernosMidiendo) })
 		return
 	}
 	cargaprueba.Activa(t)
 	dir := plantillaNotas(t)
+	t.Run("motor", func(t *testing.T) { cargaDelMotor(t, dir) })
+	t.Run("sqlite", func(t *testing.T) { cargaDeLosCuadernos(t, dir) })
+}
+
+// responderEnFrio es la parte del proceso hijo de cargaprueba.EnFrio: abrir la carga
+// de su carpeta con abrir y contestar lo medido.
+func responderEnFrio(t *testing.T, abrir func(dir string, r *cargaprueba.Reloj) (func(), error)) {
+	dir, _ := cargaprueba.Hija()
+	cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return abrir(dir, r) })
+}
+
+// cargaDelMotor mide la carga dir en el almacén de registros.
+func cargaDelMotor(t *testing.T, dir string) {
+	const carga = "5.000 notas, 50 cuadernos"
 	veces := cargaprueba.Veces()
 	frio := cargaprueba.EnFrio(t, dir, veces)
+
+	// Lo demás, sobre una copia y con la app ya abierta en un cuaderno.
+	copia := cargaprueba.Copia(t, dir)
+	repo, cerrar := abrirNotasEn(t, copia)
+	defer cerrar()
+	filas := filasDeNotas(t, carga, "motor", frio, repo, veces)
+	// Guardar una nota sincroniza seis escrituras: cuatro del diario de mutaciones del
+	// motor y dos del diario del almacén (contadas con strace el 2026-12-05).
+	cargaprueba.Informar(t, append(filas,
+		cargaprueba.Fila{Carga: carga, Medida: "· sincronizar una escritura en el disco (guardar hace seis)", Valor: sincronizarUna(t, copia, veces).String()},
+	)...)
+}
+
+// sincronizarUna es lo que es del disco al guardar: lo que tarda en sincronizarse una
+// escritura en el mismo disco que la carga dir.
+func sincronizarUna(t *testing.T, dir string, veces int) cargaprueba.Serie {
+	t.Helper()
+	sinc, err := os.CreateTemp(filepath.Dir(dir), "sincronizar-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sinc.Close() }()
+	return cargaprueba.Repetir(t, 4*veces, nil, func(int) error {
+		if _, err := sinc.Write(make([]byte, 512)); err != nil {
+			return err
+		}
+		return sinc.Sync()
+	})
+}
+
+// cargaDeLosCuadernos mide la carga dir en los cuadernos SQLite: primero pasarla a
+// ellos, en disco y desde una copia nueva del almacén cada vez (copiar no se mide), y
+// después lo mismo que en el motor.
+func cargaDeLosCuadernos(t *testing.T, antes string) {
+	const carga = "5.000 notas, 50 cuadernos (SQLite)"
+	veces := cargaprueba.Veces()
+	var dir string
+	migrar := cargaprueba.Repetir(t, veces, func(int) {
+		if dir != "" {
+			if err := os.RemoveAll(filepath.Dir(dir)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir = cargaprueba.Copia(t, antes)
+	}, func(int) error {
+		x, err := cuadernos.Abrir(context.Background(), dir, sujetoCarga)
+		if err != nil {
+			return err
+		}
+		return x.Cerrar()
+	})
+	frio := cargaprueba.EnFrio(t, dir, veces)
+
+	copia := cargaprueba.Copia(t, dir)
+	repo, err := cuadernos.AbrirRepositorio(t.Context(), copia, sujetoCarga, cuadernos.Opciones{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	migrada := cargaprueba.Fila{Carga: carga, Medida: "pasar el almacén a los cuadernos (la primera vez)", Valor: migrar.String()}
+	filas := append([]cargaprueba.Fila{migrada}, filasDeNotas(t, carga, "base", frio, repo, veces)...)
+	// Guardar una nota sincroniza una escritura, la del diario WAL (contadas con strace el
+	// 2026-12-06: cincuenta guardados, cincuenta más); vaciarlo después, una vez para
+	// varias, no se espera.
+	cargaprueba.Informar(t, append(filas,
+		cargaprueba.Fila{Carga: carga, Medida: "· sincronizar una escritura en el disco (guardar hace una)", Valor: sincronizarUna(t, copia, veces).String()},
+	)...)
+}
+
+// filasDeNotas son las filas del informe de una carga: la apertura en frío (frio, con
+// «preparar» y «primera pantalla»: preparar es abrir lo de base, el motor o la base
+// SQLite) y, con repo ya abierto en el primer cuaderno, buscar la primera vez, guardar
+// una nota distinta cada vez, abrir otro cuaderno y buscar.
+func filasDeNotas(t *testing.T, carga, base string, frio []cargaprueba.Medidas, repo *notes.Repository, veces int) []cargaprueba.Fila {
+	t.Helper()
 	abrir := cargaprueba.Suma(frio, "preparar", "primera pantalla")
 	heap := cargaprueba.Memoria(frio, func(m cargaprueba.Medidas) uint64 { return m.HeapInuse })
 	rss := cargaprueba.Memoria(frio, func(m cargaprueba.Medidas) uint64 { return m.PicoRSS })
-
-	// Guardar: sobre una copia, con la app ya abierta en un cuaderno, cambiar el texto de
-	// una nota distinta cada vez.
 	ctx := t.Context()
-	repo, cerrar := abrirNotasEn(t, cargaprueba.Copia(t, dir))
-	defer cerrar()
-	cuadernos, err := repo.ListNotebooks(ctx)
-	if err != nil || len(cuadernos) != 50 {
-		t.Fatal(len(cuadernos), err)
+	libros, err := repo.ListNotebooks(ctx)
+	if err != nil || len(libros) != 50 {
+		t.Fatal(len(libros), err)
 	}
-	lista, err := repo.ListNotes(ctx, cuadernos[0].ID)
+	lista, err := repo.ListNotes(ctx, libros[0].ID)
 	if err != nil || len(lista) != 100 {
 		t.Fatal(len(lista), err)
 	}
+	// Buscar la primera vez con la app abierta: en los cuadernos es la que saca lo
+	// buscable de cada nota (paraBuscar); las siguientes ya lo tienen.
+	buscar := func(i int) error {
+		hits, err := repo.Search(ctx, palabrasDeNotas[i%len(palabrasDeNotas)], 50, false)
+		if err == nil && len(hits) == 0 {
+			err = fmt.Errorf("«%s» no encuentra nada", palabrasDeNotas[i%len(palabrasDeNotas)])
+		}
+		return err
+	}
+	primera := cargaprueba.Repetir(t, 1, nil, buscar)
 	guardar := cargaprueba.Repetir(t, 4*veces, nil, func(i int) error {
 		n := lista[i%len(lista)]
 		_, err := repo.UpdateNote(ctx, n.ID, n.NotebookID, api.NoteInput{Kind: n.Kind, Title: n.Title, Content: n.Content + fmt.Sprintf("<p>Cambio %d.</p>", i)})
 		return err
 	})
 	listar := cargaprueba.Repetir(t, 4*veces, nil, func(i int) error {
-		_, err := repo.ListNotes(ctx, cuadernos[i%len(cuadernos)].ID)
+		_, err := repo.ListNotes(ctx, libros[i%len(libros)].ID)
 		return err
 	})
-	cargaprueba.Informar(t,
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "abrir en frío (motor + primera pantalla)", Valor: abrir.String(), Umbral: "< 1,5 s", Cumple: abrir.Mediana() < 1500},
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "· preparar el motor", Valor: cargaprueba.Tiempo(frio, "preparar").String()},
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "· primera pantalla", Valor: cargaprueba.Tiempo(frio, "primera pantalla").String()},
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "memoria: montón en uso / pico RSS", Valor: cargaprueba.MiB(heap) + " / " + cargaprueba.MiB(rss)},
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "guardar una nota", Valor: guardar.String(), Umbral: "< 50 ms", Cumple: guardar.Mediana() < 50},
-		cargaprueba.Fila{Carga: "5.000 notas, 50 cuadernos", Medida: "abrir otro cuaderno (listar sus notas)", Valor: listar.String()},
-	)
+	// Y después de guardar, que cambia las notas guardadas.
+	buscadas := cargaprueba.Repetir(t, 4*veces, nil, buscar)
+	preparar := "· preparar el motor"
+	if base != "motor" {
+		preparar = "· abrir la " + base
+	}
+	return []cargaprueba.Fila{
+		{Carga: carga, Medida: "abrir en frío (" + base + " + primera pantalla)", Valor: abrir.String(), Umbral: "< 1,5 s", Cumple: abrir.Mediana() < 1500},
+		{Carga: carga, Medida: preparar, Valor: cargaprueba.Tiempo(frio, "preparar").String()},
+		{Carga: carga, Medida: "· primera pantalla", Valor: cargaprueba.Tiempo(frio, "primera pantalla").String()},
+		{Carga: carga, Medida: "memoria: montón en uso / pico RSS", Valor: cargaprueba.MiB(heap) + " / " + cargaprueba.MiB(rss)},
+		{Carga: carga, Medida: "guardar una nota", Valor: guardar.String(), Umbral: "< 50 ms", Cumple: guardar.Mediana() < 50},
+		{Carga: carga, Medida: "abrir otro cuaderno (listar sus notas)", Valor: listar.String()},
+		{Carga: carga, Medida: "buscar", Valor: buscadas.String(), Umbral: "< 100 ms", Cumple: buscadas.Mediana() < 100},
+		{Carga: carga, Medida: "· la primera vez con la app abierta", Valor: primera.String()},
+	}
 }
 
 // plantillaNotas es la carga de 5.000 notas en 50 cuadernos.
@@ -104,22 +223,46 @@ func abrirNotasMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 		return nil, err
 	}
 	cerrar := func() { repo.Close(); rec.Cerrar() }
-	err = r.Medir("primera pantalla", func() error {
-		cuadernos, err := repo.ListNotebooks(ctx)
-		if err != nil {
-			return err
-		}
-		if len(cuadernos) == 0 {
-			return fmt.Errorf("sin cuadernos")
-		}
-		_, err = repo.ListNotes(ctx, cuadernos[0].ID)
-		return err
-	})
+	err = r.Medir("primera pantalla", func() error { return primeraPantalla(ctx, repo) })
 	if err != nil {
 		cerrar()
 		return nil, err
 	}
 	return cerrar, nil
+}
+
+// abrirCuadernosMidiendo es lo que hace hoy `cmd-local/notes` al arrancar, con la base ya
+// migrada, cronometrado: abrir los cuadernos y su repositorio, y la primera pantalla.
+func abrirCuadernosMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
+	ctx := context.Background()
+	var repo *notes.Repository
+	err := r.Medir("preparar", func() error {
+		var err error
+		repo, err = cuadernos.AbrirRepositorio(ctx, dir, sujetoCarga, cuadernos.Opciones{})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Medir("primera pantalla", func() error { return primeraPantalla(ctx, repo) }); err != nil {
+		repo.Close()
+		return nil, err
+	}
+	return repo.Close, nil
+}
+
+// primeraPantalla es lo que pide la pantalla de Notepads al abrirse: los cuadernos y las
+// notas del primero.
+func primeraPantalla(ctx context.Context, repo *notes.Repository) error {
+	libros, err := repo.ListNotebooks(ctx)
+	if err != nil {
+		return err
+	}
+	if len(libros) == 0 {
+		return fmt.Errorf("sin cuadernos")
+	}
+	_, err = repo.ListNotes(ctx, libros[0].ID)
+	return err
 }
 
 func abrirNotasEn(t *testing.T, dir string) (*notes.Repository, func()) {
@@ -141,9 +284,9 @@ func abrirNotasEn(t *testing.T, dir string) (*notes.Repository, func()) {
 	return repo, func() { repo.Close(); rec.Cerrar() }
 }
 
-// generarNotas escribe cuadernos × porCuaderno notas con el repositorio, como las
+// generarNotas escribe libros × porCuaderno notas con el repositorio, como las
 // escribiría la pantalla.
-func generarNotas(dir string, cuadernos, porCuaderno int) error {
+func generarNotas(dir string, libros, porCuaderno int) error {
 	ctx := context.Background()
 	rec, err := almacen.Abrir(ctx, dir, "notes", sujetoCarga)
 	if err != nil {
@@ -159,7 +302,7 @@ func generarNotas(dir string, cuadernos, porCuaderno int) error {
 		return err
 	}
 	r := rand.New(rand.NewPCG(2026, 5)) //nolint:gosec // G404: datos de prueba repetibles
-	for c := range cuadernos {
+	for c := range libros {
 		pos := c
 		nb, err := repo.CreateNotebook(ctx, api.NotebookInput{Title: fmt.Sprintf("%s %d", temas[c%len(temas)], c+1), Position: &pos})
 		if err != nil {

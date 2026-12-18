@@ -20,6 +20,7 @@ char *sytue_llavero_bundle(void);
 int sytue_llavero_existe(const char *cuenta, const char *grupo, int *existe);
 int sytue_llavero_mover(const char *cuenta, const char *origen, const char *destino);
 char *sytue_llavero_esquema(void);
+int sytue_llavero_tiene_esquema(const char *esquema);
 */
 import "C" //nolint:gocritic // CGO exige importar C por separado
 
@@ -127,6 +128,15 @@ func esquemaPrivadoApple() (string, error) {
 	}
 	defer C.free(unsafe.Pointer(value))
 	return C.GoString(value), nil
+}
+
+func tieneEsquemaPrivadoApple(esquema string) bool {
+	if esquema == "" {
+		return false
+	}
+	e := C.CString(esquema)
+	defer C.free(unsafe.Pointer(e))
+	return C.sytue_llavero_tiene_esquema(e) != 0
 }
 
 func moverDatosApple(cuenta, origen, destino string) error {

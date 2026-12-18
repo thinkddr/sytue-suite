@@ -583,4 +583,11 @@ export const fr: AppCatalog<typeof en> = {
     'Impossible de copier. Sélectionnez le texte et copiez-le manuellement.',
   'availability.textHeader': 'Mes disponibilités ({zone}) :',
   'availability.textLine': '{day} : {slots}',
+  'nav.showOnly': 'Afficher uniquement cet agenda',
+  'nav.showAll': 'Afficher tous les agendas',
+  'popover.repeatsCustom': 'Se répète selon un rythme personnalisé',
+  'popover.copyDetails': 'Copier les détails',
+  'popover.detailsCopied': 'Détails copiés',
+  'popover.copyFailed': 'Impossible de copier les détails.',
+  'popover.emailGuests': 'Écrire aux personnes invitées',
 };

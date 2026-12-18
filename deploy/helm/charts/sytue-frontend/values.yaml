@@ -216,6 +216,9 @@ apps:
     # `console.sytue.eu` fue su host antiguo y respondió 301 hasta el 2026-09-11.
     # Retirado: un 301 que nadie sigue es un nombre más que certificar, un
     # registro más que mantener y una superficie más que vigilar.
+    # Recibe SYTUE_ANALYTICS_API_URL para leer la traza de acceso de Analytics
+    # en la auditoría unificada; sin Analytics desplegado, esa fuente no se pide.
+    analytics: true
     enabled: true
   cloud-dashboard:
     subdomain: cloud
@@ -224,7 +227,7 @@ apps:
     path: /cloud
     clientId: sytue-cloud
     tlsSecret: tls-cloud-sytue-eu
-    # Unica app con seccion de analitica: recibe SYTUE_ANALYTICS_API_URL.
+    # Su seccion de analitica: recibe SYTUE_ANALYTICS_API_URL.
     analytics: true
     # Y la unica que habla con el control-plane del PaaS: recibe
     # SYTUE_CLOUD_API_URL. Sin ella el panel se queda en modo demostracion.
@@ -239,7 +242,8 @@ apps:
     tlsSecret: tls-mail-sytue-eu
     # Mail en la bóveda directa, como el resto de las apps (ADR 0087): las cuentas
     # nuevas abren en la bóveda, y a quien tiene el correo cifrado con Matrix se le
-    # ofrece vaciarlo y pasarlo a la bóveda. Sin esta variable, todo por Matrix.
+    # ofrece vaciarlo y pasarlo a la bóveda. Sin esta variable nadie más entra en la
+    # bóveda, pero quien ya tiene el correo en ella la sigue abriendo.
     env:
       SYTUE_MAIL_BOVEDA: activado
     enabled: true

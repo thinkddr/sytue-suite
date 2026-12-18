@@ -49,7 +49,7 @@ func TestElFondoDePresentarRespetaLaCabeceraNativa(t *testing.T) {
 func TestElFondoSolidoNoGastaUnaTexturaDelAltoDeLaPagina(t *testing.T) {
 	const retina, presupuesto = float32(3), float32(4096) // presupuesto del guardián, no límite atribuido a un dispositivo
 	f := NuevoFondoSuite(tema.Claro)
-	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro, tema.Claro} {
+	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro, tema.Translucido, tema.Claro} {
 		f.PonerVariante(v)
 		for _, alto := range []float32{32, 6000, 32} {
 			f.Resize(fyne.NewSize(8, alto))
@@ -87,95 +87,28 @@ func TestElFondoSolidoNoGastaUnaTexturaDelAltoDeLaPagina(t *testing.T) {
 	}
 }
 
-func TestElFondoSuiteInterpolaLosTresStopsEnSRGB(t *testing.T) {
-	// Colores inyectados: el guardián no compara contra colores calculados por el
-	// widget ni repite las tintas de branding en el código de producción.
-	c := tintasFondoSuite{
-		azul:  color.NRGBA{R: 10, G: 20, B: 30, A: 255},
-		medio: color.NRGBA{R: 110, G: 120, B: 130, A: 255},
-		menta: color.NRGBA{R: 210, G: 220, B: 230, A: 255},
-	}
-	g := geometriaDelFondoSuite(100, 100)
-	for _, caso := range []struct {
-		x, y float64
-		c    color.NRGBA
-	}{
-		{0, 0, color.NRGBA{R: 10, G: 20, B: 30, A: 255}},
-		{22, 22, color.NRGBA{R: 60, G: 70, B: 80, A: 255}},
-		{44, 44, color.NRGBA{R: 110, G: 120, B: 130, A: 255}},
-		{72, 72, color.NRGBA{R: 160, G: 170, B: 180, A: 255}},
-		{100, 100, color.NRGBA{R: 210, G: 220, B: 230, A: 255}},
-	} {
-		if got := g.color(caso.x, caso.y, c); got != caso.c {
-			t.Errorf("stop en (%g,%g): %v; quiero %v", caso.x, caso.y, got, caso.c)
-		}
-	}
-
-	// A 112°, el lado izquierdo cambia de tono al pasar de apaisado a vertical.
-	// Valores fijos, calculados fuera del pintor con azul10 → medio110 al 44%.
-	for _, caso := range []struct {
-		w, h float64
-		c    color.NRGBA
-	}{
-		{200, 100, color.NRGBA{R: 29, G: 39, B: 49, A: 255}},
-		{100, 200, color.NRGBA{R: 61, G: 71, B: 81, A: 255}},
-	} {
-		g = geometriaDelFondoSuite(caso.w, caso.h)
-		if got := g.color(0, caso.h/2, c); got != caso.c {
-			t.Errorf("fondo %g×%g, centro izquierdo: %v; quiero %v", caso.w, caso.h, got, caso.c)
-		}
-	}
-}
-
-func TestElFondoSuiteComponeLaElipseHastaEl38PorCiento(t *testing.T) {
-	base := color.NRGBA{R: 100, G: 100, B: 100, A: 255}
-	c := tintasFondoSuite{azul: base, medio: base, menta: base, calido: color.NRGBA{R: 200, A: 128}}
-	g := geometriaDelFondoSuite(100, 100)
-	for _, caso := range []struct {
-		x, y float64
-		c    color.NRGBA
-	}{
-		{88, 32, color.NRGBA{R: 150, G: 50, B: 50, A: 255}},
-		// La mitad del radio horizontal: rx=124,4508, radio38%=47,2913.
-		{64.354349, 32, color.NRGBA{R: 125, G: 75, B: 75, A: 255}},
-		{40.708698, 32, base},
-		{0, 0, base},
-	} {
-		if got := g.color(caso.x, caso.y, c); got != caso.c {
-			t.Errorf("elipse en (%g,%g): %v; quiero %v", caso.x, caso.y, got, caso.c)
-		}
-	}
-}
-
+// El lienzo es el `bg` del tema, plano, en las TRES apariencias: el traslúcido pintaba un
+// degradado con un foco de luz hasta el ADR 0092. Cambiar de apariencia conserva el
+// rectángulo —no se recrea nada— y solo le cambia el color.
 func TestElFondoSuiteConservaDimensionesYRefrescaLaApariencia(t *testing.T) {
 	f := NuevoFondoSuite(tema.Claro)
 	r := test.WidgetRenderer(f).(*fondoSuiteRenderer)
-	raster := r.raster
+	solido := r.solido
 	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro, tema.Translucido, tema.Claro} {
 		f.PonerVariante(v)
-		if r.v != v || r.raster != raster {
-			t.Fatalf("cambiar apariencia ha perdido la variante o el ráster: %v", r.v)
+		if r.v != v || r.solido != solido || len(r.Objects()) != 1 {
+			t.Fatalf("cambiar apariencia ha perdido la variante o el rectángulo: %v", r.v)
 		}
 		for _, tam := range []fyne.Size{fyne.NewSize(200, 100), fyne.NewSize(100, 200)} {
 			f.Resize(tam)
-			if raster.Size() != tam || f.MinSize() != (fyne.Size{}) {
-				t.Errorf("el fondo no llena %v o exige un mínimo: %v / %v", tam, raster.Size(), f.MinSize())
+			if solido.Size() != tam || f.MinSize() != (fyne.Size{}) {
+				t.Errorf("el fondo no llena %v o exige un mínimo: %v / %v", tam, solido.Size(), f.MinSize())
 			}
-			if v != tema.Translucido {
-				img := pintaA(t, 1, tam.Width, tam.Height, f)
-				quiero := tema.Color("bg", v)
-				for _, p := range [][2]int{{0, 0}, {int(tam.Width) - 1, int(tam.Height) - 1}} {
-					if got := color.NRGBAModel.Convert(img.At(p[0], p[1])); got != quiero {
-						t.Errorf("fondo sólido %v en %v: %v, quiero %v", v, p, got, quiero)
-					}
-				}
-			} else {
-				img := r.pintar(int(tam.Width), int(tam.Height))
-				if img.Bounds().Dx() != int(tam.Width) || img.Bounds().Dy() != int(tam.Height) {
-					t.Errorf("el raster pierde las dimensiones pedidas: %v", img.Bounds())
-				}
-				if img.At(0, 0) == img.At(int(tam.Width)-1, int(tam.Height)-1) {
-					t.Error("la apariencia translúcida sigue siendo un fondo plano")
+			img := pintaA(t, 1, tam.Width, tam.Height, f)
+			quiero := tema.Color("bg", v)
+			for _, p := range [][2]int{{0, 0}, {int(tam.Width) / 2, int(tam.Height) / 2}, {int(tam.Width) - 1, int(tam.Height) - 1}} {
+				if got := color.NRGBAModel.Convert(img.At(p[0], p[1])); got != quiero {
+					t.Errorf("fondo %v en %v: %v, quiero `bg` = %v", v, p, got, quiero)
 				}
 			}
 		}
@@ -183,11 +116,8 @@ func TestElFondoSuiteConservaDimensionesYRefrescaLaApariencia(t *testing.T) {
 	// También se admite editar la variante pública y después refrescar el widget.
 	f.Variante = tema.Oscuro
 	f.Refresh()
-	if r.v != tema.Oscuro || r.base != tema.Color("bg", tema.Oscuro) {
+	if r.v != tema.Oscuro || r.solido.FillColor != color.Color(tema.Color("bg", tema.Oscuro)) {
 		t.Error("Refresh no recoge la variante nueva")
-	}
-	if img := r.pintar(0, 0); !img.Bounds().Empty() {
-		t.Errorf("un lienzo vacío pinta %v", img.Bounds())
 	}
 }
 
@@ -212,26 +142,23 @@ func TestElArmazonUsaElFondoSuiteYLoConservaAlRepintar(t *testing.T) {
 	}
 }
 
-func TestElLienzoTraslucidoCoincideConChromium(t *testing.T) {
-	// Screenshot real de --workspace-canvas a320×240, DSF1, Chromium remoto
-	// 2026-10-04, con los colores de la paleta petróleo. Estas muestras no llaman al
-	// resolver ni a la interpolación.
-	r := test.WidgetRenderer(NuevoFondoSuite(tema.Translucido)).(*fondoSuiteRenderer)
-	img := r.pintar(320, 240)
-	for _, caso := range []struct {
-		x, y int
-		css  color.NRGBA
-	}{
-		{0, 0, color.NRGBA{R: 182, G: 216, B: 219, A: 255}},
-		{319, 0, color.NRGBA{R: 225, G: 231, B: 214, A: 255}},
-		{0, 239, color.NRGBA{R: 196, G: 223, B: 222, A: 255}},
-		{319, 239, color.NRGBA{R: 235, G: 232, B: 210, A: 255}},
-		{159, 119, color.NRGBA{R: 211, G: 227, B: 221, A: 255}},
-		{281, 76, color.NRGBA{R: 229, G: 223, B: 183, A: 255}},
-	} {
-		got := color.NRGBAModel.Convert(img.At(caso.x, caso.y)).(color.NRGBA)
-		if !cercaDe(got, caso.css, 1) {
-			t.Errorf("lienzo en (%d,%d)=%v; captura Chromium=%v", caso.x, caso.y, got, caso.css)
+// TestElLienzoTraslucidoEsPlano: las seis muestras son las de la captura de Chromium con
+// la que se comparaba el degradado (`--workspace-canvas` a 320×240, 2026-10-04): las cuatro
+// esquinas, el centro y el foco de luz cálida, que caía en (281,76). Desde el ADR 0092 la
+// web pinta ahí el `--sytue-bg` del traslúcido y nada más, y aquí también: #eff1f2 en
+// petróleo, un gris frío sin tinte. VISTO EN ROJO con el degradado: cada punto salía de
+// un tono distinto.
+func TestElLienzoTraslucidoEsPlano(t *testing.T) {
+	f := NuevoFondoSuite(tema.Translucido)
+	f.Resize(fyne.NewSize(320, 240))
+	img := pintaA(t, 1, 320, 240, f)
+	quiero := color.NRGBA{R: 0xef, G: 0xf1, B: 0xf2, A: 0xff}
+	if bg := tema.Color("bg", tema.Translucido); bg != quiero {
+		t.Fatalf("el `bg` del traslúcido es %v y la web declara #eff1f2", bg)
+	}
+	for _, p := range [][2]int{{0, 0}, {319, 0}, {0, 239}, {319, 239}, {159, 119}, {281, 76}} {
+		if got := color.NRGBAModel.Convert(img.At(p[0], p[1])).(color.NRGBA); got != quiero {
+			t.Errorf("lienzo en (%d,%d) = %v; la web pinta %v, plano", p[0], p[1], got, quiero)
 		}
 	}
 }

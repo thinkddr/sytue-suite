@@ -31,14 +31,17 @@ type Store struct {
 	// suiteDomain es el dominio del que cuelgan los subdominios de organización
 	// (sytue.eu ⇒ acme.sytue.eu), base de las direcciones de correo que se asignan
 	// al dar de alta. Lo fija SetSuiteDomain; vacío ⇒ no se reparten buzones.
-	suiteDomain              string
-	externalAccess           ExternalAccessGuard
+	suiteDomain    string
+	externalAccess ExternalAccessGuard
+	// revocaciones son las de Matrix que cada transacción de InTx mandó a Rooms,
+	// para compensarlas si no confirma (external_access.go).
+	revocaciones             *revocacionesEnCurso
 	callIdentity             callaccess.SubjectRevoker
 	callIdentityProofEnabled bool
 }
 
 // New construye un Store sobre el pool dado, sin cifrado de claves (dev).
-func New(db *pg.Pool) *Store { return &Store{db: db} }
+func New(db *pg.Pool) *Store { return nuevoStore(db, nil) }
 
 // WithDatabase retains the configured policy/cipher dependencies while binding
 // this operation's SQL to an owned physical session. It never mutates the server store.
@@ -46,7 +49,11 @@ func (s *Store) WithDatabase(db pg.Database) *Store { owned := *s; owned.db = db
 
 // NewWithCipher construye un Store con cifrado en reposo del material de claves.
 func NewWithCipher(db *pg.Pool, c *keycrypto.Cipher) *Store {
-	return &Store{db: db, keyCipher: c}
+	return nuevoStore(db, c)
+}
+
+func nuevoStore(db pg.Database, c *keycrypto.Cipher) *Store {
+	return &Store{db: db, keyCipher: c, revocaciones: &revocacionesEnCurso{}}
 }
 
 // DB devuelve el Querier del pool para operaciones fuera de transacción. Aplica el
@@ -58,8 +65,22 @@ func (s *Store) Healthz(ctx context.Context) error { return s.db.Healthz(ctx) }
 
 // InTx ejecuta fn dentro de una transacción; el Querier pasado es la tx. Si el
 // contexto declara un ámbito de RLS, se fija antes de la primera sentencia.
-func (s *Store) InTx(ctx context.Context, fn func(q pg.Querier) error) error {
+//
+// Si la transacción no confirma después de mandar a Rooms una revocación de
+// Matrix, la compensa al terminar (compensarRevocaciones).
+func (s *Store) InTx(ctx context.Context, fn func(q pg.Querier) error) (err error) {
+	var tx pgx.Tx
+	defer func() {
+		if tx == nil {
+			return
+		}
+		if mandadas := s.revocaciones.cerrar(tx); err != nil && len(mandadas) > 0 {
+			s.compensarRevocaciones(ctx, mandadas)
+		}
+	}()
 	return s.db.InTx(ctx, func(t pgx.Tx) error {
+		tx = t
+		s.revocaciones.abrir(t)
 		if a, ok := AmbitoDe(ctx); ok {
 			if err := fijarAmbito(ctx, t, a); err != nil {
 				return err

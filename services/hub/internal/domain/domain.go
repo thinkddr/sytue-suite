@@ -187,6 +187,11 @@ type SourceResult struct {
 	Hits   []SearchHit `json:"hits"`
 	Took   int64       `json:"took_ms"`
 	Error  string      `json:"error,omitempty"`
+	// Private: la fuente de quien pregunta ya no es la del servidor (ADR 0086): lo de
+	// este producto vive en su repositorio privado y solo lo lee un dispositivo. No es un
+	// fallo y no trae resultados; quien enseña la actividad lo lee de allí o dice que
+	// falta (ADR 0078, enmienda del 2026-12-06).
+	Private bool `json:"private,omitempty"`
 }
 
 // HasError indica si el origen devolvió un error parcial.
@@ -247,9 +252,11 @@ func Silenciable(s Source) bool {
 // tiposCriticos son los tipos de aviso que piden actuar y que nadie puede callar: un
 // pedido cobrado sin existencias o cobrado dos veces, un pedido que no llegó a la
 // contabilidad o una tienda saturada (es dinero de la tienda y de quien compra), un
-// desistimiento (la ley da 14 días para devolver el dinero) y una denuncia de
-// contenido en Rooms o Cast (hay que atenderla con diligencia). Callarlos dejaría
-// pasar el plazo sin enterarse. La bandeja de One los enseña fijos con la misma lista
+// desistimiento (la ley da 14 días para devolver el dinero), una denuncia de
+// contenido en Rooms o Cast (hay que atenderla con diligencia) y el correo entrante
+// retenido hasta pasar a la bóveda (en unos días los remitentes lo devuelven; quien
+// calla Mail entero porque lee por IMAP es justo quien más lo necesita). Callarlos
+// dejaría pasar el plazo sin enterarse. La bandeja de One los enseña fijos con la misma lista
 // (`TIPOS_DE_AVISOS` de @sytue/shell, que la compara con esta).
 var tiposCriticos = []string{
 	"pages.order.oversold",
@@ -259,6 +266,7 @@ var tiposCriticos = []string{
 	"pages.withdrawal.requested",
 	"rooms.report",
 	"cast.report",
+	"mail.inbound.deferred",
 }
 
 // TipoCritico indica si un tipo de aviso es de los que no se pueden silenciar.
@@ -364,9 +372,9 @@ type Notification struct {
 	// Historic es un aviso RECONSTRUIDO de algo que pasó antes de que existiera el
 	// registro de avisos (`avisos-historicos`): la campana lo marca como tal.
 	Historic bool `json:"historic,omitempty"`
-	// Private es un aviso que espera en la entrada privada de One (ADR 0086): la fuente
-	// de su destinatario está congelada y ningún aparato lo ha guardado todavía. Se
-	// enseña y se puede marcar leído (en la copia del servidor) como cualquier otro.
+	// Private es un aviso que espera en la copia del servidor (ADR 0086 y 0091): la
+	// fuente de One de su destinatario está congelada, y vuelve a `notifications` al
+	// soltarla. Se enseña y se puede marcar leído (en la copia) como cualquier otro.
 	Private bool `json:"private,omitempty"`
 }
 

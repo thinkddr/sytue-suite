@@ -292,9 +292,7 @@ func (d *PDFDoc) recorrerCMap(datos []byte, op func(string, []pdfObj)) {
 		if lx.pos >= len(lx.buf) {
 			return
 		}
-		c := lx.buf[lx.pos]
-		if c == '/' || c == '(' || c == '<' || c == '[' || c == '+' || c == '-' || c == '.' ||
-			(c >= '0' && c <= '9') {
+		if empiezaOperando(lx.buf[lx.pos]) {
 			antes := lx.pos
 			o, err := d.parsearObjeto(lx)
 			if err != nil || lx.pos == antes {

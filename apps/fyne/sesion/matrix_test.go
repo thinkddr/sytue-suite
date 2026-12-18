@@ -31,7 +31,7 @@ func TestMatrixStorageReturnBelongsToTheNativeAppAndPendingFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		flow := &matrixAuthorization{start: start, arrived: make(chan api.MatrixNativeCallback, 1)}
-		s := Suite{apex: "sytue.eu", app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": api.Esquema(tc.native)}}}, matrixConsent: flow}
+		s := Suite{compartida: &compartida{apex: "sytue.eu", app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": api.Esquema(tc.native)}}}, principal: receptores{matrixConsent: flow}}}
 		own, _ := url.Parse(api.Esquema(tc.native) + "://matrix/callback?state=bound-state&ticket=opaque-ticket")
 		other, _ := url.Parse("sytue-unregistered://matrix/callback?state=bound-state&ticket=opaque-ticket")
 		wrong, _ := url.Parse(api.Esquema(tc.native) + "://matrix/callback?state=other&ticket=opaque-ticket")
@@ -46,7 +46,7 @@ func TestMatrixStorageReturnBelongsToTheNativeAppAndPendingFlow(t *testing.T) {
 		if !start.Accepts(callback) {
 			t.Fatal("callback lost original product", tc.product)
 		}
-		s.matrixConsent = nil
+		s.principal.matrixConsent = nil
 		if !s.recibirMatrix(own) {
 			t.Fatal("unsolicited callback was retained for navigation")
 		}

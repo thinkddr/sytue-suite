@@ -243,7 +243,9 @@ func (s *Store) UpdateUser(ctx context.Context, q pg.Querier, u domain.User) (do
 		})
 		return out, err
 	}
-	if err := s.suspendExternalAccount(ctx, q, u.ID, defaultStatus(u.Status)); err != nil {
+	// Solo espera a Rooms si la cuenta deja de estar activa: un PATCH de
+	// atributos de una suspendida no la vuelve a revocar.
+	if err := s.revocarCuentaSiDejaDeEstarActiva(ctx, q, u.ID, defaultStatus(u.Status)); err != nil {
 		return domain.User{}, err
 	}
 	const sql = `UPDATE users SET
@@ -330,24 +332,45 @@ func (s *Store) SetProfile(ctx context.Context, q pg.Querier, userID string, p d
 	return u, errf("SetProfile", err)
 }
 
+// fijarHash cambia el hash de la contraseña y, EN LA MISMA SENTENCIA, marca como
+// caducado el sobre de contraseña de la clave de desbloqueo (mig 0135, ADR 0084).
+// Ese sobre lo cerró un navegador con la contraseña de antes: desde este momento solo
+// se abre con ella. No se borra —quien la recuerde aún puede abrirlo, y la fila
+// guarda la huella de la clave—, pero deja de contar como forma de abrirla
+// (abreLaClave en el paquete http). Volver a cerrarlo con la nueva quita la marca
+// (PutUnlockEnvelope).
+//
+// Va aquí, y no en cada manejador, para que ningún camino que cambie el hash se la
+// salte: «olvidé mi contraseña», el reset de administración, la temporal de la
+// plataforma y el cambio sabiendo la actual, que manda el sobre nuevo y lo guarda
+// justo después (guardarSobreDeContrasena). Si el navegador no lo pudo cerrar, la
+// marca se queda, que es lo cierto. En una cuenta sin sobre de contraseña no
+// marca nada.
+const fijarHash = `WITH cuenta AS (
+		UPDATE users SET password_hash = $2, password_must_change = $3 WHERE id = $1 RETURNING id
+	)
+	UPDATE e2e_unlock_envelopes SET stale_at = now()
+	WHERE user_id = (SELECT id FROM cuenta) AND kind = 'password' AND stale_at IS NULL`
+
 // SetPassword fija el hash de contraseña (Argon2id) de un usuario. Apaga la
 // marca de contraseña temporal: la elija quien la elija por esta vía, ya no es
-// la que puso un operador.
+// la que puso un operador. Marca caducado su sobre de contraseña (fijarHash).
 func (s *Store) SetPassword(ctx context.Context, q pg.Querier, userID, hash string) error {
 	if q == nil {
 		q = s.DB()
 	}
-	_, err := q.Exec(ctx, `UPDATE users SET password_hash=$2, password_must_change=false WHERE id=$1`, userID, hash)
+	_, err := q.Exec(ctx, fijarHash, userID, hash, false)
 	return errf("SetPassword", err)
 }
 
 // SetTemporaryPassword fija una contraseña que obliga a cambiarse en el
-// siguiente inicio de sesión (mig 0113). La pone un operador de plataforma.
+// siguiente inicio de sesión (mig 0113). La pone un operador de plataforma, y
+// también marca caducado el sobre de contraseña (fijarHash).
 func (s *Store) SetTemporaryPassword(ctx context.Context, q pg.Querier, userID, hash string) error {
 	if q == nil {
 		q = s.DB()
 	}
-	_, err := q.Exec(ctx, `UPDATE users SET password_hash=$2, password_must_change=true WHERE id=$1`, userID, hash)
+	_, err := q.Exec(ctx, fijarHash, userID, hash, true)
 	return errf("SetTemporaryPassword", err)
 }
 
@@ -662,16 +685,34 @@ var ErrNoRecuperable = errors.New("la cuenta no se puede restaurar")
 // CloseUser da de baja una cuenta dejando rastro, y revoca sus credenciales en
 // la misma transacción. Devuelve false si la cuenta ya estaba dada de baja
 // (idempotente: repetirlo no es un error, pero tampoco reescribe quién la dio).
+//
+// Es la baja de administración, de plataforma y del propio store, y falla
+// cerrada: si Rooms no confirma la revocación de Matrix, no cambia nada
+// (suspendExternalAccount). «Cerrada en Sytue ID ⇒ revocada en Matrix» es lo que
+// hace que un corte de administración corte de verdad.
 func (s *Store) CloseUser(ctx context.Context, q pg.Querier, id, porID, motivo string) (bool, error) {
+	return s.cerrarCuenta(ctx, q, id, porID, motivo, false)
+}
+
+// cerrarCuenta es CloseUser. Con aPeticionSuya —la baja que pide la propia
+// persona o la supresión RGPD— no espera a Rooms: si no contesta, la revocación
+// queda en el outbox y la baja se confirma (revocarCuentaSinEsperar).
+func (s *Store) cerrarCuenta(ctx context.Context, q pg.Querier, id, porID, motivo string, aPeticionSuya bool) (bool, error) {
 	if s.needsExternalAccessTransaction(q) {
 		var changed bool
 		err := s.InTx(ctx, func(tx pg.Querier) (err error) {
-			changed, err = s.CloseUser(ctx, tx, id, porID, motivo)
+			changed, err = s.cerrarCuenta(ctx, tx, id, porID, motivo, aPeticionSuya)
 			return err
 		})
 		return changed, err
 	}
-	if err := s.suspendExternalAccount(ctx, q, id, domain.StatusDeleted); err != nil {
+	var err error
+	if aPeticionSuya {
+		err = s.revocarCuentaSinEsperar(ctx, q, id)
+	} else {
+		err = s.suspendExternalAccount(ctx, q, id, domain.StatusDeleted)
+	}
+	if err != nil {
 		return false, err
 	}
 	tag, err := q.Exec(ctx, `UPDATE users

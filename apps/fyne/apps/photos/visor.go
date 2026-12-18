@@ -656,25 +656,24 @@ func (z zonaVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			p.Move(pos)
 			p.Resize(tam)
 		default:
-			// El rótulo de la descripción: `absolute left-1/2 -translate-x-1/2` con
-			// `max-w-[90vw] md:max-w-xl`, a `bottom-4`. Un absoluto con `left: 50%` mide
-			// lo que su contenido (shrink-to-fit) sin pasar de la MITAD del hueco, que
-			// es lo que le queda a la derecha de su `left`: medido contra la web, 275 a
-			// 1280 y 180 en un teléfono de 360.
-			tope := float32(36 * tema.Rem)
-			if z.ventana < ui.CorteMD {
-				tope = 0.9 * z.ventana
-			}
-			ancho := min(z.anchoRotulo, tope, t.Width/2)
+			ancho := AnchoDelRotulo(z.anchoRotulo, t.Width)
 			h := ui.AltoA(o, ancho)
 			pos := fyne.NewPos((t.Width-ancho)/2, t.Height-tema.Espacio(4)-h)
 			o.Move(pos)
 			o.Resize(fyne.NewSize(ancho, h))
-			if fd := desenfocadoEn(o); fd != nil {
-				fd.Colocar(pos, ancho) // el lienzo empieza donde la zona
-			}
 		}
 	}
+}
+
+// AnchoDelRotulo es lo que mide el rótulo de la descripción en un hueco de ese ancho:
+// `absolute inset-x-4 mx-auto w-fit max-w-xl`, a `bottom-4`. Lo que su contenido
+// (`natural`), sin pasar de `max-w-xl` ni de lo que deja el `inset-x-4`.
+//
+// Hasta el 2026-11-29 iba centrado con `left-1/2 -translate-x-1/2`, y un absoluto con
+// `left: 50%` no pasa de la MITAD del hueco: en un teléfono de 360 medía 180, el título
+// se partía en dos y «Ver en la ficha» se salía de la caja.
+func AnchoDelRotulo(natural, hueco float32) float32 {
+	return max(min(natural, 36*tema.Rem, hueco-2*tema.Espacio(4)), 0)
 }
 
 // escenario pone las flechas sobre lo que enseña la foto. Van FUERA de lo que se
@@ -1011,17 +1010,17 @@ func textoFicha(v Vista) tema.Escalon {
 func etiquetasFicha(v Vista, etiquetas []string) fyne.CanvasObject {
 	hijos := make([]fyne.CanvasObject, len(etiquetas))
 	for i, e := range etiquetas {
-		hijos[i] = recuadro(v, "surface", "border", tema.RadioPill,
+		hijos[i] = recuadro(v, "surface", "border", tema.RadioSM,
 			ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)},
 			ParrafoEn("#"+e, escalon11, ui.Normal, "text-muted", v.Variante))
 	}
 	return container.New(ui.Fila{Hueco: tema.Espacio(1)}, hijos...)
 }
 
-// rotuloFicha es un `text-xs tracking-wider uppercase` con su peso y su tinta, más un
+// rotuloFicha es un `text-xs` con su peso y su tinta, más un
 // relleno arriba (`pt-1` en el técnico).
 func rotuloFicha(s string, p ui.Peso, token string, v Vista, arriba float32) fyne.CanvasObject {
-	vs := ui.NuevoVersalCon(s, tema.TextoXS, p, tema.Color(token, v.Variante), ui.TrackingWider)
+	vs := ui.NuevoVersal(s, tema.TextoXS, p, tema.Color(token, v.Variante))
 	c := &cajaVersal{vs: vs, arriba: arriba}
 	return c.contenedor()
 }
@@ -1236,8 +1235,8 @@ func (f fichaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // icono en `text-primary`, el título en versalitas, «Ver en la ficha» y el texto a dos
 // líneas (`line-clamp-2`).
 //
-// El `shadow-xl` y el `backdrop-blur-md` los pone PantallaVisor alrededor (conSombra y
-// FondoDesenfocado).
+// El `shadow-xl` lo pone PantallaVisor alrededor (conSombra). No lleva desenfoque de
+// fondo: con el negro al 85 % no se ve, y la web tampoco lo pone.
 //
 // ponytail: el borde blanco al 15 % va DEBAJO del negro al 85 % (así pinta la caja de
 // `ui`), y el interior sale hasta 6 niveles de 255 más claro sobre una foto negra; sobre
@@ -1245,7 +1244,7 @@ func (f fichaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // está en la ficha, a un clic de «Ver en la ficha».
 func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float32) {
 	blanco := func(a float32) color.NRGBA { return color.NRGBA{R: 255, G: 255, B: 255, A: uint8(a*255 + 0.5)} }
-	titulo := NuevoVersalRepartido(v.Traduce("viewer.infoDescriptionTitle"), escalon10, ui.Negrita, blanco(0.7), ui.TrackingWider)
+	titulo := NuevoVersalRepartido(v.Traduce("viewer.infoDescriptionTitle"), escalon10, ui.Negrita, blanco(0.7))
 	// `text-xs font-medium hover:underline`: no es el `text-sm` de los demás enlaces.
 	ver := NuevoEnlace(v.Traduce("viewer.viewInInfo"), d.AlVerIA).Con(tema.TextoXS, ui.Medio)
 	// Blanco y no `primary-text`: ese token es la tinta del tema para SUS superficies
@@ -1275,39 +1274,6 @@ func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float3
 	natural = 2*tema.Espacio(4) + 16 + tema.Espacio(2.5) + max(anchoCabecera, anchoTexto)
 	return recuadroCon(color.NRGBA{A: 217}, color.NRGBA{}, tema.RadioLG,
 		ui.Margen{Izq: tema.Espacio(4), Der: tema.Espacio(4), Arr: tema.Espacio(2.5), Abj: tema.Espacio(2.5)}, fila), natural
-}
-
-// desenfocadoEn es el FondoDesenfocado de una caja, puesto directamente o dentro de su
-// sombra; nil si no lleva.
-func desenfocadoEn(o fyne.CanvasObject) *FondoDesenfocado {
-	c, ok := o.(*fyne.Container)
-	if !ok {
-		return nil
-	}
-	switch l := c.Layout.(type) {
-	case capaDesenfocada:
-		return l.fd
-	case *sombraLayout:
-		return desenfocadoEn(c.Objects[1])
-	}
-	return nil
-}
-
-// capaDesenfocada pone el FondoDesenfocado debajo de la caja, a su tamaño, y mide lo que
-// la caja.
-type capaDesenfocada struct{ fd *FondoDesenfocado }
-
-func (c capaDesenfocada) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[1].MinSize() }
-
-func (c capaDesenfocada) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return ui.AltoA(objs[1], ancho)
-}
-
-func (c capaDesenfocada) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for _, o := range objs {
-		o.Move(fyne.NewPos(0, 0))
-		o.Resize(t)
-	}
 }
 
 // escalon10 es el `text-[10px]` del título del rótulo; la línea la hereda.

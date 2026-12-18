@@ -232,6 +232,44 @@ func (s *Store) DespertablesForMessage(ctx context.Context, channelID uuid.UUID,
 	return out, err
 }
 
+// DespertablesPorBorrado devuelve a quién despertar por un mensaje BORRADO: a quien le
+// baja el contador del widget de Rooms. Es la regla de DespertablesForMessage con lo que
+// guarda el propio mensaje (autor, menciones, @channel), más una condición que un mensaje
+// nuevo no necesita: que no lo hubiera leído ya, porque entonces no le contaba (el
+// contador es lo creado después de su `read_state`, Store.UnreadByChannel). Sin ella,
+// borrar en un canal grande releería el widget de todos los que ya estaban al día.
+//
+// Una edición y una reacción no despiertan a nadie, y es a propósito: ni cambian el
+// cuerpo que cuenta (EditMessage no recalcula las menciones) ni el widget enseña
+// reacciones; lo que reciben los demás con la app abierta va por su WebSocket.
+func (s *Store) DespertablesPorBorrado(ctx context.Context, messageID uuid.UUID) ([]string, error) {
+	t := tenancy.MustFrom(ctx)
+	var out []string
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`SELECT cm.subject
+			 FROM messages m
+			 JOIN channel_members cm ON cm.tenant = m.tenant AND cm.channel_id = m.channel_id
+			 LEFT JOIN read_state rs
+			        ON rs.tenant = cm.tenant AND rs.channel_id = cm.channel_id AND rs.subject = cm.subject
+			 WHERE m.tenant = $1 AND m.id = $2 AND m.deleted_at IS NOT NULL
+			   AND cm.subject <> m.author_sub
+			   AND m.created_at > COALESCE(rs.last_read_at, 'epoch'::timestamptz)
+			   AND (cm.notify_level = 'all'
+			        OR (cm.notify_level = 'mentions'
+			            AND (m.mentions_all OR m.mentions @> ARRAY[cm.subject]::text[])))
+			 ORDER BY (m.mentions @> ARRAY[cm.subject]::text[]) DESC, cm.subject
+			 LIMIT $3`,
+			t.Slug, messageID, maxDespertables)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	return out, err
+}
+
 // NotificationRecipientsForMessage devuelve los sujetos destinatarios a los que avisar de un mensaje
 // nuevo (Ola 18/Hub): los usuarios @mencionados y —si el canal es un DM— el otro miembro,
 // excluyendo al autor, aplicando las preferencias de notificación de canal.

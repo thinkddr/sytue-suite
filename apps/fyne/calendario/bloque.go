@@ -5,6 +5,7 @@ package calendario
 
 import (
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -27,7 +28,8 @@ import (
 //	hover:border-border-strong hover:shadow-[var(--shadow-xs)]
 //	<span class="absolute inset-y-0 left-0 w-[3px]" style="background: color" />
 //	<div class="py-0.5 pr-1 pl-2">título `text-xs leading-tight font-medium` ·
-//	    franja `text-2xs leading-tight text-text-muted` (con 34 px de alto o más)
+//	    franja `text-2xs leading-tight text-text-muted` (con 34 px de alto o más) ·
+//	    lugar, igual que la franja (con 48 px —una hora— o más, si el evento lo tiene)
 //
 // El arrastre no es suyo sino del cuerpo, que sabe qué bloque hay bajo el puntero: así
 // los tres gestos se deciden en un sitio.
@@ -71,9 +73,9 @@ func (b *bloqueHorario) MouseOut()                      { b.encima = false; b.Re
 // AccessibilityLabel es «título, hora» (`grid.blockAria`).
 func (b *bloqueHorario) AccessibilityLabel() string {
 	ini, _ := ocurrenciaInstantes(b.bl.Item, b.p.zona())
-	return b.p.t("grid.blockAria", i18n.Vars{
+	return conRechazo(b.p.t("grid.blockAria", i18n.Vars{
 		"title": b.titulo(), "time": i18n.FormatTimeDigits(b.p.locale(), ini),
-	})
+	}), b.bl.Item, b.p.t("guests.status.declined", nil))
 }
 func (b *bloqueHorario) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
@@ -92,24 +94,26 @@ func (b *bloqueHorario) CreateRenderer() fyne.WidgetRenderer {
 		franja: canvas.NewRectangle(b.bl.Item.Color),
 		titulo: ui.Texto(b.titulo(), tema.TextoXS, ui.Medio, tema.Color("text", v)),
 		rango:  ui.Texto(b.rango(), tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
+		lugar:  ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
 		aro:    ui.NuevoAro(tema.RadioSM, 0, v),
 	}
+	r.lugar.Hidden = true
 	// La franja va DENTRO del borde y la recorta el `overflow-hidden` con el radio de
 	// dentro, uno menos que el de la caja.
 	r.franja.TopLeftCornerRadius = tema.RadioSM - tema.Borde
 	r.franja.BottomLeftCornerRadius = tema.RadioSM - tema.Borde
-	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.franja, r.titulo, r.rango)...)
+	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.franja, r.titulo, r.rango, r.lugar)...)
 	r.Refresh()
 	return r
 }
 
 type bloqueRenderer struct {
-	b             *bloqueHorario
-	caja          *ui.Caja
-	franja        *canvas.Rectangle
-	titulo, rango *canvas.Text
-	aro           *ui.Aro
-	objetos       []fyne.CanvasObject
+	b                    *bloqueHorario
+	caja                 *ui.Caja
+	franja               *canvas.Rectangle
+	titulo, rango, lugar *canvas.Text
+	aro                  *ui.Aro
+	objetos              []fyne.CanvasObject
 }
 
 func (r *bloqueRenderer) MinSize() fyne.Size           { return fyne.NewSize(0, 0) }
@@ -119,7 +123,24 @@ func (r *bloqueRenderer) Destroy()                     {}
 func (r *bloqueRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	colocarContenidoBloque(t, r.franja, r.titulo, r.rango, r.b.titulo(), r.b.rango(), t.Height >= AltoConRango)
+	r.colocarLugar(t)
 	r.aro.Colocar(t)
+}
+
+// colocarLugar pone el lugar del evento en una tercera línea, bajo la franja horaria,
+// cuando el bloque tiene alto para ella: así se sabe ADÓNDE hay que ir sin abrir el
+// evento.
+func (r *bloqueRenderer) colocarLugar(t fyne.Size) {
+	lugar := strings.TrimSpace(r.b.bl.Item.Event.Location)
+	r.lugar.Hidden = lugar == "" || t.Height < AltoConLugar
+	if r.lugar.Hidden {
+		return
+	}
+	x := tema.Borde + espacio2
+	cabe := max(t.Width-x-tema.Espacio(1)-tema.Borde, 0)
+	y := tema.Borde + espacio0p5 + escalonTight(tema.TextoXS).Linea + escalonTight(tema.Texto2XS).Linea
+	ui.Truncar(r.lugar, lugar, tema.Texto2XS, ui.Normal, cabe)
+	ui.ColocarTexto(r.lugar, escalonTight(tema.Texto2XS), x, y)
 }
 
 // colocarContenidoBloque reparte lo de dentro de un bloque: la franja de color pegada al
@@ -146,12 +167,16 @@ func (r *bloqueRenderer) Refresh() {
 		borde = tema.Color("border-strong", v)
 	}
 	r.caja.Pintar(tema.Color("bg-subtle", v), borde)
-	r.franja.FillColor = r.b.bl.Item.Color
+	// Lo que ya pasó, en tenue, y lo rechazado, tachado (`apagados.go`).
+	r.franja.FillColor = tintaPunto(r.b.bl.Item, tema.Color("bg-subtle", v))
 	r.franja.Refresh()
-	r.titulo.Color = tema.Color("text", v)
+	r.titulo.Color = tintaTitulo(r.b.bl.Item, v)
+	tachar(r.titulo, r.b.bl.Item)
 	r.rango.Color = tema.Color("text-muted", v)
+	r.lugar.Color = r.rango.Color
 	r.titulo.Refresh()
 	r.rango.Refresh()
+	r.lugar.Refresh()
 	r.aro.Ver(r.b.enfocado)
 }
 

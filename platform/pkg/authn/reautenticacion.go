@@ -14,9 +14,17 @@ import (
 // (services/id/internal/http/stepup.go) y la del vaciado de una clave de bóveda.
 const FrescuraReautenticacion = 5 * time.Minute
 
-// segundoFactor: los métodos que Sytue ID anota cuando hubo segundo factor. Los
-// mismos que acepta el vaciado de una clave de bóveda (claves_boveda.go).
-func segundoFactor(amr []string) bool {
+// SegundoFactor dice si el `amr` acredita un segundo factor que VERIFICA a la
+// persona: TOTP (`otp`/`mfa`) o una passkey con verificación de usuario, que Sytue ID
+// anota también con `mfa`. Una llave sin PIN (`webauthn` a secas) solo prueba que se
+// tiene la llave, y el SSO de la organización (`federated`, `saml`) es el primer
+// factor de esa cuenta, no un segundo: lo que pase dentro del IdP corporativo Sytue
+// no lo ve.
+//
+// Es la regla de IdentificacionReciente y la de Sytue ID para borrar la cuenta,
+// vaciar una bóveda o pedir el paso del segundo factor tras un SSO: una sola, para
+// que lo que ID exige antes de emitir el token sea lo que el servicio acepta después.
+func SegundoFactor(amr []string) bool {
 	return slices.Contains(amr, "mfa") || slices.Contains(amr, "otp")
 }
 
@@ -32,7 +40,7 @@ func (c Claims) IdentificacionReciente(ahora time.Time) bool {
 		return false
 	}
 	conMFA := c.MFAEnabled == nil || *c.MFAEnabled
-	return !conMFA || segundoFactor(c.AMR)
+	return !conMFA || SegundoFactor(c.AMR)
 }
 
 // PrivateStorageReauthentication adapta los claims ya verificados a la prueba de

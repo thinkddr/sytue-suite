@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import {
   deleteAccessPolicy,
   proxyStatus,
@@ -27,16 +28,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function guardStatus(s: number): Response {
-  return json({ error: s === 403 ? 'forbidden' : 'unauthenticated' }, s === 403 ? 403 : 401);
-}
-
 export const PATCH: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), {
     roles: ['admin', 'owner'],
     perms: ['access_policies.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id ?? '';
   const patch = sanitizeAccessPolicyInput(await ctx.request.json().catch(() => null));
   try {
@@ -51,7 +48,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['access_policies.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id ?? '';
   try {
     await deleteAccessPolicy(guard.session, id);

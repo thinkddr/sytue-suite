@@ -139,8 +139,12 @@ var atrases sync.Map // weak.Pointer[byte] del lienzo → func() bool
 // AlAtras pone lo que hace el botón «atrás» de Android en ese lienzo cuando no hay nada
 // encima que cerrar. `f` dice si se lo ha quedado; si devuelve false, la app va al fondo.
 // Asegura además la ranura de teclas, para que llegue aunque nada esté enfocado.
+//
+// En un conjunto cada sección pone el suyo en SU lienzo (el apoderado): se apunta con
+// la identidad de ese, no con la del real, y [atras] le da el «atrás» a la sección que
+// está al frente.
 func AlAtras(c fyne.Canvas, f func() bool) {
-	k, ok := claveLienzo(c)
+	k, ok := claveDe(c)
 	if !ok {
 		return
 	}
@@ -155,7 +159,14 @@ func atras(c fyne.Canvas) {
 		// de guardar o cambiar de vista. Atrás también llega con el cursor dentro.
 		c.Unfocus()
 	}
-	if k, ok := claveLienzo(c); ok {
+	// Primero el de la sección al frente, si la ventana es un conjunto, y después el
+	// que se apuntó con el lienzo de la ventana (una app suelta, o el que lo apuntó con
+	// el real). Con el apoderado se pregunta igual: la sección al frente es la suya.
+	for _, l := range []fyne.Canvas{seccionAlFrente(c), lienzoReal(c)} {
+		k, ok := claveDe(l)
+		if !ok {
+			continue
+		}
 		if v, ok := atrases.Load(k); ok {
 			if f, _ := v.(func() bool); f != nil && f() {
 				return
@@ -605,7 +616,18 @@ type porLienzo[T any] struct{ m sync.Map } // weak.Pointer[byte] → weak.Pointe
 
 // claveLienzo es la identidad débil del lienzo: la de su objeto, que es un puntero en
 // todos los drivers.
+//
+// El apoderado de una sección de un conjunto ([LienzoApoderado]) tiene la del lienzo
+// REAL: la pila de avisos, el cajón abierto, el portal de las pistas y la barra de «?»
+// son de la ventana, y una sección que le pasa su lienzo a `Descartar` o a `Mostrar`
+// tiene que encontrar los mismos que la barra, que los apuntó con el real.
 func claveLienzo(c fyne.Canvas) (weak.Pointer[byte], bool) {
+	return claveDe(lienzoReal(c))
+}
+
+// claveDe es la identidad débil de ESE lienzo, sin mirar a cuál representa: la de
+// `atrases`, que es de cada sección.
+func claveDe(c fyne.Canvas) (weak.Pointer[byte], bool) {
 	v := reflect.ValueOf(c)
 	if c == nil || v.Kind() != reflect.Pointer || v.IsNil() {
 		return weak.Pointer[byte]{}, false

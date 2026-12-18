@@ -251,6 +251,53 @@ test('si la bóveda no abre, todas fallan con su motivo y no se reintenta abrirl
   expect(aperturas).toBe(1);
 });
 
+// Una fusión de la organización cierra la escritura en la bóveda hasta que acaba. No
+// es un fallo de esas fotos: la subida se para en la primera que no entra (las demás
+// tampoco entrarían, y no se reintenta sola) y las que quedan esperan, sin contar
+// como fallos, con su motivo para decirlo como la puerta.
+// VISTO EN ROJO (2026-12-14), sobre la subida anterior: «- "motivoCifrado": "fusion"»
+// y «+ "fallos": ["b.jpg", "c.jpg"]» en vez de esperar.
+test('durante una fusión la subida se para y lo que queda espera, sin fallos', async () => {
+  driveEnBovedaPorElBff();
+  const intentos: string[] = [];
+  const resultado = await subirFotos(
+    [jpeg('a.jpg', 'a'), jpeg('b.jpg', 'b'), jpeg('c.jpg', 'c')],
+    () => {},
+    {
+      cifrado: () =>
+        Promise.resolve({
+          subir: (f: File) => {
+            intentos.push(f.name);
+            return f.name === 'a.jpg'
+              ? Promise.resolve()
+              : Promise.reject(new PqVaultError('merging'));
+          },
+        }),
+    },
+  );
+  expect(resultado).toEqual({
+    fotos: [],
+    fallos: [],
+    cifradas: ['a.jpg'],
+    motivoCifrado: 'fusion',
+    enEspera: ['b.jpg', 'c.jpg'],
+  });
+  expect(intentos).toEqual(['a.jpg', 'b.jpg']);
+
+  // Y si la fusión no deja ni abrirlo, esperan todas.
+  driveEnBovedaPorElBff();
+  const sinAbrir = await subirFotos([jpeg('a.jpg', 'a'), jpeg('b.jpg', 'b')], () => {}, {
+    cifrado: () => Promise.reject(new PqVaultError('merging')),
+  });
+  expect(sinAbrir).toEqual({
+    fotos: [],
+    fallos: [],
+    cifradas: [],
+    motivoCifrado: 'fusion',
+    enEspera: ['a.jpg', 'b.jpg'],
+  });
+});
+
 function driveFalso() {
   let cerrado = 0;
   const drive = {

@@ -101,7 +101,7 @@ export function ScheduledPanel({
             </span>
             {[60, 45, 52].map((w, i) => (
               <div key={i} class="flex gap-3">
-                <Skeleton width="2rem" height="2rem" class="shrink-0" />
+                <Skeleton circle width="2rem" height="2rem" class="shrink-0" />
                 <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
                   <Skeleton width="6rem" height="0.75rem" />
                   <Skeleton width={`${w}%`} height="0.75rem" />

@@ -142,7 +142,7 @@ func TestLaCuentaHablaElIdiomaDeSytueID(t *testing.T) {
 		`persona.Get("/me/sessions", s.handleMeSessions)`, `persona.Delete("/me/sessions/{id}", s.handleMeSessionRevoke)`,
 		`persona.Delete("/me/sessions", s.handleMeSessionRevokeOthers)`, `persona.Get("/me/devices", s.handleMeDevices)`,
 		`persona.Get("/me/app-passwords", s.handleMeAppPasswords)`,
-		`persona.With(loginRL).Post("/me/app-passwords", s.handleMeAppPasswordCreate)`,
+		`persona.With(s.altaDeContrasenaApp(loginRL)...).Post("/me/app-passwords", s.handleMeAppPasswordCreate)`,
 		`r.Get("/me/avatar", s.handleMeAvatarGet)`,
 		`r.Get("/subscription", s.handleSubscriptionStatus)`, `r.Get("/", s.handleOnboardingGet)`,
 		`r.Route("/webauthn"`, `r.Get("/credentials", s.handleWebAuthnList)`,
@@ -247,5 +247,96 @@ func TestElAvatarQueNoHayNoEsUnFallo(t *testing.T) {
 	datos, tipo, err := NewAccount(srv.URL, nil, srv.Client()).Avatar(t.Context())
 	if err != nil || datos != nil || tipo != "" {
 		t.Fatalf("sin avatar: %d bytes, %q, %v", len(datos), tipo, err)
+	}
+}
+
+// TestLaRubricaGuardada: se lee la de la cuenta; sin ninguna (404) no es un fallo; se
+// guarda redondeada y DENTRO del lienzo, y se olvida con un DELETE.
+//
+// VISTO EN ROJO (2026-12-05) guardando los trazos tal cual, sin RedondearRubrica: el
+// cuerpo llevó el punto (-3, 150.04), que Sytue ID rechaza entero (validarRubrica).
+func TestLaRubricaGuardada(t *testing.T) {
+	var hay bool
+	var guardado, olvidada string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/me/rubrica":
+			if !hay {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = io.WriteString(w, `{"trazos":[[[10,20],[30.5,40]]],"updated_at":"2026-12-05T10:00:00Z"}`)
+		case "PUT /api/v1/me/rubrica":
+			if r.Header.Get("Content-Type") != "application/json" {
+				w.WriteHeader(http.StatusUnsupportedMediaType)
+				return
+			}
+			cuerpo, _ := io.ReadAll(r.Body)
+			guardado = string(cuerpo)
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		case "DELETE /api/v1/me/rubrica":
+			olvidada = r.URL.Path
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		default:
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	defer srv.Close()
+	a := NewAccount(srv.URL, nil, srv.Client())
+
+	if r, err := a.Rubrica(t.Context()); err != nil || r != nil {
+		t.Fatalf("sin rúbrica: %v, %v", r, err)
+	}
+	hay = true
+	if r, err := a.Rubrica(t.Context()); err != nil || len(r) != 1 || r[0][1] != [2]float64{30.5, 40} {
+		t.Fatalf("la guardada: %v, %v", r, err)
+	}
+	trazos := Trazos{{{-3, 150.04}, {100.04, 50.06}}, {}, {{480.2, 7}}}
+	if err := a.GuardarRubrica(t.Context(), trazos); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"trazos":[[[0,148],[100,50.1]],[[480,7]]]}`; guardado != want {
+		t.Errorf("se guardó %s; quiero %s", guardado, want)
+	}
+	if err := a.OlvidarRubrica(t.Context()); err != nil || olvidada == "" {
+		t.Errorf("olvidar: %v", err)
+	}
+}
+
+// Sytue ID contesta 403 con su código cuando la acción pide haberse identificado hace
+// poco: crear una contraseña de aplicación (app_password_reauth), una passkey o el
+// segundo factor. PideVolverAEntrar lo reconoce sobre la respuesta de verdad, con su
+// sobre de httpx, para que quien la cree (Drive en el sistema, el hub) ofrezca volver
+// a entrar en vez de contarlo como un fallo y reintentar. Un 403 con otro código no es
+// esto: volver a entrar no lo arreglaría.
+//
+// VISTO EN ROJO (2026-12-13): con pidenVolverAEntrar vacía, «el 403
+// app_password_reauth de crear una contraseña no pide volver a entrar».
+func TestCrearContrasenaSinIdentificacionRecientePideVolverAEntrar(t *testing.T) {
+	codigo := "app_password_reauth"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":"`+codigo+`","message":"Creating an app password needs a fresh sign-in."},"request_id":"r1"}`)
+	}))
+	defer srv.Close()
+	a, ctx := NewAccount(srv.URL, nil, nil), context.Background()
+
+	_, err := a.CreateAppPassword(ctx, "Sytue Drive · portátil")
+	if !PideVolverAEntrar(err) {
+		t.Fatalf("el 403 app_password_reauth de crear una contraseña no pide volver a entrar: %v", err)
+	}
+	for _, otro := range []string{"passkey_reauth", "mfa_reauth"} {
+		codigo = otro
+		if _, err := a.CreateAppPassword(ctx, "x"); !PideVolverAEntrar(err) {
+			t.Errorf("el 403 %s no pide volver a entrar: %v", otro, err)
+		}
+	}
+	codigo = "forbidden"
+	if _, err := a.CreateAppPassword(ctx, "x"); err == nil || PideVolverAEntrar(err) {
+		t.Errorf("un 403 sin código de identificación pide volver a entrar: %v", err)
+	}
+	if PideVolverAEntrar(nil) {
+		t.Error("sin error pide volver a entrar")
 	}
 }

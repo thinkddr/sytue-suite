@@ -27,7 +27,7 @@ import {
 } from '../client/photosApi.js';
 import { useT } from '../i18n/index.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import { Nav } from './Nav.js';
 import { EsqueletoDuplicadas } from './Esqueletos.js';
 
@@ -98,7 +98,7 @@ function Repetidas({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('dup.title')}>
-      <div class="mx-auto flex h-full w-full max-w-7xl flex-col px-4 py-6">
+      <div class={cx(PAGINA, 'flex h-full flex-col')}>
         <Nav t={t} locale={locale} activa="duplicates" />
         <header class="mb-4">
           <div class="flex flex-wrap items-center justify-between gap-2">

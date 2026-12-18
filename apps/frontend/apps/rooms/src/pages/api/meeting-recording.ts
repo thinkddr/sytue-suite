@@ -11,6 +11,7 @@
  * servicio Go —anfitrión, admin o haber estado en la reunión—, no este endpoint.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { meetClient } from '../../lib/meet.js';
 
@@ -18,7 +19,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = ctx.url.searchParams.get('id')?.trim();
   const rec = ctx.url.searchParams.get('rec')?.trim();

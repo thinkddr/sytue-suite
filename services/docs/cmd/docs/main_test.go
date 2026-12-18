@@ -3,7 +3,12 @@
 
 package main
 
-import "testing"
+import (
+	"log/slog"
+	"testing"
+
+	"git.sytue.eu/sytue/one/services/docs/internal/config"
+)
 
 func TestDecodeDocUpdated(t *testing.T) {
 	cases := []struct {
@@ -38,5 +43,17 @@ func TestDecodeDocUpdated(t *testing.T) {
 				t.Fatalf("got (%q, %d, %d), want (%q, %d, %d)", docID, since, limit, tc.docID, tc.since, tc.limit)
 			}
 		})
+	}
+}
+
+// TestRevocacionEnLineaSoloSiSePide: sin SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA el
+// servicio no monta la consulta y la verificación no sale a la red (ADR 0093).
+func TestRevocacionEnLineaSoloSiSePide(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	if revocacionEnLinea(config.Config{}, logger) != nil {
+		t.Fatal("sin pedirla se montó la revocación en línea")
+	}
+	if revocacionEnLinea(config.Config{FirmaRevocacionEnLinea: true}, logger) == nil {
+		t.Fatal("pedida, no se montó")
 	}
 }

@@ -404,7 +404,7 @@ func TestListaMiosCompartidosYPorTitulo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListDocuments(%+v): %v", f, err)
 		}
-		var out []string
+		out := make([]string, 0, len(docs))
 		for _, d := range docs {
 			out = append(out, d.Title)
 		}

@@ -123,18 +123,40 @@ func (s *Subconjunto) anchos() string {
 // toUnicode es el CMap que devuelve el texto de cada glifo: sin él un lector de pantalla,
 // la búsqueda y el copiar/pegar ven códigos de glifo y no letras.
 func (s *Subconjunto) toUnicode() []byte {
+	textos := make(map[uint16]string, len(s.runas))
+	for g, r := range s.runas {
+		textos[g] = string(r)
+	}
+	return ToUnicode(textos)
+}
+
+// ToUnicode escribe la CMap /ToUnicode de una fuente de códigos de dos bytes
+// (Identity-H): qué texto representa cada código, en orden de código y en bloques de
+// cien, que es el máximo de un `beginbfchar`. La usa el subconjunto y también quien
+// amplía la fuente de un documento ajeno con letras que su /ToUnicode no traía
+// (pdf/pdfeditfuente.go): una sola forma de escribirla, no dos que diverjan.
+//
+// Un texto vacío no se escribe: `<>` como destino no es una cadena válida y hay lectores
+// que descartan la CMap entera por él.
+func ToUnicode(textos map[uint16]string) []byte {
 	var b strings.Builder
 	b.WriteString("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" +
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
 		"/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n" +
 		"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n")
-	gs := s.glifos()
-	for i := 0; i < len(gs); i += 100 {
-		fin := min(i+100, len(gs))
+	codigos := make([]uint16, 0, len(textos))
+	for c, t := range textos {
+		if t != "" {
+			codigos = append(codigos, c)
+		}
+	}
+	slices.Sort(codigos)
+	for i := 0; i < len(codigos); i += 100 {
+		fin := min(i+100, len(codigos))
 		b.WriteString(strconv.Itoa(fin-i) + " beginbfchar\n")
-		for _, g := range gs[i:fin] {
-			fmt.Fprintf(&b, "<%04X> <", g)
-			for _, u := range utf16.Encode([]rune{s.runas[g]}) {
+		for _, c := range codigos[i:fin] {
+			fmt.Fprintf(&b, "<%04X> <", c)
+			for _, u := range utf16.Encode([]rune(textos[c])) {
 				fmt.Fprintf(&b, "%04X", u)
 			}
 			b.WriteString(">\n")

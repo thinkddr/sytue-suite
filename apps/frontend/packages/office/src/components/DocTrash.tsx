@@ -262,9 +262,8 @@ export function DocTrash({ locale, kind = '', org }: DocTrashProps) {
                   {t('trash.restore')}
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  class="text-danger-text"
                   disabled={busy || offline}
                   onClick={() => setPendingPurge(doc)}
                 >

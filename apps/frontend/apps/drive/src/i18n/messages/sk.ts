@@ -213,6 +213,9 @@ export const sk: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Presunúť',
   'files.selection.download': 'Stiahnuť',
+  'files.zip.tooLarge':
+    'Výber má viac ako 512 MB a nezmestí sa do ZIP pripraveného v prehliadači. Dá sa stiahnuť po častiach.',
+  'files.zip.failed': 'ZIP sa nepodarilo pripraviť.',
   'files.selection.trash': 'Kôš',
   'files.selection.clear': 'Zrušiť výber',
   'shortcuts.title': 'Klávesové skratky',
@@ -251,6 +254,8 @@ export const sk: AppCatalog<typeof en> = {
   'files.loadMore': 'Načítať ďalšie',
   'files.loadMoreFailed': 'Ďalšie súbory sa nepodarilo načítať.',
   'files.retry': 'Skúsiť znova',
+  'files.waiting.hide': 'Skryť',
+  'files.refresh': 'Obnoviť',
   'files.cancel': 'Zrušiť',
   'files.create': 'Vytvoriť',
   'files.error.sessionTitle': 'Relácia vypršala',
@@ -768,4 +773,21 @@ export const sk: AppCatalog<typeof en> = {
   'files.type.empty': 'V tomto priečinku nič také nie je',
   'preview.prev': 'Predchádzajúci',
   'preview.next': 'Ďalší',
+  'preview.position': '{current} z {total}',
+  'preview.unsupported': 'Pre tento typ súboru nie je k dispozícii náhľad.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Stále na serveri',
+  'servidor.subtitle':
+    'Server toto stále uchováva a poskytuje: čo zdieľate, čo pribudlo po zašifrovaní vašich údajov a čo sa odvtedy zmenilo.',
+  'servidor.shared': 'Zdieľané',
+  'servidor.changed': 'Zmenené od zašifrovania',
+  'servidor.inVault':
+    'Vaše šifrované údaje obsahujú kópiu z času zašifrovania; túto vidia ľudia, s ktorými to zdieľate.',
+  'servidor.link': 'Verejný odkaz',
+  'servidor.stopSharing': 'Prestať zdieľať',
+  'servidor.stopped': 'Už sa nezdieľa.',
+  'servidor.stopFailed': 'Zdieľanie sa nepodarilo ukončiť. Skúste to znova.',
+  'servidor.loadFailed': 'Obsah, ktorý je stále na serveri, sa nepodarilo načítať.',
+  'servidor.back': 'Späť',
 };

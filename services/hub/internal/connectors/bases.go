@@ -48,7 +48,12 @@ func (c *BasesConnector) Search(ctx context.Context, token, query string, limit 
 }
 
 // Recent reusa el MISMO endpoint sin término: Bases devuelve las editadas más recientemente.
+// Con la fuente de la cuenta fuera de `legacy`, nada: lo del servidor está congelado
+// (fuente.go).
 func (c *BasesConnector) Recent(ctx context.Context, token string, limit int) ([]domain.SearchHit, error) {
+	if enServidor, err := c.client.fuenteEnServidor(ctx, token, "bases"); !enServidor {
+		return nil, err
+	}
 	return c.consultar(ctx, token, "", limit)
 }
 

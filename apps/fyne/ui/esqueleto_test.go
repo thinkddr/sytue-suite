@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // TestElEsqueletoPulsaComoLaHoja compara los fotogramas de `sytue-skeleton-pulse` con
@@ -44,6 +45,55 @@ func TestElEsqueletoPulsaComoLaHoja(t *testing.T) {
 	medio := px(pinta(t, 40, 20, e), 40, 20)
 	if medio.R <= opaco.R {
 		t.Errorf("a mitad de pulso el bloque pinta %v y sin pulso %v: el alfa no llega al píxel", medio, opaco)
+	}
+}
+
+// TestElEsqueletoSeVeSobreElLienzoYLaTarjeta mide los PÍXELES del bloque sobre el lienzo
+// y sobre una tarjeta, en los tres modos y los dos colores: el bloque tiene que
+// distinguirse de lo que lleva debajo también en el valle del pulso, que es cuando menos
+// se ve. Con `bg-subtle` —el relleno hasta el 2026-11-29— el reposo quedaba a 1,07:1 del
+// lienzo en claro y a 1,08:1 de la tarjeta en oscuro, y el valle, todavía más cerca.
+//
+// El suelo es 1,2:1 en reposo y 1,1:1 en el valle. No es un criterio de WCAG —un
+// esqueleto es decoración y va `aria-hidden`—: es lo que separa «se ve que carga» de «la
+// pantalla parece vacía», medido con lo que había.
+//
+// VISTO EN ROJO (2026-11-29) con `bg-subtle` en TokenEsqueleto: «petroleo/claro sobre bg,
+// en reposo: el esqueleto queda a 1.07:1 …», y así en los seis juegos.
+func TestElEsqueletoSeVeSobreElLienzoYLaTarjeta(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirColor(""); tema.ElegirApp("") })
+	tema.ElegirApp("")
+	for _, colorSuite := range []string{"petroleo", "cobalto"} {
+		for _, modo := range []string{"claro", "oscuro", "traslucido"} {
+			tema.ElegirColor(colorSuite)
+			tema.Elegir(modo)
+			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+			lienzo := tema.Color("bg", v)
+			for _, sobre := range []string{"bg", "surface"} {
+				// La tarjeta va sobre el lienzo, como en una pantalla: en traslúcido
+				// `surface` es un velo y lo que se ve es su mezcla con lo de debajo.
+				fondo := lienzo
+				if sobre == "surface" {
+					fondo = tokens.SobreSRGB(tema.Color("surface", v), lienzo)
+				}
+				for _, c := range []struct {
+					estado string
+					fase   float32
+					suelo  float64
+				}{{"en reposo", 0, 1.2}, {"en el valle del pulso", 0.5, 1.1}} {
+					e := NuevoEsqueleto(40, 20)
+					e.Resize(fyne.NewSize(40, 20))
+					e.fase = c.fase
+					e.Refresh()
+					img := pintaSobre(t, fondo, 80, 20, e)
+					bloque, alLado := px(img, 40, 20), px(img, 120, 20)
+					if r := contraste(bloque, alLado); r < c.suelo {
+						t.Errorf("%s/%s sobre %s, %s: el esqueleto queda a %.2f:1 de lo que lleva debajo y el suelo es %.1f:1 (bloque %v, fondo %v)",
+							colorSuite, modo, sobre, c.estado, r, c.suelo, bloque, alLado)
+					}
+				}
+			}
+		}
 	}
 }
 

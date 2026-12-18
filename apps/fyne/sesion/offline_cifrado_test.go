@@ -22,7 +22,7 @@ func TestSubirCanceladoNoOcultaLosBorradoresQueSiguenPendientes(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if n := new(Suite).SubirNotepads(ctx); n != 1 {
+	if n := (&Suite{compartida: &compartida{}}).SubirNotepads(ctx); n != 1 {
 		t.Fatal("failed unlock/upload reported unsent data as empty", n)
 	}
 }

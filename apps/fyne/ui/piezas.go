@@ -15,85 +15,77 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
-// Las piezas pequeñas que comparten el menú, las pestañas y las migas: el rótulo en
-// versalitas con su tracking, el contador de no leídos y el galón.
+// Las piezas pequeñas que comparten el menú, las pestañas y las migas: el rótulo de
+// sección, el contador de no leídos y el galón.
 
-// Versalitas es el `text-transform: uppercase` de la hoja.
+// Versalitas es el `text-transform: uppercase` que la web escribe A MANO donde la
+// mayúscula es el dato y no un adorno: las iniciales de los días de la semana, la
+// extensión de un fichero, la prioridad de un mensaje.
+//
+// Los rótulos de sección (`sytue-overline`) NO pasan por aquí desde el ADR 0092: van
+// como se escriben. Una pantalla llena de RÓTULOS EN MAYÚSCULAS espaciadas se lee
+// peor y es la firma de la plantilla genérica.
 func Versalitas(s string) string { return strings.ToUpper(s) }
 
-// TrackingOverline es el `letter-spacing: 0.06em` de `sytue-overline` y de las
-// pestañas, en EM. A los 10,5 px del overline son 0,63 px por letra, que es el número
-// que se mide en producción.
+// Versal es el rótulo de `sytue-overline` y el de las pestañas. Conserva el nombre de
+// cuando iba en versalitas con `letter-spacing: 0.06em`; desde el ADR 0092 la hoja lo
+// escribe en caja normal y sin espaciado, y aquí es un único `canvas.Text`.
 //
-// La hoja lo puso a propósito: «a 12px y en negrita, las versalitas se apelmazan en
-// rótulos como USUARIOS o FACTURAS si no se les da aire». Sin él, un rótulo de ocho
-// letras sale 5 px más estrecho y se lee apretado.
-const TrackingOverline float32 = 0.06
-
-// Versal es un texto en versalitas con espaciado entre letras, que `canvas.Text` no
-// sabe hacer: Fyne no expone `letter-spacing`, así que cada letra va en su propio
-// `canvas.Text` y la posición la ponemos nosotros.
-//
+// Lo que sí sigue haciendo es el espaciado entre letras cuando se le pide
+// (NuevoEspaciado), que `canvas.Text` no sabe hacer: Fyne no expone `letter-spacing`,
+// así que cada letra va en su propio `canvas.Text` y la posición la ponemos nosotros.
 // El ancho de cada letra se mide sobre el PREFIJO de la cadena y no letra a letra, para
 // conservar el kerning que el conformador aplica entre pares; al resultado se le suma
 // el tracking, exactamente como hace el navegador, que lo añade DESPUÉS de cada
 // carácter, el último incluido.
 //
-// ponytail: un objeto de lienzo por letra. Es lo que cuesta el tracking, y se paga en
-// rótulos de una decena de letras que se construyen una vez. Para un párrafo esto no
-// vale: ahí haría falta un `canvas.Text` de verdad con espaciado, que es un cambio en
-// Fyne.
+// ponytail: con espaciado es un objeto de lienzo por letra, que se paga en rótulos de
+// una decena de letras que se construyen una vez. Para un párrafo no vale.
 type Versal struct {
+	// texto es la cadena entera; trozos, lo que lleva cada `canvas.Text`: una letra con
+	// espaciado, la cadena completa sin él.
+	texto    string
+	trozos   []string
 	letras   []*canvas.Text
-	x        []float32 // desplazamiento de cada letra desde el origen
+	x        []float32 // desplazamiento de cada trozo desde el origen
 	ancho    float32
 	escalon  tema.Escalon
 	tracking float32
 	peso     Peso
-	// cortada es la letra que hace de «…» tras Recortar, o -1.
-	cortada      int
-	letraCortada string
+	// cortada es el trozo que hace de «…» tras Recortar, o -1.
+	cortada int
 }
 
-// NuevoVersal construye el rótulo ya en mayúsculas.
+// NuevoVersal construye el rótulo de sección: el texto como viene, sin espaciado.
 func NuevoVersal(s string, e tema.Escalon, p Peso, c color.NRGBA) *Versal {
-	return NuevoVersalCon(s, e, p, c, TrackingOverline)
+	return NuevoEspaciado(s, e, p, c, 0)
 }
 
-// TrackingWider es el `tracking-wider` de Tailwind (0,05 em), el de los rótulos en
-// versalitas que la web escribe a mano con `uppercase` en vez de con `sytue-overline`.
-const TrackingWider float32 = 0.05
-
-// NuevoVersalCon es el mismo rótulo con otro `letter-spacing`, en em: los `<h3>` del ERP
-// llevan `tracking-wide` (0,025) y su «Etapa:» `tracking-wider` (0,05).
-func NuevoVersalCon(s string, e tema.Escalon, p Peso, c color.NRGBA, em float32) *Versal {
-	return NuevoEspaciado(Versalitas(s), e, p, c, em)
-}
-
-// NuevoEspaciado es el texto con `letter-spacing` y SIN pasarlo a mayúsculas: la
-// cabecera de la tabla del ERP lleva `tracking-wider` y se pinta en caja mixta
-// («Vencimiento», medido 84,63 con su botón y no los 96 de «VENCIMIENTO»).
+// NuevoEspaciado es el texto con `letter-spacing`, en em, y sin tocar la caja. Con
+// cero es un texto corriente que además sabe recortarse.
 func NuevoEspaciado(s string, e tema.Escalon, p Peso, c color.NRGBA, em float32) *Versal {
-	v := &Versal{escalon: e, tracking: em * e.Tam, peso: p, cortada: -1}
+	v := &Versal{texto: s, escalon: e, tracking: em * e.Tam, peso: p, cortada: -1}
+	if em == 0 {
+		v.trozos = []string{s}
+		v.letras = []*canvas.Text{Texto(s, e, p, c)}
+		v.x = []float32{0}
+		v.ancho = Medir(s, e, p).Width
+		return v
+	}
 	r := []rune(s)
 	for i, letra := range r {
-		t := Texto(string(letra), e, p, c)
-		v.letras = append(v.letras, t)
+		v.trozos = append(v.trozos, string(letra))
+		v.letras = append(v.letras, Texto(string(letra), e, p, c))
 		v.x = append(v.x, Medir(string(r[:i]), e, p).Width+float32(i)*v.tracking)
 	}
 	v.ancho = Medir(string(r), e, p).Width + float32(len(r))*v.tracking
 	return v
 }
 
-// MedirVersal es el ancho que va a ocupar el rótulo, con su tracking. Es la cuenta que
-// usan las medidas públicas de los widgets que lo llevan.
+// MedirVersal es el ancho que va a ocupar el rótulo de sección. Es la cuenta que usan
+// las medidas públicas de los widgets que lo llevan.
 func MedirVersal(s string, e tema.Escalon, p Peso) float32 {
-	return MedirVersalCon(s, e, p, TrackingOverline)
-}
-
-// MedirVersalCon es MedirVersal con otro tracking, en em.
-func MedirVersalCon(s string, e tema.Escalon, p Peso, em float32) float32 {
-	return MedirEspaciado(Versalitas(s), e, p, em)
+	return MedirEspaciado(s, e, p, 0)
 }
 
 // MedirEspaciado es lo que ocupa NuevoEspaciado.
@@ -121,12 +113,12 @@ func (v *Versal) Colocar(x, y float32) {
 	}
 }
 
-// Recortar es el `truncate` del rótulo: si no cabe en `ancho`, esconde las letras que
-// se salen y la primera que no cabe pasa a ser «…». Se puede llamar en cada Layout:
-// deshace el recorte anterior antes de medir. No toca el ancho que dice Ancho().
+// Recortar es el `truncate` del rótulo: si no cabe en `ancho`, esconde lo que se sale
+// y pone «…» donde corta. Se puede llamar en cada Layout: deshace el recorte anterior
+// antes de medir. No toca el ancho que dice Ancho().
 func (v *Versal) Recortar(ancho float32) {
 	if v.cortada >= 0 {
-		v.letras[v.cortada].Text = v.letraCortada
+		v.letras[v.cortada].Text = v.trozos[v.cortada]
 		v.letras[v.cortada].Refresh()
 		v.cortada = -1
 	}
@@ -137,6 +129,21 @@ func (v *Versal) Recortar(ancho float32) {
 		return
 	}
 	puntos := Medir("…", v.escalon, v.peso).Width
+	if v.tracking == 0 {
+		// Un solo texto: se queda el prefijo más largo que cabe con sus puntos.
+		r := []rune(v.texto)
+		corte := 0
+		for i := 1; i <= len(r); i++ {
+			if Medir(string(r[:i]), v.escalon, v.peso).Width+puntos > ancho {
+				break
+			}
+			corte = i
+		}
+		v.cortada = 0
+		v.letras[0].Text = string(r[:corte]) + "…"
+		v.letras[0].Refresh()
+		return
+	}
 	corte := 0
 	for i := range v.letras {
 		fin := v.ancho - v.tracking
@@ -151,7 +158,7 @@ func (v *Versal) Recortar(ancho float32) {
 	if corte >= len(v.letras) {
 		return
 	}
-	v.cortada, v.letraCortada = corte, v.letras[corte].Text
+	v.cortada = corte
 	v.letras[corte].Text = "…"
 	v.letras[corte].Refresh()
 	for _, t := range v.letras[corte+1:] {

@@ -30,6 +30,10 @@ type datosFalsos struct {
 	// enCola: trabajos de calidades activos; pendientes: vídeos de antes de la
 	// escalera WebM que aún no tienen el suyo.
 	enCola, pendientes int
+	// sinTrabajo: vídeos con conversiones pendientes y sin `convert` activo;
+	// reanudadas, los que el barrido volvió a encolar; noReanuda, los que fallan.
+	sinTrabajo, reanudadas []store.SinTrabajo
+	noReanuda              map[uuid.UUID]bool
 }
 
 func (d *datosFalsos) ConCerrojoDelBarrido(ctx context.Context, fn func(context.Context) error) (bool, error) {
@@ -100,6 +104,22 @@ func (d *datosFalsos) EncolarCalidadesPendientes(_ context.Context, limite int) 
 	d.pendientes -= n
 	d.enCola += n
 	return n, nil
+}
+
+func (d *datosFalsos) ConversionesSinTrabajo(_ context.Context, limite int) ([]store.SinTrabajo, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sinTrabajo[:min(limite, len(d.sinTrabajo))], nil
+}
+
+func (d *datosFalsos) ReanudarConversiones(_ context.Context, x store.SinTrabajo) (bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.noReanuda[x.VideoID] {
+		return false, errors.New("PST01")
+	}
+	d.reanudadas = append(d.reanudadas, x)
+	return true, nil
 }
 
 // objetosQueFallan es el almacén en memoria con prefijos que no se dejan borrar.
@@ -280,5 +300,23 @@ func TestBarridoRellenaCalidadesHastaElTope(t *testing.T) {
 	d.enCola = 0
 	if r, _ := svc.barrer(context.Background(), d, Barrido{}); r.Calidades != 0 {
 		t.Fatalf("con el relleno apagado encoló %d", r.Calidades)
+	}
+}
+
+// Las conversiones pendientes que se quedaron sin trabajo se vuelven a encolar;
+// la que no se deja (el dueño congeló su fuente) no para la pasada.
+func TestBarridoReanudaConversionesSinTrabajo(t *testing.T) {
+	svc := New(Deps{Objetos: &objetosQueFallan{}, Firmante: media.New("clave")})
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	d := &datosFalsos{
+		sinTrabajo: []store.SinTrabajo{{Tenant: "acme", VideoID: a}, {Tenant: "acme", VideoID: b}, {Tenant: "globex", VideoID: c}},
+		noReanuda:  map[uuid.UUID]bool{b: true},
+	}
+	r, err := svc.barrer(context.Background(), d, Barrido{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Conversiones != 2 || !r.Algo() || len(d.reanudadas) != 2 || d.reanudadas[0].VideoID != a || d.reanudadas[1].VideoID != c {
+		t.Fatalf("resultado = %+v, reanudadas %v; quiero las dos que se dejan", r, d.reanudadas)
 	}
 }

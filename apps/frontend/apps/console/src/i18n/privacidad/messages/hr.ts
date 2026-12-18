@@ -80,11 +80,23 @@ export const hr: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Rok produljen',
   'privacidad.evento.erasureStarted': 'Brisanje započeto',
   'privacidad.evento.erasureCompleted': 'Brisanje dovršeno',
+  'privacidad.copia.titulo': 'Kopija podataka',
+  'privacidad.copia.explica':
+    'Kopiju izrađuje sama osoba u odjeljku „Vaši podaci”, uz vlastitu prijavu: tako sadrži i ono što je šifrirano s kraja na kraj, a otvara se samo na njezinim uređajima, i nitko u organizaciji je ne vidi. Dobit će e-poruku s poveznicom, a povijest bilježi kada je izradi.',
+  'privacidad.copia.pedir': 'Zatražite kopiju',
+  'privacidad.copia.pedida': 'E-poruka poslana: osoba sada može izraditi kopiju.',
+  'privacidad.copia.sinCuenta':
+    'Ova osoba nema račun u vašoj organizaciji: pripremite kopiju ručno i u rješenje upišite što joj je predano.',
+  'privacidad.evento.copyRequested': 'Zatraženo da izradi kopiju',
+  'privacidad.evento.copyExported': 'Osoba je izradila kopiju',
   'privacidad.supresion.titulo': 'Izbriši račun',
   'privacidad.supresion.explica':
     'Račun se odmah i nepovratno zatvara, a njegovi načini prijave brišu se. U nekoliko minuta profil se anonimizira i briše se ono što ostale usluge čuvaju o osobi. Ono što je osoba izradila za organizaciju (poštanski sandučić, datoteke, događaji) ostaje organizaciji.',
   'privacidad.supresion.confirmar': 'Za potvrdu upišite {correo}',
   'privacidad.supresion.iniciada': 'Brisanje je započeto. Završit će za nekoliko minuta.',
+  'privacidad.supresion.roomsPendiente': 'Brisanje je započeto. Rooms ga još nije potvrdio.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Sesije te osobe u Roomsu ostaju otvorene dok se Rooms ne vrati; tada se zatvaraju i brisanje završava. Kad pristup treba odmah prekinuti, suspendirajte račun prije brisanja.',
   'privacidad.supresion.enCurso': 'Brisanje je u tijeku.',
   'privacidad.supresion.hecha': 'Račun je izbrisan.',
   'privacidad.supresion.sinCuenta':

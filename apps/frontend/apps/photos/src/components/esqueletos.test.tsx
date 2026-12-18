@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { I18nProvider } from '@sytue/i18n/preact';
+import { REJILLA_ALBUMES, REJILLA_COMPARTIDOS } from '../lib/rejilla.js';
 import {
   EsqueletoAlbumes,
   EsqueletoDuplicadas,
@@ -104,12 +105,14 @@ test('las tarjetas de álbum son 4:3 como `TarjetaAlbum`; las compartidas, cuadr
   const tarjetas = h.querySelectorAll('ul.grid > li');
   expect(tarjetas).toHaveLength(5);
   expect(h.querySelectorAll('.aspect-\\[4\\/3\\]')).toHaveLength(5);
-  expect(h.querySelector('ul.grid')?.classList.contains('gap-6')).toBe(true);
+  // La rejilla del esqueleto ES la de las tarjetas de verdad (dos columnas en el
+  // teléfono): al llegar los álbumes no cambia ni el número de columnas ni el hueco.
+  expect(h.querySelector('ul.grid')?.className).toBe(REJILLA_ALBUMES);
   render(null, host);
   host.remove();
   const c = montar(<EsqueletoAlbumes cuantas={3} cuadradas />);
   expect(c.querySelectorAll('.aspect-square')).toHaveLength(3);
-  expect(c.querySelector('ul.grid')?.classList.contains('gap-3')).toBe(true);
+  expect(c.querySelector('ul.grid')?.className).toBe(REJILLA_COMPARTIDOS);
 });
 
 test('las ocho pantallas cargan con esqueleto y no con la rueda suelta', () => {

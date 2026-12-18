@@ -79,23 +79,26 @@ func (s *Suite) AutorizarCorreoDesde(ctx context.Context, gateway *api.Integraci
 	return id, err
 }
 
+// autorizarCuenta waits for the return by THIS view's scheme (esquemaPropio): inside a
+// bundle (secciones.go) each section has its own flow, on `sytue-<section>`.
 func (s *Suite) autorizarCuenta(ctx context.Context, gateway *api.Integraciones, section string, begin func(context.Context) (api.OAuthAuthorization, error)) (string, error) {
 	if gateway == nil || s.app == nil || api.NativeConsentProduct(section) == "" ||
-		s.app.Metadata().Custom["esquema"] != api.Esquema(api.NativeConsentProduct(section)) {
+		s.esquemaPropio() != api.Esquema(api.NativeConsentProduct(section)) {
 		return "", api.ErrOAuthState
 	}
 	flow := &autorizacionApp{llegada: make(chan api.OAuthCallback, 1)}
 	s.mu.Lock()
-	if s.consentimiento != nil {
+	r := s.receptoresLocked()
+	if r.consentimiento != nil {
 		s.mu.Unlock()
 		return "", errors.New("oauth: another account connection is open")
 	}
-	s.consentimiento = flow
+	r.consentimiento = flow
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		if s.consentimiento == flow {
-			s.consentimiento = nil
+		if r.consentimiento == flow {
+			r.consentimiento = nil
 		}
 		s.mu.Unlock()
 	}()
@@ -136,7 +139,12 @@ func (s *Suite) autorizarCuenta(ctx context.Context, gateway *api.Integraciones,
 // recibirConsentimiento reserves a separate path from Sytue ID's auth callback.
 // An unsolicited or stale return never triggers an authenticated token exchange.
 func (s *Suite) recibirConsentimiento(u *url.URL) bool {
-	if s.app == nil || u == nil || u.Scheme != s.app.Metadata().Custom["esquema"] {
+	if s.app == nil || u == nil {
+		return false
+	}
+	// The binary's own scheme or a declared section's: each waits for its own return.
+	destino, ok := s.ranuraDeEsquema(u.Scheme)
+	if !ok {
 		return false
 	}
 	product := api.NativeConsentProductForScheme(u.Scheme)
@@ -148,7 +156,7 @@ func (s *Suite) recibirConsentimiento(u *url.URL) bool {
 		return false
 	}
 	s.mu.Lock()
-	flow := s.consentimiento
+	flow := s.ranuraLocked(destino).consentimiento
 	if flow != nil && flow.start.Accepts(callback) {
 		select {
 		case flow.llegada <- callback:

@@ -88,6 +88,7 @@ export const da: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notifikationer fra {app} efter type',
   'inbox.prefsKindCritical': 'Altid slået til: de kræver handling fra dig',
   'inbox.prefsKind.messages': 'Nye e-mails',
+  'inbox.prefsKind.heldMail': 'Mail, der venter på flytningen til boksen',
   'inbox.prefsKind.directMessages': 'Direkte beskeder',
   'inbox.prefsKind.mentions': 'Omtaler',
   'inbox.prefsKind.invitations': 'Invitationer',
@@ -229,6 +230,9 @@ export const da: AppCatalog<typeof en> = {
     'Opretter en app-adgangskode kun til dette program, kopierer den og viser den for dig én gang.',
   'devices.oneClick.failTitle': 'App-adgangskoden kunne ikke oprettes',
   'devices.oneClick.failBody': 'Prøv igen om et øjeblik. Du kan også oprette en under Min konto.',
+  'devices.reauth.body':
+    'Det opretter en ny app-adgangskode, og det er kun muligt inden for fem minutter efter login. Log ind igen, og prøv en gang til.',
+  'devices.reauth.action': 'Log ind igen',
   'devices.oneClick.onceTitle': 'Kopieret. Den vises kun denne ene gang',
   'devices.oneClick.onceBody':
     'Indsæt den, hvor programmet beder om adgangskoden. Mister du den, så tilbagekald den under Min konto og opret en ny.',
@@ -717,7 +721,7 @@ export const da: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'En kode eller sikkerhedsnøgle oven i adgangskoden holder andre ude.',
   'firstSteps.recovery.title': 'Tilføj en måde at gendanne din konto på',
   'firstSteps.recovery.body':
-    'En ekstra mailadresse eller et mobilnummer, så du kan komme ind igen, hvis du glemmer adgangskoden.',
+    'En adgangsnøgle eller en mailadresse uden for Sytue, så du kan komme ind igen, hvis du glemmer adgangskoden.',
   'firstSteps.photo.title': 'Tilføj et profilbillede',
   'firstSteps.photo.body': 'Så dine kolleger kan genkende dig i mails, chats og møder.',
   'firstSteps.install.title': 'Installer Sytue One',
@@ -740,6 +744,8 @@ export const da: AppCatalog<typeof en> = {
   'recent.hubDown': 'Hub svarer ikke lige nu. Dit arbejde er i sikkerhed; prøv igen.',
   'search.partial': '{sources} svarede ikke, så der kan mangle resultater. Prøv igen om lidt.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Aktiviteten fra {sources} er krypteret på dine enheder og vises ikke her: du kan se den i den pågældende app.',
   'search.showing': 'Viser {count} af {total} resultater.',
   'search.loadMore': 'Indlæs flere resultater',
   'search.loadMoreFailed': 'Flere resultater kunne ikke indlæses. Prøv igen.',

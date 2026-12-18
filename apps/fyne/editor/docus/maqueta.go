@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"image/draw"
 	_ "image/gif"  // descodificador: las imágenes del folio llegan como data: URL
 	_ "image/jpeg" // descodificador
 	_ "image/png"  // descodificador
@@ -305,12 +306,28 @@ func imagenDe(src string) image.Image {
 	if cab, datos, ok := strings.Cut(src, ","); ok && strings.HasPrefix(cab, "data:image/") && strings.HasSuffix(cab, ";base64") {
 		if b, err := base64.StdEncoding.DecodeString(datos); err == nil {
 			im, _ = externo.Decodificar(b) // con la barrera de tamaño (FYE-04)
+			im = aRGBA(im)
 		}
 	}
 	imagenes.mu.Lock()
 	imagenes.m[src] = im
 	imagenes.mu.Unlock()
 	return im
+}
+
+// aRGBA convierte una imagen decodificada a *image.RGBA una sola vez: el pintor GL de
+// Fyne sube *image.RGBA directamente sin volver a copiarla pixel a pixel en cada textura.
+func aRGBA(im image.Image) image.Image {
+	if im == nil {
+		return nil
+	}
+	if _, ok := im.(*image.RGBA); ok {
+		return im
+	}
+	b := im.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), im, b.Min, draw.Src)
+	return dst
 }
 
 // imagenRecortada es lo que se ve de la imagen: el trozo del fichero que deja su recorte
@@ -375,7 +392,8 @@ func medidaImagen(im *rico.Imagen, ancho float32) (w, h float32) {
 	return w, h
 }
 
-// caraDe es la Figtree que corresponde al peso y a la cursiva.
+// caraDe es la cara del CONTENIDO que corresponde al peso y a la cursiva: Figtree, la
+// letra por defecto de los documentos (`tema.Doc*`), no la de la interfaz.
 //
 // ponytail: no hay Figtree negrita cursiva entre las cinco estáticas: un tramo que es las
 // dos cosas sale en negrita recta. La web tampoco la tiene —carga solo la variable
@@ -392,15 +410,15 @@ func caraDe(e rico.Estilo) fyne.Resource {
 	}
 	switch {
 	case e.Peso >= 700:
-		return tema.Negra
+		return tema.DocNegra
 	case e.Peso >= 600:
-		return tema.SemiNegra
+		return tema.DocSemiNegra
 	case e.Cursiva:
-		return tema.Cursiva
+		return tema.DocCursiva
 	case e.Peso >= 500:
-		return tema.Media
+		return tema.DocMedia
 	}
-	return tema.Regular
+	return tema.DocRegular
 }
 
 // alturas son la subida y la bajada de una pieza respecto a la línea base, con su
@@ -1050,7 +1068,7 @@ func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]ca
 			i++
 			continue
 		}
-		c := maquetarBloque(b, ancho, fl, y)
+		c := maquetarBloqueGuardado(b, ancho, fl, y)
 		cajas[i] = c
 		y += c.alto
 		abajo = b.Abajo

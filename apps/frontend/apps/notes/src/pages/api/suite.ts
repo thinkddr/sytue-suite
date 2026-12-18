@@ -25,7 +25,7 @@ import {
   NotesClient,
   bearer,
 } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { calendarApiUrl, fallo, json } from '../../lib/notes.js';
 import { deCalendar, deDocs, deNotes, deRooms, listarDrive } from '../../lib/elegibles.js';
@@ -57,7 +57,7 @@ const api = {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const params = new URL(ctx.request.url).searchParams;
   const kind = params.get('kind');

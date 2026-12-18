@@ -21,6 +21,7 @@
  * entrada más buscada del menú devolvía un error.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer } from '@sytue/api-clients';
 import { requireId, json } from '../../lib/docsProxy';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
@@ -34,7 +35,7 @@ const FORMATS = new Set<string>(EXPORT_FORMATS);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = requireId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);

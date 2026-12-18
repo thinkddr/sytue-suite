@@ -342,6 +342,105 @@ func TestLogin_CuatroIdentificadoresYCorreoDeRecuperacion(t *testing.T) {
 	}
 }
 
+// `GET /me` dice si «olvidé mi contraseña» devolvería el acceso sin haber entrado
+// (`recoverable_without_signin`). Una cuenta recién creada por @usuario NO: su
+// correo de acceso es su buzón de Sytue y el móvil no recupera. Con el correo de
+// recuperación confirmado sí; con el correo de acceso fuera de Sytue, también; y
+// un dominio propio alojado en Sytue Mail cuenta como de Sytue, tenga o no la
+// dirección un buzón.
+//
+// Un correo de recuperación que recibe Sytue Mail tampoco cuenta: el PUT ya no lo
+// admite (ni el subdominio de una organización, ni un dominio propio verificado, ni
+// un buzón de otra persona), y uno de antes, guardado cuando sí se admitía, no hace
+// recuperable la cuenta.
+func TestMe_RecuperableSinEntrar(t *testing.T) {
+	l := newLiveServer(t)
+	mc := &correoDePrueba{}
+	l.srv.mailer = mc
+	const pw = "una-contraseña-larga-2026"
+	recuperable := func(t *testing.T, tok string) any {
+		t.Helper()
+		rr, me := l.do(t, http.MethodGet, "/api/v1/me", tok, nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /me: status=%d %s", rr.Code, rr.Body)
+		}
+		return me["recoverable_without_signin"]
+	}
+
+	if rr := l.alta(t, url.Values{"username": {"lucia"}, "password": {pw}, "phone": {"+34 655 111 222"}}); rr.Code != http.StatusOK {
+		t.Fatalf("alta: %d %s", rr.Code, rr.Body)
+	}
+	u, _ := l.st.GetUserByUsername(l.ctx, "lucia")
+	tok := l.token(t, u.ID, "", nil)
+	if got := recuperable(t, tok); got != false {
+		t.Fatalf("recién dada de alta, con móvil y sin recuperación: %v, quiero false", got)
+	}
+
+	rr, _ := l.do(t, http.MethodPut, "/api/v1/me/recovery-email", tok, map[string]string{"email": "lucia@example.org", "password": pw})
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("pedir el correo de recuperación: status=%d", rr.Code)
+	}
+	if got := recuperable(t, tok); got != false {
+		t.Fatalf("pedido pero sin confirmar no recupera: %v, quiero false", got)
+	}
+	if rr := l.formulario(t, "/verify-email", url.Values{"token": {tokenFromLink(t, mc.verifyLink)}}); rr.Code != http.StatusOK {
+		t.Fatalf("confirmar: status=%d", rr.Code)
+	}
+	if got := recuperable(t, tok); got != true {
+		t.Fatalf("con el correo de recuperación confirmado: %v, quiero true", got)
+	}
+
+	externa := l.mkUser(t, "marga@example.org", pw)
+	if got := recuperable(t, l.token(t, externa.ID, "", nil)); got != true {
+		t.Fatalf("correo de acceso fuera de Sytue: %v, quiero true", got)
+	}
+
+	propio := l.mkUser(t, "nora@acme.example", pw)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.st.ReserveMailbox(l.ctx, nil, org.ID, propio.ID, "nora@acme.example"); err != nil {
+		t.Fatal(err)
+	}
+	tokPropio := l.token(t, propio.ID, "", nil)
+	if got := recuperable(t, tokPropio); got != false {
+		t.Fatalf("dominio propio alojado en Sytue Mail: %v, quiero false", got)
+	}
+
+	// Un dominio propio verificado lo sirve entero Sytue Mail: un correo de acceso
+	// ahí, aunque no sea un buzón, tampoco se lee sin entrar.
+	if _, err := l.st.AddOrgMailDomain(l.ctx, nil, org.ID, "acme.eu", "tok-acme.eu"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.st.MarkOrgMailDomainVerified(l.ctx, nil, org.ID, "acme.eu"); err != nil {
+		t.Fatal(err)
+	}
+	sinBuzon := l.mkUser(t, "pilar@acme.eu", pw)
+	if got := recuperable(t, l.token(t, sinBuzon.ID, "", nil)); got != false {
+		t.Fatalf("correo de acceso en un dominio verificado, sin buzón: %v, quiero false", got)
+	}
+
+	for _, email := range []string{"lucia@acme." + suiteDomain(itIssuer), "nora@acme.example", "ventas@acme.eu"} {
+		rr, _ := l.do(t, http.MethodPut, "/api/v1/me/recovery-email", tok, map[string]string{"email": email, "password": pw})
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("PUT %s como correo de recuperación: status=%d, quiero 400", email, rr.Code)
+		}
+	}
+	// Uno guardado antes de que el PUT lo rechazara: el buzón de su organización.
+	if err := l.st.SetRecoveryEmail(l.ctx, nil, propio.ID, "nora@acme.eu"); err != nil {
+		t.Fatal(err)
+	}
+	if got := recuperable(t, tokPropio); got != false {
+		t.Fatalf("con el correo de recuperación también en Sytue Mail: %v, quiero false", got)
+	}
+
+	sso := l.mkUser(t, "olga@"+suiteDomain(itIssuer), "")
+	if got := recuperable(t, l.token(t, sso.ID, "", nil)); got != true {
+		t.Fatalf("solo SSO, sin contraseña que olvidar: %v, quiero true", got)
+	}
+}
+
 func mustUser(t *testing.T, l *liveServer, id string) domain.User {
 	t.Helper()
 	u, err := l.st.GetUserByID(l.ctx, id)

@@ -16,3 +16,10 @@
   max-width: 1280px;
   padding: 1.5rem;
 }
+/* Un segundo bloque de contenido bajo otro (las tarjetas de medidas tras el
+   panel de resumen): el aire de arriba ya lo puso el de encima. Va como
+   modificador y no con `pt-0`, que no ganaría: esta regla no vive en ninguna
+   capa y las utilidades sí. */
+.cloud-content--continua {
+  padding-top: 0;
+}

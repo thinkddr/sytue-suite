@@ -18,7 +18,9 @@ import (
 // TestQuienesVenUnCuadernoYUnaNota (ADR 0078): a quién llega la señal de cambios cuando
 // alguien escribe en un cuaderno compartido —su dueña y las personas con quien lo
 // compartió, lean o editen— o en una nota compartida suelta —además, quien la escribió y
-// con quien la compartió—. Nadie más de la organización.
+// con quien la compartió—. Nadie más de la organización, salvo en un cuaderno de la
+// organización: entonces, toda ella (2026-12-05), menos en una nota privada. Lo de la
+// organización no se ha visto en rojo aquí: corre solo con PostgreSQL, en el CI.
 func TestQuienesVenUnCuadernoYUnaNota(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
@@ -51,4 +53,23 @@ func TestQuienesVenUnCuadernoYUnaNota(t *testing.T) {
 	quiero("el cuaderno", got, err, "ada", "bob", "carla")
 	got, err = st.QuienesVenNota(ctx, nota.ID)
 	quiero("la nota", got, err, "ada", "bob", "carla", "dani")
+
+	deTodos, err := st.CreateNotebook(ctx, "ada", entradaCuaderno("Anuncios", domain.VisOrganization))
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := st.CreateNote(ctx, deTodos.ID, "ada", domain.NoteInput{Title: "Horario"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	privada, err := st.CreateNote(ctx, deTodos.ID, "ada", domain.NoteInput{Title: "Borrador", Visibility: domain.VisPrivate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.QuienesVenCuaderno(ctx, deTodos.ID)
+	quiero("el cuaderno de la organización", got, err, "ada", "organizacion:*")
+	got, err = st.QuienesVenNota(ctx, visible.ID)
+	quiero("su nota", got, err, "ada", "organizacion:*")
+	got, err = st.QuienesVenNota(ctx, privada.ID)
+	quiero("su nota privada", got, err, "ada")
 }

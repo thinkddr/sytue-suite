@@ -391,6 +391,12 @@ func runtimeProviderSource(path string) bool {
 			return true
 		}
 	}
+	// La lista de confianza de la UE (ADR 0094) baja la LOTL de la Comisión cuando un
+	// despliegue la enciende; las listas de cada país salen de la LOTL firmada, no del
+	// código. Solo el paquete: `listaprueba` fabrica listas que sirve en local.
+	if dir, fichero := filepath.Split(path); dir == "apps/nucleo/listaconfianza/" && strings.HasSuffix(fichero, ".go") && !strings.HasSuffix(fichero, "_test.go") {
+		return true
+	}
 	if strings.HasPrefix(path, "services/integrations/internal/http/external_chat_") && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
 		return true
 	}

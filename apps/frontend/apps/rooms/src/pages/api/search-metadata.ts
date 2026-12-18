@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 export const prerender = false;
@@ -11,7 +12,7 @@ const json = (body: unknown, status = 200): Response =>
   });
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   for (const key of ctx.url.searchParams.keys())
     if (key !== 'cursor') return json({ error: 'invalid_metadata_request' }, 400);
   try {
@@ -27,7 +28,7 @@ export const GET: APIRoute = async (ctx) => {
 };
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   let input: unknown;
   try {
     input = await ctx.request.json();

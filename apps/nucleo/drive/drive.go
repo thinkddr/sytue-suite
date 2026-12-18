@@ -9,6 +9,7 @@ package drive
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -26,6 +27,12 @@ var (
 	ErrInvalidName   = errors.New("drive: invalid private file or folder name")
 	ErrRootImmutable = errors.New("drive: private root is immutable")
 	ErrCycle         = errors.New("drive: private folder move would create a cycle")
+	// ErrRootsConflict: lo guardado tiene más de una raíz viva. Es un ErrConflict
+	// (errors.Is sigue valiendo) con nombre propio, el `PrivateDriveError('conflict',
+	// 'roots')` de la web: no lo arregla reintentar ni resolver una revisión, porque
+	// ninguna de las dos raíces es «la» del Drive, y la salida es vaciar. Sin él, la app
+	// nativa no lo distinguía de un conflicto de revisiones y se quedaba en «Reintentar».
+	ErrRootsConflict = fmt.Errorf("%w: more than one private root", ErrConflict)
 )
 
 type Source interface {

@@ -16,6 +16,7 @@ type ERPData interface {
 	Catalogo(context.Context) (ERPCatalogo, error)
 	Listar(context.Context, string, string, string, int) (ERPPagina, error)
 	ListarCon(context.Context, string, ERPFiltro) (ERPPagina, error)
+	Buscar(context.Context, string, int) ([]ERPRegistro, error)
 	Estadisticas(context.Context, string) (ERPEstadisticas, error)
 	MisPermisos(context.Context) (ERPPermisos, error)
 	Obtener(context.Context, string, string) (ERPRegistro, error)

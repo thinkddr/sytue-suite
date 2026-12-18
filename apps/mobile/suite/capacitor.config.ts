@@ -1,5 +1,5 @@
 import type { CapacitorConfig } from "@capacitor/cli";
-import { activeProduct, productURL, suiteApex, trustedSuiteHosts } from "./products";
+import { activeProduct, productURL, suiteApex, trustedSuiteHosts } from "./products.ts";
 
 /**
  * Apps moviles de Sytue (Capacitor 8, MIT). Shell nativo iOS/Android que envuelve la

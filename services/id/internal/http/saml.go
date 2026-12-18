@@ -26,6 +26,7 @@ package http
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,6 +37,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 	"git.sytue.eu/sytue/one/services/id/internal/saml"
 )
 
@@ -138,19 +140,19 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	prov, ok := s.loadSAMLProvider(r, id)
 	if !ok || !prov.Enabled || !prov.Configured() {
-		federatedError(w, r, http.StatusNotFound, "Este inicio de sesión no está disponible.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "federated.unavailable"))
 		return
 	}
 	returnTo := safeInternalPath(r.URL.Query().Get("return_to"))
 
 	relayState, err := domain.GenerateToken(32)
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 		return
 	}
 	sp, err := saml.BuildSP(prov, s.samlACSURL(id), s.samlMetadataURL(id))
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "Configuración del proveedor inválida.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.bad_config"))
 		return
 	}
 	var (
@@ -163,7 +165,7 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 		requestID, redirectURL, err = sp.MakeRedirect(relayState)
 	}
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 		return
 	}
 
@@ -173,14 +175,14 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 	// de un solo uso (anti-replay). code_verifier no se usa en SAML ('').
 	if err := s.store.InsertFederatedAuthState(r.Context(), nil,
 		domain.HashToken(relayState), prov.ID, requestID, "", returnTo, exp); err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 		return
 	}
 	s.setSamlCookie(w, relayState, exp)
 	_ = s.store.Audit(r.Context(), nil, auditEntry("", prov.OrgID, "auth.saml.start", prov.Slug, r))
 
 	if form != nil {
-		s.writeSAMLPostForm(w, form, prov.IDPSSOURL)
+		s.writeSAMLPostForm(w, r, form, prov.IDPSSOURL)
 		return
 	}
 	http.Redirect(w, r, redirectURL, http.StatusFound)
@@ -190,7 +192,8 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 // ACOTADA a esa respuesta: form-action al origen del IdP (la CSP global solo permite
 // la propia suite) y el script de autoenvío por hash. El <input submit> visible es
 // el fallback si el JS no corre.
-func (s *Server) writeSAMLPostForm(w http.ResponseWriter, form []byte, idpSSOURL string) {
+func (s *Server) writeSAMLPostForm(w http.ResponseWriter, r *http.Request, form []byte, idpSSOURL string) {
+	loc := i18n.From(r)
 	origin := "https:"
 	if u, err := url.Parse(idpSSOURL); err == nil && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host
@@ -198,12 +201,12 @@ func (s *Server) writeSAMLPostForm(w http.ResponseWriter, form []byte, idpSSOURL
 	w.Header().Set("Content-Security-Policy",
 		"default-src 'none'; script-src '"+samlPostScriptHash+"'; form-action "+origin+"; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	doc := `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+	doc := `<!doctype html><html lang="` + html.EscapeString(loc) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">` +
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">` +
-		`<title>Redirigiendo a tu proveedor de identidad…</title></head><body>` +
-		`<noscript><p>Continúa hacia el proveedor de identidad de tu organización:</p></noscript>` +
+		`<title>` + html.EscapeString(i18n.T(loc, "federated.redirecting")) + `</title></head><body>` +
+		`<noscript><p>` + html.EscapeString(i18n.T(loc, "federated.continue_to_idp")) + `</p></noscript>` +
 		string(form) + `</body></html>`
 	_, _ = w.Write([]byte(doc))
 }
@@ -213,7 +216,7 @@ func (s *Server) writeSAMLPostForm(w http.ResponseWriter, form []byte, idpSSOURL
 func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil { // crewjam lee r.PostForm; hay que parsearlo antes.
-		federatedError(w, r, http.StatusBadRequest, "Solicitud inválida.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "federated.bad_request"))
 		return
 	}
 	relayState := r.PostFormValue("RelayState")
@@ -224,25 +227,25 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	s.clearSamlCookie(w)
 	if relayState == "" || r.PostFormValue("SAMLResponse") == "" || cerr != nil ||
 		!constTimeEqual(cookie.Value, relayState) {
-		federatedError(w, r, http.StatusBadRequest, "El enlace de acceso caducó o no es válido. Vuelve a intentarlo.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "federated.expired"))
 		return
 	}
 
 	// Consumir el estado (un solo uso, atómico) y validar que es de ESTE provider.
 	st, err := s.store.ConsumeFederatedAuthState(r.Context(), nil, domain.HashToken(relayState), time.Now())
 	if err != nil || st.ProviderID != id {
-		federatedError(w, r, http.StatusBadRequest, "El enlace de acceso caducó o no es válido. Vuelve a intentarlo.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "federated.expired"))
 		return
 	}
 
 	prov, ok := s.loadSAMLProvider(r, id)
 	if !ok || !prov.Enabled || !prov.Configured() {
-		federatedError(w, r, http.StatusNotFound, "Este inicio de sesión no está disponible.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "federated.unavailable"))
 		return
 	}
 	sp, err := saml.BuildSP(prov, s.samlACSURL(id), s.samlMetadataURL(id))
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "Configuración del proveedor inválida.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.bad_config"))
 		return
 	}
 
@@ -253,14 +256,14 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	claims, err := sp.Authenticate(r, []string{st.Nonce}, prov)
 	if err != nil {
 		_ = s.store.Audit(r.Context(), nil, auditEntry("", prov.OrgID, "auth.saml.failed", prov.Slug, r))
-		federatedError(w, r, http.StatusUnauthorized, "No se pudo validar la respuesta de tu proveedor de identidad.")
+		federatedError(w, r, http.StatusUnauthorized, i18n.T(i18n.From(r), "federated.bad_response"))
 		return
 	}
 
 	// Si el provider acota dominios, el email debe caer dentro (defensa anti-abuso).
 	if !prov.DomainAllowed(claims.Email) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry("", prov.OrgID, "auth.saml.domain_rejected", prov.Slug, r))
-		federatedError(w, r, http.StatusForbidden, "Tu dirección de correo no está autorizada para este acceso.")
+		federatedError(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "federated.email_not_allowed"))
 		return
 	}
 
@@ -269,7 +272,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	userID, outcome, err := s.resolveFederatedUser(r, prov, claims)
 	if err != nil {
 		s.auditFederatedRefusal(r, prov, claims, err)
-		federatedError(w, r, http.StatusForbidden, federatedRefusalMessage(err))
+		federatedError(w, r, http.StatusForbidden, federatedRefusalMessage(i18n.From(r), err))
 		return
 	}
 

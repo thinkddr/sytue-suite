@@ -9,7 +9,17 @@
  * Drive (api/pdf-recientes.ts): un PDF no es un documento de Docs.
  */
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
-import { Badge, Button, EmptyState, Input, Skeleton, Spinner, cx, marcarAppLista } from '@sytue/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  Input,
+  Skeleton,
+  Spinner,
+  cx,
+  marcarAppLista,
+} from '@sytue/ui';
 import { contiene, formatDate, type Locale } from '@sytue/i18n';
 import { productColor } from '@sytue/config';
 import { docsT } from '../i18n';
@@ -196,6 +206,14 @@ function PeticionesDeFirma({ t, locale }: { t: ReturnType<typeof docsT>; locale:
   );
 }
 
+/**
+ * El nombre reserva sus dos líneas cuando la tarjeta comparte fila, para que el tipo y la
+ * fecha caigan a la misma altura en toda ella. La rejilla es `auto-fill minmax(180px,
+ * 1fr)` con `gap-4` dentro de un `px-6`: la segunda columna entra a 376 de ancho, o sea
+ * a 424 de ventana; por debajo va una tarjeta por fila y cada una mide lo que su nombre.
+ */
+const DOS_LINEAS_EN_FILA = 'min-[424px]:min-h-[2lh]';
+
 export function PortadaPdf({
   locale,
   actor = '',
@@ -324,15 +342,20 @@ export function PortadaPdf({
               {lista.length}
             </Badge>
           ) : null}
-          <div class="ml-auto w-64 max-w-[60%]">
-            <Input
-              type="search"
-              value={query}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t('list.filter.placeholder')}
-              aria-label={t('list.filter.label')}
-            />
-          </div>
+          {/* Sin ningún PDF no hay nada que filtrar: el campo sobre el vacío era cromo que
+              no hacía nada. Con la lupa del filtro de las otras portadas de Office. */}
+          {lista !== null && lista.length === 0 && !fallo ? null : (
+            <div class="ml-auto w-64 max-w-[60%]">
+              <Input
+                type="search"
+                value={query}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+                placeholder={t('list.filter.placeholder')}
+                aria-label={t('list.filter.label')}
+                leadingIcon={<Icon name="search" size={16} />}
+              />
+            </div>
+          )}
         </div>
         {fallo ? (
           <div class="flex flex-wrap items-center gap-3" data-recientes-fallo>
@@ -345,8 +368,8 @@ export function PortadaPdf({
           </div>
         ) : lista === null ? (
           // El esqueleto tiene la forma de las tarjetas —la banda `h-24` y, en `p-3
-          // gap-0.5`, una línea de nombre y otra `text-sm`, cada una de su `1lh`—: al
-          // llegar la lista no salta nada, solo se rellena.
+          // gap-0.5`, el nombre (que en fila reserva sus dos líneas) y otra `text-sm`,
+          // cada una de su `1lh`—: al llegar la lista no salta nada, solo se rellena.
           <ul
             class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4"
             aria-busy="true"
@@ -361,8 +384,10 @@ export function PortadaPdf({
               >
                 <Skeleton height="6rem" style={{ borderRadius: 0 }} />
                 <span class="flex flex-col gap-0.5 p-3">
-                  <span class="flex h-[1lh] items-center">
-                    <Skeleton height="1em" width="70%" />
+                  <span class={cx('block', DOS_LINEAS_EN_FILA)}>
+                    <span class="flex h-[1lh] items-center">
+                      <Skeleton height="1em" width="70%" />
+                    </span>
                   </span>
                   <span class="flex h-[1lh] items-center text-sm">
                     <Skeleton height="0.75em" width="45%" />
@@ -396,7 +421,17 @@ export function PortadaPdf({
                     <PdfGlyph size={32} />
                   </span>
                   <span class="flex min-w-0 flex-col gap-0.5 p-3">
-                    <span class="text-text truncate font-semibold" title={p.name}>
+                    {/* Hasta dos líneas, como la tesela de Docus: todas las portadas son el
+                        mismo glifo y el nombre es lo único que distingue un PDF de otro. En
+                        una línea, «Factura 2026-0412 — Suministros…» se quedaba en
+                        «Factura 2026-0412 …» a 1280. */}
+                    <span
+                      class={cx(
+                        'text-text line-clamp-2 font-semibold break-words',
+                        DOS_LINEAS_EN_FILA,
+                      )}
+                      title={p.name}
+                    >
                       {p.name.replace(/\.pdf$/i, '')}
                     </span>
                     <span class="text-text-muted truncate text-sm">

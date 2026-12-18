@@ -23,6 +23,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import {
   inviteUser,
   inviteUsers,
@@ -53,16 +54,9 @@ async function guardia(ctx: Parameters<APIRoute>[0]) {
   });
 }
 
-function sinSesion(guard: Response): Response {
-  return json(
-    { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-    guard.status === 403 ? 403 : 401,
-  );
-}
-
 export const GET: APIRoute = async (ctx) => {
   const guard = await guardia(ctx);
-  if (guard instanceof Response) return sinSesion(guard);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   try {
     return json({ items: await listInvitations(guard.session) });
   } catch (e) {
@@ -72,7 +66,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const guard = await guardia(ctx);
-  if (guard instanceof Response) return sinSesion(guard);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const body = (await ctx.request.json().catch(() => null)) as { email?: unknown } | null;
   const email = typeof body?.email === 'string' ? body.email.trim() : '';
   if (!email) return json({ error: 'bad_request', message: 'Falta el correo.' }, 400);
@@ -89,10 +83,7 @@ export const POST: APIRoute = async (ctx) => {
     perms: ['users.manage'],
   });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const body = (await ctx.request.json().catch(() => null)) as {
     email?: unknown;

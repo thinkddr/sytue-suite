@@ -83,19 +83,9 @@ go.dev	services/pages/Dockerfile
 go.dev	services/rooms/Dockerfile
 go.dev	services/syerp/Dockerfile
 go.dev	services/syphotos/Dockerfile
-go.dev	deploy/upstream-reconstruidas/buildkit-rootless/Dockerfile
-go.dev	deploy/upstream-reconstruidas/buildkit/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-acmesolver/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-cainjector/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-controller/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-startupapicheck/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-webhook-scaleway/Dockerfile
-go.dev	deploy/upstream-reconstruidas/cert-manager-webhook/Dockerfile
 go.dev	deploy/upstream-reconstruidas/crane/Dockerfile
-go.dev	deploy/upstream-reconstruidas/livekit/Dockerfile
 go.dev	deploy/upstream-reconstruidas/managed-postgres/Dockerfile
 go.dev	deploy/upstream-reconstruidas/prometheus-adapter/Dockerfile
-go.dev	deploy/upstream-reconstruidas/synapse/Dockerfile
 login.microsoftonline.com	deploy/sytue-git/bin/firmar-windows.sh
 nodejs.org	deploy/sytue-git/runner/Containerfile
 oauth2.googleapis.com	apps/fyne/scripts/play-publicar.sh
@@ -169,7 +159,7 @@ graph.facebook.com	services/integrations/internal/http/handlers_whatsapp_consent
 www.facebook.com	services/integrations/internal/http/handlers_whatsapp_consent.go
 web.facebook.com	services/integrations/internal/http/handlers_whatsapp_consent.go
 facebook.com	services/integrations/internal/http/handlers_whatsapp_consent.go
-element.io	deploy/upstream-reconstruidas/synapse/Dockerfile
+element.io	deploy/helm/charts/matrix/values.yaml
 slack.com	services/integrations/db/seeds/templates/slack-chat.json
 app.slack.com	services/integrations/db/seeds/templates/slack-chat.json
 login.microsoftonline.com	services/integrations/db/seeds/templates/microsoft-teams-chat.json
@@ -204,3 +194,16 @@ android.googlesource.com	apps/fyne/scripts/android-work-context-test.py
 api.anthropic.com	apps/nucleo/ia/proveedor/provider.go
 api.openai.com	apps/nucleo/ia/proveedor/provider.go
 api.z.ai	apps/nucleo/ia/proveedor/provider.go
+# 2026-12-05: dejan de ser excepciones temporales porque ya no se usan, solo duermen.
+# Los guiones de Sytue Git autoalojado solo corren si se reactiva la forja propia
+# (no antes de 2028). Rutas exactas: nada nuevo puede usarlos.
+dl.gitea.com	deploy/sytue-git/bin/preflight.sh
+gitea.com	deploy/sytue-git/bin/mirror-actions.sh
+gitea.com	deploy/sytue-git/bin/preflight.sh
+# 2026-12-06: la lista de confianza de la UE (ADR 0094, docs/decisions.md#0094) se
+# empieza a escanear. El servicio docs baja la LOTL de ec.europa.eu SOLO si el
+# despliegue enciende FIRMA_LISTA_UE (apagada por omision): ENTRADA de un documento
+# publico firmado, verificado contra certificados fijados; no sale nada nuestro.
+# ec.europa.eu sigue blocked hasta acreditar su distribucion solo UE, como en VIES.
+# Ruta exacta.
+ec.europa.eu	apps/nucleo/listaconfianza/listaconfianza.go

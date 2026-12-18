@@ -166,3 +166,101 @@ test('mientras llegan las notas el árbol enseña ramas grises, sin recuento ni 
   expect(element.textContent).not.toContain('filter.noMatches');
   expect(element.textContent).not.toContain('notebook.notes');
 });
+
+test('la fila sin hijas deja el hueco del botón de plegar: los títulos de un nivel se alinean', () => {
+  const element = host();
+  render(
+    <NoteTree
+      t={((key: string) => key) as never}
+      locale="es"
+      notes={[
+        note({ id: 'madre', title: 'Con hijas' }),
+        note({ id: 'hija', title: 'Hija', group_id: 'madre' }),
+        note({ id: 'suelta', title: 'Sin hijas', position: 1 }),
+      ]}
+      claro={{}}
+      bloqueado={false}
+      soloLectura
+      seleccionada={null}
+      onSelect={nothing}
+      onNueva={nothing}
+      onNuevaDentro={nothing}
+      onSacar={nothing}
+      onToggle={nothing}
+      onRenombrar={nothing}
+    />,
+    element,
+  );
+  const pliegue = element.querySelector<HTMLElement>('button[aria-expanded]')!;
+  // Lo que mide el botón (`IconButton size="sm"`): 24 con ratón y 44 con el dedo.
+  expect(pliegue.className).toContain('w-6');
+  expect(pliegue.className).toContain('pointer-coarse:min-w-[max(44px,2.75rem)]');
+  // La hija y la suelta: dos filas sin pliegue, cada una con su hueco de ese ancho. Con
+  // el `w-7` de antes la madre iba 16 px más adentro que la suelta en el teléfono.
+  const huecos = [...element.querySelectorAll<HTMLElement>('li > div > span[aria-hidden="true"]')];
+  expect(huecos).toHaveLength(2);
+  for (const hueco of huecos) {
+    expect(hueco.className).toContain('w-6');
+    expect(hueco.className).toContain('pointer-coarse:w-[max(44px,2.75rem)]');
+  }
+});
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): mejora visual. El «…» de la fila del árbol eran quince
+// entradas seguidas con una sola raya antes de borrar; ahora va por las secciones del de
+// la tarjeta (NoteCard.tsx) —lo de cada día, organizar y lo que sale de la nota— con su
+// raya entre ellas, y en el mismo orden. Fyne pinta el mismo (`menuNota`).
+test('el «…» de la fila va por secciones, como el de la tarjeta', async () => {
+  const element = host();
+  render(
+    <NoteTree
+      t={((key: string) => key) as never}
+      locale="en"
+      notes={[note({ id: 'n1' })]}
+      claro={{}}
+      bloqueado={false}
+      soloLectura={false}
+      seleccionada={null}
+      onSelect={nothing}
+      onNueva={nothing}
+      onNuevaDentro={nothing}
+      onSacar={nothing}
+      onToggle={nothing}
+      onRenombrar={nothing}
+      onIcon={nothing}
+      onTags={nothing}
+      onReminder={nothing}
+      onTogglePin={nothing}
+      onDuplicate={nothing}
+      onMoveTo={nothing}
+      onExport={nothing}
+      onInfo={nothing}
+      onBacklinks={nothing}
+      onDelete={nothing}
+    />,
+    element,
+  );
+  element.querySelector<HTMLButtonElement>('button[aria-label="common.more"]')!.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const menu = document.querySelector('[role="menu"]')!;
+  const entradas = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((e) =>
+    e.getAttribute('role') === 'separator' ? '---' : e.textContent,
+  );
+  expect(entradas).toEqual([
+    'note.pin',
+    'reminder.set',
+    'tags.apply',
+    '---',
+    'tree.rename',
+    'note.duplicate',
+    'tree.newInside',
+    'note.moveTo',
+    'note.setIcon',
+    '---',
+    'note.export',
+    'note.info',
+    'backlinks.title',
+    '---',
+    'note.delete',
+  ]);
+});

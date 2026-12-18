@@ -178,7 +178,7 @@ export function AddressField({
             <span
               key={`${ficha}-${i}`}
               class={cx(
-                'rounded-pill inline-flex h-7 max-w-[18rem] items-center gap-1 border pr-1 pl-2.5 text-sm',
+                'inline-flex h-7 max-w-[18rem] items-center gap-1 rounded-sm border pr-1 pl-2.5 text-sm',
                 valida
                   ? 'border-border bg-bg-subtle text-text'
                   : 'border-danger bg-danger-bg text-danger-text',

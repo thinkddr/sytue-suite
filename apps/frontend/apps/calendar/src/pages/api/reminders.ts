@@ -9,6 +9,7 @@
  * (/api/v1) del servicio Go; nunca llega al navegador. REST JSON puro.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CALENDAR_BASE_URL, fallo, json } from '../../lib/caldav.js';
 
@@ -19,7 +20,7 @@ const auth = (token: string) => ({ authorization: `Bearer ${token}`, accept: 'ap
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const params = new URLSearchParams();
   const cursor = ctx.url.searchParams.get('cursor');
@@ -45,7 +46,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { id?: string; snooze?: unknown };
   if (!body.id) return json({ error: 'missing_id' }, 400);

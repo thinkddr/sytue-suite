@@ -26,13 +26,15 @@ const EXCEPCIONES: Record<string, string> = {
 };
 
 /**
- * La receta de las copias en una misma cadena de clases: la píldora redonda con el lado
+ * La receta de las copias en una misma cadena de clases: la forma del chip con el lado
  * derecho estrecho para el aspa (`pr-1`/`pe-1`) y el izquierdo de chip (`pl-2.5`,
- * `ps-2.5`, `ps-2`…).
+ * `ps-2.5`, `ps-2`…). La forma fue la píldora (`rounded-pill`/`rounded-full`) hasta el
+ * ADR 0092, que la dejó en la esquina corta (`rounded-sm`): se vigilan las tres, porque
+ * una copia hecha hoy sale con la de hoy y una vieja sigue siendo una copia.
  */
 function esReceta(clases: string): boolean {
   const c = clases.split(/\s+/);
-  const redonda = c.some((x) => /^rounded-(pill|full)$/.test(x));
+  const redonda = c.some((x) => /^rounded-(sm|pill|full)$/.test(x));
   const derecha = c.some((x) => x === 'pr-1' || x === 'pe-1');
   const izquierda = c.some((x) => /^(pl|ps)-2(\.5)?$/.test(x));
   return redonda && derecha && izquierda;
@@ -62,6 +64,10 @@ test('el detector reconoce las tres recetas que se retiraron', () => {
   ).toBe(true);
   expect(esReceta('bg-bg-subtle inline-flex rounded-full border py-0.5 pr-1 pl-2.5')).toBe(true);
   expect(esReceta('rounded-pill inline-flex gap-1.5 border py-0.5 ps-2 pe-1 text-xs')).toBe(true);
+  // La forma de hoy (ADR 0092): la esquina corta. Una copia nueva sale así.
+  expect(esReceta('inline-flex h-7 items-center gap-1 rounded-sm border pr-1 pl-2.5 text-sm')).toBe(
+    true,
+  );
   // Un punto redondo o un botón píldora no son la receta.
   expect(esReceta('h-2 w-2 shrink-0 rounded-full')).toBe(false);
   expect(esReceta('rounded-pill px-3 py-1')).toBe(false);

@@ -32,6 +32,9 @@ type Sonda struct {
 	FPS float64
 	// Formato es `format_name` (p. ej. «mov,mp4,m4a,3gp,3g2,mj2», «matroska,webm», «hls»).
 	Formato string
+	// Marca es la `major_brand` de un contenedor ISO («qt  » QuickTime, «isom»
+	// MP4…); vacía en los demás. Distingue un .mov de un .mp4.
+	Marca string
 	// Bytes es el tamaño del fichero según ffprobe; 0 si no lo da.
 	Bytes int64
 }
@@ -73,6 +76,9 @@ type salidaFfprobe struct {
 		FormatName string `json:"format_name"`
 		Duration   string `json:"duration"`
 		Size       string `json:"size"`
+		Tags       struct {
+			MajorBrand string `json:"major_brand"`
+		} `json:"tags"`
 	} `json:"format"`
 }
 
@@ -83,7 +89,7 @@ func parsearSonda(js []byte) (Sonda, error) {
 	if err := json.Unmarshal(js, &raw); err != nil {
 		return Sonda{}, fmt.Errorf("%w: %w", ErrSondaIlegible, err)
 	}
-	s := Sonda{Formato: raw.Format.FormatName}
+	s := Sonda{Formato: raw.Format.FormatName, Marca: raw.Format.Tags.MajorBrand}
 	s.Bytes, _ = strconv.ParseInt(raw.Format.Size, 10, 64)
 	s.Duracion = segundosADuracion(raw.Format.Duration)
 	video := -1

@@ -26,7 +26,7 @@ func (widgetApp) Metadata() fyne.AppMetadata {
 func TestWidgetBusquedaAntiguaSoloReconoceLaAccionLocalSinTexto(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	s := &Suite{app: widgetApp{a}}
+	s := &Suite{compartida: &compartida{app: widgetApp{a}}}
 	for _, destino := range []string{"sytue-docs:/?action=search", "sytue-docs:?action=search"} {
 		u, _ := url.Parse(destino)
 		if !s.esBusquedaAntigua(u) {
@@ -45,7 +45,7 @@ func TestWidgetBusquedaAntiguaSoloReconoceLaAccionLocalSinTexto(t *testing.T) {
 			t.Fatalf("acepta un destino o texto que el widget no declara: %s", destino)
 		}
 	}
-	if s.esBusquedaAntigua(nil) || (&Suite{}).esBusquedaAntigua(&url.URL{}) {
+	if s.esBusquedaAntigua(nil) || (&Suite{compartida: &compartida{}}).esBusquedaAntigua(&url.URL{}) {
 		t.Fatal("busca sin enlace ni aplicación")
 	}
 }
@@ -55,10 +55,10 @@ func TestWidgetBusquedaAntiguaSoloReconoceLaAccionLocalSinTexto(t *testing.T) {
 func TestWidgetBusquedaAntiguaSoloAbreLaApp(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	s := &Suite{app: widgetApp{a}, oidc: &auth.OIDC{}}
+	s := &Suite{compartida: &compartida{app: widgetApp{a}, oidc: &auth.OIDC{}}}
 	u, _ := url.Parse("sytue-docs:/?action=search")
 	s.recibirURL(u)
-	if len(s.sinDueno) != 0 || len(s.alAbrirURL) != 0 {
+	if len(s.principal.cola) != 0 || len(s.principal.alAbrirURL) != 0 {
 		t.Fatal("la acción retirada se entregó como ruta de documento")
 	}
 	u, _ = url.Parse("sytue-docs:/does-not-exist")

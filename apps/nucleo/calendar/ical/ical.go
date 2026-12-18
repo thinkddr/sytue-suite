@@ -12,10 +12,12 @@
 package ical
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/emersion/go-ical"
@@ -36,11 +38,32 @@ type ParsedObject struct {
 	Component domain.Component
 }
 
+// lectores son los bufio.Reader con los que go-ical lee: NewDecoder envuelve lo que
+// recibe en uno nuevo de 4 KB salvo que ya lo sea (bufio.NewReaderSize lo devuelve tal
+// cual). Uno nuevo por objeto eran 74 de los 1.207 MB que asignaba abrir Calendar con
+// 20.000 eventos (prueba de carga del almacén, PLAN-EDICION-LOCAL §5.6). go-ical copia
+// cada línea que lee (readContinuedLine, con un strings.Builder): lo descodificado no
+// apunta al búfer, y el lector se puede volver a usar en cuanto Decode termina.
+var lectores = sync.Pool{New: func() any { return bufio.NewReader(nil) }}
+
+// decodificar es ical.NewDecoder(data).Decode() con un lector de lectores.
+func decodificar(data string) (*ical.Calendar, error) {
+	br, ok := lectores.Get().(*bufio.Reader)
+	if !ok {
+		br = bufio.NewReader(nil)
+	}
+	br.Reset(strings.NewReader(data))
+	cal, err := ical.NewDecoder(br).Decode()
+	br.Reset(nil)
+	lectores.Put(br)
+	return cal, err
+}
+
 // DecodeCalendarObject parsea un VCALENDAR (un recurso CalDAV) en su evento
 // maestro y overrides. Exige al menos un VEVENT con UID. data es el iCalendar
 // crudo tal cual lo envia el cliente (se conservara verbatim en el store).
 func DecodeCalendarObject(data, calendarID string) (ParsedObject, error) {
-	cal, err := ical.NewDecoder(strings.NewReader(data)).Decode()
+	cal, err := decodificar(data)
 	if err != nil {
 		return ParsedObject{}, fmt.Errorf("ical: decodificar VCALENDAR: %w", err)
 	}
@@ -392,11 +415,28 @@ func PropertyTime(props ical.Props, name string) (time.Time, bool, error) {
 		return time.Time{}, false, fmt.Errorf("propiedad %s ausente", name)
 	}
 	allDay := strings.EqualFold(p.Params.Get(ical.ParamValue), "DATE")
-	t, err := p.DateTime(time.UTC)
+	t, err := FechaDe(p)
 	if err != nil {
 		return time.Time{}, allDay, err
 	}
 	return t, allDay, nil
+}
+
+// FechaDe es p.DateTime(time.UTC) de go-ical —el mismo resultado y el mismo error— con
+// la zona del TZID guardada (domain.CargarZona): go-ical la carga de la tzdata en cada
+// llamada.
+func FechaDe(p *ical.Prop) (time.Time, error) {
+	const horaLocal = "20060102T150405"
+	tipo := p.ValueType()
+	tz := p.Params.Get(ical.PropTimezoneID)
+	if tz == "" || len(p.Value) != len(horaLocal) || tipo != ical.ValueDefault && tipo != ical.ValueDateTime {
+		return p.DateTime(time.UTC)
+	}
+	loc, err := domain.CargarZona(tz)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.ParseInLocation(horaLocal, p.Value, loc)
 }
 
 func PropertyTimes(props ical.Props, name string) []time.Time {

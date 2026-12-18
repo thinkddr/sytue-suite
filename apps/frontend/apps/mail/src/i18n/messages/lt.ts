@@ -121,6 +121,7 @@ export const lt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Atšaukimo laikas išsaugotas',
   'settings.readingSaved': 'Skaitymo nustatymai įrašyti',
+  'settings.onThisDevice': 'Šiame įrenginyje',
   'settings.readingTitle': 'Skaitymas',
   'settings.autoAdvanceTitle': 'Suarchyvavus ar ištrynus',
   'settings.autoAdvanceDescription': 'Kas atsidaro, kai skaitomas pokalbis palieka aplanką.',
@@ -316,6 +317,12 @@ export const lt: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Pabandykite kitus žodžius arba ieškokite pagal adresą ar temą.',
   'list.emptyTitle': '{folder}: laiškų nėra',
   'list.emptyDescription': 'Čia bus rodomi gauti laiškai. O kol kas galite parašyti pirmąjį.',
+  'list.inboxEmptyTitle': 'Viskas sutvarkyta',
+  'list.inboxEmptyDescription': 'Gautuosiuose nieko neliko. Nauji laiškai bus rodomi čia.',
+  'list.junkEmptyTitle': 'Šlamšto nėra',
+  'list.junkEmptyDescription': 'Laiškai, panašūs į šlamštą, patenka čia, toliau nuo gautųjų.',
+  'list.trashEmptyTitle': 'Šiukšlinė tuščia',
+  'list.trashEmptyDescription': 'Ištrinti laiškai lieka čia, kol ištuštinsite šiukšlinę.',
   'list.selectConversation': 'Pasirinkti pokalbį: {subject}',
   'list.unreadPrefix': 'Neskaitytas. ',
   'list.messagesInThread': {
@@ -453,6 +460,8 @@ export const lt: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} rašė:',
   'reader.showQuoted': 'Rodyti cituojamą tekstą',
   'reader.hideQuoted': 'Slėpti cituojamą tekstą',
+  'reader.expandAll': 'Išskleisti viską',
+  'reader.collapseAll': 'Suskleisti viską',
   'reader.unknownSender': 'Nežinomas adresas',
   'batch.toolbar': 'Masiniai veiksmai',
   'batch.selected': {
@@ -537,6 +546,9 @@ export const lt: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Siųsti be priedų',
   'compose.noAttachmentBody': 'Laiške minimas priedas, bet jis nepridėtas. Vis tiek siųsti?',
   'compose.noAttachmentSend': 'Vis tiek siųsti',
+  'compose.noSubjectTitle': 'Siųsti be temos',
+  'compose.noSubjectBody': 'Laiškas neturi temos. Vis tiek siųsti?',
+  'compose.noSubjectSend': 'Vis tiek siųsti',
   'compose.sendFailed': 'Nepavyko išsiųsti laiško',
   'compose.sendForbidden':
     'Jūsų pašto dėžutė negali siųsti iš šio adreso. Patikrinkite lauką „Nuo“.',
@@ -547,7 +559,16 @@ export const lt: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data ir laikas',
   'compose.scheduleFuture': 'Pasirinkite būsimą datą ir laiką',
   'compose.scheduled': 'Siuntimas suplanuotas',
+  'compose.sendAfterMerge':
+    'Šiuo metu organizacija sujungiama. Išsiuntimo paprašyta, ir laiškas bus išsiųstas, kai sujungimas bus baigtas. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas.',
+  'compose.scheduleAfterMerge':
+    'Šiuo metu organizacija sujungiama. Išsiuntimo tuo laiku paprašyta, ir jis bus suplanuotas, kai sujungimas bus baigtas. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas.',
   'compose.scheduleFailed': 'Nepavyko suplanuoti siuntimo',
+  'compose.sendUnconfirmed': 'Nepavyko patvirtinti išsiuntimo',
+  'compose.sendUnconfirmedBody':
+    'Galbūt laiškas jau išsiųstas. Jei bandysite dar kartą, jis nebus išsiųstas du kartus.',
+  'compose.scheduleUnconfirmedBody':
+    'Galbūt išsiuntimas jau suplanuotas. Jei bandysite dar kartą, jis nebus suplanuotas du kartus.',
   'editor.toolbar': 'Laiško formatavimas',
   'editor.rule': 'Horizontali linija',
   'editor.image': 'Įterpti vaizdą',
@@ -649,6 +670,12 @@ export const lt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Šis aplankas tuščias.',
   'drive.loadMoreFailed': 'Nepavyko įkelti daugiau failų.',
   'drive.footer': 'Pasirinkite failą, kad pridėtumėte jį kaip nuorodą į Sytue Drive.',
+  'drive.footerVault':
+    'Pasirinkite failą, kurį norite pridėti. Jis iššifruojamas šiame įrenginyje.',
+  'drive.vaultSignIn':
+    'Dar kartą prisijunkite prie Sytue ID, kad atrakintumėte savo šifruotą Drive.',
+  'drive.vaultPending':
+    'Jūsų Drive vis dar pereina prie visapusio šifravimo. Atidarykite jį Sytue Drive, kad užbaigtumėte.',
   'scheduled.title': 'Suplanuoti siuntimai',
   'scheduled.loading': 'Įkeliami suplanuoti siuntimai',
   'scheduled.loadError': 'Nepavyko įkelti suplanuotų siuntimų.',
@@ -662,6 +689,41 @@ export const lt: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Atšaukti jau per vėlu; laiškas jau išsiųstas',
   'scheduled.timeUpdated': 'Laikas atnaujintas',
   'scheduled.rescheduleGone': 'Keisti laiką jau per vėlu; laiškas jau išsiųstas',
+  'scheduled.skippedTitle': 'Nebus išsiųsti',
+  'scheduled.skippedTraspaso':
+    'Neišsiųsta: atšaukta perkeliant jūsų paštą į saugyklą arba ją ištuštinant. Jei dar reikia, parašykite iš naujo.',
+  'scheduled.skippedDudoso': 'Galbūt išsiųsta. Prieš rašydami iš naujo, patikrinkite išsiųstus.',
+  'scheduled.skippedCancelando':
+    'Atšaukiama: iš čia neišsiunčiama ir bus atšaukta, kai tik atsakys siuntimo serveris.',
+  'scheduled.skippedNoVale': 'Iš čia išsiųsti negalima.',
+  'scheduled.skippedSalio':
+    'Išsiųsta anksčiau, nei buvo galima atšaukti. Rašyti iš naujo nereikia.',
+  'scheduled.skippedDiscard': 'Pašalinti iš sąrašo',
+  'scheduled.skippedDiscardError': 'Nepavyko pašalinti iš sąrašo. Bandykite vėliau.',
+  'scheduled.skippedNotice': 'Suplanuotuose siuntimuose yra ką patikrinti.',
+  'scheduled.skippedView': 'Peržiūrėti',
+  'scheduled.retainedTitle': 'Iš serverio, neišsiųsti',
+  'scheduled.retainedBody':
+    'Jie buvo serverio eilėje, kai jūsų paštas buvo perkeltas į saugyklą, ir patys neišsiunčiami.',
+  'scheduled.retainedSend': 'Siųsti',
+  'scheduled.retainedConfirmNow': 'Bus išsiųsta dabar.',
+  'scheduled.retainedConfirmAt': 'Bus išsiųsta {date}.',
+  'scheduled.retainedQueued': 'Atlikta: bus išsiųsta numatytu laiku.',
+  'scheduled.retainedAlready':
+    'Išsiuntimo jau paprašyta, iš čia ar iš kito įrenginio, ir jo negalima paprašyti dar kartą.',
+  'scheduled.retainedError': 'Nepavyko išsiųsti. Bandykite vėliau.',
+  'scheduled.retainedNoLlego':
+    'Nebuvo pristatytas, nors yra išsiųstuose, ir daugiau nebus bandoma. Jei dar reikia, parašykite iš naujo.',
+  'scheduled.retainedDudoso':
+    'Nežinoma, ar buvo pristatytas: tai, kad laiškas yra išsiųstuose, nereiškia, kad jis išsiųstas. Jei reikia, prieš rašydami iš naujo pasiteiraukite.',
+  'scheduled.retainedDiscardStarted':
+    'Išsiuntimo jau paprašyta, todėl jo pašalinti negalima. Jei jis vis dar sąraše aukščiau, atšaukite jį ten.',
+  'scheduled.retainedPending':
+    'Išsiuntimo paprašyta, bet jo dar nepavyko patvirtinti. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas. Jį matysite sąraše aukščiau, kur galite jį atšaukti.',
+  'scheduled.retainedRemoved':
+    'Jis buvo pašalintas arba atšauktas kitame įrenginyje ir nebus išsiųstas. Jei jo dar reikia, parašykite iš naujo.',
+  'scheduled.retainedRemovedDraft':
+    'Jis buvo pašalintas arba atšauktas kitame įrenginyje ir nebus išsiųstas. Jį rasite Juodraščiuose, jei dar prireiks.',
   'labels.title': 'Žymos',
   'labels.whatTitle': 'Kas yra žyma',
   'labels.whatBody':

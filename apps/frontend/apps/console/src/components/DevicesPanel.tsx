@@ -193,7 +193,7 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
               <Input
                 type="search"
                 value={q}
-                class="ml-auto w-60 max-w-full"
+                class="w-full sm:ml-auto sm:w-60"
                 leadingIcon={<Icon name="search" size={16} />}
                 placeholder={tg('gestion.dispositivos.buscar')}
                 aria-label={tg('gestion.dispositivos.buscar')}
@@ -201,7 +201,7 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
               />
               <Select
                 value={confianza}
-                class="w-44"
+                class="w-full sm:w-44"
                 aria-label={tg('gestion.dispositivos.confianza')}
                 onChange={(e) => setConfianza(e.currentTarget.value as FiltroConfianza)}
               >

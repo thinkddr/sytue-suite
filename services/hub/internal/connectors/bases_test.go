@@ -15,7 +15,7 @@ import (
 
 func TestBasesConnectorSearchAndRecent(t *testing.T) {
 	var gotAuth, gotQ string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(conFuente(t, "bases", fuenteLegacy, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/search" {
 			t.Errorf("ruta inesperada: %s (quiero /api/v1/search)", r.URL.Path)
 		}
@@ -50,7 +50,7 @@ func TestBasesConnectorSearchAndRecent(t *testing.T) {
 	if h.Timestamp == nil || h.Timestamp.Year() != 2026 || hits[1].Timestamp != nil {
 		t.Errorf("fechas: %v %v", h.Timestamp, hits[1].Timestamp)
 	}
-	if _, err := c.Recent(context.Background(), "tok", 5); err != nil || gotQ != "" {
+	if _, err := c.Recent(deAna(), "tok", 5); err != nil || gotQ != "" {
 		t.Errorf("Recent: err=%v q=%q (debe ir sin término)", err, gotQ)
 	}
 }

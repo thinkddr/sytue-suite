@@ -154,3 +154,89 @@ func TestPegarEnUnaCelda(t *testing.T) {
 	d.InsertarDocumento(Pos{0, 6}, Leer("<table><tbody><tr><td>x</td></tr></tbody></table>"))
 	quiero(t, d, `<p>antes|</p><table><tbody><tr><td>x</td></tr></tbody></table><p>después</p>`)
 }
+
+// TestLaBarraDeTablaConCeldasCombinadas: con `colspan` y `rowspan`, las órdenes de fila
+// y columna miran la rejilla y la tabla sigue cuadrada; lo que había en las celdas no se
+// pierde. Los mismos casos que `tabla.test.ts` en la web.
+//
+// VISTO EN ROJO (2026-12-05) con las órdenes por índice de celda (las de antes): los
+// once casos dejaron otro HTML. Borrar la fila donde empieza «a» la perdió (quedó solo
+// «c»), y borrar la columna de «b» dejó una fila vacía y «a» fuera.
+func TestLaBarraDeTablaConCeldasCombinadas(t *testing.T) {
+	const (
+		dosFilas    = `<table><tbody><tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr></tbody></table>`
+		dosColumnas = `<table><tbody><tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr></tbody></table>`
+	)
+	casos := []struct {
+		nombre, tabla, orden string
+		cursor               Pos
+		html                 string
+		en                   string // la celda donde queda el cursor: la suya o, si se fue, la de su sitio
+	}{
+		{
+			"fila debajo de una de dos filas va debajo de la última", dosFilas, "filaDebajo",
+			Pos{0, 0},
+			`<table><tbody><tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr><tr>` + tdNueva + tdNueva + `</tr></tbody></table>`, "a",
+		},
+		{
+			"fila que cruza una de dos filas la alarga", dosFilas, "filaDebajo",
+			Pos{1, 0},
+			`<table><tbody><tr><td rowspan="3">a</td><td>b</td></tr><tr>` + tdNueva + `</tr><tr><td>c</td></tr></tbody></table>`, "b",
+		},
+		{
+			"fila encima de la de abajo también la alarga", dosFilas, "filaEncima",
+			Pos{2, 0},
+			`<table><tbody><tr><td rowspan="3">a</td><td>b</td></tr><tr>` + tdNueva + `</tr><tr><td>c</td></tr></tbody></table>`, "c",
+		},
+		{
+			"fila bajo una de dos columnas tiene las dos", dosColumnas, "filaDebajo",
+			Pos{0, 0},
+			`<table><tbody><tr><td colspan="2">a</td></tr><tr>` + tdNueva + tdNueva + `</tr><tr><td>b</td><td>c</td></tr></tbody></table>`, "a",
+		},
+		{
+			"borrar la fila donde empieza una de dos filas la baja", dosFilas, "borrarFila",
+			Pos{1, 0},
+			`<table><tbody><tr><td>a</td><td>c</td></tr></tbody></table>`, "c",
+		},
+		{
+			"borrar la fila de abajo de una de dos filas la encoge", dosFilas, "borrarFila",
+			Pos{2, 0},
+			`<table><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`, "a",
+		},
+		{
+			"columna dentro de una de dos columnas la ensancha", dosColumnas, "colDespues",
+			Pos{1, 0},
+			`<table><tbody><tr><td colspan="3">a</td></tr><tr><td>b</td>` + tdNueva + `<td>c</td></tr></tbody></table>`, "b",
+		},
+		{
+			"columna detrás de una de dos columnas va detrás de las dos", dosColumnas, "colDespues",
+			Pos{0, 0},
+			`<table><tbody><tr><td colspan="2">a</td>` + tdNueva + `</tr><tr><td>b</td><td>c</td>` + tdNueva + `</tr></tbody></table>`, "a",
+		},
+		{
+			"columna antes de una de dos filas, en las dos", dosFilas, "colAntes",
+			Pos{0, 0},
+			`<table><tbody><tr>` + tdNueva + `<td rowspan="2">a</td><td>b</td></tr><tr>` + tdNueva + `<td>c</td></tr></tbody></table>`, "a",
+		},
+		{
+			"borrar una columna de una de dos columnas la estrecha", dosColumnas, "borrarCol",
+			Pos{1, 0},
+			`<table><tbody><tr><td>a</td></tr><tr><td>c</td></tr></tbody></table>`, "c",
+		},
+		{
+			"borrar la columna de al lado de una de dos filas no deja filas vacías", dosFilas, "borrarCol",
+			Pos{1, 0},
+			`<table><tbody><tr><td>a</td></tr></tbody></table>`, "a",
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			d := editar(t, c.tabla)
+			p := d.EditarTabla(c.orden, c.cursor)
+			quiero(t, d, c.html)
+			if got := d.Bloques[p.B].Texto(); got != c.en {
+				t.Errorf("el cursor queda en «%s», y tenía que quedar en «%s»", got, c.en)
+			}
+		})
+	}
+}

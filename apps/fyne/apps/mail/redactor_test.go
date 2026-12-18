@@ -100,7 +100,7 @@ func TestEnviarSinDestinatarioLoDiceEnLaFila(t *testing.T) {
 	b, _, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	b.Redactar()
 	antes := b.redaccion.r.filaPara.AltoFila(600)
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{})
 	if s.pidio("Send") != 0 {
 		t.Fatal("se ha enviado sin destinatario")
 	}
@@ -119,7 +119,7 @@ func TestEnviarRetieneDiezSegundosYSeDeshace(t *testing.T) {
 	s := servicioConTodas()
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	b.abrirRedactor(Borrador{Para: "Grace <grace@example.org>", Asunto: "Hola", Cuerpo: "Qué tal."})
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{})
 	if !slices.Contains(s.llamadas, "Send(ada@example.org,10,grace@example.org)") {
 		t.Fatalf("envío: %v", s.llamadas)
 	}
@@ -146,7 +146,7 @@ func TestTeAdjuntoSinAdjuntoPregunta(t *testing.T) {
 	s := servicioConTodas()
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	b.abrirRedactor(Borrador{Para: "grace@example.org", Cuerpo: "Te adjunto el presupuesto."})
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{asunto: true})
 	if s.pidio("Send") != 0 {
 		t.Fatal("se ha enviado sin preguntar por el adjunto")
 	}

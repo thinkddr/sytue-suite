@@ -259,6 +259,11 @@ func (e *ERP) Obtener(ctx context.Context, modelo, id string) (ERPRegistro, erro
 // devuelve los de las áreas que quien pregunta puede leer, así que lo que llega se
 // puede ofrecer tal cual. `limite` cero deja el del servicio (veinte).
 func (e *ERP) Buscar(ctx context.Context, q string, limite int) ([]ERPRegistro, error) {
+	// Con la cuenta en el repositorio privado, el servicio solo tiene lo congelado: la
+	// paleta de órdenes y la actividad de One buscarían en lo de antes de pasar.
+	if e.private != nil {
+		return e.private.Buscar(ctx, q, limite)
+	}
 	v := url.Values{"q": {q}}
 	if limite > 0 {
 		v.Set("limit", strconv.Itoa(limite))

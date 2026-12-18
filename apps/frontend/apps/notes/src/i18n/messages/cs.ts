@@ -564,6 +564,7 @@ export const cs: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Oddíl, který se otevírá a zavírá',
   'editor.tableDesc': 'Řádky a sloupce',
   'editor.columnsDesc': 'Rozdělí obsah do sloupců',
+  'editor.removeColumns': 'Zrušit sloupce',
   'editor.hrDesc': 'Oddělí oddíly čarou',
   'editor.statusDesc': 'Barevný štítek pro stav',
   'editor.dateDesc': 'Datum vybrané z kalendáře',
@@ -655,4 +656,19 @@ export const cs: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'K vyřízení',
   'noteInfo.task.done': 'Hotovo',
   'noteInfo.task.cancelled': 'Zrušeno',
+  'pinned.emptyHint':
+    'Připněte poznámku z její nabídky a objeví se tady, ať je v jakémkoli zápisníku.',
+  'archive.emptyHint':
+    'Archivujte zápisník z jeho nabídky, abyste ho bez smazání odebrali z postranního panelu.',
+  'trash.emptyHint': 'Smazané poznámky čekají tady: můžete je obnovit nebo smazat natrvalo.',
+  'tasks.emptyHint': 'Úkoly, které napíšete v libovolném zápisníku nebo dni, se zobrazí tady.',
+  'tasks.overdue': 'Po termínu',
+  'tasks.filter': 'Filtrovat úkoly',
+  'tasks.noMatches': 'Filtru neodpovídá žádný úkol',
+  'task.toToday': 'Přesunout na dnešek',
+  'task.movedToday': 'Přesunuto na dnešek',
+  'shortcuts.moveNote': 'Přesunout vybranou poznámku',
+  'shortcuts.deselect': 'Zrušit výběr poznámky',
+  'shortcuts.group.notes': 'Poznámky',
+  'shortcuts.group.daily': 'Deník',
 };

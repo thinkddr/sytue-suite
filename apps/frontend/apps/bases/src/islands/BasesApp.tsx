@@ -43,7 +43,6 @@ export function BasesApp(props: Props): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="bases"
-      deviceName="Sytue Bases · Web"
     >
       <BasesAppBody {...props} />
     </MatrixStorageGate>

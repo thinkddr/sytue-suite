@@ -80,11 +80,23 @@ export const ro: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termen prelungit',
   'privacidad.evento.erasureStarted': 'Ștergere începută',
   'privacidad.evento.erasureCompleted': 'Ștergere finalizată',
+  'privacidad.copia.titulo': 'Copia datelor',
+  'privacidad.copia.explica':
+    'Copia o generează chiar persoana, în „Datele dvs.”, cu propria sesiune: așa include și ce e criptat end-to-end, care se deschide doar pe dispozitivele ei, și nimeni din organizație nu o vede. Primește un e-mail cu linkul, iar istoricul notează când o generează.',
+  'privacidad.copia.pedir': 'Cere-i copia',
+  'privacidad.copia.pedida': 'E-mail trimis: persoana își poate genera acum copia.',
+  'privacidad.copia.sinCuenta':
+    'Persoana aceasta nu are cont în organizația ta: pregătește copia manual și scrie în rezoluție ce i s-a predat.',
+  'privacidad.evento.copyRequested': 'I s-a cerut să-și genereze copia',
+  'privacidad.evento.copyExported': 'Și-a generat copia',
   'privacidad.supresion.titulo': 'Șterge contul',
   'privacidad.supresion.explica':
     'Contul este închis imediat și ireversibil, iar metodele sale de autentificare sunt șterse. În câteva minute profilul este anonimizat și se șterge ceea ce alte servicii păstrează despre persoană. Ceea ce persoana a creat pentru organizație (căsuța poștală, fișiere, evenimente) rămâne în organizație.',
   'privacidad.supresion.confirmar': 'Scrie {correo} pentru a confirma',
   'privacidad.supresion.iniciada': 'Ștergerea a început. Se încheie în câteva minute.',
+  'privacidad.supresion.roomsPendiente': 'Ștergerea a început. Rooms nu a confirmat-o încă.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Sesiunile Rooms ale persoanei rămân deschise până revine Rooms; atunci se închid și ștergerea se încheie. Când accesul trebuie tăiat imediat, suspendă contul înainte de a-l șterge.',
   'privacidad.supresion.enCurso': 'Ștergerea este în curs.',
   'privacidad.supresion.hecha': 'Contul a fost șters.',
   'privacidad.supresion.sinCuenta':

@@ -394,7 +394,7 @@ services:
   # Esta imagen ya está en el catálogo (`managed-http-task`), espejada y firmada,
   # así que el cambio quita una dependencia de terceros en vez de añadirla.
   minio-init:
-    image: alpine/curl:8.23.0@sha256:2a36f3dfe424231c1b03753929e43dda451c29a6193873916924f0b6073bbc5f
+    image: alpine/curl:8.24.0@sha256:731de26010a7f054510bbc48a6109bab1374879c4e278b1ead497cc4eddc10e1
     networks: [backend]
     depends_on:
       s3:
@@ -453,7 +453,7 @@ services:
   # Nodo único en dev: SIN Redis/Valkey. Ver CONVENTIONS §1, §6, §8.
   # ===========================================================================
   livekit:
-    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     <<: [*restart, *logging]
     mem_limit: 256m             # DEV-ONLY (prod: Helm)
     profiles: ["full", "rooms"]
@@ -1250,10 +1250,6 @@ services:
       CONTACTS_BASE_URL: http://contacts:8088
       NOTES_BASE_URL: http://notes:8089
       ROOMS_BASE_URL: http://rooms:8085
-      # Autoridad de almacenamiento de Rooms para la entrada privada de avisos (ADR
-      # 0086): altas de clave y recibos de los aparatos. Sin ella, 503
-      # private_ingress_required y los avisos esperan en la copia.
-      ROOMS_INTERNAL_SECRET: ${ROOMS_INTERNAL_SECRET}
       SYERP_BASE_URL: http://syerp:8098
       ERP_BASE_URL: http://syerp:8098
       INTEGRATIONS_BASE_URL: http://integrations:8093

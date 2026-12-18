@@ -80,6 +80,33 @@ test('también entiende la forma plana que reenvía el BFF', async () => {
   expect(res.code).toBe('mfa_required');
 });
 
+test('el 409 approval_required, con `error` como texto, conserva su código', async () => {
+  // «Queda esperando a otra persona» no usa el sobre de httpx: Sytue ID responde
+  // con su propio cuerpo (pedirSegundaPersona), donde `error` es una CADENA y el
+  // código va en la raíz. Tomar `error` por el sobre dejaba el código en nada, el
+  // panel no reconocía la espera y enseñaba «No se pudo» de algo que sí se había
+  // pedido. Cuerpo copiado de platform_approvals.go.
+  //
+  // VISTO EN ROJO (2026-12-13): el código llegaba como undefined.
+  const res = await conRespuesta(
+    new Response(
+      JSON.stringify({
+        error: 'approval_required',
+        code: 'approval_required',
+        message: 'This operation needs approval from another global administrator.',
+        approval: { id: '5f0c', action: 'org.merge' },
+      }),
+      { status: 409, headers: { 'content-type': 'application/json' } },
+    ),
+    () => platformFetch(sesion, '/merges', { method: 'POST', body: {} }),
+  );
+  expect(res.ok).toBe(false);
+  if (res.ok) return;
+  expect(res.status).toBe(409);
+  expect(res.code).toBe('approval_required');
+  expect(res.message).toBe('This operation needs approval from another global administrator.');
+});
+
 test('un rechazo conserva los params que necesita el mensaje traducido', async () => {
   // «Es la única propietaria de …»: sin los nombres, la consola solo puede decir
   // que no, y lo siguiente que hay que hacer es ir a ESAS organizaciones.
@@ -120,6 +147,12 @@ test('el proxy admite las rutas que el panel rehidrata', () => {
   expect(proxy).toContain('/^merges$/');
   expect(proxy).toContain('/^approvals$/');
   expect(proxy).toContain('^orgs/${UUID}/education$');
+  // El informe de D2 que la ventana de fusión pide al elegir el destino. Sin él en
+  // la allowlist, el proxy contesta 404 y la ventana dice «no se ha podido
+  // comprobar» para siempre: nadie podría fusionar nada desde la consola.
+  //
+  // VISTO EN ROJO (2026-12-07): sin la ruta en RUTAS, falta `/^merges\/preflight$/`.
+  expect(proxy).toContain('/^merges\\/preflight$/');
 });
 
 // La pantalla no puede pedir lo que ya sabe que le van a negar.

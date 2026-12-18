@@ -7,6 +7,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -227,16 +228,125 @@ func TestCerrarSesionSubeLoPendienteYApagaDescartarMientrasSube(t *testing.T) {
 	}
 }
 
-// Las cuatro claves del aviso, en los 26 idiomas.
+// cuerpoDelAviso es el texto del diálogo que está encima.
+func cuerpoDelAviso(t *testing.T, w fyne.Window) (*Dialogo, string) {
+	t.Helper()
+	cp, _ := w.Canvas().Overlays().Top().(*capa)
+	if cp == nil {
+		t.Fatal("no hay aviso")
+	}
+	d, _ := cp.panel.(*Dialogo)
+	if d == nil {
+		t.Fatal("el aviso no es un diálogo")
+	}
+	p, _ := d.Cuerpo.(*Parrafo)
+	if p == nil {
+		t.Fatal("el aviso no tiene párrafo")
+	}
+	return d, p.Texto
+}
+
+// Lo pendiente al salir no es solo de Notepads: cuenta también los diarios de la
+// bóveda de todas las apps (un correo en cola, una subida a Drive) y lo de Mail y
+// Rooms. Llamarlo «notas de Notepads» hacía que alguien descartara un correo sin
+// enviar creyendo que perdía una nota.
+//
+// VISTO EN ROJO (2026-12-06): el diálogo llama notas de Notepads a lo que no lo es: "Notepads has notes on this device that have not been uploaded yet (2). Signing out deletes them from it."
+// y, con el cuerpo ya bien, «el título llama notas a lo que no lo es: "Notes not uploaded"».
+func TestLoPendienteQueNoEsDeNotepadsNoSeLlamaNotas(t *testing.T) {
+	suite := suiteConSesionSalida(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	c := nuevaCuentaBarra(traductorPrueba(t), suite)
+	c.pendientes = func() (int, error) { return 2, nil } // p. ej., dos correos en la cola de la bóveda
+	w := test.NewTempWindow(t, c.boton)
+	w.Resize(fyne.NewSize(1280, 800))
+	c.pedirSalida()
+	d, texto := cuerpoDelAviso(t, w)
+	if texto != c.t.T("account.signOutPending.bodyMixed", map[string]any{"count": 2}) {
+		t.Fatalf("el diálogo llama notas de Notepads a lo que no lo es: %q", texto)
+	}
+	if d.Titulo != c.t.T("account.signOutPending.titleMixed", nil) {
+		t.Fatalf("el título llama notas a lo que no lo es: %q", d.Titulo)
+	}
+}
+
+// Con la fuente de Notes retenida (fuera de `legacy`, ADR 0091), «Subir» no puede
+// enviar las notas de Notepads: la cola no sale nunca en claro hacia una fuente
+// congelada. El diálogo volvía igual, con la misma cifra, y lo único que hacía algo
+// era «Descartar», que borra texto que nunca fue de Matrix. Si subir no avanza, el
+// diálogo dice qué hacer: volver a los datos del servidor en Notes, y subir después.
+//
+// VISTO EN ROJO (2026-12-06): subir sin avance no dice cómo salir sin perder nada: "Notepads has notes on this device that have not been uploaded yet (1). Signing out deletes them from it."
+// y, con el cuerpo ya bien, «subir sin avance deja el título de Notepads: "Notes not uploaded"».
+func TestSubirSinAvanceDiceComoSalirSinPerderNada(t *testing.T) {
+	suite := suiteConSesionSalida(t)
+	if err := suite.Sesion.AdoptarCon(t.Context(), auth.Tokens{Issuer: suite.URL("id"), Cliente: auth.ClientID, Access: "tok", Refresh: "r", Subject: "ada", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	alm, err := sesion.Almacen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := alm.Write("ada/acme", notas.EspacioBorradores, "nb-1", "borrador por subir"); err != nil {
+		t.Fatal(err)
+	}
+	var escrituras atomic.Int32
+	prev := api.Transporte
+	t.Cleanup(func() { api.Transporte = prev })
+	api.Transporte = transporteFunc(func(r *http.Request) (*http.Response, error) {
+		var response any = map[string]any{}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/private-storage/migration") {
+			scope := storage.Scope{Tenant: "acme", Subject: "ada", Product: "notes"}
+			now := time.Now().UTC()
+			response = storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &now, Rows: 1}}
+		} else if r.Method != http.MethodGet {
+			escrituras.Add(1)
+		}
+		raw, err := json.Marshal(response)
+		if err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(string(raw))), Request: r}, nil
+	})
+	c := nuevaCuentaBarra(traductorPrueba(t), suite)
+	w := test.NewTempWindow(t, c.boton)
+	w.Resize(fyne.NewSize(1280, 800))
+	c.salir(sesion.PendientesNotepads())
+	d, texto := cuerpoDelAviso(t, w)
+	if texto != c.t.T("account.signOutPending.body", map[string]any{"count": 1}) {
+		t.Fatalf("con solo Notepads pendiente, el aviso no es el de Notepads: %q", texto)
+	}
+	test.Tap(botonDelPie(d, c.t.T("account.signOutPending.upload", nil)))
+	limite := time.Now().Add(5 * time.Second)
+	for time.Now().Before(limite) {
+		fyne.DoAndWait(func() {})
+		if cp, _ := w.Canvas().Overlays().Top().(*capa); cp != nil && cp.panel != d {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if d, texto = cuerpoDelAviso(t, w); texto != c.t.T("account.signOutPending.bodyMixed", map[string]any{"count": 1}) {
+		t.Fatalf("subir sin avance no dice cómo salir sin perder nada: %q", texto)
+	}
+	if d.Titulo != c.t.T("account.signOutPending.titleMixed", nil) {
+		t.Fatalf("subir sin avance deja el título de Notepads: %q", d.Titulo)
+	}
+	if escrituras.Load() != 0 || !suite.Estado().Dentro() {
+		t.Fatal("la cola salió hacia una fuente congelada, o se cerró la sesión", escrituras.Load())
+	}
+}
+
+// Las claves del aviso, en los 26 idiomas.
 func TestElAvisoDeSalirEstaTraducido(t *testing.T) {
 	for _, locale := range i18n.Locales {
 		tr, err := i18n.New(locale, i18n.Common())
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, l := range []string{"title", "body", "upload", "discard"} {
+		for _, l := range []string{"title", "titleMixed", "body", "bodyMixed", "upload", "discard"} {
 			clave := "account.signOutPending." + l
-			if got := tr.T(clave, i18n.Vars{"count": 2}); got == clave || strings.TrimSpace(got) == "" || l == "body" && !strings.Contains(got, "2") {
+			if got := tr.T(clave, i18n.Vars{"count": 2}); got == clave || strings.TrimSpace(got) == "" || strings.HasPrefix(l, "body") && !strings.Contains(got, "2") {
 				t.Errorf("%s: falta %s (%q)", locale, clave, got)
 			}
 		}
@@ -439,5 +549,129 @@ func TestElDialogoDeSalidaConservaSuCuentaOriginalYPermiteRefresh(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+// botonDelPie es el botón del pie del diálogo con ese texto, o nil.
+func botonDelPie(d *Dialogo, texto string) *Boton {
+	for _, o := range d.Pie.(*fyne.Container).Objects {
+		if b, ok := o.(*Boton); ok && b.Texto == texto {
+			return b
+		}
+	}
+	return nil
+}
+
+// Si no se puede saber qué hay sin subir (PendientesSalida falla), el aviso no se
+// queda en «Reintentar», que volvería a fallar: ofrece también «Descartar y cerrar
+// sesión», el mismo botón del diálogo de lo pendiente, y descartar cierra la sesión.
+// Un reintento que vuelve a fallar lo sigue ofreciendo. Un fallo que no es de contar
+// no lo ofrece: no hay nada que descartar para arreglarlo.
+//
+// VISTO EN ROJO (2026-12-06): sin el botón en mostrarFalloCierre, «el fallo al contar
+// lo pendiente no ofrece descartar»; y llevando a los reintentos solo la cuenta y el
+// descarte, como antes, «el reintento fallido dejó de ofrecer descartar».
+func TestCerrarSesionSinPoderContarOfreceDescartar(t *testing.T) {
+	suite := suiteConSesionSalida(t)
+	var intentos atomic.Int32
+	previous := http.DefaultTransport
+	http.DefaultTransport = transporteFunc(func(request *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(request.URL.Path, "/revoke") && intentos.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":"temporarily_unavailable"}`)), Request: request}, nil
+		}
+		return previous.RoundTrip(request)
+	})
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	c := nuevaCuentaBarra(traductorPrueba(t), suite)
+	c.pendientes = func() (int, error) { return 0, errors.New("el diario no se deja leer") }
+	w := test.NewTempWindow(t, c.boton)
+	w.Resize(fyne.NewSize(1280, 800))
+	dialogo := func() *Dialogo {
+		t.Helper()
+		cp, _ := w.Canvas().Overlays().Top().(*capa)
+		if cp == nil {
+			t.Fatal("no hay aviso")
+		}
+		d, _ := cp.panel.(*Dialogo)
+		if d == nil || d.Titulo != c.t.T("account.signOut", nil) {
+			t.Fatal("el aviso no es el del fallo al cerrar")
+		}
+		return d
+	}
+	descartar := c.t.T("account.signOutPending.discard", nil)
+
+	c.pedirSalida()
+	d := dialogo()
+	if b := botonDelPie(d, descartar); b == nil || b.Variante != Peligro {
+		t.Fatal("el fallo al contar lo pendiente no ofrece descartar")
+	}
+	if !suite.Estado().Dentro() {
+		t.Fatal("se cerró la sesión sin que nadie lo eligiera")
+	}
+	// Reintentar sin descartar: el cierre falla (Sytue ID no revoca) y el aviso
+	// sigue ofreciendo descartar.
+	test.Tap(botonDelPie(d, c.t.T("action.retry", nil)))
+	esperarCierreCuenta(t, c)
+	d = dialogo()
+	if botonDelPie(d, descartar) == nil {
+		t.Fatal("el reintento fallido dejó de ofrecer descartar")
+	}
+	test.Tap(botonDelPie(d, descartar))
+	esperarCierreCuenta(t, c)
+	if suite.Estado().Dentro() {
+		t.Fatal("descartar no cerró la sesión")
+	}
+
+	// Un fallo que no es de contar, sin el botón.
+	c.mostrarFalloCierre(intentoCierre{})
+	if botonDelPie(dialogo(), descartar) != nil {
+		t.Fatal("un fallo que no es de contar ofrece descartar")
+	}
+}
+
+// El descarte del aviso «sin poder contar» borra a ciegas lo que haya. Si al pulsarlo
+// ya se puede contar (el fallo era pasajero), lo que hay se enseña antes, con su
+// cifra, en el diálogo de lo pendiente: nadie borra un correo en cola sin haberlo
+// visto contado. Si sigue sin poder contarse, el descarte sigue siendo la salida.
+//
+// VISTO EN ROJO (2026-12-06): el descarte sin cifra borró sin enseñar lo que ya se podía contar.
+func TestDescartarSinPoderContarEnseñaLoQueYaSePuedeContar(t *testing.T) {
+	suite := suiteConSesionSalida(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	c := nuevaCuentaBarra(traductorPrueba(t), suite)
+	var veces atomic.Int32
+	c.pendientes = func() (int, error) {
+		if veces.Add(1) == 1 {
+			return 0, errors.New("el diario no se deja leer")
+		}
+		return 2, nil
+	}
+	w := test.NewTempWindow(t, c.boton)
+	w.Resize(fyne.NewSize(1280, 800))
+	c.pedirSalida()
+	cp, _ := w.Canvas().Overlays().Top().(*capa)
+	if cp == nil {
+		t.Fatal("no hay aviso")
+	}
+	d, _ := cp.panel.(*Dialogo)
+	if d == nil {
+		t.Fatal("no hay aviso")
+	}
+	boton := botonDelPie(d, c.t.T("account.signOutPending.discard", nil))
+	if boton == nil {
+		t.Fatal("el fallo al contar no ofrece descartar")
+	}
+	test.Tap(boton)
+	esperarCierreCuenta(t, c)
+	if !suite.Estado().Dentro() {
+		t.Fatal("el descarte sin cifra borró sin enseñar lo que ya se podía contar")
+	}
+	cp, _ = w.Canvas().Overlays().Top().(*capa)
+	if cp == nil {
+		t.Fatal("no se enseñó lo pendiente")
+	}
+	// Las dos cosas pendientes no son de Notepads (su almacén está vacío): el diálogo es el mixto.
+	if d, _ = cp.panel.(*Dialogo); d == nil || d.Titulo != c.t.T("account.signOutPending.titleMixed", nil) {
+		t.Fatal("no se enseñó el diálogo de lo pendiente")
 	}
 }

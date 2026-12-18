@@ -4,14 +4,20 @@
 package mail
 
 import (
+	"bytes"
+	"context"
+	"encoding/base64"
 	"image"
+	pngenc "image/png"
 	"slices"
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
 
 // TestElLectorConFormatoBloqueaLasRemotas: con formato, el HTML saneado se pinta con
@@ -68,6 +74,39 @@ func TestElLectorConFormatoBloqueaLasRemotas(t *testing.T) {
 	}
 }
 
+// TestSinServicioDeImagenesRemotasNoHayBoton: si el servicio no sabe traer imágenes
+// remotas (`ImagenesRemotas`), el lector con formato dice que están bloqueadas pero no
+// ofrece «Mostrar imágenes».
+//
+// VISTO EN ROJO (2026-12-05): ConFormato enganchaba siempre «Mostrar imágenes» y ningún
+// servicio implementa `ImagenesRemotas`. Pulsarlo quitaba el aviso y no llegaba ninguna
+// imagen. Y sin el botón, el aviso tampoco salía.
+func TestSinServicioDeImagenesRemotasNoHayBoton(t *testing.T) {
+	b, _ := buzonDePrueba(t, &servicioFalso{})
+	b.ConFormato()
+	l := b.P.Lector
+	if l.Imagen == nil {
+		t.Fatal("ConFormato no enciende el lector con formato")
+	}
+	if l.AlVerImagenes != nil || l.ImagenesVisibles != nil {
+		t.Fatal("sin un servicio que traiga imágenes remotas, «Mostrar imágenes» no haría nada")
+	}
+	m := MensajeDe(api.MailMessage{ID: "m1", From: "boletin@ejemplo.eu", To: []string{"yo@ejemplo.eu"}})
+	html := SanearHTML(`<p>Hola</p><img src="https://img.ejemplo.eu/a.png">`)
+	l.Cuerpo = func(string) (Cuerpo, bool) { return Cuerpo{Texto: "Hola", HTML: html, ConFormato: true}, true }
+	c := nuevaTarjetaMensaje(l, m, true)
+	f := c.conFormato()
+	if f == nil || f.prosa == nil {
+		t.Fatal("el cuerpo con HTML no se pinta con formato")
+	}
+	if f.ver != nil || f.siempre != nil || slices.Contains(f.objetos(), nil) {
+		t.Fatal("hay botones de «Mostrar imágenes» sin servicio que las traiga")
+	}
+	if aviso, _, _, _, _ := c.medidaCuerpo(600); !strings.Contains(strings.Join(aviso, " "), "imágenes remotas") {
+		t.Fatalf("sin el botón, el aviso de las imágenes bloqueadas también falta: %q", aviso)
+	}
+}
+
 // TestLaTarjetaDeInvitacion: con invitación, encima del cuerpo va su resumen y
 // Sí/Quizá/No; contestar llama con el PARTSTAT.
 func TestLaTarjetaDeInvitacion(t *testing.T) {
@@ -93,5 +132,112 @@ func TestLaTarjetaDeInvitacion(t *testing.T) {
 	l.AlContestar(m, "ACCEPTED")
 	if dicho != "ACCEPTED" || c.conFormato() == f {
 		t.Fatalf("contestar: %q", dicho)
+	}
+}
+
+// TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo: un `<pre>` largo de un correo se
+// desplaza de lado (notes.Prosa); la rueda vertical que cae encima es del hilo, y en el
+// redactor, del cuerpo. Sin eso, encima de un bloque de código la rueda lo corría de lado
+// y el hilo dejaba de bajar.
+// VISTO EN ROJO sin darle a la prosa el desplazador del hilo y sin darle al editor el del
+// cuerpo.
+func TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	l := NuevoLector(traductor(t), "es")
+	w := test.NewWindow(l)
+	defer w.Close()
+	w.Resize(fyne.NewSize(900, 700))
+	m := MensajeDe(api.MailMessage{ID: "m1", From: "dev@ejemplo.eu"})
+	html := SanearHTML(`<pre>` + strings.Repeat("git diff --stat ", 40) + `</pre>`)
+	l.Cuerpo = func(string) (Cuerpo, bool) { return Cuerpo{HTML: html, ConFormato: true}, true }
+	l.Imagen = func(Mensaje, string, bool) image.Image { return nil }
+	f := nuevaTarjetaMensaje(l, m, true).conFormato()
+	if f == nil || f.prosa == nil || f.prosa.Pagina == nil || f.prosa.Pagina() != l.desplaza || l.desplaza == nil {
+		t.Fatal("la prosa del correo no le pasa la rueda vertical al hilo")
+	}
+
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Con código"})
+	r := b.redaccion.r
+	if r.rico.Pagina == nil || r.rico.Pagina() != r.cuerpo || r.cuerpo == nil {
+		t.Fatal("el editor del redactor no le pasa la rueda vertical al cuerpo")
+	}
+}
+
+type proveedorImagenesFalso struct {
+	datos     map[string][]byte
+	confiados map[string]bool
+}
+
+func (p *proveedorImagenesFalso) ImagenRemota(_ context.Context, d string) ([]byte, error) {
+	return p.datos[d], nil
+}
+
+func (p *proveedorImagenesFalso) RemitenteConfiado(_ context.Context, d string) bool {
+	return p.confiados[d]
+}
+
+func (p *proveedorImagenesFalso) ConfiarRemitente(_ context.Context, d string) error {
+	if p.confiados == nil {
+		p.confiados = map[string]bool{}
+	}
+	p.confiados[d] = true
+	return nil
+}
+
+// TestSanearHTMLLecturaIncrustaEstilosEImagenes: el saneador de lectura incrusta reglas
+// de `<style>`, traduce `bgcolor`/`<font>`/`<center>` y color sólido de `background:`,
+// omite preheaders ocultos, promueve `http://` a `https://` y conserva `data:image/*`
+// rasterizadas descartando SVG y `<script>`.
+func TestSanearHTMLLecturaIncrustaEstilosEImagenes(t *testing.T) {
+	var png bytes.Buffer
+	_ = pngenc.Encode(&png, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	dataPNG := "data:image/png;base64," + base64.StdEncoding.EncodeToString(png.Bytes())
+	crudo := `<!doctype html><html><head><style>` +
+		`.cta { background: #16734d; color: #ffffff !important; font-weight: bold; text-decoration: none; }` +
+		`.oculto { display: none; }` +
+		`</style></head><body bgcolor="f4f4f4">` +
+		`<div class="oculto">Preheader invisible</div>` +
+		`<center><font color="navy" size="5">Título</font></center>` +
+		`<a class="cta" href="https://sytue.eu">Abrir</a>` +
+		`<img src="http://cdn.ejemplo.eu/banner.jpg"><img src="` + dataPNG + `"><img src="data:image/svg+xml;base64,PHN2Zz4=">` +
+		`<script>alert(1)</script></body></html>`
+	out := SanearHTMLLectura(crudo)
+	for _, quiero := range []string{
+		"background-color: #f4f4f4",
+		"text-align: center",
+		"color: navy",
+		"font-size: 24px",
+		"background-color: #16734d",
+		"color: #ffffff",
+		"font-weight: bold",
+		"text-decoration: none",
+		`src="https://cdn.ejemplo.eu/banner.jpg"`,
+		dataPNG,
+	} {
+		if !strings.Contains(out, quiero) {
+			t.Errorf("SanearHTMLLectura omitió %q:\n%s", quiero, out)
+		}
+	}
+	for _, fuera := range []string{"Preheader invisible", "svg+xml", "script", "alert(1)"} {
+		if strings.Contains(out, fuera) {
+			t.Errorf("SanearHTMLLectura dejó %q:\n%s", fuera, out)
+		}
+	}
+
+	// `imagenDe` decodifica CID sin distinguir mayúsculas/RFC 2392 y `data:image/png`.
+	b, _ := buzonDePrueba(t, &servicioFalso{})
+	b.ConFormato().ConImagenesRemotas(&proveedorImagenesFalso{})
+	if b.P.Lector.AlVerImagenes == nil {
+		t.Fatal("ConImagenesRemotas no habilitó «Mostrar imágenes»")
+	}
+	m := MensajeDe(api.MailMessage{ID: "m-img", From: "news@ejemplo.eu"})
+	b.cuerpos[m.ID] = Cuerpo{Adjuntos: []eml.Adjunto{{CID: "logo@ejemplo.eu", Tipo: "image/png", Datos: png.Bytes()}}}
+	if b.imagenDe(m, "CID:logo%40ejemplo.eu", false) == nil {
+		t.Fatal("imagenDe no resolvió CID en mayúsculas y percent-encoded")
+	}
+	if b.imagenDe(m, dataPNG, false) == nil {
+		t.Fatal("imagenDe no decodificó data:image/png")
 	}
 }

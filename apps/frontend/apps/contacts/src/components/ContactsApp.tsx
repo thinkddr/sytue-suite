@@ -146,7 +146,6 @@ export function ContactsApp(props: Props): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="contacts"
-      deviceName="Sytue Contacts · Web"
     >
       <ContactsAppBody {...props} />
     </MatrixStorageGate>

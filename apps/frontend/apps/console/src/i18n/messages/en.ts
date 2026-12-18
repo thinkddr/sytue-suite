@@ -210,6 +210,8 @@ export const en = {
   'org.switch': 'Switch organisation',
   'org.none': 'No organisation',
   'org.switchFailed': 'Could not switch. Try again.',
+  'org.roomsUnconfirmed':
+    'Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. Try again when Rooms responds.',
   'scim.title': 'Automatic provisioning (SCIM)',
   'scim.on': 'Active',
   'scim.off': 'Not configured',
@@ -761,6 +763,8 @@ export const en = {
   'users.toast.removedHint': '{email} no longer belongs to the organisation.',
   'users.toast.removeFailed': 'Could not remove the user',
   'users.toast.removeLastAdmin': 'You cannot remove the last administrator of the organisation.',
+  'users.toast.removeRoomsUnconfirmed':
+    'Rooms did not confirm that this person lost access to Rooms in this organisation, so they are still in it and nothing was changed. Try again when Rooms responds.',
   'users.toast.invited': 'Invitation sent',
   'users.toast.invitedHint': '{email} will receive a link to join with the {role} role.',
   'users.toast.inviteFailed': 'Could not invite',
@@ -847,6 +851,7 @@ export const en = {
   'audit.source.calendar': 'Calendar',
   'audit.source.contacts': 'Contacts',
   'audit.source.hub': 'Hub',
+  'audit.source.analytics': 'Analytics',
   'audit.source.integrations': 'Integrations',
   'audit.filterService': 'Filter by service',
   'audit.filterAction': 'Filter by action',
@@ -3326,7 +3331,7 @@ export const en = {
   'platform.merge.state.running': 'Running',
   'platform.merge.state.completed': 'Completed',
   'platform.merge.state.failed': 'Failed',
-  'platform.merge.state.aborted': 'Stopped',
+  'platform.merge.state.aborted': 'Cancelled',
   'platform.admins.title': 'Platform administrators',
   'platform.seats.count': 'Seats',
   'platform.seats.kind': 'Type',
@@ -3340,6 +3345,90 @@ export const en = {
     'Merging is irreversible: the members and all the data of the source organisation move to the target one, and the source is closed.',
   'platform.merge.target': 'Target organisation',
   'platform.merge.confirm': 'Type {slug} to confirm',
+  'platform.merge.checking': 'Checking whether this merge is supported…',
+  'platform.merge.checkFailed':
+    'Could not check whether this merge is supported. Nothing has been requested; try again in a moment.',
+  'platform.merge.supported':
+    'No blocker that this version knows how to detect was found. It is checked again on approval and right before starting; if something that collides appears while data is being moved, the merge stops without losing anything and can be resumed. If resuming stops again on the same repeated key, resuming does not fix it: it has to be resolved in that service’s database, and until then neither organisation can freeze sources or set up the vault, Matrix or the private inbox.',
+  'platform.merge.blocked.title': 'This merge is not supported in this version',
+  'platform.merge.blocked.hint':
+    'Nothing has been requested and nobody has been asked to approve it. This is what this version cannot move:',
+  'platform.merge.unverified.title': 'Could not check whether this merge is supported',
+  'platform.merge.unverified.hint':
+    'Nothing has been requested. What could not be checked is not taken as fine; each service says whether trying again is enough or it has to be fixed there:',
+  'platform.merge.blocked.org.source': 'Source',
+  'platform.merge.blocked.org.target': 'Target',
+  'platform.merge.blocked.people': { one: '{count} person', other: '{count} people' },
+  'platform.merge.blocked.rows': { one: '{count} record', other: '{count} records' },
+  'platform.merge.blocked.gone': {
+    one: '{count} of them no longer has an account and cannot release anything, so it blocks until Sytue can retire it',
+    other:
+      '{count} of them no longer have an account and cannot release anything, so it blocks until Sytue can retire it',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} of them has a closed account that can still be restored: they cannot act while it is closed, but an administrator of their organisation can restore it within the deadline',
+    other:
+      '{count} of them have a closed account that can still be restored: they cannot act while it is closed, but an administrator of their organisation can restore it within the deadline',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} of them is not a Sytue ID account, so nobody can release it from an account',
+    other: '{count} of them are not Sytue ID accounts, so nobody can release it from an account',
+  },
+  'platform.merge.blocked.kind.fuente': 'Private source frozen or being copied',
+  'platform.merge.blocked.kind.copia': 'Retained copies of a private source',
+  'platform.merge.blocked.kind.enLasDos':
+    'The same person, with a state in both organisations that cannot be joined',
+  'platform.merge.blocked.kind.boveda': 'Encrypted vault',
+  'platform.merge.blocked.kind.entrada': 'Encrypted private inbox',
+  'platform.merge.blocked.kind.matrix': 'Rooms storage (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'End-to-end encrypted documents',
+  'platform.merge.blocked.kind.choque': 'Key already present in both organisations',
+  'platform.merge.blocked.kind.rechazo': 'The service cannot combine it as it is',
+  'platform.merge.blocked.kind.retencion': 'Copies nobody reads any more, kept by a legal hold',
+  'platform.merge.blocked.kind.otro': 'Data bound to the organisation',
+  'platform.merge.blocked.help.fuente':
+    'Only each person can release it, and here releasing it cannot be guaranteed to unblock the merge: either it cannot be released (mail), or its copies cannot be retired, or one of these people would still have something else blocking (their state in the other organisation, their private inbox…). Do not ask anyone to release it for this.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Only each person can release it, and it is their decision: the server goes back to what it had when it was frozen and anything written since stays only on their devices. If they release it, this line stops blocking the merge.',
+  'platform.merge.blocked.help.copia':
+    'These are copies of a source that is still in use, or of a product that cannot retire them. Those that no longer serve anyone are not listed here: the merge deletes them.',
+  'platform.merge.blocked.help.enLasDos':
+    'Joining the state of the same person from both organisations is not supported yet: both have a release history, or one has it and the other has copies nobody reads hanging from its state.',
+  'platform.merge.blocked.help.cifrado':
+    'Not supported: the encryption includes the organisation and the server cannot redo it.',
+  'platform.merge.blocked.help.choque':
+    'Not supported: both organisations hold the same key and the engine does not choose which one to keep; moving it would stop the merge halfway. Nothing can be done from here without losing data: it is fixed in that service, by teaching it how to combine them.',
+  'platform.merge.blocked.help.rechazo':
+    'Not supported with the data as it is. The service explains it like this: “{detail}”. Moving it would do the same; if it can be fixed, it is in that service, and then it is checked again.',
+  'platform.merge.blocked.help.retencion':
+    'The merge would delete these copies, and a legal hold on these people or on the whole organisation requires keeping them. The merge cannot go ahead until whoever placed the hold releases it; then it is checked again.',
+  'platform.merge.blocked.help.otro': 'Not supported: the merge engine cannot move this data.',
+  'platform.merge.dead.title': 'Not blocking, but worth knowing',
+  'platform.merge.dead.purge':
+    'Nobody can read them any more: they belong to an epoch that is no longer the current one. The merge deletes them, because otherwise the source cannot be moved, and records it in the log.',
+  'platform.merge.dead.keep':
+    'Nobody can read them any more: they belong to an epoch that is no longer the current one. They are not in the way and stay where they are.',
+  'platform.merge.problem.sinConexion':
+    '{service}: could not connect to check it. This is usually temporary: try again in a moment.',
+  'platform.merge.problem.sinPolitica':
+    '{service}: has tables without a merge contract, and retrying does not change it: it has to be added in that service.',
+  'platform.merge.problem.claveNoComprobable':
+    '{service}: has a unique key that this version cannot check, and retrying does not change it: it has to be fixed in that service.',
+  'platform.merge.problem.otro': '{service}: could not be checked.',
+  'platform.merge.problem.error':
+    '{service}: the check failed temporarily (an outage, a lock, lack of resources); try again in a moment.',
+  'platform.merge.problem.errorPersistente':
+    '{service}: the check fails the same way every time, and retrying does not change it: it has to be fixed in that service.',
+  'platform.merge.problem.trasRechazo':
+    '{service}: in addition, both organisations have repeated keys that this service may or may not join, because it refused first. They will show up when checking again, once its refusal is resolved.',
+  'platform.merge.roomsUnconfirmed':
+    'Rooms did not confirm that the members of the source organisation lost access to Rooms, so they were not moved: they are still in the source and can sign in. The data is already in the target and the merge is on hold; resume it when Rooms responds.',
+  'platform.merge.callsUnconfirmed':
+    'Rooms did not confirm that the calls affected by the merge were closed, so it stopped before that step: what was moved until then is already in the target, and the people in the source organisation are still there and can sign in. Resume it when Rooms responds; if it stops here again while Rooms is up, check the connection between Sytue ID and Rooms.',
+  'platform.merge.cancelled':
+    'Cancelled on {when}, before any data was moved: {reason}. Nothing was deleted and both organisations are as they were.',
+  'platform.merge.cancelledNoReason':
+    'Cancelled before any data was moved. Nothing was deleted and both organisations are as they were.',
   'platform.prompt.statusReason': 'Reason for this change:',
   'platform.toast.statusSaved': 'Status updated.',
   'platform.toast.seatsGranted': 'Seats granted.',
@@ -3428,10 +3517,21 @@ export const en = {
   'platform.approval.state.executed': 'Done',
   'platform.approval.state.rejected': 'Rejected',
   'platform.approval.state.expired': 'Expired',
+  'platform.approval.state.failed': 'Not done',
   'platform.approval.queued': 'It is waiting for a second person',
   'platform.approval.queuedHint':
     'Nothing has happened yet. Another global administrator has to approve it, and it expires in a day.',
   'platform.approval.samePerson': 'You cannot approve what you asked for yourself',
+  'platform.approval.mergeBlocked':
+    'This merge cannot be done now: {services} hold data this version cannot move. The request is still pending: nothing has been approved or moved.',
+  'platform.approval.mergeUnverified':
+    'This merge could not be checked in {services}. The request is still pending: nothing has been approved or moved.',
+  'platform.approval.mergeCheckFailed':
+    'This merge could not be checked right now. The request is still pending: nothing has been approved or moved; try again in a moment.',
+  'platform.approval.roomsPending':
+    'Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. The request is still pending: approve it again when Rooms responds.',
+  'platform.approval.roomsClosed':
+    'Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. The request could not be kept pending: ask for it again when Rooms responds.',
   'platform.approval.waiting': {
     one: '{count} operation waiting',
     other: '{count} operations waiting',
@@ -3553,6 +3653,8 @@ export const en = {
   'platform.members.error.inactive': 'That account is blocked or closed. Unblock it first.',
   'platform.members.error.platformAdmin':
     'This account administers the platform. Revoke its global scope first.',
+  'platform.members.error.roomsUnconfirmed':
+    'Rooms did not confirm that this person lost access to Rooms, so nothing was changed. Try again when Rooms responds.',
   'platform.audit.family.platform.user.': 'Accounts',
   'nav.moderation': 'Reports',
   'mod.intro':

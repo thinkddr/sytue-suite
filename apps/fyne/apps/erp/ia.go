@@ -129,6 +129,11 @@ type PanelIA struct {
 	// contestó cada comprobación, por la Ref; se vacía con cada plan.
 	AlComprobarVIES func(ref string)
 	VIES            map[string]*EstadoVIES
+	// AlComprobarWebCorreo es «Comprobar la web y el correo» en cada contacto nuevo del
+	// plan con web o correo (webcorreo.go), por la Ref del paso; nil, no se ofrece.
+	// WebCorreo es lo que contestó cada comprobación; se vacía con cada plan.
+	AlComprobarWebCorreo func(ref string)
+	WebCorreo            map[string]*EstadoWebCorreo
 
 	peticion *ui.AreaTexto
 }
@@ -407,6 +412,12 @@ func (x *PanelIA) paso(v tema.Variante, paso api.ERPPasoPlan, ancho float32) (fy
 			pr := propuestoDe(x.tr, modelo, func(c string) string { return texto(paso.Data[c]) }, "propuesto")
 			ref := paso.Ref
 			o, h := bloqueVIES(x.tr, v, x.VIES[ref], pr, func() { x.AlComprobarVIES(ref) }, dentro)
+			p.add(o, h, HuecoDos)
+		}
+		web, correos := webCorreoDe(func(c string) string { return texto(paso.Data[c]) })
+		if x.AlComprobarWebCorreo != nil && paso.Modelo == ModeloContacto && (web != "" || len(correos) > 0) {
+			ref := paso.Ref
+			o, h := bloqueWebCorreo(x.tr, v, x.WebCorreo[ref], web, correos, func() { x.AlComprobarWebCorreo(ref) }, dentro)
 			p.add(o, h, HuecoDos)
 		}
 	}

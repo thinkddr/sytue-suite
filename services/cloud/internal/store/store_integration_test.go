@@ -65,7 +65,7 @@ func maintCount(t *testing.T, pool *pg.Pool, sql string, args ...any) int {
 	return n
 }
 
-func seedProject(t *testing.T, ctx context.Context, st *store.Store, slug string) domain.Project {
+func seedProject(ctx context.Context, t *testing.T, st *store.Store, slug string) domain.Project {
 	t.Helper()
 	p, err := st.CreateProject(ctx, store.NewProjectRecord{
 		Slug: slug, Name: slug, GitProvider: domain.GitGeneric,
@@ -77,7 +77,7 @@ func seedProject(t *testing.T, ctx context.Context, st *store.Store, slug string
 	return p
 }
 
-func seedBuild(t *testing.T, ctx context.Context, st *store.Store, projectID uuid.UUID) domain.Build {
+func seedBuild(ctx context.Context, t *testing.T, st *store.Store, projectID uuid.UUID) domain.Build {
 	t.Helper()
 	b, err := st.EnqueueBuild(ctx, store.NewBuildRecord{ProjectID: projectID, GitRef: "main"})
 	if err != nil {
@@ -103,12 +103,12 @@ func TestListBuildsKeyset(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	const total = 23
 	seeded := map[uuid.UUID]bool{}
 	for i := 0; i < total; i++ {
-		seeded[seedBuild(t, ctx, st, p.ID).ID] = true
+		seeded[seedBuild(ctx, t, st, p.ID).ID] = true
 	}
 	// Fuerza empates: 5 grupos de created_at idéntico (desempate por id).
 	base := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -163,7 +163,7 @@ func TestListDeploymentsKeyset(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	const total = 15
 	seeded := map[uuid.UUID]bool{}
@@ -241,23 +241,23 @@ func TestPurgeExpired(t *testing.T) {
 		maintExec(t, h.Pool, `UPDATE `+table+` SET `+col+`=$1 WHERE id = ANY($2)`, at, ids)
 	}
 
-	pa := seedProject(t, ctx, st, "alpha")
-	pb := seedProject(t, ctx, st, "beta")
+	pa := seedProject(ctx, t, st, "alpha")
+	pb := seedProject(ctx, t, st, "beta")
 
 	// --- Builds. Proyecto alpha: 6 terminales viejas (purgables), 2 queued
 	// viejas (no terminales: se conservan), 2 terminales recientes (se
 	// conservan y son las 2 últimas del proyecto → keepBuilds=2 las cubre).
 	var oldTerm, oldQueued, recentTerm []uuid.UUID
 	for i := 0; i < 6; i++ {
-		b := seedBuild(t, ctx, st, pa.ID)
+		b := seedBuild(ctx, t, st, pa.ID)
 		finishOK(t, st, "acme", b.ID)
 		oldTerm = append(oldTerm, b.ID)
 	}
 	for i := 0; i < 2; i++ {
-		oldQueued = append(oldQueued, seedBuild(t, ctx, st, pa.ID).ID)
+		oldQueued = append(oldQueued, seedBuild(ctx, t, st, pa.ID).ID)
 	}
 	for i := 0; i < 2; i++ {
-		b := seedBuild(t, ctx, st, pa.ID)
+		b := seedBuild(ctx, t, st, pa.ID)
 		finishOK(t, st, "acme", b.ID)
 		recentTerm = append(recentTerm, b.ID)
 	}
@@ -268,7 +268,7 @@ func TestPurgeExpired(t *testing.T) {
 	// recientes aunque estén caducadas (objetivos de rollback).
 	var betaBuilds []uuid.UUID
 	for i := 0; i < 5; i++ {
-		b := seedBuild(t, ctx, st, pb.ID)
+		b := seedBuild(ctx, t, st, pb.ID)
 		finishOK(t, st, "acme", b.ID)
 		betaBuilds = append(betaBuilds, b.ID)
 		backdate("builds", old.Add(time.Duration(i)*time.Minute), "created_at", []uuid.UUID{b.ID})
@@ -456,8 +456,8 @@ func TestMaintenancePoliciesRLS(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	seedBuild(t, ctx, st, p.ID)
+	p := seedProject(ctx, t, st, "web")
+	seedBuild(ctx, t, st, p.ID)
 
 	bg := context.Background()
 
@@ -525,7 +525,7 @@ func TestDeleteProjectRevokesConfinedTokens(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	confined, err := st.CreateAPIToken(ctx, store.NewAPITokenRecord{
 		Name: "ci", TokenHash: "hash-confined", Scope: domain.ScopeDeploy,

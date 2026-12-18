@@ -101,6 +101,7 @@ export const es: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Avisos de {app} por tipo',
   'inbox.prefsKindCritical': 'Siempre activos: piden que actúes',
   'inbox.prefsKind.messages': 'Correos nuevos',
+  'inbox.prefsKind.heldMail': 'Correo retenido hasta pasar a la bóveda',
   'inbox.prefsKind.directMessages': 'Mensajes directos',
   'inbox.prefsKind.mentions': 'Menciones',
   'inbox.prefsKind.invitations': 'Invitaciones',
@@ -256,6 +257,9 @@ export const es: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'No se ha podido crear la contraseña de aplicación',
   'devices.oneClick.failBody':
     'Inténtalo de nuevo en un momento. También puedes crear una en Mi cuenta.',
+  'devices.reauth.body':
+    'Esto crea una contraseña de aplicación nueva, y eso solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
+  'devices.reauth.action': 'Volver a entrar',
   'devices.oneClick.onceTitle': 'Copiada. Solo se enseña esta vez',
   'devices.oneClick.onceBody':
     'Pégala donde el programa pida la contraseña. Si la pierdes, revócala en Mi cuenta y crea otra.',
@@ -776,7 +780,7 @@ export const es: AppCatalog<typeof en> = {
     'Un código o una llave de seguridad además de la contraseña deja fuera a los demás.',
   'firstSteps.recovery.title': 'Añade una forma de recuperar tu cuenta',
   'firstSteps.recovery.body':
-    'Otro correo o un móvil para volver a entrar si olvidas la contraseña.',
+    'Una clave de acceso o un correo fuera de Sytue, para volver a entrar si olvidas la contraseña.',
   'firstSteps.photo.title': 'Pon una foto de perfil',
   'firstSteps.photo.body':
     'Para que tus compañeros te reconozcan en el correo, los chats y las reuniones.',
@@ -804,6 +808,8 @@ export const es: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} no ha respondido, así que pueden faltar resultados. Vuelve a intentarlo en un momento.',
   'search.partialJoin': ' y ',
+  'recent.onDevice':
+    'La actividad de {sources} está cifrada en tus dispositivos y no sale aquí: la ves en su app.',
   'search.showing': 'Se muestran {count} de {total} resultados.',
   'search.loadMore': 'Cargar más resultados',
   'search.loadMoreFailed': 'No se pudieron cargar más resultados. Vuelve a intentarlo.',

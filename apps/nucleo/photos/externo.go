@@ -87,6 +87,62 @@ type OrigenExterno struct {
 	// la línea de tiempo pone ahí lo que no tiene fecha de captura, como hacía Sytue.
 	// nil: ahora, como cualquier importada.
 	SubidoEn *time.Time
+	// Leida es la huella del fichero si quien lo enlaza ya lo ha leído entero (la copia,
+	// para saber si ya estaba): si sigue siendo la suya, de él solo se lee la cabecera.
+	// Vacía, o si el fichero ha cambiado desde entonces, se lee entero.
+	Leida HuellaLeida
+}
+
+// HuellaLeida es lo que se sabe de un fichero por haberlo leído entero: su SHA-256 en
+// hexadecimal y el tamaño y la fecha de modificación que tenía ANTES de leerlo. Quien lo
+// recibe después no lo vuelve a leer si sigue con ese tamaño y esa fecha: un vídeo de
+// gigas se leía entero tres veces al enlazarlo, en el motor de la copia, en su destino y
+// aquí (FO-09). Que sean los de antes es lo que hace segura la comparación: lo que se
+// escriba mientras se lee cambia la fecha, y la huella deja de valer. Con fechas gruesas
+// (FAT las guarda de dos en dos segundos) un cambio del mismo tamaño dentro del mismo
+// intervalo no se ve; el original entonces no casa con su huella al leerlo y la foto lo
+// dice, como si se hubiera cambiado después de enlazarlo.
+type HuellaLeida struct {
+	Suma       string
+	Tamano     int64
+	Modificado time.Time
+}
+
+// SigueSiendo dice si h es la huella del fichero de info: la hay, y el fichero tiene el
+// tamaño y la fecha de modificación de cuando se leyó.
+func (h HuellaLeida) SigueSiendo(info os.FileInfo) bool {
+	return EsHuella(h.Suma) && !h.Modificado.IsZero() && info != nil && info.Mode().IsRegular() &&
+		info.Size() == h.Tamano && info.ModTime().Equal(h.Modificado)
+}
+
+// HuellaDe es la huella del fichero abierto f: conocida, sin leerlo, si sigue siendo la
+// suya; si no, lo lee entero desde el principio.
+func HuellaDe(ctx context.Context, f *os.File, conocida HuellaLeida) (HuellaLeida, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return HuellaLeida{}, err
+	}
+	if conocida.SigueSiendo(info) {
+		return conocida, nil
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return HuellaLeida{}, err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, contextoLector{ctx, f}); err != nil {
+		return HuellaLeida{}, err
+	}
+	return HuellaLeida{Suma: hex.EncodeToString(h.Sum(nil)), Tamano: info.Size(), Modificado: info.ModTime()}, nil
+}
+
+// EsHuella dice si s es una huella SHA-256 en hexadecimal, en minúsculas, que es como
+// la guardan la fototeca y el almacén.
+func EsHuella(s string) bool {
+	if len(s) != 2*sha256.Size || strings.ToLower(s) != s {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
 }
 
 type externalRequest struct {
@@ -150,7 +206,7 @@ func (r *Repository) ImportarExterno(parent context.Context, job string, o Orige
 	if nombre == "" {
 		nombre = filepath.Base(ruta)
 	}
-	info, suma, cabecera, err := huellaDeFichero(ctx, ruta)
+	info, suma, cabecera, err := huellaDeFichero(ctx, ruta, o.Leida)
 	if err != nil {
 		return api.Photo{}, err
 	}
@@ -185,8 +241,9 @@ func (r *Repository) ImportarExterno(parent context.Context, job string, o Orige
 	return r.finishExternal(ctx, origin, &asset, func() { retained = true })
 }
 
-// huellaDeFichero lee el fichero entero una vez: su tamaño, su SHA-256 y su cabecera.
-func huellaDeFichero(ctx context.Context, ruta string) (os.FileInfo, string, []byte, error) {
+// huellaDeFichero da la información del fichero de ruta, su SHA-256 y su cabecera: lo lee
+// entero una vez, o solo la cabecera si conocida sigue siendo su huella.
+func huellaDeFichero(ctx context.Context, ruta string, conocida HuellaLeida) (os.FileInfo, string, []byte, error) {
 	f, err := os.Open(ruta) //nolint:gosec // G304: un fichero que la persona enlaza
 	if err != nil {
 		return nil, "", nil, err
@@ -202,6 +259,9 @@ func huellaDeFichero(ctx context.Context, ruta string) (os.FileInfo, string, []b
 	cabecera := make([]byte, min(info.Size(), exif.BytesDeCabecera))
 	if _, err := io.ReadFull(f, cabecera); err != nil {
 		return nil, "", nil, err
+	}
+	if conocida.SigueSiendo(info) {
+		return info, conocida.Suma, cabecera, nil
 	}
 	h := sha256.New()
 	_, _ = h.Write(cabecera)
@@ -732,7 +792,7 @@ func (r *Repository) Recolocar(parent context.Context, candidatas []string) (int
 		if err != nil || !info.Mode().IsRegular() || enUso[c] || len(porTamano[info.Size()]) == 0 {
 			continue
 		}
-		_, suma, _, err := huellaDeFichero(ctx, c)
+		_, suma, _, err := huellaDeFichero(ctx, c, HuellaLeida{})
 		if err != nil {
 			continue
 		}

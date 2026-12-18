@@ -93,7 +93,7 @@ func (h *Handler) avisarDeTurno(r *http.Request, p store.PeticionFirma, token st
 	if p.Mensaje != "" {
 		cuerpo += "\n\n" + p.Mensaje
 	}
-	h.avisoDeFirma(r, p.ID, p.Destinatario, "docs.signature.requested", p.SolicitanteNombre+" asks you to sign “"+nombre+"”",
+	h.avisoDeFirma(r, p.ID, p.Destinatario, p.Externo, "docs.signature.requested", p.SolicitanteNombre+" asks you to sign “"+nombre+"”",
 		h.enlacePDF(r, p.Ruta), map[string]string{"actor": p.SolicitanteNombre, "name": nombre}, token,
 		conPie(cuerpo, "Open the PDF to sign it:"))
 }
@@ -139,7 +139,7 @@ func (h *Handler) BarrerPeticionesFirma(ctx context.Context) (Barrido, error) {
 			continue // esperaba turno: el aviso va con la de la cadena que lo tenía
 		}
 		nombre := nombreDeRuta(p.Ruta)
-		h.avisarDeFirma(tctx, v.Tenant, p.ID, p.Solicitante, "docs.signature.expired",
+		h.avisarDeFirma(tctx, v.Tenant, p.ID, p.Solicitante, false, "docs.signature.expired",
 			"The request to sign “"+nombre+"” expired", hubnotify.EnlacePDF(h.publicURL, v.Tenant, p.Ruta),
 			map[string]string{"name": nombre}, "", "")
 	}
@@ -165,7 +165,7 @@ func (h *Handler) BarrerPeticionesFirma(ctx context.Context) (Barrido, error) {
 			// como el de «te piden firmar».
 			enlace = hubnotify.EnlacePDF(h.publicURL, "", "")
 		}
-		h.avisarDeFirma(tctx, v.Tenant, p.ID, p.Destinatario, "docs.signature.reminder",
+		h.avisarDeFirma(tctx, v.Tenant, p.ID, p.Destinatario, p.Externo, "docs.signature.reminder",
 			p.SolicitanteNombre+" is still waiting for you to sign “"+nombre+"”", enlace,
 			map[string]string{"actor": p.SolicitanteNombre, "name": nombre}, "", "")
 	}

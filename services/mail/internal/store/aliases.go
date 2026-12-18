@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -199,16 +200,26 @@ func (s *Store) MoveAccountAddress(ctx context.Context, acc domain.Account, nuev
 // DeleteAlias borra un alias de la cuenta. Owner-scoped: filtra por account_id y
 // tenant, de modo que un usuario nunca borra el alias de otro. ErrNotFound si no
 // existe o no es suyo.
+//
+// Se lleva el certificado S/MIME del alias: la dirección puede acabar en otra
+// cuenta, y la clave de una dirección que ya no es de la cuenta no se guarda.
 func (s *Store) DeleteAlias(ctx context.Context, accountID, id uuid.UUID) error {
 	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `
-			DELETE FROM aliases WHERE id = $1 AND account_id = $2 AND tenant = $3`,
-			id, accountID, tenantOf(ctx))
+		var address string
+		err := tx.QueryRow(ctx, `
+			DELETE FROM aliases WHERE id = $1 AND account_id = $2 AND tenant = $3
+			RETURNING address`,
+			id, accountID, tenantOf(ctx)).Scan(&address)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
 		if err != nil {
 			return fmt.Errorf("store: delete alias: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM smime_identities WHERE account_id = $1 AND tenant = $2 AND address = lower($3)`,
+			accountID, tenantOf(ctx), address); err != nil {
+			return fmt.Errorf("store: delete alias: certificado S/MIME: %w", err)
 		}
 		return nil
 	})

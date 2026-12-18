@@ -14,12 +14,14 @@ test('repeated wizard invocations preserve artifacts under one private root', ()
   try {
     const bin = join(directory, 'bin'); mkdirSync(bin);
     writeFileSync(join(bin, 'curl'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
-    writeFileSync(join(bin, 'bun'), `#!/usr/bin/env node
-const fs = require('node:fs');
-if (process.argv.includes('preferences')) process.exit(0);
-if (process.argv.includes('dev')) { setInterval(() => {}, 1000); }
-else if (process.argv.includes('run')) fs.writeFileSync(process.env.ROOMS_OUT + '/results.json', '[]', { flag: 'wx', mode: 0o600 });
-else process.exit(1);
+    writeFileSync(join(bin, 'bun'), `#!/bin/sh
+case "$*" in
+  *-e*) exec "${process.execPath}" "$@" ;;
+  *preferences*) exit 0 ;;
+  *dev*) while :; do sleep 1; done ;;
+  *run*) umask 077; printf '[]' > "$ROOMS_OUT/results.json" ;;
+  *) exit 1 ;;
+esac
 `, { mode: 0o700 });
     const base = join(directory, 'artifacts');
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };

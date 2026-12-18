@@ -206,6 +206,9 @@ export const da: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valgt', other: '{count} valgt' },
   'files.selection.move': 'Flyt',
   'files.selection.download': 'Download',
+  'files.zip.tooLarge':
+    'Markeringen fylder over 512 MB og kan ikke være i en ZIP, der laves i browseren. Den kan downloades i dele.',
+  'files.zip.failed': 'ZIP-filen kunne ikke klargøres.',
   'files.selection.trash': 'Papirkurv',
   'files.selection.clear': 'Ryd markering',
   'shortcuts.title': 'Tastaturgenveje',
@@ -244,6 +247,8 @@ export const da: AppCatalog<typeof en> = {
   'files.loadMore': 'Indlæs flere',
   'files.loadMoreFailed': 'Flere filer kunne ikke indlæses.',
   'files.retry': 'Prøv igen',
+  'files.waiting.hide': 'Skjul',
+  'files.refresh': 'Opdater',
   'files.cancel': 'Annuller',
   'files.create': 'Opret',
   'files.error.sessionTitle': 'Din session er udløbet',
@@ -715,4 +720,21 @@ export const da: AppCatalog<typeof en> = {
   'files.type.empty': 'Intet af denne type i mappen',
   'preview.prev': 'Forrige',
   'preview.next': 'Næste',
+  'preview.position': '{current} af {total}',
+  'preview.unsupported': 'Der er ingen forhåndsvisning af denne filtype.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Stadig på serveren',
+  'servidor.subtitle':
+    'Serveren beholder og leverer stadig dette: det, du deler, det, der er kommet til, efter at dine data blev krypteret, og det, der er ændret siden.',
+  'servidor.shared': 'Delt',
+  'servidor.changed': 'Ændret siden krypteringen',
+  'servidor.inVault':
+    'Dine krypterede data har en kopi fra krypteringen; det er denne, som dem, du deler med, ser.',
+  'servidor.link': 'Offentligt link',
+  'servidor.stopSharing': 'Stop deling',
+  'servidor.stopped': 'Det deles ikke længere.',
+  'servidor.stopFailed': 'Delingen kunne ikke stoppes. Prøv igen.',
+  'servidor.loadFailed': 'Det, der stadig er på serveren, kunne ikke indlæses.',
+  'servidor.back': 'Tilbage',
 };

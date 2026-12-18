@@ -456,13 +456,13 @@ func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 		detalle, err = p.o.Fuente(api.SinAviso(ctx))
 	}
 	if err == nil {
-		err = PublishDetail(ctx, vista.bundle, vista.product, vista.scope, detalle, Vigencia)
+		err = publishDetail(ctx, vista.bundle, vista.seccion, vista.product, vista.scope, detalle, Vigencia)
 	}
 	rechazada := AutenticacionRechazada(err)
 	if rechazada && vista.bundle != "" {
-		// El snapshot de ESTA app; la época de la suite no se toca por un rechazo
+		// El snapshot de ESTA app (o sección); la época de la suite no se toca por un rechazo
 		// puntual (ADR 0078, enmienda del 2026-11-06).
-		_ = ClearBundleIf(ctx, vista.bundle, epoca)
+		_ = ClearSeccionIf(ctx, vista.bundle, vista.seccion, epoca)
 	}
 
 	p.mu.Lock()

@@ -63,7 +63,7 @@ func (r *lecturaRenderer) Layout(t fyne.Size) {
 	r.ancho = t.Width
 	f := &r.l.folio
 	f.cajas, _ = maquetar(r.l.bloques, max(t.Width, 1))
-	r.objetos = f.pintarContenido(r.objetos[:0], fyne.Position{}, 0, 0, 1)
+	r.objetos = f.pintarContenido(r.objetos[:0])
 }
 
 func (r *lecturaRenderer) Objects() []fyne.CanvasObject { return r.objetos }

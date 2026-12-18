@@ -8,6 +8,7 @@
  */
 import { expect, test } from 'bun:test';
 import type { EmailSummary } from '@sytue/api-clients';
+import { PqVaultError } from '@sytue/offline/vault';
 import { deshacerMovimiento, groupByThread, origenesDeMovimiento } from './utils.js';
 
 function correo(id: string, threadId: string, mailboxId?: string): EmailSummary {
@@ -71,12 +72,12 @@ test('deshacer devuelve cada lote a su carpeta y vuelve a pedir las dos listas',
     ['in', ['m1', 'm3']],
     ['se', ['m2']],
   ]);
-  const ok = await deshacerMovimiento(
+  const fallo = await deshacerMovimiento(
     origenes,
     async (ids, carpeta) => movidos.push([ids, carpeta]),
     r,
   );
-  expect(ok).toBe(true);
+  expect(fallo).toBeNull();
   expect(movidos).toEqual([
     [['m1', 'm3'], 'in'],
     [['m2'], 'se'],
@@ -84,15 +85,24 @@ test('deshacer devuelve cada lote a su carpeta y vuelve a pedir las dos listas',
   expect(r.hechos.sort()).toEqual(['busqueda', 'carpeta', 'contadores']);
 });
 
-test('si una carpeta rechaza, se avisa del fallo y las listas se piden igual', async () => {
+/*
+ * Si una carpeta rechaza, se devuelve su porqué y las listas se piden igual. El porqué
+ * es lo que deja a MailApp decir una fusión de la organización como la puerta de la
+ * bóveda (`avisoDeFallo`) y no como un fallo en rojo.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre la función anterior: «expect(received).toEqual
+ * (expected)» con `false` donde se esperaba `{ error: PqVaultError('merging') }`.
+ */
+test('si una carpeta rechaza, se devuelve el porqué y las listas se piden igual', async () => {
   const r = refrescos();
-  const ok = await deshacerMovimiento(
+  const fusion = new PqVaultError('merging');
+  const fallo = await deshacerMovimiento(
     new Map([['in', ['m1']]]),
     async () => {
-      throw new Error('409');
+      throw fusion;
     },
     r,
   );
-  expect(ok).toBe(false);
+  expect(fallo).toEqual({ error: fusion });
   expect(r.hechos.sort()).toEqual(['busqueda', 'carpeta', 'contadores']);
 });

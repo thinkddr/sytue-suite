@@ -9,12 +9,16 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ErrPrivateStorageReleaseStale: the source is not frozen or private at the
 // epoch the person saw. Nothing changed; read the state again.
 var ErrPrivateStorageReleaseStale = errors.New("pg: private storage source is not at the released epoch")
+
+// ErrPrivateStorageAdmissionClosed: a merge has the tenant's scope admission
+// closed (scope_admission_v1.sql), so nothing in it can change right now.
+// Nothing changed either; try again once the merge is over.
+var ErrPrivateStorageAdmissionClosed = errors.New("pg: private storage scope admission is closed")
 
 // PrivateStorageRelease is what «soltar la fuente» records about who asked:
 // the epoch shown to the person and the reauthentication that authorized it.
@@ -46,11 +50,7 @@ func ReleasePrivateStorageState(ctx context.Context, tx pgx.Tx, table, tenant, o
 		amr = []string{}
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM sytue_private_storage_release($1::regclass,$2,$3,$4,$5,$6)`, name, tenant, owner, release.Epoch, release.AuthTime.UTC(), amr); err != nil {
-		var failure *pgconn.PgError
-		if errors.As(err, &failure) && failure.Code == "PST03" {
-			return PrivateStorageState{}, ErrPrivateStorageReleaseStale
-		}
-		return PrivateStorageState{}, err
+		return PrivateStorageState{}, mapReleaseError(err)
 	}
 	return ReadPrivateStorageState(ctx, tx, table, tenant, owner)
 }

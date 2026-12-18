@@ -55,3 +55,39 @@ export function enPanel(bloque: HTMLElement, tipo = 'info'): HTMLElement {
   panel.append(bloque);
   return panel;
 }
+
+/** Si el bloque son unas columnas (`div[data-columnas]`, bloques-de-notas.ts). */
+export function sonColumnas(bloque: Element): boolean {
+  return bloque.matches('div[data-columnas]');
+}
+
+/** Una columna con solo un párrafo vacío, como sale al insertarla (`plantillaColumnas`). */
+function columnaVacia(columna: Element): boolean {
+  const [p, ...resto] = [...columna.childNodes];
+  return (
+    resto.length === 0 &&
+    p instanceof HTMLParagraphElement &&
+    [...p.childNodes].every((n) => n instanceof HTMLBRElement)
+  );
+}
+
+/**
+ * «Quitar columnas»: deshace unas columnas y deja su contenido seguido, columna a
+ * columna, en su sitio, con sus paneles y sus listas. Una columna vacía no deja nada; si
+ * todas lo están, queda un párrafo vacío donde seguir escribiendo. Lo mismo, con los
+ * mismos casos, que `QuitarColumnas` de Fyne (columnas.go). Devuelve lo primero que
+ * queda, para poner ahí el cursor; null si el bloque no son unas columnas.
+ */
+export function quitarColumnas(bloque: HTMLElement): HTMLElement | null {
+  if (!sonColumnas(bloque)) return null;
+  const nodos = [...bloque.children]
+    .filter((c) => c.matches('div[data-columna]') && !columnaVacia(c))
+    .flatMap((c) => [...c.childNodes]);
+  if (!nodos.some((n) => n instanceof HTMLElement)) {
+    const p = bloque.ownerDocument.createElement('p');
+    p.innerHTML = '<br>';
+    nodos.splice(0, nodos.length, p);
+  }
+  bloque.replaceWith(...nodos);
+  return nodos.find((n): n is HTMLElement => n instanceof HTMLElement) ?? null;
+}

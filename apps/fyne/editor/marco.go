@@ -50,7 +50,8 @@ type Marco struct {
 	// zoomLienzo es el último zoom pintado: recomponer el marco a la misma medida no
 	// vuelve a colocar su lienzo, y solo un cambio de zoom debe invalidarlo.
 	zoomLienzo int
-	// lienzoAtajo es la ventana donde ya están puestos Ctrl/Cmd+P y el zoom.
+	// lienzoAtajo es el lienzo donde ya están puestos Ctrl/Cmd+P y el zoom: el de la
+	// ventana o, en un conjunto, el de su sección.
 	lienzoAtajo fyne.Canvas
 	// buscarAbierto es si el panel «Buscar» estaba abierto en la última recomposición.
 	buscarAbierto bool
@@ -274,8 +275,12 @@ func (r *marcoRenderer) Destroy() {}
 
 // atajoImprimir es Ctrl/Cmd+P (y el zoom) en la ventana del marco, para cuando el foco no lo tiene
 // el lienzo (la cinta, un panel): se pone al colocarlo, que es cuando ya tiene ventana.
+//
+// En el lienzo de SU SECCIÓN (`ui.LienzoDeSeccion`) y no en el de `CanvasForObject`, que es
+// el real: dentro de un conjunto (Sytue One) los atajos de Docus seguían vivos con Drive al
+// frente, y ⌘P imprimía el documento escondido. Suelto, los dos son el mismo.
 func (m *Marco) atajoImprimir() {
-	c := fyne.CurrentApp().Driver().CanvasForObject(m)
+	c := ui.LienzoDeSeccion(m)
 	if c == nil || c == m.lienzoAtajo {
 		return
 	}

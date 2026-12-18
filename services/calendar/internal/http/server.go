@@ -11,6 +11,7 @@ package calendarhttp
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -26,12 +27,11 @@ import (
 
 // Deps son las dependencias del router HTTP de Calendar.
 type Deps struct {
-	Cfg            config.Config
-	Service        *service.Service
-	Verifier       *authn.Verifier
-	CalDAV         http.Handler
-	PrivateIngress httpx.PrivateIngressPort
-	ReadyCheckers  []httpx.Checker
+	Cfg           config.Config
+	Service       *service.Service
+	Verifier      *authn.Verifier
+	CalDAV        http.Handler
+	ReadyCheckers []httpx.Checker
 	// Hub recibe la señal de cambios de cada escritura (hubnotify.TrasEscribir), para
 	// los widgets nativos. nil: sin señal.
 	Hub *hubnotify.Client
@@ -48,7 +48,11 @@ func init() { httpx.EnableWebDAVMethods() }
 func NewRouter(d Deps) http.Handler {
 	var traza func(http.Handler) http.Handler
 	if d.Traza != nil {
-		traza = d.Traza.Middleware(ReglasDeTraza...)
+		reglas := ReglasDeTraza
+		if d.CalDAV != nil {
+			reglas = append(slices.Clone(reglas), reglasDAV(d.Cfg.CalDAVPrefix)...)
+		}
+		traza = d.Traza.Middleware(reglas...)
 	}
 	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: 60 * time.Second, Traza: traza})
 	httpx.MountHealth(r, d.Cfg.Version, 3*time.Second, d.ReadyCheckers...)
@@ -88,7 +92,13 @@ func NewRouter(d Deps) http.Handler {
 		if d.Service != nil && d.Service.Store() != nil {
 			soltarfuente.Montar(api, soltarfuente.Config{Product: "calendar", Soltar: d.Service.Store().ReleasePrivateStorage, Avisar: d.Hub.Send})
 		}
-		mountCalendarPrivateIngress(api, d.PrivateIngress, d.Cfg.MaxObjectBytes*2+(128<<10))
+		// Calendar no monta entrada privada cifrada (/private-storage/ingress/*), y por
+		// eso tampoco habla con la autoridad de Rooms (ADR 0091). Nunca tuvo productor
+		// —solo el Hub y Mail encolan avisos con pg.PlanPrivateIngress—, nunca tuvo
+		// cliente —ninguna app pide la de Calendar—, y su comienzo siempre se negó, así
+		// que ninguna fuente llegó a congelarse ni hubo época que recibir. Montada solo
+		// dejaba inscribir en `legacy` claves de ingesta que no servían para nada.
+		// Leer el modo y soltar la fuente, arriba, se quedan.
 
 		// La traza de acceso de la organización (docs/security.md §1.7), para la
 		// auditoría unificada de Sytue Admin: listado keyset y CSV.

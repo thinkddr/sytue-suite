@@ -117,10 +117,11 @@ import {
 import { MuestraFondo } from './MuestraFondo.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { textoDeFallo } from '../lib/fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import { ContadorVisor, EscenarioVisor } from './EscenarioVisor.js';
 import type { SytueUser } from '@sytue/auth';
 import { MatrixStorageGate } from '@sytue/shell/vault';
+import { avisoDeEspera } from '../lib/aviso-de-espera.js';
 
 interface Props {
   locale: Locale;
@@ -147,7 +148,6 @@ export const PhotosApp = conAvisos(function PhotosAppWithGate(props: Props): JSX
       tenant={props.user.tenant}
       locale={props.locale}
       product="photos"
-      deviceName="Sytue Photos · Web"
     >
       <Galeria {...props} />
     </MatrixStorageGate>
@@ -623,6 +623,12 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         title: t('gallery.uploadedEncrypted', { count: resultado.cifradas.length }),
       });
     }
+    // Una fusión de la organización no deja escribir en la bóveda hasta que acabe: no
+    // es un fallo de esas fotos, se dice como la puerta, con las que no se subieron
+    // para volver a subir esas cuando acabe. Lo que falló antes de la fusión, si algo,
+    // se dice abajo como siempre.
+    if (resultado.motivoCifrado === 'fusion')
+      toast.notify(avisoDeEspera(resultado.enEspera, locale, t));
     // Con la bóveda que no abre, el motivo dice qué hacer; el fallo genérico no.
     if (resultado.motivoCifrado === 'entrar' || resultado.motivoCifrado === 'pendiente') {
       toast.notify({
@@ -933,10 +939,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         title={t('app.title')}
         flotante={flotante}
       >
-        <div
-          class="mx-auto flex h-full w-full max-w-screen-2xl flex-col px-4 py-6 lg:px-8"
-          {...zona}
-        >
+        <div class={cx(PAGINA, 'flex h-full flex-col')} {...zona}>
           <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
           {selectorDeFicheros}
           {estadoSubida}
@@ -963,7 +966,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       title={t('app.title')}
       flotante={flotante}
     >
-      <div class="mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-8" {...zona}>
+      <div class={PAGINA} {...zona}>
         <div class="flex flex-wrap items-center gap-2">
           <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
           {/* El `Input` de la casa, con su lupa: el campo a mano medía 28 px al lado
@@ -1303,23 +1306,33 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
               {/* `sticky`: el mes se queda arriba mientras se recorre, que es lo que
               permite saber dónde estás en una galería de miles. Opaca y del color
               de la hoja: pegada tapa las fotos, y suelta no pinta una banda (con
-              `bg-bg`, sobre papel era gris dentro de la hoja blanca). En Carril no hay
-              hoja que pinte y el fondo es el lienzo: `bg-bg`, como `ui.FondoHoja`. */}
+              `bg-bg`, donde la hoja no es el lienzo —el traslúcido con el cromo de
+              color—, sale una franja de otro gris). En Carril no hay hoja que pinte y
+              el fondo es el lienzo: `bg-bg`, como `ui.FondoHoja`. */}
               <h2
                 class={cx(
-                  'text-text in-data-[forma=carril]:bg-bg sticky z-10 flex items-center gap-3 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',
+                  // `flex-wrap`: seleccionando, en un teléfono, el mes, el recuento y
+                  // «Seleccionar el mes» no caben en una línea y encogían los tres a la
+                  // vez, cada uno partido en dos renglones. Ahí el recuento baja entero
+                  // a su renglón y el botón se queda arriba, al final (ver más abajo).
+                  'text-text in-data-[forma=carril]:bg-bg sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',
                   // Bajo la barra de selección cuando está: si no, el mes se escondía detrás.
                   // Su alto: 12 de relleno, 2 de borde y los 32 de un mando —44 con el dedo—.
                   seleccion !== null ? 'top-[2.875rem] pointer-coarse:top-[3.625rem]' : 'top-0',
                 )}
               >
-                {grupo.titulo}
+                <span class="whitespace-nowrap">{grupo.titulo}</span>
                 {(() => {
                   const aproximadas = grupo.fotos.filter((e) =>
                     e.tipo === 'servidor' ? !e.foto.takenAtFromExif : !e.foto.entrada.exif,
                   ).length;
                   return aproximadas > 0 ? (
-                    <span class="text-text-muted text-xs font-normal">
+                    <span
+                      class={cx(
+                        'text-text-muted text-xs font-normal',
+                        seleccion !== null && 'max-sm:order-last max-sm:basis-full',
+                      )}
+                    >
                       {t('gallery.approxCount', { count: aproximadas })}
                     </span>
                   ) : null;
@@ -1465,7 +1478,8 @@ function BotonDelMes({
       variant="ghost"
       size="xs"
       aria-pressed={todas}
-      class="tracking-normal normal-case"
+      // `max-sm:ml-auto`: en el teléfono va al final de la línea del mes.
+      class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto"
       onClick={() => onToggle(fotos.map((f) => f.id))}
     >
       {todas ? t('gallery.unselectMonth') : t('gallery.selectMonth')}
@@ -2157,14 +2171,19 @@ export function Visor({
                 aria-label={t('viewer.infoDescriptionTitle')}
                 // Sobre la foto, como las flechas: negro y blanco, sin desenfoque. Al
                 // 85 % un `backdrop-blur` no se ve y se paga en cada fotograma.
-                class="pointer-events-auto absolute bottom-4 left-1/2 z-10 flex max-w-[90vw] -translate-x-1/2 items-start gap-2.5 rounded-lg bg-black/85 px-4 py-2.5 text-white md:max-w-xl"
+                //
+                // Centrado con `inset-x-4 mx-auto w-fit` y no con `left-1/2
+                // -translate-x-1/2`: un absoluto con `left: 50%` no pasa de la MITAD
+                // del hueco, y en un teléfono el título se partía en dos y «Ver en la
+                // ficha» se salía de la caja.
+                class="pointer-events-auto absolute inset-x-4 bottom-4 z-10 mx-auto flex w-fit max-w-xl items-start gap-2.5 rounded-lg bg-black/85 px-4 py-2.5 text-white"
               >
                 <span class="mt-0.5 shrink-0 text-white/70" aria-hidden="true">
                   <Icon name="text" size={16} />
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="mb-0.5 flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold tracking-wider text-white/70 uppercase">
+                    <span class="text-xs font-semibold text-white/70">
                       {t('viewer.infoDescriptionTitle')}
                     </span>
                     {/* Blanco y no `text-primary-text`: ese token es la tinta del tema
@@ -2204,6 +2223,7 @@ export function Visor({
                 aria-valuenow={enAncho ? anchoFicha : altoFicha}
                 aria-valuemin={enAncho ? FICHA_ANCHO.min : FICHA_ALTO.min}
                 aria-valuemax={enAncho ? FICHA_ANCHO.max : FICHA_ALTO.max}
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA Window Splitter: role="separator" con aria-valuenow es foco interactivo
                 tabIndex={0}
                 class={cx(
                   'sytue-focus-ring bg-border/40 hover:bg-primary/40 active:bg-primary/60 shrink-0 touch-none transition-colors',
@@ -2253,7 +2273,7 @@ export function Visor({
                 {/* Sección destacada: Descripción y etiquetas (Sytue AI) */}
                 <section class="bg-bg-subtle border-border rounded-lg border p-3">
                   <div class="mb-1.5 flex items-center justify-between gap-2">
-                    <h3 class="text-text flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase">
+                    <h3 class="text-text flex items-center gap-1.5 text-xs font-semibold">
                       <Icon name="text" size={14} class="text-primary shrink-0" />
                       {t('viewer.infoDescriptionTitle')}
                     </h3>
@@ -2324,7 +2344,7 @@ export function Visor({
                     </div>
                   ) : descripcion ? (
                     <div class="space-y-2">
-                      <p class="text-text bg-bg/70 border-border/60 rounded border p-2.5 text-xs leading-relaxed select-text sm:text-sm">
+                      <p class="text-text bg-bg border-border rounded border p-2.5 text-xs leading-relaxed select-text sm:text-sm">
                         {descripcion}
                       </p>
                       {etiquetas && etiquetas.length > 0 ? (
@@ -2332,7 +2352,7 @@ export function Visor({
                           {etiquetas.map((tag) => (
                             <span
                               key={tag}
-                              class="bg-surface text-text-muted border-border rounded-full border px-2 py-0.5 text-[11px]"
+                              class="bg-surface text-text-muted border-border rounded-sm border px-2 py-0.5 text-[11px]"
                             >
                               #{tag}
                             </span>
@@ -2359,7 +2379,7 @@ export function Visor({
                 </section>
 
                 {/* Metadatos técnicos */}
-                <h4 class="text-text-muted pt-1 text-xs font-medium tracking-wider uppercase">
+                <h4 class="text-text-muted pt-1 text-xs font-medium">
                   {t('viewer.infoTechnical')}
                 </h4>
 

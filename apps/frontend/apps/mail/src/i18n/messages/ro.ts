@@ -123,6 +123,7 @@ export const ro: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Intervalul de anulare a fost salvat',
   'settings.readingSaved': 'Setările de citire au fost salvate',
+  'settings.onThisDevice': 'Pe acest dispozitiv',
   'settings.readingTitle': 'Citire',
   'settings.autoAdvanceTitle': 'După arhivare sau ștergere',
   'settings.autoAdvanceDescription':
@@ -312,6 +313,13 @@ export const ro: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: niciun mesaj',
   'list.emptyDescription':
     'Mesajele primite vor apărea aici. Între timp, puteți scrie primul mesaj.',
+  'list.inboxEmptyTitle': 'Totul este la zi',
+  'list.inboxEmptyDescription':
+    'Nu a mai rămas nimic în Mesaje primite. Mesajele noi vor apărea aici.',
+  'list.junkEmptyTitle': 'Niciun spam',
+  'list.junkEmptyDescription': 'Mesajele care par spam ajung aici, departe de Mesaje primite.',
+  'list.trashEmptyTitle': 'Coșul de gunoi este gol',
+  'list.trashEmptyDescription': 'Mesajele pe care le ștergeți rămân aici până când goliți coșul.',
   'list.selectConversation': 'Selectează conversația: {subject}',
   'list.unreadPrefix': 'Necitit. ',
   'list.messagesInThread': {
@@ -446,6 +454,8 @@ export const ro: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Pe {date}, {name} a scris:',
   'reader.showQuoted': 'Afișează textul citat',
   'reader.hideQuoted': 'Ascunde textul citat',
+  'reader.expandAll': 'Extinde tot',
+  'reader.collapseAll': 'Restrânge tot',
   'reader.unknownSender': 'Expeditor necunoscut',
   'batch.toolbar': 'Acțiuni în bloc',
   'batch.selected': {
@@ -524,6 +534,9 @@ export const ro: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Mesajul menționează un atașament, dar nu are niciunul. Îl trimiteți oricum?',
   'compose.noAttachmentSend': 'Trimite oricum',
+  'compose.noSubjectTitle': 'Trimiteți fără subiect',
+  'compose.noSubjectBody': 'Mesajul nu are subiect. Îl trimiteți oricum?',
+  'compose.noSubjectSend': 'Trimite oricum',
   'compose.sendFailed': 'Mesajul nu a putut fi trimis',
   'compose.sendForbidden':
     'Căsuța dumneavoastră nu poate trimite de la această adresă. Verificați câmpul De la.',
@@ -534,7 +547,16 @@ export const ro: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data și ora',
   'compose.scheduleFuture': 'Alegeți o dată și o oră din viitor',
   'compose.scheduled': 'Trimitere programată',
+  'compose.sendAfterMerge':
+    'Organizația este în curs de fuzionare. Trimiterea a fost cerută, iar mesajul va pleca după ce fuzionarea se încheie. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă.',
+  'compose.scheduleAfterMerge':
+    'Organizația este în curs de fuzionare. Trimiterea a fost cerută pentru acea oră și va fi programată după ce fuzionarea se încheie. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă.',
   'compose.scheduleFailed': 'Trimiterea nu a putut fi programată',
+  'compose.sendUnconfirmed': 'Trimiterea nu a putut fi confirmată',
+  'compose.sendUnconfirmedBody':
+    'Este posibil ca mesajul să fi plecat deja. Dacă încerci din nou, nu va fi trimis de două ori.',
+  'compose.scheduleUnconfirmedBody':
+    'Este posibil ca trimiterea să fie deja programată. Dacă încerci din nou, nu va fi programată de două ori.',
   'editor.toolbar': 'Formatarea mesajului',
   'editor.rule': 'Linie orizontală',
   'editor.image': 'Inserează imagine',
@@ -636,6 +658,10 @@ export const ro: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Acest dosar este gol.',
   'drive.loadMoreFailed': 'Nu s-au putut încărca mai multe fișiere.',
   'drive.footer': 'Alegeți un fișier pentru a-l atașa ca link către Sytue Drive.',
+  'drive.footerVault': 'Alegeți un fișier de atașat. Este decriptat pe acest dispozitiv.',
+  'drive.vaultSignIn': 'Conectați-vă din nou la Sytue ID pentru a debloca Drive-ul criptat.',
+  'drive.vaultPending':
+    'Drive-ul dvs. încă trece la criptarea integrală. Deschideți-l în Sytue Drive pentru a finaliza.',
   'scheduled.title': 'Trimiteri programate',
   'scheduled.loading': 'Se încarcă trimiterile programate',
   'scheduled.loadError': 'Trimiterile programate nu au putut fi încărcate.',
@@ -649,6 +675,40 @@ export const ro: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'E prea târziu pentru anulare; mesajul a plecat deja',
   'scheduled.timeUpdated': 'Oră actualizată',
   'scheduled.rescheduleGone': 'E prea târziu pentru reprogramare; mesajul a plecat deja',
+  'scheduled.skippedTitle': 'Nu vor pleca',
+  'scheduled.skippedTraspaso':
+    'Netrimis: a fost anulat când corespondența ta a trecut în seif sau când seiful a fost golit. Dacă mai e nevoie de el, scrie-l din nou.',
+  'scheduled.skippedDudoso': 'Poate că a plecat. Verifică în Trimise înainte să-l scrii din nou.',
+  'scheduled.skippedCancelando':
+    'Se anulează: de aici nu pleacă și va fi anulat imediat ce răspunde serverul de trimitere.',
+  'scheduled.skippedNoVale': 'Nu poate pleca de aici.',
+  'scheduled.skippedSalio': 'A plecat înainte să poată fi anulat. Nu e nevoie să-l scrii din nou.',
+  'scheduled.skippedDiscard': 'Scoate din listă',
+  'scheduled.skippedDiscardError': 'Nu s-a putut scoate din listă. Încearcă din nou mai târziu.',
+  'scheduled.skippedNotice': 'Ai trimiteri de verificat în Trimiteri programate.',
+  'scheduled.skippedView': 'Vezi',
+  'scheduled.retainedTitle': 'De pe server, netrimise',
+  'scheduled.retainedBody':
+    'Erau în coada serverului când corespondența ta a trecut în seif și nu pleacă singure.',
+  'scheduled.retainedSend': 'Trimite',
+  'scheduled.retainedConfirmNow': 'Va pleca acum.',
+  'scheduled.retainedConfirmAt': 'Va pleca pe {date}.',
+  'scheduled.retainedQueued': 'Gata: va pleca la ora programată.',
+  'scheduled.retainedAlready':
+    'Trimiterea a fost deja cerută, de aici sau de pe alt dispozitiv, și nu mai poate fi cerută din nou.',
+  'scheduled.retainedError': 'Nu s-a putut trimite. Încearcă din nou mai târziu.',
+  'scheduled.retainedNoLlego':
+    'Nu a ajuns la destinație, chiar dacă apare în Trimise, și nu se va mai încerca. Dacă mai e nevoie de el, scrie-l din nou.',
+  'scheduled.retainedDudoso':
+    'Nu se știe dacă a ajuns la destinație: faptul că apare în Trimise nu înseamnă că a plecat. Dacă e nevoie, întreabă înainte să-l scrii din nou.',
+  'scheduled.retainedDiscardStarted':
+    'Trimiterea a fost deja cerută, așa că nu poate fi eliminat. Dacă e încă în lista de mai sus, anulează-l acolo.',
+  'scheduled.retainedPending':
+    'Trimiterea a fost cerută, dar încă nu s-a putut confirma. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă. Îl vei vedea în lista de mai sus, unde îl poți anula.',
+  'scheduled.retainedRemoved':
+    'A fost eliminat sau anulat pe alt dispozitiv și nu va pleca. Dacă mai e nevoie, scrie-l din nou.',
+  'scheduled.retainedRemovedDraft':
+    'A fost eliminat sau anulat pe alt dispozitiv și nu va pleca. Îl găsești în Ciorne, dacă mai ai nevoie de el.',
   'labels.title': 'Etichete',
   'labels.whatTitle': 'Ce este o etichetă',
   'labels.whatBody':

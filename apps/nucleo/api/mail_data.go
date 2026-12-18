@@ -58,6 +58,25 @@ type MailQuotaData interface {
 
 var ErrPrivateMailOperation = errors.New("mail: operation unavailable through private data")
 
+// deUnoEnUno aplica a varios mensajes del correo en la bóveda un cambio idempotente
+// —moverlos, marcarlos, etiquetarlos—, un mensaje por llamada y en orden. El núcleo
+// solo acepta UNO por cambio: `changeMessage` rechaza los lotes para no aplicarlos nunca
+// a medias por su cuenta, mientras su transacción de varios objetos no esté integrada.
+// Mandados en lote, archivar una conversación de varios mensajes fallaba entera.
+//
+// Aquí se acepta lo que el núcleo no promete, y solo porque repetir cualquiera de estos
+// cambios no cambia nada: si uno falla se para y se devuelve el error, lo anterior se
+// queda hecho, y volver a pedirlo termina el resto. Es lo que ya hacían «Marcar todo
+// como leído» en Fyne y `markMailboxRead` en la web. Borrar para siempre no va por aquí.
+func deUnoEnUno(ctx context.Context, ids []string, cambio func(context.Context, []string) error) error {
+	for _, id := range ids {
+		if err := cambio(ctx, []string{id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // WithPrivateData never inherits a bearer, cookies or an HTTP fallback. Future
 // API methods also fail closed until deliberately implemented by MailData.
 func (m *Mail) WithPrivateData(data MailData) (*Mail, error) {

@@ -16,20 +16,26 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
+	basesSQLite "git.sytue.eu/sytue/one/apps/nucleo/local/tablas" // `tablas` es aquí la lista de textos (textos.go)
 )
 
 // # Ajustes → Datos: los datos de antes de la migración
 //
-// Photos y Contacts pasaron su almacén de registros a SQLite (el plan B de §5.6) y lo
-// dejaron en su carpeta, sin tocar: nunca se borra solo. Aquí se ofrece borrarlo, app
-// por app, SOLO si su migración está hecha y comprobada (su marca) y queda algo: se dice
-// cuánto ocupa, se pide confirmarlo y se borra solo lo del almacén viejo
-// (`fototeca.BorrarAntes`: de `objetos/`, que es de las dos, lo que la fototeca ya no
-// cita, con su cerrojo de escritura; `libreta.BorrarAntes`: el almacén entero, que la
-// libreta no usa). Antes, las demás apps que usan esos datos tienen que estar cerradas
-// (`Abiertas`); la propia no hace falta, porque lo vivo de su base no se toca. Y si una
+// Photos, Contacts, Calendar, Notepads y Bases pasaron su almacén de registros a SQLite
+// (el plan B de §5.6) y lo dejaron en su carpeta, sin tocar: nunca se borra solo. Aquí se
+// ofrece borrarlo, app por app, SOLO si su migración está hecha y comprobada (su marca) y
+// queda algo: se dice cuánto ocupa, se pide confirmarlo y se borra solo lo del almacén
+// viejo (`fototeca.BorrarAntes` y `tablas.BorrarAntes`: de `objetos/`, que es de las dos,
+// lo que la base ya no cita, con su cerrojo de escritura; `libreta.BorrarAntes` y
+// `almanaque.BorrarAntes`: el almacén entero, que la base no usa; el almanaque deja además
+// `agenda/`, el estado de las cuentas; `cuadernos.BorrarAntes`, el de Notepads, deja
+// `diario`, donde siguen los borradores del editor). Antes, las demás apps que usan esos
+// datos tienen que estar cerradas (`Abiertas`); la propia no hace falta, porque lo vivo de
+// su base no se toca. Y si una
 // copia de antes tiene el almacén abierto, su cerrojo lo dice y no se toca nada.
 
 // datosDeAntes es lo de antes de la migración de una app.
@@ -47,6 +53,12 @@ var antesDeLaMigracion = []datosDeAntes{
 	{app: "photos", producto: "photos", medir: fototeca.MedirAntes, borrar: fototeca.BorrarAntes, usan: []string{"photos", "hub"}},
 	// Mail y Calendar leen la libreta (`contacts/lector`); el Hub trae a ella y la busca.
 	{app: "contacts", producto: "contacts", medir: libreta.MedirAntes, borrar: libreta.BorrarAntes, usan: []string{"contacts", "hub", "mail", "calendar"}},
+	// El Hub trae al almanaque, lo busca, saca de él «Hoy» y los avisos, y lo exporta.
+	{app: "calendar", producto: "calendar", medir: almanaque.MedirAntes, borrar: almanaque.BorrarAntes, usan: []string{"calendar", "hub"}},
+	// El Hub trae a los cuadernos, los busca, saca de ellos «Hoy» y los avisos, y los exporta.
+	{app: "notes", producto: "notes", medir: cuadernos.MedirAntes, borrar: cuadernos.BorrarAntes, usan: []string{"notes", "hub"}},
+	// El Hub busca en las bases y las exporta.
+	{app: "bases", producto: "bases", medir: basesSQLite.MedirAntes, borrar: basesSQLite.BorrarAntes, usan: []string{"bases", "hub"}},
 }
 
 // datosDeAntesDeMigrar es la sección de Ajustes → Datos con lo de antes de la migración
@@ -117,7 +129,8 @@ func (l *App) borrarDeAntes(w fyne.Window, d datosDeAntes, dir string, a almacen
 			fyne.Do(func() {
 				aviso.Cerrar()
 				switch {
-				case errors.Is(err, fototeca.ErrEnUso), errors.Is(err, libreta.ErrEnUso):
+				case errors.Is(err, fototeca.ErrEnUso), errors.Is(err, libreta.ErrEnUso), errors.Is(err, almanaque.ErrEnUso),
+					errors.Is(err, cuadernos.ErrEnUso), errors.Is(err, basesSQLite.ErrEnUso):
 					boton.Enable()
 					Info(w, titulo, l.T("datos.mover.enUso"))
 					return

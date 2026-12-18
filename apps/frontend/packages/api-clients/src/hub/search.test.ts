@@ -145,3 +145,24 @@ test('el tamaño de un fichero llega como número, para decirlo en el idioma de 
   const r = await hub.search('acta');
   expect(r.results[0]?.sizeBytes).toBe(11980);
 });
+
+// Con la fuente de Notes en el repositorio privado, el Hub no da su actividad y lo dice
+// con `private`: quien pinta «Reciente» tiene que poder decir que falta, en vez de
+// enseñar la lista como completa (ADR 0078, enmienda del 2026-12-06).
+// VISTO EN ROJO (2026-12-06): con `enDispositivo: []` fijo en recentDetail, el
+// toEqual de `enDispositivo` falló: se esperaba ["notes"] y llegó [].
+test('la actividad dice qué productos viven en el repositorio privado', async () => {
+  const hub = hubQueResponde({
+    query: '',
+    hits: [{ source: 'mail', id: 'm', title: 'Hola', url: '/m' }],
+    sources: [
+      { source: 'mail', took_ms: 4 },
+      { source: 'notes', took_ms: 2, private: true },
+      { source: 'drive', took_ms: 3000, error: 'timeout' },
+    ],
+  });
+  const r = await hub.recentDetail({ limit: 6 });
+  expect(r.results.map((x) => x.id)).toEqual(['m']);
+  expect(r.enDispositivo).toEqual(['notes']);
+  expect(r.fallidos).toEqual([{ source: 'drive', error: 'timeout' }]);
+});

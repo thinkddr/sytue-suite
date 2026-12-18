@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,11 +33,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/logsafe"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/merge"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
@@ -387,12 +390,36 @@ func (s *Server) handlePlatformSetOrgStatus(w http.ResponseWriter, r *http.Reque
 	}
 	org, err := s.aplicarEstadoOrg(r, id, st, in.Reason)
 	if err != nil {
-		httpx.Fail(w, r, mapDomainErr(err))
+		httpx.Fail(w, r, errorDeEstadoOrg(err))
 		return
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{
 		"id": org.ID, "slug": org.Slug, "status": string(org.Status),
 	})
+}
+
+// errOrgSinConfirmar es la respuesta de suspender o eliminar una organización
+// cuando Rooms no confirma que sus miembros han perdido el acceso. Es el 503
+// matrix_revocation_unconfirmed de errorDeRevocacion, con el mensaje de una
+// organización y no el de una persona.
+var errOrgSinConfirmar = errRevocacionSinConfirmar.WithMessage(
+	"Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. Try again when Rooms is back.")
+
+// errorDeEstadoOrg traduce el fallo de cambiar el estado de una organización.
+//
+// Suspender y eliminar siguen fallando cerradas (ADR 0091, enmienda del
+// 2026-12-07): si Rooms no confirma la retirada de un miembro, la transacción
+// se deshace y se compensa lo que Rooms llegó a aplicar (store.suspendExternalOrg
+// y compensarRevocaciones). Salvo eliminar una organización que ya no estaba
+// activa y cuya retirada Rooms confirmó entonces: esa va al outbox y no espera
+// (store.comoRetirarDesdeLaPlataforma). Con mapDomainErr eso salía como un 500 sin causa, que
+// no decía que no había cambiado nada ni que bastaba repetirlo cuando Rooms
+// volviera. Lo demás se traduce como siempre.
+func errorDeEstadoOrg(err error) error {
+	if errors.Is(err, store.ErrRoomsNoContesta) {
+		return errOrgSinConfirmar.Wrap(err)
+	}
+	return mapDomainErr(err)
 }
 
 // aplicarEstadoOrg cambia el estado y lo audita. Lo comparten la vía directa y
@@ -789,7 +816,7 @@ func (s *Server) handlePlatformRevokeAdmin(w http.ResponseWriter, r *http.Reques
 
 // mergeWire es la forma JSON de una fusión.
 func mergeWire(m store.OrgMerge) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id":            m.ID,
 		"source_org_id": m.SourceOrgID,
 		"target_org_id": m.TargetOrgID,
@@ -799,7 +826,58 @@ func mergeWire(m store.OrgMerge) map[string]any {
 		"requested_by":  m.RequestedBy,
 		"created_at":    m.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	if code := codigoDeFusionParada(m.Error); code != "" {
+		out["error_code"] = code
+	}
+	// Una fusión cancelada (`id cancel-merge`, migración 0136) dice por qué y
+	// cuándo: sin eso, en la consola no se distingue de una que se paró sola.
+	if m.CancelledAt != nil {
+		out["cancel_reason"] = m.CancelReason
+		out["cancelled_at"] = m.CancelledAt.UTC().Format(time.RFC3339)
+	}
+	return out
 }
+
+// codigoDeFusionParada es el código estable de la causa de una fusión parada,
+// para que la consola la diga en el idioma de quien mira. Hoy hay dos. Uno: el
+// último paso, mover la identidad (store.MergeIdentity), suspende el acceso a
+// Rooms de los miembros del origen y espera a que Rooms lo confirme
+// (suspendExternalOrg). Con Rooms caído la transacción se deshace: los miembros
+// siguen en el origen y pueden entrar, los datos ya están en el destino y la
+// fusión queda parada hasta reanudarla. `error` lo guarda el runner como texto
+// (FinishOrgMerge con err.Error()) y en un idioma que no es el de quien mira; la
+// consola enseñaba eso tal cual, y nada decía que reanudar con Rooms caído vuelve
+// a pararse en el mismo sitio.
+//
+// El otro es Rooms sin confirmar el cierre de las llamadas cifradas
+// (callaccess.ErrUnavailable), con las llamadas de documentos encendidas. Sale de
+// dos sitios, y en los dos la fusión se para antes de mover a nadie: al mover un
+// servicio de datos (callaccess.Flush en merge.MoveService, que deshace ese
+// servicio entero) o al mover la identidad (la valla de llamadas de las personas,
+// que Store.InTx vacía antes de confirmar). Lo movido hasta entonces ya está en el
+// destino, las personas siguen en el origen y reanudar vuelve a pararse ahí
+// mientras Rooms no conteste. La consola enseñaba «callaccess: synchronous
+// document call revocation is unavailable».
+//
+// Se reconocen por el texto de sus errores, que es de donde sale el guardado: una
+// columna para el código pediría migración, y el texto ya lo lleva; y así
+// tampoco hay que tocar merge para envolver nada. Vacío si la causa es otra; el
+// cliente se queda con `error`.
+func codigoDeFusionParada(errorGuardado string) string {
+	switch {
+	case errorGuardado == "":
+		return ""
+	case strings.Contains(errorGuardado, store.ErrRoomsNoContesta.Error()):
+		return errRevocacionSinConfirmar.Code
+	case strings.Contains(errorGuardado, callaccess.ErrUnavailable.Error()):
+		return codigoLlamadasSinConfirmar
+	}
+	return ""
+}
+
+// codigoLlamadasSinConfirmar es el de una fusión parada porque Rooms no confirmó
+// el cierre de las llamadas cifradas (codigoDeFusionParada).
+const codigoLlamadasSinConfirmar = "call_revocation_unconfirmed"
 
 // handlePlatformListMerges — GET /api/v1/platform/merges.
 func (s *Server) handlePlatformListMerges(w http.ResponseWriter, r *http.Request) {
@@ -875,6 +953,13 @@ func (s *Server) handlePlatformCreateMerge(w http.ResponseWriter, r *http.Reques
 		httpx.Fail(w, r, httpx.ErrConflict.WithMessage("An organisation that has already been merged cannot be merged again."))
 		return
 	}
+	// Lo que el motor no sabe mover (D2) también es algo que ya se sabe que no se
+	// puede hacer: va antes de la segunda persona, que si no firmaba una fusión
+	// imposible y se enteraba un día después, al fallar el runner.
+	if err := s.fusionSoportada(r.Context(), source.Slug, target.Slug); err != nil {
+		httpx.Fail(w, r, mapDomainErr(err))
+		return
+	}
 	// Segunda persona (mig 0046). Repetir el slug protege del despiste; esto, de
 	// que una sola cuenta pueda fusionar al cliente equivocado sin que nadie más
 	// lo vea. Va después de las validaciones para no registrar una solicitud
@@ -896,6 +981,12 @@ func (s *Server) handlePlatformCreateMerge(w http.ResponseWriter, r *http.Reques
 // fusión y la lanza. Lo comparten la vía directa y la aprobación de una segunda
 // persona: entre pedir y firmar pasa hasta un día, así que las comprobaciones
 // tienen que rehacerse en el momento de ejecutar y no valer las de entonces.
+//
+// El informe de D2 NO se pide aquí: lo piden antes las dos vías, cada una en su
+// momento. La directa, antes de registrar la solicitud; la aprobación, antes de
+// gastar la firma (fusionAprobable), porque en ese día alguien ha podido congelar
+// una fuente o recibir un aviso cifrado y un fallo aquí ya no dejaría la solicitud
+// pendiente.
 func (s *Server) arrancarFusion(r *http.Request, sourceID, targetID string) (store.OrgMerge, error) {
 	source, err := s.store.GetPlatformOrg(r.Context(), sourceID)
 	if err != nil {
@@ -922,6 +1013,129 @@ func (s *Server) arrancarFusion(r *http.Request, sourceID, targetID string) (sto
 	s.auditPlatform(r, "platform.merge.requested", source.ID, source.Slug+" → "+target.Slug)
 	s.wakeMergeRunner()
 	return m, nil
+}
+
+// comprobadorDeFusion es la firma de merge.ComprobarFusion sin el DSN: el servidor
+// la cierra sobre el suyo y los tests ponen la que quieran.
+type comprobadorDeFusion func(ctx context.Context, source, target string) (merge.Informe, error)
+
+// informeDeFusion es lo que impide fusionar ORIGEN en DESTINO (slugs), según cada
+// base de servicio. Abre una conexión por base: solo lo piden la consola de
+// plataforma y la creación de una fusión, que son raras.
+func (s *Server) informeDeFusion(ctx context.Context, source, target string) (merge.Informe, error) {
+	if s.informeFusion != nil {
+		return s.informeFusion(ctx, source, target)
+	}
+	return merge.ComprobarFusion(ctx, s.cfg.DatabaseDSN, source, target, BajasRestaurablesDesde(time.Now()))
+}
+
+// plazoInformeDeFusion: lo que puede tardar una petición que calcula el informe de
+// fusión. Recorre las dieciséis bases y cuenta claves en cada tabla movible: en una
+// organización grande, más que los 30 s de cualquier otra petición.
+const plazoInformeDeFusion = 5 * time.Minute
+
+// plazoDelInformeDeFusion amplía el plazo (y el de escritura, httpx) de las tres
+// peticiones que calculan el informe: verlo, pedir la fusión y aprobarla. Con los
+// 30 s de siempre, una organización grande no podía ni pedirla ni aprobarla nunca:
+// la petición moría a mitad del informe (segunda revisión de D2). Aprobar se amplía
+// para cualquier solicitud: es una petición rara y no hace daño.
+func plazoDelInformeDeFusion(r *http.Request) time.Duration {
+	p := strings.TrimSuffix(r.URL.Path, "/")
+	switch {
+	case r.Method == http.MethodGet && p == "/api/v1/platform/merges/preflight",
+		r.Method == http.MethodPost && p == "/api/v1/platform/merges",
+		r.Method == http.MethodPost && strings.HasPrefix(p, "/api/v1/platform/approvals/") && strings.HasSuffix(p, "/approve"):
+		return plazoInformeDeFusion
+	}
+	return 0
+}
+
+// BajasRestaurablesDesde es el comienzo de la ventana en la que una baja aún se
+// puede deshacer, para el informe de fusión: una persona dada de baja después
+// cuenta como restaurable, no como ida. Exportada para `id rename-org`, que no
+// debe tener su propio plazo: dos números para lo mismo acaban siendo distintos.
+func BajasRestaurablesDesde(now time.Time) time.Time {
+	return now.Add(-retencionBaja)
+}
+
+// fusionSoportada devuelve nil si la fusión se puede intentar, o el 409 que lo
+// explica con el informe en `details`. Un servicio que no se ha podido comprobar
+// también para: no se pide la firma de nadie sobre algo que nadie ha mirado.
+func (s *Server) fusionSoportada(ctx context.Context, source, target string) error {
+	informe, err := s.informeDeFusion(ctx, source, target)
+	if err != nil {
+		return httpx.ErrInternal.Wrap(err)
+	}
+	if informe.OK {
+		return nil
+	}
+	return errFusionNoSoportada(informe)
+}
+
+// errFusionNoSoportada es el 409 de D2. El mensaje en inglés es el respaldo para
+// quien no tenga catálogo; la consola lo dice en su idioma a partir del código y
+// del informe, que es la misma respuesta que da GET /platform/merges/preflight.
+func errFusionNoSoportada(informe merge.Informe) *httpx.Error {
+	return errFusion(informe, "Nothing has been requested.")
+}
+
+// errFusionNoAprobable es el mismo 409 al firmar: ahí la solicitud existe y sigue
+// pendiente, así que «no se ha pedido nada» sería falso. Mismos códigos; la consola
+// los dice con otra frase en el panel de solicitudes.
+func errFusionNoAprobable(informe merge.Informe) *httpx.Error {
+	return errFusion(informe, "The request is still pending: nothing has been approved or moved.")
+}
+
+func errFusion(informe merge.Informe, coletilla string) *httpx.Error {
+	var services []string
+	for _, b := range informe.Blockers {
+		if !slices.Contains(services, b.Service) {
+			services = append(services, b.Service)
+		}
+	}
+	if len(services) > 0 {
+		return httpx.ErrConflict.WithCode("merge_blocked").
+			WithMessage("This merge is not supported: {services} hold data this version cannot move. " + coletilla).
+			WithParams(map[string]any{"services": strings.Join(services, ", ")}).
+			WithDetails(informe)
+	}
+	for _, p := range informe.Problems {
+		if !slices.Contains(services, p.Service) {
+			services = append(services, p.Service)
+		}
+	}
+	return httpx.ErrConflict.WithCode("merge_unverified").
+		WithMessage("This merge could not be checked in {services}. " + coletilla).
+		WithParams(map[string]any{"services": strings.Join(services, ", ")}).
+		WithDetails(informe)
+}
+
+// handlePlatformMergePreflight — GET /api/v1/platform/merges/preflight?source_org_id=&target_org_id=.
+//
+// El informe de D2 sin pedir nada: la consola lo enseña al elegir el destino, antes
+// de que nadie escriba el slug ni pida una firma. Por organización, servicio,
+// producto y tipo, con cuántas personas y cuántas ya no tienen cuenta; sin nombres.
+func (s *Server) handlePlatformMergePreflight(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sourceID, targetID := q.Get("source_org_id"), q.Get("target_org_id")
+	if sourceID == targetID {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Source and target are the same organisation."))
+		return
+	}
+	source, err := s.platformOrgByID(w, r, sourceID)
+	if err != nil {
+		return
+	}
+	target, err := s.platformOrgByID(w, r, targetID)
+	if err != nil {
+		return
+	}
+	informe, err := s.informeDeFusion(r.Context(), source.Slug, target.Slug)
+	if err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, informe)
 }
 
 // handlePlatformResumeMerge — POST /api/v1/platform/merges/{id}/resume.
@@ -958,6 +1172,22 @@ func (s *Server) handlePlatformResumeMerge(w http.ResponseWriter, r *http.Reques
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
+	// Una detenida vuelve a la cola: el ejecutor solo descubre las pendientes y en
+	// marcha, y despertarlo sin más no la reanudaba.
+	if m.Status == "failed" {
+		switch err := s.store.RequeueFailedOrgMerge(r.Context(), m.ID); {
+		case errors.Is(err, domain.ErrConflict):
+			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("Another merge of one of these organizations is open."))
+			return
+		case errors.Is(err, domain.ErrNotFound):
+			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("Only a pending or failed merge can be resumed."))
+			return
+		case err != nil:
+			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+			return
+		}
+		m.Status = "pending"
+	}
 	s.auditPlatform(r, "platform.merge.resumed", m.SourceOrgID, m.ID)
 	s.wakeMergeRunner()
 	httpx.JSON(w, r, http.StatusAccepted, mergeWire(m))
@@ -966,6 +1196,11 @@ func (s *Server) handlePlatformResumeMerge(w http.ResponseWriter, r *http.Reques
 // handlePlatformSetOrgEducation — POST /api/v1/platform/orgs/{id}/education —
 // marca (o desmarca) a una organización como institución educativa: su plan
 // Pro cuesta commerce.EducationDiscountPercent menos. Con motivo y auditado.
+//
+// Marcarla con un contrato Pro vivo le baja el precio desde su próxima
+// mensualidad, sin esperar a que vuelva a contratar (rebajarContratoEducativo).
+// Desmarcarla no se lo sube: lo firmado solo lo sube la revalorización
+// comprometida (ADR 0038).
 func (s *Server) handlePlatformSetOrgEducation(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Education bool   `json:"education"`
@@ -983,12 +1218,68 @@ func (s *Server) handlePlatformSetOrgEducation(w http.ResponseWriter, r *http.Re
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}
+	c, _ := claimsFrom(r.Context())
+	precio := 0
+	if in.Education {
+		var err error
+		if precio, err = s.rebajarContratoEducativo(r.Context(), id); err != nil {
+			s.log.Error("no se pudo rebajar el contrato de la organización educativa", "org_id", id, "error", err)
+			httpx.Fail(w, r, httpx.ErrUnavailable.WithMessage(
+				"The contract price could not be lowered, so the organization was not marked. Try again."))
+			return
+		}
+		if precio > 0 {
+			_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, id, "billing.subscription.price_lowered",
+				in.Reason+" ("+strconv.Itoa(precio)+" cents per seat)", r))
+		}
+	}
 	org, err := s.store.SetOrgEducation(r.Context(), id, in.Education)
 	if err != nil {
 		httpx.Fail(w, r, mapDomainErr(err))
 		return
 	}
-	c, _ := claimsFrom(r.Context())
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "platform.org.education", in.Reason, r))
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"id": org.ID, "slug": org.Slug, "education": org.Education})
+	resp := map[string]any{"id": org.ID, "slug": org.Slug, "education": org.Education}
+	if precio > 0 {
+		resp["unit_price_cents"] = precio
+	}
+	httpx.JSON(w, r, http.StatusOK, resp)
+}
+
+// rebajarContratoEducativo baja al precio educativo el contrato vivo de la
+// organización, si lo tiene y su plan tiene descuento, y devuelve el precio por
+// usuario que le deja (0 si no había nada que rebajar).
+//
+// Primero en Mollie, que es quien cobra, y después en el contrato local, contra
+// el que el webhook juzga cada cobro. En ese orden porque los dos fallos no
+// cuestan lo mismo: si falla Mollie no ha cambiado nada y la marca no se pone; si
+// falla lo local, Mollie ya cobra lo nuevo y el webhook rechaza esas mensualidades
+// —Mollie reintenta el aviso durante horas— hasta que repetir la marca lo complete,
+// porque mandar a Mollie el mismo importe otra vez no cambia nada. La fecha del
+// cambio se toma DESPUÉS de Mollie: todo cobro creado antes sale con el precio de
+// antes (CobraLoFirmado).
+func (s *Server) rebajarContratoEducativo(ctx context.Context, orgID string) (int, error) {
+	sub, err := s.store.GetOrgSubscription(ctx, orgID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	precio, baja := sub.RebajaEducativa()
+	if !baja {
+		return 0, nil
+	}
+	if err := s.billing.CambiarImporteDeSuscripcion(ctx, sub.ProviderCustomerID, sub.ProviderSubscriptionID,
+		sub.Seats, sub.Seats*precio); err != nil {
+		return 0, err
+	}
+	cambiado, err := s.store.RebajarPrecioDeContrato(ctx, orgID, sub.UnitPriceCents, precio, time.Now().UTC())
+	if err != nil {
+		return 0, err
+	}
+	if !cambiado {
+		return 0, errors.New("el contrato cambió mientras se rebajaba")
+	}
+	return precio, nil
 }

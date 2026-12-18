@@ -96,6 +96,7 @@ export const en = {
   'inbox.prefsKindsOf': '{app} notifications by type',
   'inbox.prefsKindCritical': 'Always on: these need you to act',
   'inbox.prefsKind.messages': 'New emails',
+  'inbox.prefsKind.heldMail': 'Mail held until you move to the vault',
   'inbox.prefsKind.directMessages': 'Direct messages',
   'inbox.prefsKind.mentions': 'Mentions',
   'inbox.prefsKind.invitations': 'Invitations',
@@ -251,6 +252,9 @@ export const en = {
     'Creates an app password just for this program, copies it and shows it to you once.',
   'devices.oneClick.failTitle': 'The app password could not be created',
   'devices.oneClick.failBody': 'Try again in a moment. You can also create one in My account.',
+  'devices.reauth.body':
+    'This creates a new app password, which is only possible within five minutes of signing in. Sign in again and try once more.',
+  'devices.reauth.action': 'Sign in again',
   'devices.oneClick.onceTitle': 'Copied. It is shown only this once',
   'devices.oneClick.onceBody':
     'Paste it where the program asks for the password. If you lose it, revoke it in My account and create another.',
@@ -768,7 +772,7 @@ export const en = {
   'firstSteps.mfa.body': 'A code or a security key on top of your password keeps others out.',
   'firstSteps.recovery.title': 'Add a way to recover your account',
   'firstSteps.recovery.body':
-    'A second email or a mobile number to get back in if you forget your password.',
+    'A passkey or an email outside Sytue, to get back in if you forget your password.',
   'firstSteps.photo.title': 'Add a profile photo',
   'firstSteps.photo.body': 'So your colleagues recognise you in mail, chats and meetings.',
   'firstSteps.install.title': 'Install Sytue One',
@@ -794,6 +798,8 @@ export const en = {
   'search.partial':
     '{sources} did not respond, so some results may be missing. Try again in a moment.',
   'search.partialJoin': ' and ',
+  'recent.onDevice':
+    'Activity from {sources} is encrypted on your devices and isn’t shown here: you can see it in its app.',
   'search.showing': 'Showing {count} of {total} results.',
   'search.loadMore': 'Load more results',
   'search.loadMoreFailed': 'More results could not be loaded. Try again.',

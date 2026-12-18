@@ -6,10 +6,13 @@ package anfitrion
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // TestLoElegidoEnElMovilLlegaComoRuta: lo que da el selector del toolkit (en el móvil,
@@ -52,11 +55,20 @@ func TestLoElegidoEnElMovilLlegaComoRuta(t *testing.T) {
 // imagen (el póster, Photos) se filtra por tipo, que es lo que abre la galería en el
 // teléfono; una mezcla sigue por extensión. VISTO EN ROJO devolviendo siempre nil.
 func TestLosVideosSeEligenDeLaGaleria(t *testing.T) {
+	// Todo lo que Cast acepta al subir sale de la galería, como un vídeo.
+	deCast := func() []string {
+		out := make([]string, 0, len(api.CastExtensionesOriginal))
+		for _, e := range api.CastExtensionesOriginal {
+			out = append(out, strings.TrimPrefix(e, "."))
+		}
+		return out
+	}
 	for _, c := range []struct {
 		ext  []string
 		tipo string
 	}{
 		{[]string{"mp4", "m4v", "mov", "mkv", "webm", "avi"}, "video/*"},
+		{deCast(), "video/*"},
 		{[]string{"jpg", ".PNG", "webp"}, "image/*"},
 		{[]string{"mp4", "jpg"}, ""},
 		{[]string{"pdf"}, ""},

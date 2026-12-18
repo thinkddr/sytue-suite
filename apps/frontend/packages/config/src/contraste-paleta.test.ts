@@ -8,8 +8,9 @@
  * del oscuro. El texto pide 4,5:1; los contornos, el foco y los indicadores, 3:1
  * (WCAG 1.4.3 y 1.4.11).
  *
- * En el traslúcido el fondo es un degradado: cada medida se toma en sus tres paradas y
- * bajo la luz cálida, y vale la PEOR.
+ * En el traslúcido el fondo fue un degradado y cada medida se toma en sus tres paradas y
+ * bajo la luz cálida, y vale la PEOR. Desde el ADR 0092 el lienzo es plano y las tres
+ * paradas valen lo mismo; la cuenta se conserva por si un color nuevo vuelve a separarlas.
  *
  * `MEDIDAS=1 bun test contraste-paleta` imprime la tabla (docs/design.md §2.1 la cita).
  *
@@ -171,7 +172,26 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
     // en oscuro sobre el panel): el extracto de la página actual de Sytue PDF lo llevaba
     // y axe lo marcó en certipdf-dark-1280 (2026-11-25).
     ['Texto atenuado sobre fila seleccionada', 4.5, razon(t('text-muted'), elegido)],
+    // Y con la fila directamente sobre el LIENZO, sin tarjeta: es donde el sutil del
+    // dato accesorio (`.sytue-meta`) caía a 4,4:1 con petróleo claro. Por eso
+    // `.bg-selected .sytue-meta` lo sube a este atenuado (@sytue/ui, styles.css).
+    [
+      'Texto atenuado sobre fila seleccionada en el lienzo',
+      4.5,
+      razon(t('text-muted'), sobre(t('selected'), lienzo)),
+    ],
     ['Enlace sobre superficie', 4.5, razon(t('primary-text'), sup)],
+    // El botón de peligro SIN relleno (`variant="danger-ghost"` de Button.tsx, el
+    // `Destructivo` de `ui.Boton`): su tinta sobre la superficie y sobre el velo de
+    // peligro que le pone el puntero. Sobre el LIENZO a secas no se garantiza: en
+    // «traslúcido» `danger-text` se queda en 4,39:1 (4,01 con cobalto), como cualquier
+    // texto de error puesto ahí. Es un botón de fila, de tarjeta y de diálogo.
+    ['Peligro sin relleno sobre superficie', 4.5, razon(t('danger-text'), sup)],
+    [
+      'Peligro sin relleno, con el puntero',
+      4.5,
+      razon(t('danger-text'), sobre(t('danger-bg'), sup)),
+    ],
     ['Rótulo del botón principal', 4.5, razon(t('on-primary'), t('primary'))],
     ['Botón principal contra la superficie', 3, razon(t('primary'), sup)],
     // El CARRIL: lo que vive en el menú lateral usa sus propios valores (appearance.css).
@@ -234,13 +254,6 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
         ] as [string, number, number][])
       : []),
   ];
-}
-
-/** Los fondos sobre los que se mide una apariencia: uno, salvo el degradado traslúcido. */
-function lienzos(t: Paleta, traslucido: boolean): Color[] {
-  if (!traslucido) return [t('bg')];
-  const paradas = ['workspace-blue', 'workspace-middle', 'workspace-mint'].map((n) => t(n));
-  return [...paradas, ...paradas.map((p) => sobre(t('workspace-warm'), p))];
 }
 
 const MODOS: [string, string | undefined][] = [
@@ -314,14 +327,9 @@ function minimoDeApp(nombre: string, rotulo: string, minimo: number): number {
 /** La peor razón de cada medida entre los fondos de la apariencia. */
 function peores(nombre: string, bloques: string[]): [string, number, number][] {
   const t = paleta(bloques);
-  const porLienzo = lienzos(t, nombre.includes('traslúcido')).map((l) =>
-    medidas(t, l, nombre.endsWith(CONTRASTE)),
-  );
-  return porLienzo[0]!.map(([rotulo, minimo], i) => [
-    rotulo,
-    minimo,
-    Math.min(...porLienzo.map((m) => m[i]![2])),
-  ]);
+  // Un solo fondo por apariencia: el lienzo es `bg`, plano, también en el traslúcido
+  // (ADR 0092). Antes se medía contra las tres paradas de su degradado y se tomaba la peor.
+  return medidas(t, t('bg'), nombre.endsWith(CONTRASTE));
 }
 
 for (const [nombre, bloques] of APARIENCIAS) {
@@ -438,14 +446,10 @@ for (const [nombre, bloques] of APARIENCIAS) {
 for (const [nombre, bloques] of APARIENCIAS) {
   test(`cada color de usuario se lee en ${nombre}`, () => {
     const t = paleta(bloques);
-    // Contra la hoja y la hoja elevada, y contra el lienzo cuando es liso. El degradado
-    // del traslúcido no lleva contenido suelto: todo va sobre su cristal.
-    const traslucido = nombre.includes('traslúcido');
-    const fondos = lienzos(t, traslucido).flatMap((l) => [
-      ...(traslucido ? [] : [l]),
-      sobre(t('surface'), l),
-      sobre(t('surface-raised'), l),
-    ]);
+    // Contra el lienzo, la hoja y la hoja elevada. El lienzo es liso en las tres
+    // apariencias (ADR 0092), así que el traslúcido también se mide contra el suyo.
+    const lienzo = t('bg');
+    const fondos = [lienzo, sobre(t('surface'), lienzo), sobre(t('surface-raised'), lienzo)];
     const blanco: Color = [255, 255, 255, 1];
     const cortas = PALETA_DE_USUARIO.flatMap(({ id, valor }) => {
       const c = color(valor);

@@ -13,16 +13,15 @@
  * Si la fuente no contesta (o tarda más del plazo), el paso sale «sin datos». Dar
  * por configurado un dominio que no sabemos si existe es peor que no decir nada,
  * y además escondería la tarjeta a quien más la necesita.
+ *
+ * ESTE MÓDULO VA AL NAVEGADOR. Lo importa la tarjeta de la portada, que es una isla,
+ * así que de `admin.js` solo puede traer TIPOS. Cargar las fuentes (que habla con el
+ * BFF) vive en `primeros-pasos-fuentes.ts`, que solo importa el servidor: cuando las
+ * dos cosas estaban aquí, el trozo de cliente de la portada arrastraba el BFF entero,
+ * lanzaba «falta la variable de entorno SYTUE_OIDC_ISSUER» al cargarse y la isla no
+ * llegaba a activarse.
  */
-import type { SytueSession } from '@sytue/auth';
-import {
-  loadInsightsSourced,
-  loadOidcApps,
-  loadSsoProviders,
-  type OrgInsights,
-  type OrgMailDomainsState,
-  type Sourced,
-} from './admin.js';
+import type { OrgInsights, OrgMailDomainsState, Sourced } from './admin.js';
 
 export type SetupStepId = 'domain' | 'mail' | 'invite' | 'mfa' | 'sso' | 'apps';
 
@@ -102,33 +101,4 @@ export function conPlazo<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> 
     timer = setTimeout(() => res(fallback), ms);
   });
   return Promise.race([p.catch(() => fallback), corte]).finally(() => clearTimeout(timer));
-}
-
-const contar = <T>(p: Promise<Sourced<T[]>>): Promise<Sourced<number>> =>
-  p.then((r) => ({ live: r.live, data: r.data.length }));
-
-/**
- * Carga en paralelo las fuentes que la portada aún no tenía. Las que ya cargó
- * (dominios, usuarios) se le pasan para no pedirlas dos veces.
- */
-export async function loadSetupSources(
-  session: SytueSession,
-  ya: { mailDomains: Sourced<OrgMailDomainsState | null>; users: Sourced<number> },
-  plazo = PLAZO_GUIA_MS,
-): Promise<SetupSources> {
-  const [insights, ssoProviders, apps] = await Promise.all([
-    conPlazo(loadInsightsSourced(session), plazo, {
-      live: false,
-      data: {
-        without_mfa: 0,
-        suspended: 0,
-        unverified_email: 0,
-        invitations_expired: 0,
-        invitations_pending: 0,
-      },
-    }),
-    conPlazo(contar(loadSsoProviders(session)), plazo, { live: false, data: 0 }),
-    conPlazo(contar(loadOidcApps(session)), plazo, { live: false, data: 0 }),
-  ]);
-  return { ...ya, insights, ssoProviders, apps };
 }

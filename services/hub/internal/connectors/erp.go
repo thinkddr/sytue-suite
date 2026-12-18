@@ -51,7 +51,12 @@ func (c *ERPConnector) Search(ctx context.Context, token, query string, limit in
 }
 
 // Recent reusa el MISMO endpoint sin término: SyERP devuelve los registros más recientes.
+// Con la fuente de la cuenta fuera de `legacy`, nada: lo del servidor está congelado
+// (fuente.go).
 func (c *ERPConnector) Recent(ctx context.Context, token string, limit int) ([]domain.SearchHit, error) {
+	if enServidor, err := c.client.fuenteEnServidor(ctx, token, "erp"); !enServidor {
+		return nil, err
+	}
 	return c.consultar(ctx, token, "", limit)
 }
 

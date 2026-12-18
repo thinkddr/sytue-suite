@@ -27,6 +27,7 @@ import {
   type SelectedSession,
 } from './session-slots.js';
 import type { OidcConfig, SytueSession, SytueUser, TokenSet } from '../types.js';
+import { SIN_SESION } from '../volver-a-entrar.js';
 import {
   buildAuthorizationRequest,
   discover,
@@ -622,7 +623,7 @@ export function createBff(opts: BffOptions) {
      */
     async idApi(ctx: BffContext, ruta: string, init?: RequestInit): Promise<Response> {
       const session = await this.getSession(ctx);
-      if (!session) return new Response(null, { status: 401 });
+      if (!session) return respuestaSinSesion();
       const api = (config.internalBaseUrl ?? config.issuer).replace(/\/$/, '');
       const headers = new Headers(init?.headers);
       headers.set('authorization', `Bearer ${session.tokens.accessToken}`);
@@ -730,6 +731,27 @@ export function json(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
+}
+
+/**
+ * El 401 de un BFF que habla con Sytue ID en nombre de la sesión y no la tiene: con
+ * su código (`SIN_SESION`) en el sobre de httpx, que es la forma de lo que el mismo
+ * BFF reenvía del IdP. Sin cuerpo, quien lo recibía no distinguía «no hay sesión» de
+ * «la contraseña no es correcta», que también es un 401 (D25), y «Mi cuenta» decía
+ * lo segundo. Con el código, la web manda a volver a entrar (`sesionCaida`).
+ *
+ * Es la ÚNICA forma de decirlo en los paquetes compartidos (`sin-sesion-unica.test.ts`):
+ * las rutas de este paquete y de `@sytue/office` escribían `{ error: 'unauthenticated' }`
+ * a mano, con el código como texto en la raíz, que `cuerpoDeError` no lee como código.
+ * `cabeceras` añade las de la ruta (el `vary: Cookie` de las de Matrix y la bóveda) sin
+ * quitar `no-store`.
+ */
+export function respuestaSinSesion(cabeceras?: Record<string, string>): Response {
+  const res = json({ error: { code: SIN_SESION, message: 'Sign in again.' } }, 401);
+  for (const [nombre, valor] of Object.entries(cabeceras ?? {})) {
+    if (nombre.toLowerCase() !== 'cache-control') res.headers.set(nombre, valor);
+  }
+  return res;
 }
 
 /**

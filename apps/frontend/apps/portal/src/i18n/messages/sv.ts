@@ -88,6 +88,7 @@ export const sv: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Aviseringar från {app} efter typ',
   'inbox.prefsKindCritical': 'Alltid på: de kräver att du agerar',
   'inbox.prefsKind.messages': 'Nya mejl',
+  'inbox.prefsKind.heldMail': 'E-post som väntar på flytten till valvet',
   'inbox.prefsKind.directMessages': 'Direktmeddelanden',
   'inbox.prefsKind.mentions': 'Omnämnanden',
   'inbox.prefsKind.invitations': 'Inbjudningar',
@@ -229,6 +230,9 @@ export const sv: AppCatalog<typeof en> = {
     'Skapar ett applösenord bara för det här programmet, kopierar det och visar det för dig en gång.',
   'devices.oneClick.failTitle': 'Applösenordet kunde inte skapas',
   'devices.oneClick.failBody': 'Försök igen om en stund. Du kan också skapa ett under Mitt konto.',
+  'devices.reauth.body':
+    'Det här skapar ett nytt applösenord, och det går bara inom fem minuter efter inloggningen. Logga in igen och försök en gång till.',
+  'devices.reauth.action': 'Logga in igen',
   'devices.oneClick.onceTitle': 'Kopierat. Det visas bara den här gången',
   'devices.oneClick.onceBody':
     'Klistra in det där programmet ber om lösenordet. Tappar du bort det, återkalla det under Mitt konto och skapa ett nytt.',
@@ -720,7 +724,7 @@ export const sv: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'En kod eller säkerhetsnyckel utöver lösenordet håller andra ute.',
   'firstSteps.recovery.title': 'Lägg till ett sätt att återställa kontot',
   'firstSteps.recovery.body':
-    'En extra e-postadress eller ett mobilnummer så att du kommer in igen om du glömmer lösenordet.',
+    'En nyckel eller en e-postadress utanför Sytue, så att du kommer in igen om du glömmer lösenordet.',
   'firstSteps.photo.title': 'Lägg till en profilbild',
   'firstSteps.photo.body': 'Så att dina kollegor känner igen dig i mejl, chattar och möten.',
   'firstSteps.install.title': 'Installera Sytue One',
@@ -744,6 +748,8 @@ export const sv: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} svarade inte, så vissa resultat kan saknas. Försök igen om en stund.',
   'search.partialJoin': ' och ',
+  'recent.onDevice':
+    'Aktiviteten från {sources} är krypterad på dina enheter och visas inte här: du ser den i respektive app.',
   'search.showing': 'Visar {count} av {total} resultat.',
   'search.loadMore': 'Läs in fler resultat',
   'search.loadMoreFailed': 'Det gick inte att läsa in fler resultat. Försök igen.',

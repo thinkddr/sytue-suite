@@ -18,6 +18,7 @@
  * application/json evita el checkOrigin (CSRF) de Astro.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, integrationsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -48,7 +49,7 @@ interface WireInstance {
  *  lista vacía si el gateway no responde (el bloque muestra «conecta Power BI»). */
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await fetch(`${gwBase()}/api/v1/instances`, {
       headers: { authorization: `Bearer ${session.tokens.accessToken}` },
@@ -68,7 +69,7 @@ export const GET: APIRoute = async (ctx) => {
  *  gateway; devuelve su respuesta verbatim (el token viaja al llamante, no se toca). */
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const len = Number(ctx.request.headers.get('content-length') ?? '0');
   if (Number.isFinite(len) && len > MAX_BYTES) return json({ error: 'bad_request' }, 413);

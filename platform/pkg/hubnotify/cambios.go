@@ -50,6 +50,84 @@ var productosDeDatos = map[string]bool{
 	"photos": true, "rooms": true, "sheets": true, "slides": true,
 }
 
+// ALaPersona es el destinatario de la señal para quien ve lo escrito desde OTRA
+// organización y lo lista en la suya: quien firma una petición de CertiPDF que le
+// llegó de fuera la ve desde cualquiera de sus organizaciones (ADR 0057), no desde la
+// de quien pidió, que es donde se escribe. El Hub la reparte a sus sesiones de todas
+// sus organizaciones, como un aviso (ADR 0053). Sin él, la señal salía en la
+// organización de quien pide y no la oía ninguna sesión de quien firma.
+//
+// El emisor no aprende nada: no pregunta en qué organizaciones está esa persona, y la
+// señal sigue siendo solo `{"producto"}`. Solo vale para EventoDatos.
+func ALaPersona(sub string) string { return prefijoPersona + strings.TrimSpace(sub) }
+
+const prefijoPersona = "persona:"
+
+// DeLaPersona es el `sub` de un destinatario ALaPersona, si lo es.
+func DeLaPersona(subject string) (string, bool) {
+	sub, ok := strings.CutPrefix(subject, prefijoPersona)
+	return sub, ok && sub != ""
+}
+
+// # Destinatarios colectivos
+//
+// Lo que se comparte con un grupo o con toda la organización, o vive en una unidad de
+// equipo, lo ve gente que el emisor no tiene en una lista: hasta el 2026-12-05 esa
+// gente no recibía la señal y su widget esperaba al latido. Con estos destinatarios el
+// servicio no enumera a nadie: el Hub suscribe cada sesión a los grupos y los roles de
+// su token y a su organización, y la señal llega a las que encajan. Como ALaPersona,
+// solo valen para EventoDatos, y no despiertan iOS (los aparatos van por sujeto).
+
+// AlGrupo son las sesiones de quienes están en el grupo `nombre` de la organización de
+// la señal: el claim `groups` de su token, como lo compara Drive o Bases. Un cambio de
+// pertenencia se nota al renovar el token, como en el acceso.
+func AlGrupo(nombre string) string { return prefijoGrupo + strings.TrimSpace(nombre) }
+
+// AlRol son las sesiones de quienes tienen el rol `rol` en la organización de la señal:
+// Docs compara sus permisos de grupo con los roles del token (domain.Subject), y la
+// señal tiene que llegar a los mismos.
+func AlRol(rol string) string { return prefijoRol + strings.TrimSpace(rol) }
+
+// ATodaLaOrganizacion son todas las sesiones de la organización de la señal: lo que se
+// comparte con toda ella (un cuaderno de la organización, un permiso `tenant`).
+const ATodaLaOrganizacion = "organizacion:*"
+
+const (
+	prefijoGrupo = "grupo:"
+	prefijoRol   = "rol:"
+)
+
+// Colectivos son los destinatarios colectivos a los que el Hub suscribe una sesión con
+// estos grupos y roles: los suyos y toda su organización.
+func Colectivos(grupos, roles []string) []string {
+	out := []string{ATodaLaOrganizacion}
+	for _, g := range grupos {
+		if g = strings.TrimSpace(g); g != "" && !slices.Contains(out, AlGrupo(g)) {
+			out = append(out, AlGrupo(g))
+		}
+	}
+	for _, r := range roles {
+		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, AlRol(r)) {
+			out = append(out, AlRol(r))
+		}
+	}
+	return out
+}
+
+// EsColectivo dice si `subject` es un destinatario colectivo, también uno vacío
+// («grupo:»), que no es de nadie.
+func EsColectivo(subject string) bool {
+	return subject == ATodaLaOrganizacion || strings.HasPrefix(subject, prefijoGrupo) ||
+		strings.HasPrefix(subject, prefijoRol)
+}
+
+// SoloParaLaSenal dice si `subject` es un destinatario que solo admite EventoDatos:
+// ALaPersona o uno colectivo. Un aviso o un evento de estado (un avatar) con uno de
+// ellos no va a nadie.
+func SoloParaLaSenal(subject string) bool {
+	return strings.HasPrefix(subject, prefijoPersona) || EsColectivo(subject)
+}
+
 // ProductoDeDatos dice si `p` está en la lista cerrada de la señal.
 func ProductoDeDatos(p string) bool { return productosDeDatos[p] }
 
@@ -87,7 +165,7 @@ func (c *Client) AvisarCambio(ctx context.Context, tenant, producto string, subj
 	vistos := map[string]bool{}
 	for _, s := range subjects {
 		s = strings.TrimSpace(s)
-		if s == "" || s == PorCorreo("") || vistos[s] {
+		if s == "" || s == PorCorreo("") || s == ALaPersona("") || s == AlGrupo("") || s == AlRol("") || vistos[s] {
 			continue
 		}
 		vistos[s] = true

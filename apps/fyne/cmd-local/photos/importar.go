@@ -5,8 +5,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"io/fs"
 	"os"
@@ -104,17 +102,23 @@ func (d *destinoLocal) Contenido(ctx context.Context) (map[string]bool, map[stri
 // Subir importa el fichero. Si su contenido ya está (importado a mano desde la última
 // lectura), no lo duplica.
 func (d *destinoLocal) Subir(ctx context.Context, ruta, nombre, tipo string) (photos.Subido, error) {
+	return d.SubirLeido(ctx, ruta, nombre, tipo, privatePhotos.HuellaLeida{})
+}
+
+// SubirLeido es Subir con la huella que la copia ya ha sacado del fichero
+// (photos.DestinoLeido): si sigue siendo la suya, ni aquí ni al enlazarlo se vuelve a
+// leer entero. Un vídeo de gigas de una carpeta se lee así una vez, no tres.
+func (d *destinoLocal) SubirLeido(ctx context.Context, ruta, nombre, tipo string, leida privatePhotos.HuellaLeida) (photos.Subido, error) {
 	f, err := os.Open(ruta) //nolint:gosec // lo deja el origen de la importación
 	if err != nil {
 		return photos.Subido{}, err
 	}
 	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	tam, err := io.Copy(h, f)
+	leida, err = privatePhotos.HuellaDe(ctx, f, leida)
 	if err != nil {
 		return photos.Subido{}, err
 	}
-	suma := hex.EncodeToString(h.Sum(nil))
+	suma, tam := leida.Suma, leida.Tamano
 	d.mu.Lock()
 	if d.conocidas == nil {
 		d.mu.Unlock()
@@ -135,7 +139,7 @@ func (d *destinoLocal) Subir(ctx context.Context, ruta, nombre, tipo string) (ph
 	video := carrete.EsVideo(tipo)
 	switch {
 	case d.enlazable(ruta) && (video || !d.copiar):
-		foto, err = d.enlazar(ctx, ruta, tipo, video)
+		foto, err = d.enlazar(ctx, ruta, tipo, video, leida)
 	case video:
 		// Sin ruta estable (el carrete del teléfono): se copia, con su póster (FO-09).
 		foto, err = copiarVideo(ctx, d.repo, d.medir, ruta, nombre, tipo, d.abiertos.de(ruta))
@@ -157,22 +161,21 @@ func (d *destinoLocal) Subir(ctx context.Context, ruta, nombre, tipo string) (ph
 }
 
 // enlazar deja en la fototeca el fichero de ruta SIN copiarlo (FO-09), con el nombre
-// del fichero: es ese fichero.
-func (d *destinoLocal) enlazar(ctx context.Context, ruta, tipo string, video bool) (api.Photo, error) {
+// del fichero: es ese fichero. leida es su huella, que la fototeca no vuelve a sacar si
+// el fichero no ha cambiado.
+func (d *destinoLocal) enlazar(ctx context.Context, ruta, tipo string, video bool, leida privatePhotos.HuellaLeida) (api.Photo, error) {
 	abs, err := filepath.Abs(ruta)
 	if err != nil {
 		return api.Photo{}, err
 	}
-	o := privatePhotos.OrigenExterno{Ruta: abs, Tipo: tipo}
+	o := privatePhotos.OrigenExterno{Ruta: abs, Tipo: tipo, Leida: leida}
 	if video {
 		if d.medir != nil {
 			m := d.medir(ctx, abs)
 			o.Poster, o.Duracion, o.Ancho, o.Alto = m.poster, m.duracion, m.ancho, m.alto
 		}
-		if info, err := os.Stat(abs); err == nil {
-			cuando := info.ModTime()
-			o.TomadoEn = &cuando
-		}
+		cuando := leida.Modificado
+		o.TomadoEn = &cuando
 	} else {
 		o.Tipo = "" // la mide su cabecera
 	}

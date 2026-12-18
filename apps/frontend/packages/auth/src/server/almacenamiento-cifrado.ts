@@ -24,7 +24,7 @@ import {
 } from '@sytue/api-clients';
 import type { BffDeApp } from './app-bff.js';
 import { toBffContext } from './app-bff.js';
-import type { Bff } from './bff.js';
+import { respuestaSinSesion, type Bff } from './bff.js';
 import { vieneDeOtroSitio } from './guard.js';
 import { rutaQueEscapa } from './proxy.js';
 
@@ -121,7 +121,7 @@ export function crearRutaBlobsCifrados(opts: OpcionesRutaBlobsCifrados): {
 
     const sesion = await bffInstancia.getSession(toBffContext(ctx));
     if (!sesion) {
-      return errorJson('unauthenticated', 401);
+      return respuestaSinSesion({ 'x-content-type-options': 'nosniff' });
     }
     cabecerasHaciaDentro.authorization = `Bearer ${sesion.tokens.accessToken}`;
 
@@ -174,7 +174,7 @@ export function crearRutaMatrixStorageBootstrap(opts: OpcionesRutaMatrixStorageB
     }
     const sesion = await bffInstancia.getSession(toBffContext(ctx));
     if (!sesion) {
-      return errorJson('unauthenticated', 401);
+      return respuestaSinSesion({ 'x-content-type-options': 'nosniff' });
     }
     try {
       const chat = new ChatClient({

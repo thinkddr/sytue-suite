@@ -31,7 +31,7 @@ import (
 
 // backdateDeletedAt envejece el deleted_at de una fila (fichero o carpeta) para
 // simular que lleva `age` en la papelera, sin esperar en el reloj.
-func backdateDeletedAt(t *testing.T, ctx context.Context, h *pgtest.Harness, table string, id uuid.UUID, age time.Duration) {
+func backdateDeletedAt(ctx context.Context, t *testing.T, h *pgtest.Harness, table string, id uuid.UUID, age time.Duration) {
 	t.Helper()
 	// table es un literal de test controlado ("files"/"folders"), no entrada externa.
 	sql := "UPDATE " + table + " SET deleted_at = now() - make_interval(secs => $2) WHERE id = $1"
@@ -57,8 +57,8 @@ func TestTrashGCRetention(t *testing.T) {
 	}
 	root, _ := st.EnsureRoot(ctx)
 
-	old := seedFile(t, ctx, st, root.ID, "viejo.txt", 100)
-	recent := seedFile(t, ctx, st, root.ID, "reciente.txt", 100)
+	old := seedFile(ctx, t, st, root.ID, "viejo.txt", 100)
+	recent := seedFile(ctx, t, st, root.ID, "reciente.txt", 100)
 	if _, err := st.DeleteFile(ctx, old.ID); err != nil {
 		t.Fatalf("DeleteFile viejo: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestTrashGCRetention(t *testing.T) {
 		t.Fatalf("DeleteFile reciente: %v", err)
 	}
 	// El viejo lleva 40 días en papelera; el reciente, recién borrado.
-	backdateDeletedAt(t, ctx, h, "files", old.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctx, t, h, "files", old.ID, 40*24*time.Hour)
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	claimed, blobs, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 100)
@@ -101,7 +101,7 @@ func TestTrashGCSharedBlobGuard(t *testing.T) {
 	}
 	root, _ := st.EnsureRoot(ctx)
 
-	src := seedFile(t, ctx, st, root.ID, "informe.pdf", 100)
+	src := seedFile(ctx, t, st, root.ID, "informe.pdf", 100)
 	// Copia server-side: comparte el MISMO blob por referencia.
 	cp, err := st.CopyFile(ctx, src.ID, root.ID, "bob")
 	if err != nil {
@@ -114,7 +114,7 @@ func TestTrashGCSharedBlobGuard(t *testing.T) {
 	if _, err := st.DeleteFile(ctx, src.ID); err != nil {
 		t.Fatalf("DeleteFile: %v", err)
 	}
-	backdateDeletedAt(t, ctx, h, "files", src.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctx, t, h, "files", src.ID, 40*24*time.Hour)
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	claimed, blobs, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 100)
@@ -143,11 +143,11 @@ func TestTrashGCIdempotent(t *testing.T) {
 		t.Fatalf("EnsureQuota: %v", err)
 	}
 	root, _ := st.EnsureRoot(ctx)
-	f := seedFile(t, ctx, st, root.ID, "x.txt", 50)
+	f := seedFile(ctx, t, st, root.ID, "x.txt", 50)
 	if _, err := st.DeleteFile(ctx, f.ID); err != nil {
 		t.Fatalf("DeleteFile: %v", err)
 	}
-	backdateDeletedAt(t, ctx, h, "files", f.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctx, t, h, "files", f.ID, 40*24*time.Hour)
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	if claimed, _, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 100); err != nil || claimed != 1 {
@@ -173,11 +173,11 @@ func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
 
 	const n = 20
 	for i := 0; i < n; i++ {
-		f := seedFile(t, ctx, st, root.ID, "f"+string(rune('a'+i))+".txt", 10)
+		f := seedFile(ctx, t, st, root.ID, "f"+string(rune('a'+i))+".txt", 10)
 		if _, err := st.DeleteFile(ctx, f.ID); err != nil {
 			t.Fatalf("DeleteFile: %v", err)
 		}
-		backdateDeletedAt(t, ctx, h, "files", f.ID, 40*24*time.Hour)
+		backdateDeletedAt(ctx, t, h, "files", f.ID, 40*24*time.Hour)
 	}
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
@@ -230,11 +230,11 @@ func TestTrashGCCrossTenant(t *testing.T) {
 			t.Fatalf("EnsureQuota %s: %v", slug, err)
 		}
 		root, _ := st.EnsureRoot(ctx)
-		f := seedFile(t, ctx, st, root.ID, "doc.txt", 70)
+		f := seedFile(ctx, t, st, root.ID, "doc.txt", 70)
 		if _, err := st.DeleteFile(ctx, f.ID); err != nil {
 			t.Fatalf("DeleteFile %s: %v", slug, err)
 		}
-		backdateDeletedAt(t, ctx, h, "files", f.ID, 40*24*time.Hour)
+		backdateDeletedAt(ctx, t, h, "files", f.ID, 40*24*time.Hour)
 	}
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)

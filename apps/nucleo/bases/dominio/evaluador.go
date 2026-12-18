@@ -41,8 +41,9 @@ func FiltrarYOrdenar(campos []Campo, registros []Registro, cfg ConfigVista) []Re
 	}
 	out := make([]Registro, 0, len(registros))
 	busqueda := strings.TrimSpace(cfg.Search)
+	aguja := AgujaDe(busqueda)
 	for _, r := range registros {
-		if cumpleFiltros(porID, cfg.Filters, r) && (busqueda == "" || cumpleBusqueda(campos, porID, busqueda, r)) {
+		if cumpleFiltros(porID, cfg.Filters, r) && (busqueda == "" || cumpleBusqueda(campos, porID, aguja, r)) {
 			out = append(out, r)
 		}
 	}
@@ -52,19 +53,47 @@ func FiltrarYOrdenar(campos []Campo, registros []Registro, cfg ConfigVista) []Re
 			claves = append(claves, o)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b Registro) int {
-		for _, o := range claves {
-			c := porID[o.Field]
-			if n := compararClave(c, a, b, o.Dir == "desc"); n != 0 {
+	// La clave de cada registro por cada orden se saca UNA vez, antes de ordenar, y no
+	// en cada comparación: sacarla es leer el valor de su JSON (textoDe), y dentro del
+	// sort eran unas n·log n lecturas. Una vista con orden de una tabla de 10.000
+	// registros tardaba así 44 ms en un equipo sin carga y 110 en el runner del CI
+	// (2026-12-06, `bases/carga_test.go`). Se ordenan los índices, no los registros.
+	k := len(claves)
+	valores := make([]valorDeOrden, len(out)*k)
+	for i, r := range out {
+		for j, o := range claves {
+			v, ok := claveDe(porID[o.Field], r)
+			valores[i*k+j] = valorDeOrden{v: v, ok: ok}
+		}
+	}
+	orden := make([]int, len(out))
+	for i := range orden {
+		orden[i] = i
+	}
+	slices.SortStableFunc(orden, func(x, y int) int {
+		for j, o := range claves {
+			if n := compararValores(valores[x*k+j], valores[y*k+j], o.Dir == "desc"); n != 0 {
 				return n
 			}
 		}
+		a, b := &out[x], &out[y]
 		if n := a.CreatedAt.Compare(b.CreatedAt); n != 0 {
 			return n
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	return out
+	ordenados := make([]Registro, len(out))
+	for i, x := range orden {
+		ordenados[i] = out[x]
+	}
+	return ordenados
+}
+
+// valorDeOrden es lo que da claveDe para un registro y un campo: el valor por el que se
+// ordena y si lo hay (ok=false es NULL).
+type valorDeOrden struct {
+	v  any
+	ok bool
 }
 
 // textoDe es `r.data ->> campo`: el texto del valor, o ok=false si es NULL.
@@ -209,8 +238,7 @@ func valorDeFiltro(c Campo, f Filtro) (string, bool) {
 
 // cumpleBusqueda es `condicionBusqueda`: el texto en alguno de los campos con valor
 // escrito; enlaces, adjuntos y casillas no cuentan, y sin campos buscables no casa nada.
-func cumpleBusqueda(campos []Campo, porID map[string]Campo, texto string, r Registro) bool {
-	aguja := buscar.Plegar(texto)
+func cumpleBusqueda(campos []Campo, porID map[string]Campo, aguja string, r Registro) bool {
 	for _, c0 := range campos {
 		c := porID[c0.ID]
 		switch c.Kind { //nolint:exhaustive // el resto lleva un valor con texto
@@ -225,11 +253,34 @@ func cumpleBusqueda(campos []Campo, porID map[string]Campo, texto string, r Regi
 	return false
 }
 
-// compararClave compara a y b por un campo, con los NULL al final en las dos
-// direcciones (NULLS LAST).
-func compararClave(c Campo, a, b Registro, desc bool) int {
-	va, okA := claveDe(c, a)
-	vb, okB := claveDe(c, b)
+// TextoBuscable es el texto plegado de cada valor de r, uno por línea. Si una búsqueda
+// casa con r (cumpleBusqueda), AgujaDe de esa búsqueda está en él: cada campo que mira
+// cumpleBusqueda es uno de esos valores, o NULL, que solo casa con una aguja vacía. Al
+// revés no: casar aquí no es cumplir la búsqueda.
+//
+// Es para quien busca muchas veces en los mismos registros (Sytue Office, con la tabla
+// en memoria): pliega cada valor una vez y descarta de golpe lo que no puede casar; lo
+// que queda pasa por FiltrarYOrdenar, que da lo mismo que con todos.
+func TextoBuscable(r Registro) string {
+	var b strings.Builder
+	for campo := range r.Data {
+		if col, ok := textoDe(r, campo); ok {
+			b.WriteString(buscar.Plegar(col))
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// AgujaDe es lo que busca cumpleBusqueda con la búsqueda de una vista.
+func AgujaDe(busqueda string) string {
+	return buscar.Plegar(strings.TrimSpace(busqueda))
+}
+
+// compararValores compara las claves de dos registros por un mismo campo (claveDe),
+// con los NULL al final en las dos direcciones (NULLS LAST).
+func compararValores(a, b valorDeOrden, desc bool) int {
+	va, okA, vb, okB := a.v, a.ok, b.v, b.ok
 	switch {
 	case !okA && !okB:
 		return 0

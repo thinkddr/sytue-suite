@@ -25,8 +25,8 @@ func (r *Repository) Invitations(ctx context.Context, pending bool) ([]api.Invit
 		return nil, err
 	}
 	result := []api.Invitation{}
-	for _, row := range s.Rows() {
-		if row.Kind != "invitation" || s.Deleted(row) {
+	for _, row := range s.RowsOf("invitation") {
+		if s.Deleted(row) {
 			continue
 		}
 		var value struct {
@@ -66,8 +66,8 @@ func (r *Repository) Reminders(ctx context.Context) ([]api.Reminder, error) {
 	}
 	now := time.Now().UTC()
 	result := []api.Reminder{}
-	for _, row := range s.Rows() {
-		if row.Kind != "reminder" || s.Deleted(row) {
+	for _, row := range s.RowsOf("reminder") {
+		if s.Deleted(row) {
 			continue
 		}
 		var value struct {
@@ -183,8 +183,8 @@ func (r *Repository) Shares(ctx context.Context, calendar string) ([]api.Calenda
 		return nil, err
 	}
 	result := []api.CalendarShare{}
-	for _, row := range s.Rows() {
-		if row.Kind != "share" || s.Deleted(row) {
+	for _, row := range s.RowsOf("share") {
+		if s.Deleted(row) {
 			continue
 		}
 		var value struct {

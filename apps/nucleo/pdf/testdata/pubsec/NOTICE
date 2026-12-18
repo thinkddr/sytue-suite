@@ -1,0 +1,11 @@
+Apache PDFBox
+Copyright 2014 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+The files in this directory (AESkeylength128.pdf, AES256ExposedMeta.pdf,
+PDFBOX-4421-keystore.pfx and PDFBOX-5249.p12) are unmodified copies of the
+test resources in pdfbox/src/test/resources/org/apache/pdfbox/encryption/ of
+https://github.com/apache/pdfbox, licensed under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).

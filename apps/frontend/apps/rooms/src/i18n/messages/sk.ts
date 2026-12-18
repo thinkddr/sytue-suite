@@ -174,6 +174,13 @@ export const sk: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Odstrániť „{name}“ pre všetkých? Jeho správy už nebudú dostupné. Túto akciu nemožno vrátiť späť.',
   'channel.deleteFailed': 'Kanál sa nepodarilo odstrániť.',
+  'channel.makePrivate': 'Zmeniť na súkromný kanál',
+  'channel.confirmMakePrivate':
+    'Zmeniť „{name}“ na súkromný kanál? Odteraz ho uvidia a vo vyhľadávaní nájdu len jeho členovia; ostatní z tímu ho prestanú vidieť a nebudú sa môcť pripojiť. Správy zostanú. Súkromný kanál už nemožno znova zverejniť.',
+  'channel.makePrivateFailed': 'Kanál sa nepodarilo zmeniť na súkromný.',
+  'channel.makePrivateDefault':
+    'Predvolené kanály tímu zostávajú verejné: pridá sa do nich každý, kto sa k tímu pripojí.',
+  'channel.nowPrivate': '„{name}“ je teraz súkromný: vidia ho len jeho členovia.',
   'dm.delete': 'Odstrániť chat',
   'dm.confirmDelete':
     'Odstrániť chat s {name}? Odstráni sa len pre vás: ostatní si ho ponechajú. Ak niekto znova napíše, objaví sa iba s novými správami.',

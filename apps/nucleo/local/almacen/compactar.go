@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
@@ -29,6 +28,16 @@ import (
 // purgada, una foto vaciada de la papelera) sigue en `registros.jsonl` y en `objetos/`
 // aunque la app ya no lo enseñe. [Puerto.Compactar] reescribe el diario con lo VIVO y
 // quita de `objetos/` lo que ya no cita nadie.
+//
+// Ninguna app compacta ya (2026-12-06). Las que escribían aquí (Notepads, Contacts,
+// Calendar, Photos y Bases) están sobre SQLite, y el almacén de antes solo se abre para
+// migrarlo (`*/migrar.go`), exportarlo (`local/exportar`) o leerlo mientras no se ha
+// migrado (`local/indice`, `contacts/lector`), y ninguno escribe. Se queda, decidido el
+// 2026-12-06, hasta que se retire entero el almacén de antes: once ficheros de pruebas de
+// seis paquetes (contratos de Bases y Photos, la carga de `notes`, el cerrojo de la
+// copia…) compactan para preparar su caso, y quitarla sola obligaba a rehacerlos sin
+// ganar nada al ejecutar. La compactación en el acto (`CompactarYa`) no vuelve: no queda
+// nada que escriba aquí y la pida.
 //
 // Qué es lo vivo:
 //
@@ -73,7 +82,7 @@ import (
 // lo mira y, si hay, no compacta ([ErrPendiente]). Tras compactar, el motor abierto en el
 // mismo proceso conserva en memoria la historia vieja: no la vuelve a leer (sus cabezas
 // siguen existiendo con la misma referencia), pero conviene refrescarlo
-// (`RefreshPrivateData`) o compactar al cerrar ([Recursos.CompactarAlCerrar]).
+// (`RefreshPrivateData`) o compactar con el repositorio ya cerrado.
 
 var (
 	// ErrEnUso: otra instancia tiene el almacén abierto, o este proceso está subiendo un
@@ -223,7 +232,7 @@ func (p *Puerto) recargar() error {
 	// Lo leído puede ser otra cosa (lo que escribió otra instancia): el sello cambia, y
 	// sigue subiendo, para que el motor vuelva a cargarlo.
 	p.sello += nuevo.sello + 1
-	p.generacion++
+	p.generacion.Add(1)
 	return nil
 }
 
@@ -272,7 +281,7 @@ func leerDiario(ruta string) ([]linea, int64, error) {
 		out   []linea
 		total int64
 	)
-	lector := bufio.NewReader(f)
+	lector := lectorDelDiario(f)
 	for {
 		raw, err := lector.ReadBytes('\n')
 		total += int64(len(raw))
@@ -663,7 +672,8 @@ func citasDe(r *bufio.Reader) ([]string, error) {
 // ----- Desde los recursos -----
 
 // Compactar compacta el almacén si el motor no tiene trabajo a medias en su diario
-// transitorio (si lo tiene, ErrPendiente: se hará otra vez).
+// transitorio (si lo tiene, ErrPendiente: se hará otra vez). Ninguna app la llama ya;
+// solo las pruebas (ver «Compactar» arriba).
 func (r *Recursos) Compactar(ctx context.Context) (Compactado, error) {
 	if r == nil || r.Puerto == nil {
 		return Compactado{}, ErrCerrado
@@ -678,130 +688,6 @@ func (r *Recursos) Compactar(ctx context.Context) (Compactado, error) {
 		}
 	}
 	return r.Puerto.Compactar(ctx)
-}
-
-// ----- En el acto -----
-
-// EsperaCompactarYa es cuánto se espera desde la última petición de CompactarYa antes de
-// compactar: vaciar una papelera borra una cosa tras otra, y así se compacta una vez al
-// acabar y no a cada paso (cada compactación para las escrituras mientras dura).
-var EsperaCompactarYa = 2 * time.Second
-
-// compactador lleva las compactaciones en el acto de unos Recursos: como mucho una
-// rutina a la vez, y lo que se pide mientras tanto se junta en una vuelta más.
-type compactador struct {
-	mu        sync.Mutex
-	pedida    time.Time // la última petición sin atender; cero, ninguna
-	refrescar func(context.Context) error
-	corre     bool
-	parado    bool
-	parar     chan struct{}
-	vivo      sync.WaitGroup
-	// hechas cuenta las compactaciones intentadas (para las pruebas).
-	hechas int
-}
-
-// CompactarYa compacta el almacén EN EL ACTO tras «borrar del todo» (§5.6), en segundo
-// plano: lo borrado se va del disco ya y no al cerrar la app. Las peticiones seguidas se
-// juntan (EsperaCompactarYa). Si otra instancia tiene el almacén abierto o el motor tiene
-// trabajo a medias (ErrEnUso, ErrPendiente), no pasa nada: se hará al cerrar
-// (CompactarAlCerrar). Si cambió algo, refrescar —el RefreshPrivateData del repositorio
-// abierto; nil, nada— pone su catálogo al día, para que no recuerde versiones que ya no
-// están. No bloquea.
-func (r *Recursos) CompactarYa(refrescar func(context.Context) error) {
-	if r == nil {
-		return
-	}
-	c := &r.ya
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.parado {
-		return
-	}
-	c.pedida, c.refrescar = time.Now(), refrescar
-	if c.corre {
-		return
-	}
-	if c.parar == nil {
-		c.parar = make(chan struct{})
-	}
-	c.corre = true
-	c.vivo.Add(1)
-	go r.compactarYa()
-}
-
-// compactarYa es la rutina de CompactarYa: espera a que dejen de llegar peticiones,
-// compacta y repite mientras haya alguna sin atender.
-func (r *Recursos) compactarYa() {
-	c := &r.ya
-	defer c.vivo.Done()
-	for {
-		c.mu.Lock()
-		if c.parado || c.pedida.IsZero() {
-			c.corre = false
-			c.mu.Unlock()
-			return
-		}
-		if falta := EsperaCompactarYa - time.Since(c.pedida); falta > 0 {
-			parar := c.parar
-			c.mu.Unlock()
-			t := time.NewTimer(falta)
-			select {
-			case <-parar:
-				t.Stop()
-			case <-t.C:
-			}
-			continue
-		}
-		c.pedida, c.hechas = time.Time{}, c.hechas+1
-		refrescar := c.refrescar
-		c.mu.Unlock()
-		r.compactarUnaVez(refrescar)
-	}
-}
-
-func (r *Recursos) compactarUnaVez(refrescar func(context.Context) error) {
-	producto := r.Config.Scope.Product
-	ctx, fin := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer fin()
-	res, err := r.Compactar(ctx)
-	switch {
-	case errors.Is(err, ErrEnUso) || errors.Is(err, ErrPendiente):
-		slog.Debug("almacen: se compactará al cerrar", "producto", producto, "motivo", err)
-		return
-	case err != nil:
-		slog.Warn("almacen: no se pudo compactar", "producto", producto, "error", err)
-		return
-	}
-	if !res.Algo() {
-		return
-	}
-	slog.Info("almacen: compactado en el acto", "producto", producto,
-		"lineas", res.LineasAntes, "quedan", res.LineasDespues, "objetos", res.Objetos, "liberados", res.Liberados)
-	if refrescar != nil {
-		if err := refrescar(ctx); err != nil {
-			slog.Warn("almacen: refrescar tras compactar", "producto", producto, "error", err)
-		}
-	}
-}
-
-// PararCompactar deja de compactar en el acto: lo pedido y aún sin empezar se olvida (lo
-// hará CompactarAlCerrar) y se espera a la compactación en marcha. Se llama antes de
-// cerrar el repositorio, que la compactación refresca; Cerrar también la llama.
-func (r *Recursos) PararCompactar() {
-	if r == nil {
-		return
-	}
-	c := &r.ya
-	c.mu.Lock()
-	if !c.parado {
-		c.parado = true
-		if c.parar != nil {
-			close(c.parar)
-		}
-	}
-	c.mu.Unlock()
-	c.vivo.Wait()
 }
 
 // CerrojoCompartido toma el cerrojo compartido del almacén de dir, el mismo que tiene

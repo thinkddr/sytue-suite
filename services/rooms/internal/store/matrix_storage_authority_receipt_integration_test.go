@@ -10,6 +10,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof"
+	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 )
 
 func TestStorageReceiptChecksPinnedAuthorityAndOwnedTargetBeforeOrigin(t *testing.T) {
@@ -41,7 +42,7 @@ func TestStorageReceiptChecksPinnedAuthorityAndOwnedTargetBeforeOrigin(t *testin
 	if err := f.st.VerifyMatrixStorageReceipt(ctx, f.scope.Subject, f.scope.Product, wrong, other, verify); err == nil || calls != 1 {
 		t.Fatal("foreign target reached origin verifier", err, calls)
 	}
-	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.st.VerifyMatrixStorageReceipt(ctx, f.scope.Subject, f.scope.Product, f.target, receipt, verify); err == nil || calls != 1 {

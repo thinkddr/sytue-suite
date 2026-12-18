@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
+	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
 
 // galeriaDeMentira es una galería en memoria: cada foto es su contenido.
@@ -176,6 +177,50 @@ func (d *destinoDeMentira) Indexar(_ context.Context, id string) error {
 }
 
 var tomaCopia = time.Date(2024, 5, 1, 12, 0, 0, 0, time.Local)
+
+// destinoLeido es un destino que aprovecha la huella de la copia (DestinoLeido): apunta
+// la que le llega con cada fichero y si valía para él cuando le llegó.
+type destinoLeido struct {
+	*destinoDeMentira
+	huellas map[string]privatePhotos.HuellaLeida
+	valian  map[string]bool
+}
+
+func (d *destinoLeido) SubirLeido(ctx context.Context, ruta, nombre, tipo string, h privatePhotos.HuellaLeida) (Subido, error) {
+	info, err := os.Stat(ruta)
+	if err != nil {
+		return Subido{}, err
+	}
+	s, err := d.Subir(ctx, ruta, nombre, tipo)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.huellas[nombre], d.valian[nombre] = h, h.SigueSiendo(info)
+	return s, err
+}
+
+// TestLaCopiaPasaSuHuellaAlDestino (FO-09): la huella que la copia saca de cada fichero
+// para ver si ya estaba llega al destino que sabe usarla, y es la de lo que sube: la del
+// original de un vídeo y la del JPEG de una HEIC convertida. Así el de la fototeca local
+// no lee entero otra vez un vídeo de gigas. VISTO EN ROJO sin la rama de DestinoLeido en
+// `una` (no llegaba ninguna) y dando a lo convertido la huella del original.
+func TestLaCopiaPasaSuHuellaAlDestino(t *testing.T) {
+	g := nuevaGaleria(t)
+	d := &destinoLeido{destinoDeMentira: nuevoDestino(), huellas: map[string]privatePhotos.HuellaLeida{}, valian: map[string]bool{}}
+	g.poner("v", "VID_0001.MP4", "un vídeo de gigas", tomaCopia)
+	g.poner("h", "IMG_0002.HEIC", "una heic", tomaCopia.Add(time.Hour))
+	if p, err := NuevaCopia(g, "").Ronda(t.Context(), "ana", d, nil); err != nil || p.Subidas != 2 {
+		t.Fatalf("ronda: %+v %v", p, err)
+	}
+	if len(d.huellas) != 2 {
+		t.Fatalf("al destino le han llegado %d huellas; quiero las dos", len(d.huellas))
+	}
+	for nombre, contenido := range d.ficheros {
+		h := d.huellas[nombre]
+		if h.Suma != suma(contenido) || h.Tamano != int64(len(contenido)) || !d.valian[nombre] {
+			t.Errorf("%s: le llega %+v (valía: %v); quiero la de %q", nombre, h, d.valian[nombre], contenido)
+		}
+	}
+}
 
 // TestCopiaSubeCadaFotoUnaVez: lo que ya está en «/Fotos» —aunque con otro nombre— no
 // sube; lo demás sube con la fecha delante; una segunda ronda no sube nada, y una foto

@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Daniel Delgado Ramos
+
+package drive
+
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+)
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): «Filtrar por tipo» en la app nativa. La web lo tenía en
+// «Mi unidad» de la bóveda desde el 2026-11-25 y aquí faltaba (`drive-filtro-tipo`).
+// Esto vigila que un fichero cae en el MISMO filtro en las dos: los casos son los de
+// `testdata/tipos.json`, que también lee `lib/tipos.test.ts` de la web.
+func TestFiltroComoLaWeb(t *testing.T) {
+	b, err := os.ReadFile("testdata/tipos.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var casos struct {
+		Casos []struct {
+			Name        string `json:"name"`
+			IsDirectory bool   `json:"isDirectory"` //nolint:tagliatelle // el JSON es el de la web
+			ContentType string `json:"contentType"` //nolint:tagliatelle // el JSON es el de la web
+			Tipo        string `json:"tipo"`
+		} `json:"casos"`
+	}
+	if err := json.Unmarshal(b, &casos); err != nil {
+		t.Fatal(err)
+	}
+	if len(casos.Casos) < 10 {
+		t.Fatalf("solo %d casos", len(casos.Casos))
+	}
+	for _, c := range casos.Casos {
+		el := Elemento{Nombre: c.Name, Carpeta: c.IsDirectory, Tipo: c.ContentType}
+		if got := FiltroDe(el); string(got) != c.Tipo {
+			t.Errorf("%q (%q): %q y la web dice %q", c.Name, c.ContentType, got, c.Tipo)
+		}
+	}
+}
+
+// exploradorConTipos es un explorador con dos carpetas, dos PDF, una foto y un .zip, y
+// el enganche del filtro apuntando lo que se pide.
+func exploradorConTipos(t *testing.T) (*Explorador, *[]FiltroTipo) {
+	t.Helper()
+	e := NuevoExplorador(traductor(t))
+	e.Fase, e.Ventana = Exito, 1280
+	hoy := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	e.Elementos = []Elemento{
+		{ID: "c1", Nombre: "Contratos", Carpeta: true, Tamano: -1, Modificado: hoy},
+		{ID: "c2", Nombre: "Fotos", Carpeta: true, Tamano: -1, Modificado: hoy},
+		{ID: "f1", Nombre: "acta.pdf", Tamano: 2048, Modificado: hoy},
+		{ID: "f2", Nombre: "playa.jpg", Tamano: 4096, Modificado: hoy, Tipo: "image/jpeg"},
+		{ID: "f3", Nombre: "copia.zip", Tamano: 9000, Modificado: hoy},
+		{ID: "f4", Nombre: "factura.pdf", Tamano: 1024, Modificado: hoy},
+	}
+	var pedidos []FiltroTipo
+	e.AlFiltrar = func(f FiltroTipo) { pedidos = append(pedidos, f) }
+	return e, &pedidos
+}
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras…»): la fila de filtros se pinta sobre la lista
+// con sus seis botones, deja ver solo lo del tipo elegido en la lista y en la cuadrícula,
+// y un filtro que no deja nada tiene su vacío con «Todo» para quitarlo. Visto en rojo
+// sin la fila (los botones no estaban) y sin aplicar el filtro a la lista.
+func TestFiltrarPorTipoEnElExplorador(t *testing.T) {
+	test.NewTempApp(t)
+	tr := traductor(t)
+	e, pedidos := exploradorConTipos(t)
+
+	o := e.Objeto(tema.Claro)
+	for _, f := range FiltrosTipo {
+		if botonCon(o, tr.T(rotuloTipo[f], nil)) == nil {
+			t.Fatalf("falta el botón %q en la fila de filtros", tr.T(rotuloTipo[f], nil))
+		}
+	}
+	b := botonCon(o, tr.T("files.type.pdf", nil))
+	if b.Variante != ui.Fantasma || botonCon(o, tr.T("files.type.all", nil)).Variante != ui.Secundario {
+		t.Error("sin filtro, «Todo» va marcado (secundario) y los demás no (fantasma)")
+	}
+	test.Tap(b)
+	if !slices.Equal(*pedidos, []FiltroTipo{FiltroPDF}) {
+		t.Fatalf("pulsar «PDF» pidió %v", *pedidos)
+	}
+
+	e.Tipo = FiltroPDF
+	nombres := func(els []Elemento) []string {
+		out := make([]string, 0, len(els))
+		for _, el := range els {
+			out = append(out, el.Nombre)
+		}
+		return out
+	}
+	if got := nombres(e.Visibles()); !slices.Equal(got, []string{"acta.pdf", "factura.pdf"}) {
+		t.Fatalf("con «PDF» se ve %v", got)
+	}
+	_ = e.Objeto(tema.Claro)
+	if got := nombres(e.filasDeLista()); !slices.Equal(got, []string{"acta.pdf", "factura.pdf"}) {
+		t.Fatalf("la lista enseña %v con «PDF»", got)
+	}
+	if e.filas.Length() != 3 { // dos PDF y la fila del hueco del «+» flotante
+		t.Errorf("la lista tiene %d filas y quiero las dos de los PDF y la reserva", e.filas.Length())
+	}
+	e.Rejilla = true
+	_ = e.Objeto(tema.Claro)
+	if got := nombres(e.rejillaViva.elementos); !slices.Equal(got, []string{"acta.pdf", "factura.pdf"}) {
+		t.Fatalf("la cuadrícula enseña %v con «PDF»", got)
+	}
+	e.Rejilla = false
+
+	// Un filtro que no deja nada: su vacío, con «Todo».
+	e.Tipo = FiltroMedia
+	o = e.Objeto(tema.Claro)
+	if !contieneTexto(o, tr.T("files.type.empty", nil)) {
+		t.Fatal("un filtro sin nada no dice «Nada de este tipo en esta carpeta»")
+	}
+	var todo *ui.Boton
+	recorrer(o, func(x fyne.CanvasObject) {
+		if y, ok := x.(*ui.Boton); ok && y.Texto == tr.T("files.type.all", nil) && y.Talla == ui.TallaSM {
+			todo = y
+		}
+	})
+	if todo == nil {
+		t.Fatal("el vacío del filtro no ofrece «Todo»")
+	}
+	test.Tap(todo)
+	if (*pedidos)[len(*pedidos)-1] != FiltroTodo {
+		t.Errorf("«Todo» del vacío pidió %v", (*pedidos)[len(*pedidos)-1])
+	}
+}
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras…»): sin nada cargado la fila no sale (no hay
+// qué filtrar), y con un filtro puesto sí, aunque no deje nada, para poder quitarlo.
+// Marcar «Todo» y luego filtrar suelta la selección: lo marcado que el filtro esconde no
+// puede ir a la papelera sin verse.
+func TestLaFilaDeFiltrosYLaSeleccion(t *testing.T) {
+	test.NewTempApp(t)
+	tr := traductor(t)
+	e, _ := exploradorConTipos(t)
+	vacio := NuevoExplorador(tr)
+	vacio.Fase, vacio.AlFiltrar = Vacia, func(FiltroTipo) {}
+	if contieneTexto(vacio.Objeto(tema.Claro), tr.T("files.type.pdf", nil)) {
+		t.Error("una carpeta vacía pinta la fila de filtros")
+	}
+	vacio.Tipo = FiltroPDF
+	if !contieneTexto(vacio.Objeto(tema.Claro), tr.T("files.type.all", nil)) {
+		t.Error("con un filtro puesto la fila tiene que seguir para poder quitarlo")
+	}
+
+	p := NuevaPantalla(tr, nil, nil, nil)
+	p.explor.Elementos, p.explor.Fase = e.Elementos, Exito
+	p.marcarTodo()
+	if p.explor.Marcados() != len(e.Elementos) {
+		t.Fatalf("«seleccionar todo» marcó %d", p.explor.Marcados())
+	}
+	p.filtrarPorTipo(FiltroPDF)
+	if p.explor.Marcados() != 0 || p.explor.Tipo != FiltroPDF {
+		t.Fatalf("filtrar dejó %d marcados (tipo %q)", p.explor.Marcados(), p.explor.Tipo)
+	}
+	p.marcarTodo()
+	if got := p.seleccionados(); len(got) != 2 {
+		t.Fatalf("con «PDF», «seleccionar todo» marca %d y quiero los dos PDF", len(got))
+	}
+	p.filtrarPorTipo(FiltroTodo)
+	if p.explor.Tipo != "" {
+		t.Errorf("«Todo» deja el filtro en %q", p.explor.Tipo)
+	}
+}

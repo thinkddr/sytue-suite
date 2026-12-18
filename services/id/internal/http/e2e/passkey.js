@@ -14,6 +14,13 @@
  * - Si no, se pide la passkey una vez (navigator.credentials.get con esa credencial
  *   y la PRF). Si el navegador exige un gesto, un botón; «Seguir sin desbloquear»
  *   vuelve sin más: la passkey desbloqueará en su primer uso, como antes.
+ *
+ * Una cuenta que no ha tenido nunca clave y no tiene contraseña (D4: entra por el
+ * SSO de su organización) la CREA aquí con esa passkey (`cfg.first`, que el servidor
+ * solo pinta en ese caso): antes la clave solo nacía si la persona volvía a entrar
+ * con la passkey, y desde el relevo eso era volver a la app sin nada. Y si la
+ * passkey se pidió y no dio PRF, la página lo dice en vez de volver en silencio:
+ * sirve para entrar, pero no abre los datos cifrados.
  */
 (function (global) {
   "use strict";
@@ -73,26 +80,34 @@
     });
   };
 
-  /** Todo el paso: devuelve true si la passkey ya desbloquea. */
+  /**
+   * Todo el paso: devuelve true si la passkey ya desbloquea, y "noprf" si se pidió
+   * y no dio PRF (no podrá abrir nada: la página lo dice). Con la clave en este
+   * navegador, la cierra también para esta passkey; sin ella, solo si la cuenta no
+   * ha tenido nunca ninguna (`cfg.first`), la crea.
+   */
   E.passkeyEnroll = function (cfg, opts) {
     opts = opts || {};
     var now = (opts.now || Date.now)();
     return E.load("auk:" + cfg.sub).then(function (rec) {
-      if (!rec) return false;
+      if (!rec && cfg.first !== true) return false;
+      var ceremony = false;
       return E.takeEnrollKEK(cfg.cred, now)
         .then(function (kek) {
           if (kek) return kek;
           if (!opts.credentials) return null;
+          ceremony = true;
           return E.prfKEK(cfg, opts.credentials);
         })
         .then(function (kek) {
-          if (!kek) return false;
-          return E.enrollPasskey({
+          if (!kek) return ceremony ? "noprf" : false;
+          var o = {
             sub: cfg.sub,
             cred: cfg.cred,
             kek: kek,
             fetch: opts.fetch,
-          });
+          };
+          return rec ? E.enrollPasskey(o) : E.firstPasskeyKey(o);
         });
     });
   };
@@ -121,13 +136,32 @@
       credentials: withCeremony ? creds : null,
     });
   }
+  /**
+   * Con una passkey sin PRF, el aviso (con «Añadir otra passkey» y «Seguir sin
+   * desbloquear») en vez de volver: la persona tiene que saber que esa no abre sus
+   * datos cifrados. Con lo demás, a donde se dio de alta.
+   */
+  function after(done) {
+    if (done === "noprf") {
+      var noprf = doc.getElementById("e2e-passkey-noprf");
+      if (noprf) {
+        var working = doc.getElementById("e2e-working");
+        var ask = doc.getElementById("e2e-passkey-ask");
+        if (working) working.hidden = true;
+        if (ask) ask.hidden = true;
+        noprf.hidden = false;
+        return;
+      }
+    }
+    go();
+  }
   // Primero sin ceremonia (la KEK del alta, si la hay); luego, con ella.
   attempt(false)
     .then(function (done) {
       if (done || !creds) return done;
       return attempt(true);
     })
-    .then(go, function (err) {
+    .then(after, function (err) {
       // Sin gesto de la persona algunos navegadores no abren la passkey: un botón.
       var ask = doc.getElementById("e2e-passkey-ask");
       var button = doc.getElementById("e2e-passkey-go");
@@ -145,7 +179,7 @@
       ask.hidden = false;
       button.addEventListener("click", function () {
         button.disabled = true;
-        attempt(true).then(go, go);
+        attempt(true).then(after, go);
       });
     });
 })(typeof window !== "undefined" ? window : globalThis);

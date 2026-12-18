@@ -28,6 +28,7 @@ import { useT, type T } from '../i18n/index.js';
 import { claveDeColorDeUsuario, type IdColorDeUsuario } from '@sytue/config';
 import { useI18n } from '@sytue/i18n/preact';
 import { LABEL_COLOR_TOKENS, labelDot } from './utils.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -113,8 +114,11 @@ export function LabelsModal({ locale, open, onClose, onChanged }: Props): JSX.El
       setReload((n) => n + 1);
       onChanged();
       toast.notify({ tone: 'success', title: t('labels.created') });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('labels.createFailed') });
+    } catch (error) {
+      // Con la bóveda, una fusión en curso no deja escribir: se dice como la puerta.
+      toast.notify(
+        avisoDeFallo(error, locale, { tone: 'danger', title: t('labels.createFailed') }),
+      );
     } finally {
       setSaving(false);
     }
@@ -127,9 +131,11 @@ export function LabelsModal({ locale, open, onClose, onChanged }: Props): JSX.El
     setLabels((list) => list.map((l) => (l.id === label.id ? { ...l, name, color } : l)));
     void updateLabel(label.id, name, color)
       .then(() => onChanged())
-      .catch(() => {
+      .catch((error: unknown) => {
         setLabels(prev);
-        toast.notify({ tone: 'danger', title: t('labels.saveFailed') });
+        toast.notify(
+          avisoDeFallo(error, locale, { tone: 'danger', title: t('labels.saveFailed') }),
+        );
       });
   }
 
@@ -138,9 +144,11 @@ export function LabelsModal({ locale, open, onClose, onChanged }: Props): JSX.El
     setLabels((list) => list.filter((l) => l.id !== label.id));
     void deleteLabel(label.id)
       .then(() => onChanged())
-      .catch(() => {
+      .catch((error: unknown) => {
         setLabels(prev);
-        toast.notify({ tone: 'danger', title: t('labels.deleteFailed') });
+        toast.notify(
+          avisoDeFallo(error, locale, { tone: 'danger', title: t('labels.deleteFailed') }),
+        );
       });
   }
 

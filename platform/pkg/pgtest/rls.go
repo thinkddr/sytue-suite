@@ -13,6 +13,7 @@ package pgtest
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
@@ -117,16 +118,24 @@ func ExigirRLSForzada(t *testing.T, h *Harness, excepciones map[string]string) {
 // either it can move, or its Scope-bound data blocks the entire source/target
 // merge. It uses the same inventory as the production preflight; a blocker is
 // never an exception granting permission to retag cryptographic identities.
+//
+// Una política RESTRICTIVE que esconde filas en el contexto en que la fusión toca
+// la tabla también la deja sin contrato (platform/pkg/pg/fusion_restrictivas.go):
+// el mensaje dice cuál, porque la permisiva de fusión puede estar y no bastar.
 func ExigirPoliticaDeFusion(t *testing.T, h *Harness) {
 	t.Helper()
-	tablas, sinPolitica, err := pg.ConsultaTablasConTenant(context.Background(), h.Pool)
+	inventory, err := pg.ConsultaInventarioDeFusion(context.Background(), h.Pool)
 	if err != nil {
 		t.Fatalf("pgtest: %v", err)
 	}
-	if len(tablas) == 0 {
+	if len(inventory.Tables) == 0 {
 		t.Fatal("pgtest: ninguna tabla con columna `tenant`; ¿se aplicaron las migraciones?")
 	}
-	for _, tabla := range sinPolitica {
+	for _, tabla := range inventory.Missing {
+		if politicas := inventory.Restrictivas[tabla]; len(politicas) > 0 {
+			t.Errorf("tabla con tenant cuya política RESTRICTIVE esconde filas a la fusión: %s (%s); añade a su USING y WITH CHECK el término OR de su contexto: `current_setting('app.merge',true)='on'` si se mueve, `sytue_scope_merge_preflight(tenant)` en el USING si está ligada al ámbito", tabla, strings.Join(politicas, ", "))
+			continue
+		}
 		t.Errorf("tabla con tenant sin contrato completo de fusión: %s (declara escritura de merge o bloqueo Scope-bound explícito)", tabla)
 	}
 }

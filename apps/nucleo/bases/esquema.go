@@ -37,7 +37,7 @@ func leerTodos[T any](ctx context.Context, r *Repository, kind string) ([]T, err
 // leerUno decodifica una fila viva.
 func leerUno[T any](ctx context.Context, r *Repository, kind, id string) (T, error) {
 	var v T
-	raw, err := r.core.ReadRaw(ctx, kind, id)
+	raw, err := r.leerCrudo(ctx, kind, id)
 	if err != nil {
 		return v, errorDe(dominio.ErrNoExiste)
 	}
@@ -77,7 +77,7 @@ func cambiarFila[T any](ctx context.Context, r *Repository, op, kind, id string,
 	preparada := false
 	raw, err := r.mutar(ctx, op, input, func(ctx context.Context) (string, string, string, []byte, error) {
 		preparada = true
-		existing, err := r.core.ReadRaw(ctx, kind, id)
+		existing, err := r.leerCrudo(ctx, kind, id)
 		if err != nil {
 			return "", "", "", nil, errorDe(dominio.ErrNoExiste)
 		}
@@ -133,18 +133,11 @@ func escrita[T any](raw []byte, err error) (T, error) {
 
 // camposDeTabla son los campos vivos de una tabla, por su posición.
 func (r *Repository) camposDeTabla(ctx context.Context, tabla string) ([]api.BasesField, error) {
-	todos, err := leerTodos[api.BasesField](ctx, r, "field")
+	f, err := r.leida(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []api.BasesField
-	for _, f := range todos {
-		if f.TableID == tabla {
-			out = append(out, f)
-		}
-	}
-	ordenarCampos(out)
-	return out, nil
+	return f.camposDe(tabla), nil
 }
 
 func ordenarCampos(fs []api.BasesField) {
@@ -156,18 +149,10 @@ func ordenarCampos(fs []api.BasesField) {
 	})
 }
 
-// porTabla agrupa los campos vivos por tabla.
+// porTabla agrupa los campos vivos por tabla. Es lo guardado (foto.go): no se modifica.
 func (r *Repository) porTabla(ctx context.Context) (map[string][]dominio.Campo, error) {
-	todos, err := leerTodos[api.BasesField](ctx, r, "field")
-	if err != nil {
-		return nil, err
-	}
-	ordenarCampos(todos)
-	out := map[string][]dominio.Campo{}
-	for _, f := range todos {
-		out[f.TableID] = append(out[f.TableID], campoDe(f))
-	}
-	return out, nil
+	m, err := r.mundo(ctx)
+	return m.campos, err
 }
 
 func (r *Repository) CreateTable(ctx context.Context, base, nombre string) (api.BasesTable, error) {

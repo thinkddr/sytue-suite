@@ -70,11 +70,11 @@ const REGLAS: Regla[] = [
   },
   {
     marcador: 'function getApiSession',
-    usa: "`crearBffDeApp(import.meta.env)` de '@sytue/auth/server'",
-    excepciones: {
-      'apps/portal/src/lib/auth.ts':
-        'el Portal monta su BFF con opciones propias; su guard no es el de la suite',
-    },
+    usa: "`crearBffDeApp(import.meta.env)` de '@sytue/auth/server', o `sesionApi(bff)` si la app monta su BFF con opciones propias",
+    // Sin excepciones desde el 2026-12-14. El Portal tenía una porque monta su BFF con
+    // opciones propias, pero su getter era el de la suite copiado: ahora es
+    // `sesionApi(bff)` sobre ese BFF.
+    excepciones: {},
   },
   {
     marcador: 'function pickRequest',

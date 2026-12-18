@@ -14,7 +14,6 @@ import {
 } from './custody.js';
 import { fromBase64, passwordKDF, toBase64Url, type RecoveryWrapper } from './recovery-wrap.js';
 import {
-  bridgeHandoffKey,
   forgetLegacyMaterial,
   unwrapInBridge,
   wrapInBridge,
@@ -229,17 +228,9 @@ export class BrowserKeyCustody implements MatrixKeyCustody {
     }
   }
 
-  /**
-   * The app's own login (`/auth/login`) with `unlock=1`: its BFF asks Sytue ID for a
-   * fresh sign-in (`prompt=login`), which leaves the unlock key in this browser.
-   */
-  signInURL(returnTo: string, older: string): string {
-    const params = new URLSearchParams({ unlock: '1', returnTo });
-    if (older) params.set('legacy', older);
-    // The bridge's one-time key: the relay seals the unlock key for it (unlock-bridge.ts).
-    const key = bridgeHandoffKey();
-    if (key) params.set('key', key);
-    return `${this.options.base.replace(/\/$/, '')}/auth/login?${params.toString()}`;
+  /** The app's base path (`/rooms`), where the gate sends the person to sign in again. */
+  get base(): string {
+    return this.options.base;
   }
 }
 

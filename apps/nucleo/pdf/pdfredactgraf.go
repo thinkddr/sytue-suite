@@ -40,8 +40,9 @@ const (
 
 // estadoGrafico es lo que `q`/`Q` salvan y restauran y a la censura le importa.
 type estadoGrafico struct {
-	ctm matrizPDF
-	lw  float64
+	ctm     matrizPDF
+	lw      float64
+	recorte cajaPDF
 }
 
 type ptPDF struct{ x, y float64 }
@@ -722,39 +723,4 @@ func (c *censor) grosorDeEstado(pila []pdfObj) {
 	case int64:
 		c.lw = math.Abs(float64(lw))
 	}
-}
-
-// comprobarDegradado se niega a seguir ante un degradado que pueda llevar datos.
-//
-// Los axiales y radiales (tipos 2 y 3) son una función de color sobre una recta o
-// un círculo: no pueden esconder una imagen ni un texto. Las mallas (4 a 7) y los
-// basados en función (1) sí: son datos de vértice o una función arbitraria, y
-// `sh` pinta toda la región de recorte vigente, de extensión desconocida.
-func (c *censor) comprobarDegradado(nombre pdfName) error {
-	catalogo, _ := c.doc.resolver(c.recursos["Shading"]).(pdfDict)
-	var d pdfDict
-	switch v := c.doc.resolver(catalogo[nombre]).(type) {
-	case pdfDict:
-		d = v
-	case *pdfStream:
-		d = v.Dict
-	}
-	if d == nil {
-		return nil
-	}
-	tipo, _ := comoEntero(c.doc.resolver(d["ShadingType"]))
-	if tipo == 2 || tipo == 3 {
-		return nil
-	}
-	if bb, ok := c.doc.resolver(d["BBox"]).(pdfArray); ok && len(bb) >= 4 {
-		var v [4]float64
-		for i := 0; i < 4; i++ {
-			v[i] = comoReal(c.doc.resolver(bb[i]))
-		}
-		if !cajaDeRectangulo(c.ctm, v[0], v[1], v[2], v[3]).tocaAlguna(c.zonas) {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: la página dibuja un degradado de malla o de función (/%s) cuya "+
-		"extensión no se puede acotar a la zona", ErrRedaccionNoGarantizada, nombre)
 }

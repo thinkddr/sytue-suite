@@ -110,6 +110,77 @@ describe('rutaBovedaPq', () => {
     ]);
   });
 
+  // D17: vaciar el Drive soltando la fuente va en `PUT keys` con `release`, y sigue
+  // atado a la sesión comprobada como el POST de soltar al que sustituye. Sin la
+  // cabecera de sesión, ni llega al servicio; con ella, el cuerpo pasa tal cual.
+  //
+  // VISTO EN ROJO (2026-12-13) sin mirar el cuerpo: «Expected: 409 Received: 200»; y
+  // mirando solo `release` en minúsculas, lo mismo con `RELEASE`.
+  test('PUT keys con `release` exige la sesión comprobada; sin `release`, como siempre', async () => {
+    const llegaron: string[] = [];
+    const guardias: string[] = [];
+    const handler = rutaBovedaPq({
+      bff: {
+        getSession: async () => session as never,
+        sessionGuard: async () => {
+          guardias.push('guard');
+          return null;
+        },
+      } as unknown as Bff,
+      env,
+      product: 'drive',
+      fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        llegaron.push(new TextDecoder().decode(init?.body as Uint8Array));
+        return Response.json({ vault_id: '!pqv_AAAAAAAAAAAAAAAAAAAAAAAAAA', keys: [] });
+      }) as unknown as typeof fetch,
+    });
+    const scopeHeader = encodeStorageScopeHeader({
+      tenant: 'acme',
+      subject: 'sub-alice',
+      product: 'drive',
+    });
+    const put = async (cuerpo: string, generation?: string) => {
+      const req = new Request('https://drive.sytue.eu/api/pq-vault/keys', {
+        method: 'PUT',
+        headers: {
+          [storageScopeHeader]: scopeHeader,
+          'content-type': 'application/json',
+          'content-length': String(new TextEncoder().encode(cuerpo).byteLength),
+          ...(generation ? { 'X-Sytue-Session-Generation': generation } : {}),
+        },
+        body: cuerpo,
+      });
+      return handler({
+        request: req,
+        url: new URL(req.url),
+        params: { ruta: 'keys' },
+        cookies: {} as never,
+      } as never);
+    };
+    const release = JSON.stringify({
+      reset: true,
+      expect: { vault_id: '!pqv_A', version: 3 },
+      release: { epoch: '0d3f5a1e-6b2c-4c1d-9e8f-7a6b5c4d3e2f', discard_private_writes: true },
+    });
+    for (const cuerpo of [release, release.replace('"release"', '"RELEASE"')]) {
+      const res = await put(cuerpo);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'private_storage_session_required' });
+    }
+    expect(llegaron).toEqual([]);
+
+    const generation = 'a'.repeat(64);
+    expect((await put(release, generation)).status).toBe(200);
+    expect(llegaron).toEqual([release]);
+    // La sesión se comprueba al entrar, tras leer el cuerpo y tras el servicio; la
+    // cabecera se queda en el BFF.
+    expect(guardias).toEqual(['guard', 'guard', 'guard']);
+
+    const plain = JSON.stringify({ reset: true, expect: { vault_id: '!pqv_A', version: 3 } });
+    expect((await put(plain)).status).toBe(200);
+    expect(llegaron).toEqual([release, plain]);
+  });
+
   // Astro descodifica la ruta con `decodeURI`, que no toca `%24`: un cliente que pide
   // `records/%24pqe_…` llega con el `%24` en `params.ruta`. Antes eso era un 404 y Drive
   // se quedaba en `prepare/record.invalid` al releer lo que acababa de publicar.

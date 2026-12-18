@@ -120,6 +120,10 @@ type OpcionesFirma struct {
 	// Es una función y no una URL para que este paquete no tenga que saber de HTTP:
 	// quien firma decide de dónde sale el sello y con qué plazo.
 	Sello pedirSelloFn
+
+	// selloDeDocumento hace del hueco un sello de tiempo de DOCUMENTO
+	// (/DocTimeStamp, /SubFilter /ETSI.RFC3161) en vez de una firma: ver pdfltv.go.
+	selloDeDocumento bool
 }
 
 var (
@@ -193,11 +197,10 @@ func huecoReescrito(doc *PDFDoc, opts OpcionesFirma) (conHueco, error) {
 	// el final del hueco hasta el final del fichero. El hueco queda fuera porque
 	// es donde va a caer la propia firma.
 	//
-	// Se escribe en el de ESTA firma —el último antes del hueco—, no en el primero
+	// Se escribe en el de ESTA firma, el que lleva el relleno, no en el primero
 	// del fichero: si el documento ya traía firmas, sus diccionarios viajan con
 	// el suyo delante y se pisaba aquel («el /ByteRange real no cabe»).
-	desde := max(bytes.LastIndex(sinFirmar[:inicio], []byte("/ByteRange [")), 0)
-	if err := escribirByteRange(sinFirmar[desde:], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
+	if err := escribirByteRangeDeRelleno(sinFirmar[:inicio], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
 		return conHueco{}, err
 	}
 	return conHueco{datos: sinFirmar, inicio: inicio, fin: fin}, nil
@@ -239,25 +242,9 @@ func cargarIdentidadDe(opts OpcionesFirma) ([]*x509.Certificate, crypto.Signer, 
 }
 
 func cargarIdentidad(certPEM, clavePEM []byte) ([]*x509.Certificate, crypto.Signer, error) {
-	var cadena []*x509.Certificate
-	resto := certPEM
-	for {
-		bloque, siguiente := pem.Decode(resto)
-		if bloque == nil {
-			break
-		}
-		resto = siguiente
-		if bloque.Type != "CERTIFICATE" {
-			continue
-		}
-		c, err := x509.ParseCertificate(bloque.Bytes)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %w", ErrCertificadoNoUsable, err)
-		}
-		cadena = append(cadena, c)
-	}
-	if len(cadena) == 0 {
-		return nil, nil, fmt.Errorf("%w: no hay ningún bloque CERTIFICATE", ErrCertificadoNoUsable)
+	cadena, err := certificadosPEM(certPEM)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	bloque, _ := pem.Decode(clavePEM)
@@ -275,6 +262,32 @@ func cargarIdentidad(certPEM, clavePEM []byte) ([]*x509.Certificate, crypto.Sign
 		return nil, nil, fmt.Errorf("%w: la clave no es la del certificado", ErrCertificadoNoUsable)
 	}
 	return cadena, clave, nil
+}
+
+// certificadosPEM son los bloques CERTIFICATE de un PEM, en su orden: la cadena de
+// quien firma o los destinatarios de un documento protegido con certificado.
+func certificadosPEM(certPEM []byte) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	resto := certPEM
+	for {
+		bloque, siguiente := pem.Decode(resto)
+		if bloque == nil {
+			break
+		}
+		resto = siguiente
+		if bloque.Type != "CERTIFICATE" {
+			continue
+		}
+		c, err := x509.ParseCertificate(bloque.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrCertificadoNoUsable, err)
+		}
+		certs = append(certs, c)
+	}
+	if len(certs) == 0 {
+		return nil, fmt.Errorf("%w: no hay ningún bloque CERTIFICATE", ErrCertificadoNoUsable)
+	}
+	return certs, nil
 }
 
 // parsearClave prueba los tres formatos en que llega una clave privada. Se
@@ -378,6 +391,16 @@ func (e *PDFEnsamblador) aparienciaDeFirma(opts OpcionesFirma) int {
 // dictDeFirma es el diccionario /Sig con el hueco y el /ByteRange de relleno.
 // El hueco se rellena DESPUÉS, cuando ya se sabe dónde cayó en el fichero.
 func dictDeFirma(opts OpcionesFirma) pdfDict {
+	if opts.selloDeDocumento {
+		// Sin nombre, motivo ni fecha declarada: el sello los dice él mismo.
+		return pdfDict{
+			"Type":      pdfName("DocTimeStamp"),
+			"Filter":    pdfName("Adobe.PPKLite"),
+			"SubFilter": pdfName("ETSI.RFC3161"),
+			"ByteRange": pdfArray{int64(0), int64(marcaByteRange), int64(marcaByteRange), int64(marcaByteRange)},
+			"Contents":  pdfString(make([]byte, tamanoHuecoFirma)),
+		}
+	}
 	d := dictDeFirmaBase(opts)
 	if opts.Bloquear {
 		// /P 1: no se admite NINGÚN cambio posterior. Los otros valores del
@@ -480,7 +503,7 @@ const subFiltroPAdES = "ETSI.CAdES.detached"
 
 // localizarHueco encuentra la cadena hexadecimal reservada para la firma.
 func localizarHueco(datos []byte) (int, int, error) {
-	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) {
+	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) && !bytes.Contains(datos, []byte("/SubFilter /ETSI.RFC3161")) {
 		return 0, 0, fmt.Errorf("pdf: no se encontró el diccionario de firma")
 	}
 	i := bytes.Index(datos, marcaHueco)
@@ -493,6 +516,28 @@ func localizarHueco(datos []byte) (int, int, error) {
 		return 0, 0, fmt.Errorf("pdf: el hueco /Contents no está cerrado")
 	}
 	return inicio, inicio + relFin + 1, nil
+}
+
+// escribirByteRangeDeRelleno escribe el /ByteRange en el ÚLTIMO de datos que
+// lleva el relleno de dictDeFirma, el de la firma que se está haciendo. El
+// primero que aparezca no vale: el catálogo copiado en un anexo incremental
+// puede traer en línea el de otra firma —/Perms /UR3, los derechos de uso de un
+// formulario de Adobe—, y escribir ahí rompía esa firma o, si no cabía, la
+// nuestra («el /ByteRange real no cabe en el reservado», issue6127.pdf de pdf.js).
+func escribirByteRangeDeRelleno(datos []byte, rango [4]int) error {
+	relleno := fmt.Sprintf("0 %d %d %d", marcaByteRange, marcaByteRange, marcaByteRange)
+	for fin := len(datos); ; {
+		marca := bytes.LastIndex(datos[:fin], []byte("/ByteRange ["))
+		if marca < 0 {
+			return fmt.Errorf("pdf: no se encontró el /ByteRange de la firma")
+		}
+		inicio := marca + len("/ByteRange [")
+		if cierre := bytes.IndexByte(datos[inicio:], ']'); cierre >= 0 &&
+			string(bytes.TrimSpace(datos[inicio:inicio+cierre])) == relleno {
+			return escribirByteRange(datos[marca:], rango)
+		}
+		fin = marca
+	}
 }
 
 // escribirByteRange sustituye los valores de relleno por los reales SIN cambiar

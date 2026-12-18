@@ -1,0 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Cada guardián vuelve a rechazar todo DELETE y se quitan las políticas, el
+-- disparador de la admisión y las funciones de la purga de la entrada. No se pierde
+-- ninguna fila: solo se cierra la puerta.
+-- sytue:private-ingress-purge-down-v1

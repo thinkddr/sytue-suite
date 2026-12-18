@@ -17,6 +17,7 @@
  * desde el navegador (mismo trato que /api/batch y /api/labels).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailDelete } from '../../lib/mailrest.js';
 
@@ -35,7 +36,7 @@ const MAX_IDS = 100;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { ids?: unknown };
   const ids = (Array.isArray(body.ids) ? body.ids : []).filter(
@@ -52,7 +53,11 @@ export const POST: APIRoute = async (ctx) => {
       );
       // El 404 se cuenta como hecho: el mensaje ya no está, que es lo que se pedía.
       if (res.ok || res.status === 404) deleted += 1;
-      else if (res.status === 401 || res.status === 403) return json({ error: 'forbidden' }, 403);
+      // Un 401 del servicio es el token rechazado (revocado aunque la cookie siga viva):
+      // una sesión caída, con el 401 de la suite (D25). El 403 es una falta de permiso.
+      // Antes los dos eran `forbidden` con 403, y la sesión caída no se leía como tal.
+      else if (res.status === 401) return respuestaSinSesion();
+      else if (res.status === 403) return json({ error: 'forbidden' }, 403);
     }
   } catch {
     return json({ error: 'mail_error' }, 502);

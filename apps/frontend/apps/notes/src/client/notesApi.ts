@@ -7,7 +7,7 @@
  * devuelven estos endpoints ya pasó por la autorización del servicio Go.
  */
 import { withBase } from '@sytue/ui';
-import { noteWritePath } from '@sytue/api-clients';
+import { codigoDeError, noteWritePath } from '@sytue/api-clients';
 import { validateImportBeforeUpload } from './onexGuard.js';
 import { cargarHtml } from './html.js';
 import type {
@@ -82,8 +82,11 @@ async function pedir<T>(path: string, init?: RequestInit): Promise<T> {
     cargarHtml(),
   ]);
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new NotesApiError(res.status, body.error ?? 'error');
+    // Con `codigoDeError`: el BFF contesta sus errores propios con el código como texto
+    // (`{ error: 'notebook_owner_only' }`) y la sesión caída con el sobre de httpx
+    // (`respuestaSinSesion`), y leer `error` como texto daba ahí un objeto.
+    const body: unknown = await res.json().catch(() => ({}));
+    throw new NotesApiError(res.status, codigoDeError(body) ?? 'error');
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

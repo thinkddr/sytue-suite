@@ -20,14 +20,20 @@ import (
 )
 
 // TestLoQueSeEscribeEnUnDocumentoAjenoAvisaASuPropietario (ADR 0078): una escritura en
-// `/documents/{id}` suma a la señal de cambios al propietario y a las personas con
-// permiso (no a un grupo), y solo dentro de una escritura con señal. VISTO EN ROJO sin el
-// idr.Use(h.conQuienesVen).
+// `/documents/{id}` suma a la señal de cambios al propietario, a las personas con
+// permiso y, por el Hub (2026-12-05), al rol de un permiso de grupo y a toda la
+// organización (por `org/<tenant>` o por `tenant`, una sola vez); un permiso `tenant` de
+// otra organización, a nadie. Y solo dentro de una escritura con señal. VISTO EN ROJO
+// sin el idr.Use(h.conQuienesVen), y con la regla de antes (solo personas): salieron
+// solo ana y bea.
 func TestLoQueSeEscribeEnUnDocumentoAjenoAvisaASuPropietario(t *testing.T) {
-	fs := &fakeStore{doc: &domain.Document{ID: "d1", Kind: domain.KindDocument, OwnerSub: "ana"}}
+	fs := &fakeStore{doc: &domain.Document{ID: "d1", Tenant: "acme", Kind: domain.KindDocument, OwnerSub: "ana"}}
 	fs.perms = []domain.Permission{
 		{PrincipalKind: domain.PrincipalUser, PrincipalID: "bea", Role: domain.RoleEditor},
 		{PrincipalKind: domain.PrincipalGroup, PrincipalID: "ventas", Role: domain.RoleViewer},
+		{PrincipalKind: domain.PrincipalGroup, PrincipalID: "org/acme", Role: domain.RoleViewer},
+		{PrincipalKind: domain.PrincipalTenant, PrincipalID: "acme", Role: domain.RoleViewer},
+		{PrincipalKind: domain.PrincipalTenant, PrincipalID: "globex", Role: domain.RoleViewer},
 	}
 	h := newHandler(fs)
 	llega := false
@@ -35,12 +41,37 @@ func TestLoQueSeEscribeEnUnDocumentoAjenoAvisaASuPropietario(t *testing.T) {
 	r := req(t, http.MethodPatch, "/v1/documents/d1", ownerClaims(), map[string]string{"id": "d1"}, "")
 	ctx, avisados := hubnotify.EscrituraDePrueba(r.Context())
 	h.conQuienesVen(siguiente).ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
-	if got := avisados(); !llega || !slices.Equal(got, []string{"ana", "bea"}) {
-		t.Fatalf("la escritura avisa a %v (llega %v); quiero a ana y bea", got, llega)
+	if got := avisados(); !llega || !slices.Equal(got, []string{"ana", "bea", "rol:ventas", "organizacion:*"}) {
+		t.Fatalf("la escritura avisa a %v (llega %v); quiero a ana, bea, el rol ventas y toda la organización", got, llega)
 	}
 	// Y la ruta lo lleva puesto, tras pasar a la organización anfitriona.
 	if !regexpRuta(t, "idr.Use(h.enAnfitrion)", "idr.Use(h.conQuienesVen)") {
 		t.Fatal("/documents/{id} no suma a quienes ven el documento después de enAnfitrion")
+	}
+}
+
+// TestCompartirAvisaAQuienLoRecibe: conceder un permiso suma a la señal a quien lo
+// recibe —la persona, el rol de un grupo o toda la organización—, porque conQuienesVen
+// leyó la ACL antes de la concesión.
+//
+// VISTO EN ROJO (2026-12-05) sin el AvisarTambien de upsertPermission: no se avisó a
+// nadie.
+func TestCompartirAvisaAQuienLoRecibe(t *testing.T) {
+	for cuerpo, quiero := range map[string]string{
+		`{"principal_kind":"user","principal_id":"u2","role":"editor"}`:      "u2",
+		`{"principal_kind":"group","principal_id":"ventas","role":"viewer"}`: "rol:ventas",
+		`{"principal_kind":"tenant","principal_id":"acme","role":"viewer"}`:  "organizacion:*",
+	} {
+		doc := ownedDoc()
+		doc.Tenant = "acme"
+		h := newHandler(&fakeStore{doc: doc})
+		r := req(t, http.MethodPut, "/v1/documents/d1/permissions", ownerClaims(), map[string]string{"id": "d1"}, cuerpo)
+		ctx, avisados := hubnotify.EscrituraDePrueba(r.Context())
+		rec := httptest.NewRecorder()
+		h.upsertPermission(rec, r.WithContext(ctx))
+		if got := avisados(); rec.Code != http.StatusOK || !slices.Equal(got, []string{quiero}) {
+			t.Errorf("%s: HTTP %d, avisa a %v; quiero a %s", cuerpo, rec.Code, got, quiero)
+		}
 	}
 }
 

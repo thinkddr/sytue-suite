@@ -58,6 +58,9 @@ type verifiedCache struct {
 	// llamada. Depende solo de los metadatos, que se comparan, así que vale en cualquier
 	// generación.
 	headers map[storage.Reference]verifiedHeader
+	// fresh son las referencias anotadas en entries o headers desde el último keep
+	// (keepAmong).
+	fresh map[storage.Reference]struct{}
 }
 
 // verifiedEntry es lo que readJSON miró del índice de una revisión que comprobó.
@@ -141,6 +144,15 @@ func (c *verifiedCache) mark(version storage.ObjectVersion, generation uint64) {
 	}
 	c.renewLocked(generation)
 	c.entries[version.Reference] = verifiedEntry{object: version.ObjectID, metadata: slices.Clone(version.Commit.Metadata), content: *version.Commit.Content}
+	c.freshLocked(version.Reference)
+}
+
+// freshLocked anota que ref se ha anotado desde el último keep. Con c.mu.
+func (c *verifiedCache) freshLocked(ref storage.Reference) {
+	if c.fresh == nil {
+		c.fresh = map[storage.Reference]struct{}{}
+	}
+	c.fresh[ref] = struct{}{}
 }
 
 // readVerifiedJSON lee el contenido de una revisión ya comprobada: el mismo registro del
@@ -187,6 +199,7 @@ func (c *verifiedCache) putHeader(version storage.ObjectVersion, kind, entity st
 		return
 	}
 	c.headers[version.Reference] = verifiedHeader{object: version.ObjectID, metadata: slices.Clone(version.Commit.Metadata), kind: kind, entity: entity}
+	c.freshLocked(version.Reference)
 }
 
 // keep suelta lo que ya no es de ninguna cabeza de heads.
@@ -206,6 +219,37 @@ func (c *verifiedCache) keep(heads map[string][]storage.ObjectVersion) {
 			delete(c.headers, ref)
 		}
 	}
+	c.fresh = nil
+}
+
+// keepAmong es keep cuando solo han cambiado las cabezas de objects (un refresco
+// extendido). Lo que sobrevivió al último keep era cabeza entonces, y las de los demás
+// objetos siguen siendo las mismas: basta mirar lo de objects y lo anotado desde
+// entonces, sin recorrer las cabezas de todos. MEDIDO el 2026-12-05: keep era 1,6 ms de
+// cada escritura con 5.000 notas.
+func (c *verifiedCache) keepAmong(heads map[string][]storage.ObjectVersion, objects []string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stale := func(ref storage.Reference, object string) bool {
+		if _, fresh := c.fresh[ref]; !fresh && !slices.Contains(objects, object) {
+			return false
+		}
+		return !slices.ContainsFunc(heads[object], func(v storage.ObjectVersion) bool { return v.Reference == ref })
+	}
+	for ref, e := range c.entries {
+		if stale(ref, e.object) {
+			delete(c.entries, ref)
+		}
+	}
+	for ref, h := range c.headers {
+		if stale(ref, h.object) {
+			delete(c.headers, ref)
+		}
+	}
+	c.fresh = nil
 }
 
 // close olvida lo comprobado y no anota más.
@@ -215,5 +259,5 @@ func (c *verifiedCache) close() {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.entries, c.headers = nil, nil
+	c.entries, c.headers, c.fresh = nil, nil, nil
 }

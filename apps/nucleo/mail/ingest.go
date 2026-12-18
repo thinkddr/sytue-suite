@@ -100,7 +100,22 @@ func (r *Repository) StoreMessage(parent context.Context, operation string, enve
 	envelope = bytes.Clone(envelope)
 	defer clear(envelope)
 	return r.run(parent, true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
-		return r.storeMessage(ctx, snapshot, operation, message, envelope, source, size)
+		// Lo importado va a la carpeta que pidió, no al buzón de sistema que el
+		// servidor puso de red (import_folder.go).
+		placed, snapshot, err := r.placeImport(ctx, snapshot, operation, message.ID, envelope)
+		if err != nil {
+			return err
+		}
+		if placed == nil {
+			return r.storeMessage(ctx, snapshot, operation, message, envelope, source, size)
+		}
+		defer clear(placed)
+		var probe importProbe
+		if json.Unmarshal(placed, &probe) != nil {
+			return ErrRecord
+		}
+		message.MailboxID = probe.MailboxID
+		return r.storeMessage(ctx, snapshot, operation, message, placed, source, size)
 	})
 }
 

@@ -1,0 +1,15 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- LA PURGA DE LA ORGANIZACIÓN BORRA LA ENTRADA PRIVADA DE AVISOS (tanda 8).
+--
+-- Las nueve tablas private_ingress_* (0014, ligadas al ámbito en la 0017 y con lo
+-- muerto declarado en la 0020) solo las veía su dueño, y su guardián rechaza todo
+-- DELETE. La purga del tenant (pg.PurgarTenant) las recorría con la fusión apagada,
+-- contaba cero y daba la base por vacía: los planes de clave, los aparatos, los
+-- recibos y el rastro de cada traspaso sobrevivían a la organización borrada.
+--
+-- La pieza compartida (platform/pkg/pg/private_ingress_purge_v1.sql) deja verlas y
+-- borrarlas a quien arma su llave —PurgarTenant, para todo el tenant— y a nadie
+-- más, y solo con el tenant abierto en la admisión de ámbito. Lo que quede bajo el
+-- nombre retirado del origen de una fusión sigue retenido con su motivo
+-- («private_ingress_purge_scope_not_open»): es decisión del dueño, no de la purga.
+-- sytue:private-ingress-purge-v1

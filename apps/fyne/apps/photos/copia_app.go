@@ -160,10 +160,13 @@ func (a *App) finRondaCopia(cuenta string, p ProgresoCopia, err error) {
 }
 
 // DriveCifradoAbierto es el Drive de la bóveda recién abierto en esta app (lo llama
-// quien la monta, en el hilo de la interfaz). La copia que esperaba por él sigue ya, sin
-// esperar a la ronda siguiente —también la que dejó esperando la copia con la app
-// cerrada—, y la galería cifrada que estaba cerrada se lee.
+// quien la monta, en el hilo de la interfaz). Lo que esperaba a que abriera sigue
+// ([App.abrirDriveCifrado]: la galería cifrada que se está abriendo, «Añadir fotos» y
+// la ronda de la copia en marcha); la copia que se paró por él sigue ya, sin esperar a la
+// ronda siguiente —también la que dejó esperando la copia con la app cerrada—, y la
+// galería cifrada que se quedó cerrada (sin pedirlo, o sin abrir a tiempo) se lee.
 func (a *App) DriveCifradoAbierto() {
+	a.aperturaCif.abierto()
 	if a.CopiaActiva() && a.identidad != "" &&
 		(errors.Is(a.cop.fallo, ErrDriveCifradoCerrado) || a.Copia.EsperandoBoveda(a.identidad)) {
 		a.cop.fallo = nil
@@ -348,12 +351,14 @@ func nuevoDestinoDrive(drive *api.Drive, fotos *api.Photos) *destinoDrive {
 // destinoSubida es a dónde suben «Añadir fotos» y la copia: el Drive de siempre o,
 // si el del servidor ya no admite escrituras, el privado ([App.DriveDeSubida]). Se
 // pregunta en cada subida: la persona puede pasar su Drive a la bóveda con la
-// galería abierta.
+// galería abierta. Si el privado se está abriendo, se espera a que abra y se sube
+// ([App.abrirDriveCifrado]): nadie tiene que desbloquearlo antes a mano. Solo si no abre
+// a tiempo, [ErrDriveCifradoCerrado] (y el aviso de desbloquearlo arriba).
 func (a *App) destinoSubida(vida context.Context) (*destinoDrive, error) {
 	if a.DriveDeSubida == nil || (a.cli != nil && a.cli.CanImportPrivatePhotos()) {
 		return nuevoDestinoDrive(a.Drive, a.cli), nil
 	}
-	drive, err := a.DriveDeSubida(vida)
+	drive, err := a.abrirDriveCifrado(vida, a.DriveDeSubida, nil)
 	if err != nil {
 		return nil, err
 	}

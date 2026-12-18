@@ -87,6 +87,8 @@ type Lienzo struct {
 	// AlPlegarLista pliega el elemento de lista i de una nota (plegar.go) y Previa da la
 	// ficha de un enlace a otra nota (previa.go).
 	AlPlegarLista  func(Nota, int)
+	AlMarcarTarea  func(Nota, int, bool)
+	AlCambiarAlto  func()
 	Previa         func(href string, listo func()) (VistaPrevia, bool)
 	portal         *portal
 	AlMenuNota     func(Nota, fyne.CanvasObject)
@@ -118,6 +120,9 @@ type Lienzo struct {
 	// su prosa ya maquetada y sus medidas, en vez de rehacerse.
 	vivas   map[string]*Tarjeta
 	previas map[string]*Tarjeta
+	// reenfoque es la tarjeta del repintado anterior que tenía el foco y la que la
+	// sustituye en este, para pasárselo (devolverFoco).
+	reenfoque [2]*Tarjeta
 	// libre es el contenedor del lienzo libre del último repintado (nil en las demás
 	// vistas). Su orden es el de dibujo: la tarjeta de más atrás es la que se ve encima
 	// (y `alFrente` lleva ahí la que se arrastra). Ver tarjetasDeArribaAbajo.
@@ -140,6 +145,14 @@ type Lienzo struct {
 	AlSoltarEnDia   func(Nota, fyne.Position)
 	AlDescargar     func(Adjunto)
 	AlQuitarAdjunto func(Nota, Adjunto)
+}
+
+// pagina es el desplazador del lienzo, o nil si no lo tiene.
+func (l *Lienzo) pagina() fyne.Scrollable {
+	if l.desplazador == nil {
+		return nil
+	}
+	return l.desplazador
 }
 
 // NuevoLienzo crea el lienzo vacío.
@@ -331,7 +344,7 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 			marca := canvas.NewRectangle(color.Transparent)
 			marca.StrokeWidth, marca.StrokeColor, marca.CornerRadius = tema.AnilloFoco, tema.Color("primary", v), tema.RadioMD
 			marca.Hide()
-			cols[i] = container.NewStack(columna, marca)
+			cols[i] = container.New(pilaColumna{}, columna, marca)
 			l.columnas = append(l.columnas, cols[i])
 			l.marcasColumnas = append(l.marcasColumnas, marca)
 		}
@@ -345,6 +358,11 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 		// (`.notes-sheet`): se estira hasta abajo y, si es más larga, crece con el
 		// desplazador (`min-h-full grid-rows-[minmax(min-content,1fr)]`).
 		if len(tarjetas) == 1 {
+			// «Ancho de lectura» (`.notes-sheet--lectura`): la hoja se estrecha a la
+			// columna de lectura y se centra; sigue estirándose hasta abajo.
+			if anchoLectura(notas[0].Datos) {
+				return container.New(&acotado{ancho: AnchoHojaLectura}, tarjetas[0])
+			}
 			return tarjetas[0]
 		}
 		return container.New(columnaTarjetas{}, objetosDe(tarjetas)...)
@@ -506,6 +524,9 @@ func (l *Lienzo) tarjetaEn(n Nota, v tema.Variante) (*Tarjeta, bool) {
 // avisos capturan la nota, y eso la copia al montón: así solo se copia al hacerla.
 func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Tarjeta {
 	t := NuevaTarjeta(l.tr, n)
+	if prev := l.previas[n.ID]; prev != nil && prev.enfocado {
+		l.reenfoque = [2]*Tarjeta{prev, t}
+	}
 	t.nota, t.clave, t.reutilizable = n, clave, reutilizable
 	t.insercion = 0
 	t.Diario = l.filas()
@@ -537,8 +558,12 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 		t.AlEditar = func() { l.AlEditar(n) }
 	}
 	t.AlEnlace = l.AlEnlace
-	t.Previa, t.portal = l.Previa, l.portal
+	t.Previa, t.portal, t.pagina = l.Previa, l.portal, l.pagina
 	t.AlPlegar = func(i int) { llamar2(l.AlPlegarLista, n, i) }
+	if l.AlMarcarTarea != nil {
+		t.AlMarcarTarea = func(bloque int, marcada bool) { l.AlMarcarTarea(n, bloque, marcada) }
+	}
+	t.AlCambiarAlto = l.AlCambiarAlto
 	t.AlDescargar, t.Imagen, t.Documento = l.AlDescargar, l.Imagen, l.Documento
 	t.ImagenAdjunta, t.SinBajar = l.ImagenAdjunta, l.SinBajar
 	// Cargarla es guardar un adjunto: no en un cuaderno de solo lectura ni cerrado. (La
@@ -597,6 +622,21 @@ func (l *Lienzo) claveDe(n Nota, v tema.Variante) (claveTarjeta, bool) {
 	}
 	_, conRecordatorio := l.Recordatorios[n.ID]
 	return c, n.ID != l.Editando && n.ID != l.Renombrando && !conRecordatorio
+}
+
+// devolverFoco pasa el foco de la tarjeta que lo tenía a la que la sustituye en este
+// repintado. Enfocar una tarjeta la elige, elegirla le cambia la clave (el anillo) y el
+// repintado la rehace: el foco se quedaba en la vieja, que ya no está en el árbol, y el
+// gestor de foco, sin encontrarla, mandaba el tabulador al principio de la ventana. Solo
+// si la vieja lo sigue teniendo: lo que haya pasado el foco a otra parte manda. La nueva
+// ya nace elegida, así que enfocarla no vuelve a elegir (Tarjeta.FocusGained).
+func (l *Lienzo) devolverFoco(c fyne.Canvas) {
+	de, a := l.reenfoque[0], l.reenfoque[1]
+	l.reenfoque = [2]*Tarjeta{}
+	if de == nil || c == nil || c.Focused() != de || l.vivas[a.nota.ID] != a {
+		return
+	}
+	ui.Enfocar(c, a)
 }
 
 // igualNota dice si dos versiones de una nota se pintan igual y escriben igual: todo

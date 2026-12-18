@@ -34,3 +34,7 @@ func avisoDeRespaldo(a fyne.App, titulo, cuerpo string) { sesion.AvisoDeRespaldo
 
 // appAbierta es [sesion.Abierta]: si la app de ese identificador contesta en su enchufe.
 func appAbierta(id string) bool { return sesion.Abierta(id) }
+
+// pendientesNotepads es [sesion.PendientesNotepads]: la parte de lo pendiente al salir
+// que es de Notepads, para no llamar «notas» a un correo en cola.
+func pendientesNotepads() int { return sesion.PendientesNotepads() }

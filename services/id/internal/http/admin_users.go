@@ -104,7 +104,8 @@ func (s *Server) handleAdminSuspendUser(w http.ResponseWriter, r *http.Request) 
 		return nil
 	})
 	if err != nil {
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		// Suspender sigue esperando a Rooms: si no confirma, no cambia nada.
+		httpx.Fail(w, r, errorDeRevocacion(err))
 		return
 	}
 	if !updated {

@@ -67,6 +67,9 @@ const (
 	AltoAsa = 2 * 0.25 * tema.Rem
 	// AltoConRango es a partir de cuánto alto un bloque enseña su franja horaria.
 	AltoConRango float32 = 34
+	// AltoConLugar es a partir de cuánto alto (una hora) un bloque enseña, en una tercera
+	// línea, el lugar del evento: el título, la franja y el lugar caben en 48 px.
+	AltoConLugar float32 = 48
 	// AltoConAsa es a partir de cuánto alto un bloque se deja redimensionar.
 	AltoConAsa float32 = 24
 	// PasoIman30 es el otro paso del conmutador de imantado.
@@ -320,6 +323,12 @@ func (c *cabeceraHoraria) CreateRenderer() fyne.WidgetRenderer {
 		}
 		r.cols = append(r.cols, col)
 		r.objetos = append(r.objetos, col.fondo, col.raya)
+		// En la semana, la cabecera de la columna abre ESE día; el día suelto no se abre
+		// a sí mismo. Va debajo del nombre y el número: su fondo es el `hover:`.
+		if p.AlAbrirDia != nil && len(c.d.dias) > 1 {
+			col.abre = nuevoAbreDia(p.rotuloAbrirDia(dia), 0, dia, p.AlAbrirDia)
+			r.objetos = append(r.objetos, col.abre)
+		}
 		r.objetos = append(r.objetos, col.semana.Objetos()...)
 		r.objetos = append(r.objetos, col.inicial.Objetos()...)
 		r.objetos = append(r.objetos, col.numero)
@@ -341,7 +350,7 @@ func (c *cabeceraHoraria) CreateRenderer() fyne.WidgetRenderer {
 		}
 		for _, t := range c.d.franja {
 			b := nuevaBarraEvento(t, resumenDe(t.Item, p.t("event.untitled", nil)),
-				resumenDe(t.Item, p.t("event.untitled", nil)), p.AlAbrirEvento)
+				conRechazo(resumenDe(t.Item, p.t("event.untitled", nil)), t.Item, p.t("guests.status.declined", nil)), p.AlAbrirEvento)
 			r.barras = append(r.barras, b)
 			r.objetos = append(r.objetos, b)
 		}
@@ -357,6 +366,7 @@ type colDia struct {
 	inicial *ui.Versal
 	numero  *canvas.Text
 	raya    *canvas.Rectangle // el `border-l`, salvo en la primera
+	abre    *abreDia          // la columna como botón que abre su día; nil en el día
 }
 
 type cabeceraHorariaRenderer struct {
@@ -392,6 +402,10 @@ func (r *cabeceraHorariaRenderer) Layout(t fyne.Size) {
 		col.raya.Hidden = i == 0
 		col.raya.Move(fyne.NewPos(x, 0))
 		col.raya.Resize(fyne.NewSize(tema.Borde, fila-tema.Borde))
+		if col.abre != nil {
+			col.abre.Move(fyne.NewPos(x, 0))
+			col.abre.Resize(fyne.NewSize(ancho, fila-tema.Borde))
+		}
 		r.colocarDia(col, x, ancho, apilar)
 	}
 	m := r.iman.MinSize()

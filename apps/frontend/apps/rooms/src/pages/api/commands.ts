@@ -14,6 +14,7 @@
  * checkOrigin de Astro rechaza DELETE tras el proxy.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -28,7 +29,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const client = chatClient({ accessToken: session.accessToken, userId: session.user.id });
   try {
     return json({ commands: await client.listCommands() });
@@ -52,7 +53,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let p: Payload;
   try {

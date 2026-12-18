@@ -8,7 +8,7 @@ import type { JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 import { Spinner } from './Spinner.js';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost';
 /** `xs` es el botón del CROMO denso (ribbon, paneles laterales), donde `sm` = 32 px es
  *  demasiado alto y por eso cada panel se hacía el suyo. 24 px es el suelo de WCAG 2.5.8:
  *  no hay ni habrá talla menor. */
@@ -62,8 +62,15 @@ const base =
   // «Exportar CSV» salía en tres líneas e «Importar CSV o facturas» en cuatro, con
   // el texto fuera del botón. Si no hay sitio, que salte la FILA, no el rótulo. La
   // excepción es `multilinea`, que cambia a la vez el alto fijo por uno mínimo.
+  //
+  // `max-w-full`: y si es UN botón el que no cabe en su caja —no hay fila que saltar—,
+  // no se sale de ella: su rótulo acaba en «…» (ver `rotulo` más abajo). En un teléfono,
+  // «Nutzungsbedingungen und Datenschutzerklärung…» en la acción de un estado vacío se
+  // salía por los DOS lados de la pantalla (va centrada) y el principio no se alcanzaba
+  // ni desplazando. No lleva `min-w-0`: en una fila que no envuelve los botones siguen
+  // sin encoger, como siempre, y una barra con desplazamiento sigue desplazando.
   // `rounded-control`: 4 px en «Marco» y «Carril», compartidos por toda la suite.
-  'inline-flex items-center justify-center whitespace-nowrap rounded-control font-semibold ' +
+  'inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-control font-semibold ' +
   'transition-colors duration-150 ease-[var(--ease-standard)] select-none ' +
   'focus-visible:outline-none ' +
   // Anillo de foco con hueco (AA): 1px del color de la superficie y 2px de anillo,
@@ -96,6 +103,15 @@ const variants: Record<ButtonVariant, string> = {
   // negro. Sobre el rojo de peligro daría 3,7:1; el blanco, 5,1:1 en los tres temas.
   danger:
     'bg-danger text-white hover:bg-[var(--sytue-danger-hover)] active:bg-[var(--sytue-danger-hover)]',
+  // El peligro SIN relleno: la acción destructiva que no debe ser lo primero que se ve
+  // —«Eliminar» en cada fila de una tabla, al pie de una hoja—. Tinta de peligro, sin
+  // caja en reposo y el velo de peligro con el puntero o apretado; el relleno rojo de
+  // `danger` se queda para la confirmación. No existía, y se escribía a mano como
+  // `variant="ghost" class="text-danger-text"`, que NO pintaba rojo: `text-primary-text`
+  // va detrás en la hoja y le ganaba, así que 22 «Eliminar» salían del color de un
+  // enlace. La otra salida era `danger` a secas: dos botones rojos macizos por fila en
+  // la tabla de Plataforma. En Fyne es el `Destructivo` de `ui.Boton`, con estos tokens.
+  'danger-ghost': 'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg',
 };
 
 /**
@@ -183,8 +199,15 @@ export function Button({
 }: ButtonProps): JSX.Element {
   const inerte = disabled || loading;
   const variasLineas = multilinea && !iconOnly;
+  // La alineación que traiga quien llama SUSTITUYE al `justify-center` de la casa. Un
+  // botón a todo el ancho con el rótulo a un lado y el galón al otro (el selector de
+  // vista de Bases) pasa `justify-between`, y no ganaba: va antes que `justify-center`
+  // en la hoja, que es quien decide entre dos utilidades de la misma propiedad.
+  // `justify-start` sí ganaba —va después—, de pura casualidad alfabética.
+  const cimiento = variasLineas ? baseMultilinea : base;
+  const alineado = typeof cls === 'string' && /(?:^|\s)justify-/.test(cls);
   const klass = cx(
-    variasLineas ? baseMultilinea : base,
+    alineado ? cimiento.replace(' justify-center', '') : cimiento,
     variants[variant],
     iconOnly ? iconSizes[size] : variasLineas ? multilineaDe(size) : sizes[size],
     // Cargando ≠ deshabilitado: el botón ocupado se atenúa menos y muestra
@@ -201,10 +224,24 @@ export function Button({
   // —así que el teclado y el lector de pantalla funcionaban— y sin nada dibujado,
   // que es justo el fallo que ninguna revisión visual detecta si nunca abre ese
   // modal. Quien no quiera texto, que no lo pase.
+  //
+  // El rótulo de TEXTO va en su propio `<span>`: `text-overflow` no actúa sobre el texto
+  // suelto de un contenedor flex, y sin él un botón más ancho que su caja no podía
+  // acabar en «…» (ver `max-w-full` en `base`). Con sitio no cambia nada: el `<span>`
+  // mide lo que su texto. Solo el texto a secas —lo que devuelve `t()`—: unos hijos con
+  // icono o con varias piezas ya traen su propia maqueta y se dejan como están. El nombre
+  // accesible sigue siendo el rótulo entero. En Fyne, `botonRenderer.rotular`.
+  const esTexto = typeof children === 'string' || typeof children === 'number';
+  const rotulo =
+    esTexto && !iconOnly && !variasLineas ? (
+      <span class="min-w-0 truncate">{children}</span>
+    ) : (
+      children
+    );
   const inner = (
     <>
       {loading ? <Spinner size={size === 'lg' ? 20 : size === 'xs' ? 12 : 16} /> : leadingIcon}
-      {children}
+      {rotulo}
       {!loading && trailingIcon}
     </>
   );

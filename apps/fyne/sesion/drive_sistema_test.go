@@ -8,9 +8,11 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/nube"
 )
@@ -159,5 +161,102 @@ func TestDriveSistemaInicioYRetiradaDeCredencialSiguenLaSesion(t *testing.T) {
 	c.seguir(ctx)
 	if !slices.Equal(inicios, []bool{true, true, false, false}) {
 		t.Fatalf("inicio del SO: %v", inicios)
+	}
+}
+
+// Sytue ID contesta app_password_reauth a crear la contraseña de aplicación de Drive
+// en el sistema cuando la sesión con la que entró la app no es de hace menos de cinco
+// minutos (D21): lo normal si reutilizó la sesión que el navegador abrió hace días.
+// Repetirlo cada vez que la app vuelve al primer plano daba el mismo 403 sin fin (y en
+// las versiones publicadas gastaba el cubo del login de la IP), y nada le decía a la
+// persona qué hacer. Ahora se queda esperando: lo dice (pideEntrar, con su aviso a la
+// interfaz) y solo repite cuando hay un inicio de sesión nuevo, o deja de esperar si
+// otra app de la suite ya montó la credencial.
+//
+// VISTO EN ROJO (2026-12-13): sin la espera, «al volver tres veces al primer plano se
+// repitió la creación 4 veces» y no se avisó a la interfaz.
+func TestDriveSistemaEsperaAVolverAEntrarSinRepetirElAlta(t *testing.T) {
+	e := estadoDriveSistema{auth.IdentitySnapshot{Subject: "ana", Organization: "acme"}, true}
+	reauth := &api.Error{Status: 403, Body: `{"error":{"code":"app_password_reauth","message":"Creating an app password needs a fresh sign-in."}}`}
+	var (
+		entradas       uint64
+		intentos       int
+		avisos         atomic.Int32
+		montadaPorOtra bool
+		respuesta      error = reauth
+	)
+	c := &controladorDriveSistema{
+		leer:       func() estadoDriveSistema { return e },
+		conectar:   func(context.Context, estadoDriveSistema) error { intentos++; return respuesta },
+		conservada: func(estadoDriveSistema) bool { return montadaPorOtra },
+		entrada:    func() uint64 { return entradas },
+		avisar:     func() { avisos.Add(1) },
+	}
+	esperar := func() {
+		t.Helper()
+		for fin := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+			c.mu.Lock()
+			libre := c.cancelar == nil
+			c.mu.Unlock()
+			if libre {
+				return
+			}
+			if time.Now().After(fin) {
+				t.Fatal("no terminó el intento")
+			}
+		}
+	}
+	// El aviso a la interfaz sale después de soltar el cerrojo: se espera a verlo.
+	avisosHasta := func(n int32) int32 {
+		for fin := time.Now().Add(5 * time.Second); avisos.Load() < n && time.Now().Before(fin); time.Sleep(time.Millisecond) {
+		}
+		return avisos.Load()
+	}
+	ctx := context.Background()
+	c.seguir(ctx)
+	esperar()
+	for range 3 { // la app vuelve al primer plano
+		c.seguir(ctx)
+		esperar()
+	}
+	if a := avisosHasta(1); intentos != 1 || !c.pideEntrar.Load() || a != 1 {
+		t.Fatalf("al volver tres veces al primer plano se repitió la creación %d veces (pide volver a entrar: %v, avisos: %d)", intentos, c.pideEntrar.Load(), a)
+	}
+
+	// La persona vuelve a entrar: se repite una vez, sale bien y el aviso se quita.
+	entradas++
+	respuesta = nil
+	c.seguir(ctx)
+	esperar()
+	if a := avisosHasta(2); intentos != 2 || c.pideEntrar.Load() || a != 2 {
+		t.Fatalf("tras volver a entrar: %d intentos, pide volver a entrar: %v, avisos: %d", intentos, c.pideEntrar.Load(), a)
+	}
+
+	// Otra vez sin identificación reciente (otra organización), y otra app de la suite
+	// vuelve a entrar y monta la credencial: esta deja de esperar sin pedir nada.
+	e.identidad.Organization = "beta"
+	respuesta = reauth
+	c.seguir(ctx)
+	esperar()
+	if intentos != 3 || !c.pideEntrar.Load() {
+		t.Fatalf("otra organización sin identificación reciente: %d intentos, pide volver a entrar: %v", intentos, c.pideEntrar.Load())
+	}
+	montadaPorOtra = true
+	c.seguir(ctx)
+	esperar()
+	if intentos != 3 || c.pideEntrar.Load() {
+		t.Fatalf("con la credencial montada por otra app: %d intentos, pide volver a entrar: %v", intentos, c.pideEntrar.Load())
+	}
+
+	// Cerrar sesión quita el aviso.
+	montadaPorOtra, respuesta = false, reauth
+	e.identidad.Organization = "gamma"
+	c.seguir(ctx)
+	esperar()
+	c.retirar = func(context.Context, estadoDriveSistema) error { return nil }
+	e = estadoDriveSistema{}
+	c.seguir(ctx)
+	if c.pideEntrar.Load() {
+		t.Fatal("sin sesión sigue pidiendo volver a entrar")
 	}
 }

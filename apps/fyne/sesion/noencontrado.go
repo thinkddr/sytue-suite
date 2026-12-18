@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -34,24 +35,31 @@ import (
 
 // AlNoEncontrar registra cómo enseña esta app su página «no encontrada». Se llama en el
 // hilo de la interfaz.
+//
+// Es de su producto: en la suite de una sección (Seccion), la de esa sección. Una
+// sección que no apunta la suya enseña la del principal —la de la barra de la suite,
+// que en un conjunto es una—, y como `alLlegar` ya la ha puesto al frente, sale sobre
+// ella.
 func (s *Suite) AlNoEncontrar(f func()) {
 	s.mu.Lock()
-	s.noEncontrado = f
+	s.receptoresLocked().noEncontrado = f
 	s.mu.Unlock()
 }
 
 // RutaPropia apunta rutas que la app atiende con su propio [Suite.AlAbrirURL] —Diapos
 // abre `/edit?id=…` del servicio— para que [Suite.AlAbrirFichero], que solo sabe de
-// aperturas de fichero, no las tome por un destino que no existe.
+// aperturas de fichero, no las tome por un destino que no existe. En la suite de una
+// sección es RutaPropiaDe de su producto.
 func (s *Suite) RutaPropia(f func(*url.URL) bool) {
 	s.mu.Lock()
-	s.propias = append(s.propias, f)
+	r := s.receptoresLocked()
+	r.propias = append(r.propias, f)
 	s.mu.Unlock()
 }
 
 func (s *Suite) esPropia(u *url.URL) bool {
 	s.mu.Lock()
-	propias := append([]func(*url.URL) bool{}, s.propias...)
+	propias := slices.Clone(s.receptoresLocked().propias)
 	s.mu.Unlock()
 	for _, f := range propias {
 		if f(u) {
@@ -62,10 +70,14 @@ func (s *Suite) esPropia(u *url.URL) bool {
 }
 
 // NoEncontrado enseña la página «no encontrada» y dice si había quién la enseñara. Sin
-// nadie apuntado (un binario sin la barra de la suite) no hace nada.
+// nadie apuntado (un binario sin la barra de la suite) no hace nada. En la suite de una
+// sección enseña la suya o, si no apuntó ninguna, la del principal.
 func (s *Suite) NoEncontrado() bool {
 	s.mu.Lock()
-	f := s.noEncontrado
+	f := s.receptoresLocked().noEncontrado
+	if f == nil {
+		f = s.principal.noEncontrado
+	}
 	s.mu.Unlock()
 	if f == nil {
 		return false

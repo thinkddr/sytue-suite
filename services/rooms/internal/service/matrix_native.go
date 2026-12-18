@@ -71,6 +71,8 @@ func (s *Service) matrixNativeActor(ctx context.Context, actor string) error {
 	if !slices.Contains(orgs, tenant.Slug) && (!personal || !tenant.Personal()) {
 		return domain.ErrForbidden
 	}
+	// El espejo, el último: ambitoDeLaBoveda (matrix_storage_authority.go) da por
+	// hecho que, si lo que falla es él, Sytue ID ya ha dicho que sí.
 	return s.pstore.MatrixActorAllowed(ctx, actor)
 }
 
@@ -115,6 +117,12 @@ func (s *Service) StartMatrixNativeForConsumer(ctx context.Context, actor, chall
 	}
 	if !version.Valid() || method != "S256" || !matrixOpaque(challenge) || storage.NativeReturnApp(product, consumer) == "" {
 		return MatrixNativeStart{}, domain.ErrInvalidInput
+	}
+	// Sin login nativo para un producto retirado: ni usuario de almacenamiento ni
+	// consentimiento. La vista previa, la aceptación y el final no se cortan: los
+	// comparten las sesiones de recurso, y un consentimiento de antes caduca solo.
+	if err := productoConMatrix(ctx, product, "login_nativo"); err != nil {
+		return MatrixNativeStart{}, err
 	}
 	if err := s.matrixNativeActor(ctx, actor); err != nil {
 		return MatrixNativeStart{}, err

@@ -30,17 +30,16 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
+    "@matrix-org/matrix-sdk-crypto-wasm": "catalog:",
     "@sytue/api-clients": "workspace:*",
     "@sytue/config": "workspace:*",
-    "another-json": "0.2.0",
     "hash-wasm": "4.12.0",
-    "lossless-json": "4.3.3",
-    "matrix-js-sdk": "45.0.0",
-    "preact": "10.29.8"
+    "lossless-json": "catalog:",
+    "matrix-js-sdk": "catalog:",
+    "preact": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

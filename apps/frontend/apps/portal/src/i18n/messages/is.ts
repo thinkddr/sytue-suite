@@ -89,6 +89,7 @@ export const is: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Tilkynningar frá {app} eftir tegund',
   'inbox.prefsKindCritical': 'Alltaf virkar: þú þarft að bregðast við þeim',
   'inbox.prefsKind.messages': 'Nýir tölvupóstar',
+  'inbox.prefsKind.heldMail': 'Póstur sem bíður flutnings í hvelfinguna',
   'inbox.prefsKind.directMessages': 'Bein skilaboð',
   'inbox.prefsKind.mentions': 'Minnst á þig',
   'inbox.prefsKind.invitations': 'Boð',
@@ -232,6 +233,9 @@ export const is: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Ekki tókst að búa til forritslykilorðið',
   'devices.oneClick.failBody':
     'Reyndu aftur eftir smástund. Þú getur líka búið til eitt undir Reikningurinn minn.',
+  'devices.reauth.body':
+    'Þetta býr til nýtt forritalykilorð, sem er aðeins hægt innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.',
+  'devices.reauth.action': 'Skrá inn aftur',
   'devices.oneClick.onceTitle': 'Afritað. Það er aðeins sýnt í þetta eina skipti',
   'devices.oneClick.onceBody':
     'Límdu það þar sem forritið biður um lykilorðið. Ef þú týnir því skaltu afturkalla það undir Reikningurinn minn og búa til nýtt.',
@@ -729,7 +733,7 @@ export const is: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kóði eða öryggislykill auk lykilorðsins heldur öðrum úti.',
   'firstSteps.recovery.title': 'Bættu við leið til að endurheimta aðganginn',
   'firstSteps.recovery.body':
-    'Annað netfang eða farsímanúmer til að komast aftur inn ef þú gleymir lykilorðinu.',
+    'Aðgangslykill eða netfang utan Sytue til að komast aftur inn ef þú gleymir lykilorðinu.',
   'firstSteps.photo.title': 'Bættu við prófílmynd',
   'firstSteps.photo.body': 'Svo samstarfsfólk þekki þig í pósti, spjalli og á fundum.',
   'firstSteps.install.title': 'Settu upp Sytue One',
@@ -753,6 +757,8 @@ export const is: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} svaraði ekki svo einhverjar niðurstöður gætu vantað. Reyndu aftur eftir smástund.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Birtist ekki hér: {sources}. Virknin er dulkóðuð á tækjunum þínum; þú sérð hana í viðkomandi forriti.',
   'search.showing': 'Sýni {count} af {total} niðurstöðum.',
   'search.loadMore': 'Hlaða inn fleiri niðurstöðum',
   'search.loadMoreFailed': 'Ekki tókst að hlaða inn fleiri niðurstöðum. Reyndu aftur.',

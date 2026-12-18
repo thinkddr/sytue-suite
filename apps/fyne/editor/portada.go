@@ -49,27 +49,40 @@ const (
 	CercaDelFinal float32 = 600
 	// PausaFiltro es el `FILTER_DEBOUNCE_MS` del filtro por título.
 	PausaFiltro = 250 * time.Millisecond
-	// EsqueletosPortada son las ocho teselas de carga, de 164 px de alto.
+	// EsqueletosPortada son las ocho teselas de carga. Miden lo que la tesela que llega
+	// (AltoEsqueletoPortada): a 164 siempre, la rejilla saltaba 22 px por fila al cargar.
 	EsqueletosPortada               = 8
-	AltoEsqueletoPortada    float32 = 164
 	AltoMinimoTarjetaEstado float32 = 280 // `min-h-[280px]` del CardBody
 )
+
+// AltoEsqueletoPortada es el de la tesela de carga: el de la tesela en fila (186, con
+// las dos líneas del título) o, en la columna única del teléfono, el de un título de
+// una línea (164). Es el `cols > 1 ? '186px' : '164px'` de `DocList.tsx`.
+func AltoEsqueletoPortada(columnas int) float32 {
+	if columnas > 1 {
+		return MedidaTesela()
+	}
+	return MedidaTeselaDe(1)
+}
 
 // Medidas del marco de la portada: `max-w-[1280px] px-6 pt-8`, la cabecera con
 // `mb-8`, «Crear nuevo» con `mb-10` y los encabezados de sección con `mb-3 gap-2`.
 var (
-	MargenPortada             = tema.Espacio(6)  // px-6 → 24
-	ArribaPortada             = tema.Espacio(8)  // pt-8 → 32
-	BajoCabecera              = tema.Espacio(8)  // mb-8 → 32
-	BajoLema                  = tema.Espacio(1)  // mt-1 → 4
-	HuecoPapelera             = tema.Espacio(3)  // gap-3 → 12, título ↔ «Papelera»
-	AnchoLema         float32 = 42 * tema.Rem    // max-w-2xl → 672
-	BajoNuevo                 = tema.Espacio(10) // mb-10 → 40
-	BajoEncabezado            = tema.Espacio(3)  // mb-3 → 12
-	HuecoEncabezado           = tema.Espacio(2)  // gap-2 → 8
-	HuecoAccesos              = tema.Espacio(3)  // gap-3 → 12
-	AnchoBuscador             = tema.Espacio(64) // w-64 → 256
-	AltoFranjaPortada         = tema.Espacio(8)  // h-8 → 32
+	MargenPortada           = tema.Espacio(6)  // px-6 → 24
+	ArribaPortada           = tema.Espacio(8)  // pt-8 → 32
+	BajoCabecera            = tema.Espacio(8)  // mb-8 → 32
+	BajoLema                = tema.Espacio(1)  // mt-1 → 4
+	HuecoPapelera           = tema.Espacio(3)  // gap-3 → 12, título ↔ «Papelera»
+	AnchoLema       float32 = 42 * tema.Rem    // max-w-2xl → 672
+	BajoNuevo               = tema.Espacio(10) // mb-10 → 40
+	BajoEncabezado          = tema.Espacio(3)  // mb-3 → 12
+	HuecoEncabezado         = tema.Espacio(2)  // gap-2 → 8
+	HuecoAccesos            = tema.Espacio(3)  // gap-3 → 12
+	AnchoBuscador           = tema.Espacio(64) // w-64 → 256
+	// BajoCabeceraMovil es el `max-md:mb-4` de la cabecera plegada: por debajo de 768 la
+	// barra ya dice el producto y arriba solo queda «Papelera».
+	BajoCabeceraMovil         = tema.Espacio(4)
+	AltoFranjaPortada         = tema.Espacio(8) // h-8 → 32
 	RuedaFranja       float32 = 14
 	// La banda sin conexión: `mb-5 rounded-lg border px-3 py-2 text-sm gap-2` y el punto
 	// `h-2 w-2`.
@@ -647,6 +660,7 @@ func nuevaVistaPortada(p *Portada) *vistaPortada {
 	w.abrir.Glifo = iconos.TrazoDeRuta(GlifoSubir, 14, tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 	w.abrir.TamIcono = 14
 	w.filtro = NuevoFiltroDestacados(p.t("list.filter.starred"), p.AlternarDestacados)
+	w.filtro.Alto = AltoFiltroEnFila
 	// «Míos / Compartidos conmigo» y el orden: los `<Select size="md">` de la web.
 	w.alcance = ui.NuevoSelector([]string{p.t("list.scope.all"), p.t("list.scope.mine"), p.t("list.scope.shared")},
 		func(i int) { p.ElegirAlcance(alcances[i]) })
@@ -662,6 +676,22 @@ func nuevaVistaPortada(p *Portada) *vistaPortada {
 	w.insignia = ui.NuevaInsignia("", ui.InsigniaNeutra)
 	w.rehacerCuerpo()
 	return w
+}
+
+// sinNadaQueFiltrar es la biblioteca vacía de verdad: cargada, sin un documento y sin
+// filtro puesto ni a medio escribir. Con cualquiera de ellos los controles se quedan,
+// que es con lo que se sale del vacío (`sinNadaQueFiltrar` de `DocList.tsx`).
+func (p *Portada) sinNadaQueFiltrar() bool {
+	return p.Estado == Vacio && p.Aplicada == "" && strings.TrimSpace(p.Consulta) == "" &&
+		p.Alcance == api.DocsAll && !p.Destacados
+}
+
+// MinimoBuscador es el ancho con el que el buscador enseña entero su texto de ayuda: la
+// caja con su lupa (`ui.MedidaEntrada`, que reserva un rem de texto) y el texto, medido
+// con la letra mayor de las dos del campo (la de 16 del teléfono). Por debajo, la fila
+// se parte.
+func MinimoBuscador(marcador string) float32 {
+	return ui.MedidaEntrada(ui.CampoMD, 0, true).Width - tema.Rem + ui.Medir(marcador, tema.TextoRaiz, ui.Normal).Width
 }
 
 // t2 es el traductor con la firma de las piezas, con el hueco tapado.
@@ -703,11 +733,11 @@ func (w *vistaPortada) rehacerCuerpo() {
 		g := ui.NuevosBloquesEsqueleto()
 		esqueletos := make([]fyne.CanvasObject, EsqueletosPortada)
 		for i := range esqueletos {
-			e := g.Bloque(0, AltoEsqueletoPortada)
+			e := g.Bloque(0, AltoEsqueletoPortada(2))
 			e.CornerRadius = tema.RadioLG
 			esqueletos[i] = e
 		}
-		w.rejilla = &rejillaPortada{auto: true, alto: AltoEsqueletoPortada}
+		w.rejilla = &rejillaPortada{auto: true, alto: AltoEsqueletoPortada(2), solo: AltoEsqueletoPortada(1)}
 		w.cuerpo = g.Con(container.New(w.rejilla, esqueletos...))
 	case Listo:
 		teselas := make([]fyne.CanvasObject, len(p.Docs))
@@ -832,9 +862,25 @@ func (m minimo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 //
 // Guarda el último ancho porque `fyne.Layout.MinSize` no lo recibe y el alto depende de
 // él; quien la coloca se lo pone antes de redimensionar el desplazador.
+//
+// A UNA columna (el teléfono) cada hijo mide lo suyo: una tesela, las líneas de su
+// título (`AltoSuelto`); un esqueleto, `solo`. En fila miden todos `alto`.
 type rejillaPortada struct {
 	ancho, alto, porFila float32
-	auto                 bool
+	// solo es el alto de un hijo que no sabe medirse cuando va a una columna; cero, `alto`.
+	solo float32
+	auto bool
+}
+
+// altoSuelto es lo que mide ese hijo en la columna única.
+func (r *rejillaPortada) altoSuelto(o fyne.CanvasObject, ancho float32) float32 {
+	if s, ok := o.(suelta); ok {
+		return s.AltoSuelto(ancho)
+	}
+	if r.solo > 0 {
+		return r.solo
+	}
+	return r.alto
 }
 
 func (r *rejillaPortada) rejilla() ui.Rejilla {
@@ -850,6 +896,13 @@ func (r *rejillaPortada) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	if filas == 0 {
 		return fyne.NewSize(r.ancho, 0)
 	}
+	if cols == 1 {
+		alto := float32(filas)*r.porFila + float32(filas-1)*(HuecoRejillaTesela-r.porFila)
+		for _, o := range objs {
+			alto += r.altoSuelto(o, r.ancho)
+		}
+		return fyne.NewSize(r.ancho, alto)
+	}
 	return fyne.NewSize(r.ancho, float32(filas)*(r.alto+r.porFila)+float32(filas-1)*(HuecoRejillaTesela-r.porFila))
 }
 
@@ -857,6 +910,16 @@ func (r *rejillaPortada) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	r.ancho = t.Width
 	rj := r.rejilla()
 	ancho, cols := rj.AnchoColumna(t.Width), rj.Columnas(t.Width)
+	if cols == 1 {
+		y := float32(0)
+		for _, o := range objs {
+			alto := r.altoSuelto(o, ancho)
+			o.Move(fyne.NewPos(rj.X(t.Width, 0), y))
+			o.Resize(fyne.NewSize(ancho, alto))
+			y += alto + HuecoRejillaTesela
+		}
+		return
+	}
 	for i, o := range objs {
 		o.Move(fyne.NewPos(rj.X(t.Width, i%cols), float32(i/cols)*(r.alto+HuecoRejillaTesela)))
 		o.Resize(fyne.NewSize(ancho, r.alto))
@@ -955,6 +1018,8 @@ type vistaRenderer struct {
 	rueda           *ui.Rueda
 	mas             *canvas.Text
 	ultimoAnchoLema float32
+	// plegada: por debajo de 768 el título y el lema no se pintan (ver Layout).
+	plegada bool
 }
 
 func (r *vistaRenderer) MinSize() fyne.Size { return r.w.MinSize() }
@@ -966,9 +1031,12 @@ func (r *vistaRenderer) Objects() []fyne.CanvasObject {
 
 func (r *vistaRenderer) piezas() []fyne.CanvasObject {
 	w := r.w
-	objs := []fyne.CanvasObject{r.fondo, r.titulo}
-	for _, l := range r.lema {
-		objs = append(objs, l)
+	objs := []fyne.CanvasObject{r.fondo}
+	if !r.plegada {
+		objs = append(objs, r.titulo)
+		for _, l := range r.lema {
+			objs = append(objs, l)
+		}
 	}
 	if !w.p.hayRed() {
 		objs = append(objs, r.banda.Objetos()...)
@@ -986,7 +1054,10 @@ func (r *vistaRenderer) piezas() []fyne.CanvasObject {
 	if len(w.p.Docs) > 0 && w.p.Estado == Listo {
 		objs = append(objs, w.insignia)
 	}
-	objs = append(objs, w.papelera, w.alcance, w.orden, w.filtro, w.buscador)
+	objs = append(objs, w.papelera)
+	if !w.p.sinNadaQueFiltrar() {
+		objs = append(objs, w.alcance, w.orden, w.filtro, w.buscador)
+	}
 	if w.cuerpo != nil {
 		objs = append(objs, w.cuerpo)
 	}
@@ -1026,19 +1097,28 @@ func (r *vistaRenderer) Layout(t fyne.Size) {
 	w.papelera.Move(fyne.NewPos(x+ancho-pap.Width, y))
 	w.papelera.Resize(pap)
 	izq := max(ancho-pap.Width-HuecoPapelera, 0)
-	// El h1 de DocList puede partir: la papelera conserva su tamaño y el lema baja
-	// después del título completo, también con la tipografía de Marco.
-	r.titulo.Texto, r.titulo.Escalon, r.titulo.Peso = p.t(claveCabeceraPortada(p.Tipo)), ui.EscalonTitulo(2), ui.PesoTitulo(2)
-	r.titulo.Move(fyne.NewPos(x, y))
-	r.titulo.Resize(ui.MedidaParrafo(r.titulo, izq))
-	r.titulo.Refresh()
-	y += r.titulo.Size().Height + BajoLema
-	r.lemaEn(min(izq, AnchoLema), v)
-	for _, l := range r.lema {
-		ui.ColocarTexto(l, tema.TextoBase, x, y)
-		y += tema.TextoBase.Linea
+	// Por debajo de 768 la barra del teléfono ya dice el producto: el título y su lema
+	// se pliegan y arriba queda solo «Papelera» (`max-md:sr-only`, `max-md:hidden` y
+	// `max-md:mb-4` de `DocList.tsx`; el `repiteLaBarra` de SectionHeader). Repetidos,
+	// se llevaban 150 px de una pantalla de 844 antes del primer documento.
+	r.plegada = t.Width < ui.CorteMD
+	if r.plegada {
+		y += pap.Height + BajoCabeceraMovil
+	} else {
+		// El h1 de DocList puede partir: la papelera conserva su tamaño y el lema baja
+		// después del título completo, también con la tipografía de Marco.
+		r.titulo.Texto, r.titulo.Escalon, r.titulo.Peso = p.t(claveCabeceraPortada(p.Tipo)), ui.EscalonTitulo(2), ui.PesoTitulo(2)
+		r.titulo.Move(fyne.NewPos(x, y))
+		r.titulo.Resize(ui.MedidaParrafo(r.titulo, izq))
+		r.titulo.Refresh()
+		y += r.titulo.Size().Height + BajoLema
+		r.lemaEn(min(izq, AnchoLema), v)
+		for _, l := range r.lema {
+			ui.ColocarTexto(l, tema.TextoBase, x, y)
+			y += tema.TextoBase.Linea
+		}
+		y += BajoCabecera
 	}
-	y += BajoCabecera
 
 	if !p.hayRed() {
 		alto := 2*tema.Borde + 2*RellenoBandaRed + tema.TextoSM.Linea
@@ -1099,15 +1179,28 @@ func (r *vistaRenderer) Layout(t fyne.Size) {
 		izquierda += sels
 	}
 	busc.Width = max(min(AnchoBuscador, 0.6*ancho, ancho-izquierda), 0)
-	// Si no cabe el icono y una palabra, conserva un campo útil en otra fila.
+	// Si no cabe su texto de ayuda entero, baja a la última fila con «Destacados» y la
+	// llena hasta el margen, que es como parte la fila la web en el teléfono
+	// (`min-w-0 flex-1`). Encogido en la primera se quedaba en «Filtrar p…» a 390.
 	// Un Entry de ancho cero además hacía dibujar un rectángulo de -0,5 px.
-	buscDebajo := busc.Width < min(tema.Espacio(16), ancho)
-	fila = max(fil.Height, tema.TextoXS.Linea)
-	if !selsDebajo {
-		fila = max(fila, alc.Height, ord.Height)
+	buscDebajo := busc.Width < min(MinimoBuscador(p.t("list.filter.placeholder")), ancho)
+	if p.sinNadaQueFiltrar() {
+		// La biblioteca vacía de verdad: no hay nada que filtrar, solo el encabezado.
+		r.reciente.Colocar(x, y)
+		r.cuerpoYPie(t, x, y+tema.TextoXS.Linea+BajoEncabezado, ancho)
+		return
+	}
+	// La fila es `flex flex-wrap items-center gap-2 mb-3`: lo que no cabe baja a otra
+	// línea a 8 (`gap-2`) de la anterior, y bajo la última van los 12 de `mb-3`.
+	fila = tema.TextoXS.Linea
+	if conInsignia {
+		fila = max(fila, ui.MedidaInsignia(w.insignia.Texto).Height)
 	}
 	if !buscDebajo {
-		fila = max(fila, busc.Height)
+		fila = max(fila, fil.Height, busc.Height)
+	}
+	if !selsDebajo {
+		fila = max(fila, alc.Height, ord.Height)
 	}
 	r.reciente.Colocar(x, y+(fila-tema.TextoXS.Linea)/2)
 	if conInsignia {
@@ -1119,37 +1212,52 @@ func (r *vistaRenderer) Layout(t fyne.Size) {
 	if !buscDebajo {
 		w.buscador.Move(fyne.NewPos(der-busc.Width, y+(fila-busc.Height)/2))
 		der -= busc.Width + HuecoEncabezado
+		w.filtro.Move(fyne.NewPos(der-fil.Width, y+(fila-fil.Height)/2))
+		w.filtro.Resize(fil)
+		der -= fil.Width + HuecoEncabezado
 	}
-	w.filtro.Move(fyne.NewPos(der-fil.Width, y+(fila-fil.Height)/2))
-	w.filtro.Resize(fil)
-	der -= fil.Width + HuecoEncabezado
 	if !selsDebajo {
 		w.orden.Move(fyne.NewPos(der-ord.Width, y+(fila-ord.Height)/2))
 		der -= ord.Width + HuecoEncabezado
 		w.alcance.Move(fyne.NewPos(der-alc.Width, y+(fila-alc.Height)/2))
 	}
-	y += fila + BajoEncabezado
+	y += fila
 	if selsDebajo {
-		// En su fila, a la derecha como en la web (`ml-auto`); si ni así caben,
-		// se reparten el ancho.
-		if alc.Width+HuecoEncabezado+ord.Width > ancho {
-			alc.Width = max((ancho-HuecoEncabezado)/2, 0)
-			ord.Width = alc.Width
+		// En su fila, a la derecha como en la web (`ml-auto`); si ni así caben, encogen
+		// en proporción a lo que piden, que es como reparte un `flex` (a 360: 158 y 146).
+		if pedido := alc.Width + ord.Width; pedido+HuecoEncabezado > ancho && pedido > 0 {
+			cabe := max(ancho-HuecoEncabezado, 0)
+			alc.Width = cabe * alc.Width / pedido
+			ord.Width = cabe - alc.Width
 		}
+		y += HuecoEncabezado
 		d := x + ancho
 		w.orden.Move(fyne.NewPos(d-ord.Width, y))
 		d -= ord.Width + HuecoEncabezado
 		w.alcance.Move(fyne.NewPos(d-alc.Width, y))
-		y += max(alc.Height, ord.Height) + BajoEncabezado
+		y += max(alc.Height, ord.Height)
 	}
 	w.alcance.Resize(alc)
 	w.orden.Resize(ord)
 	if buscDebajo {
-		busc.Width = ancho
-		w.buscador.Move(fyne.NewPos(x, y))
-		y += busc.Height + BajoEncabezado
+		// «Destacados» y, llenando lo que queda hasta el margen, el buscador.
+		y += HuecoEncabezado
+		ultima := max(fil.Height, busc.Height)
+		w.filtro.Move(fyne.NewPos(x, y+(ultima-fil.Height)/2))
+		w.filtro.Resize(fil)
+		busc.Width = max(ancho-fil.Width-HuecoEncabezado, 0)
+		w.buscador.Move(fyne.NewPos(x+fil.Width+HuecoEncabezado, y+(ultima-busc.Height)/2))
+		y += ultima
 	}
+	y += BajoEncabezado
 	w.buscador.Resize(busc)
+	r.cuerpoYPie(t, x, y, ancho)
+}
+
+// cuerpoYPie coloca lo que va bajo la fila de «Recientes» —las teselas o su estado— y
+// la franja de «Cargando más…», y declara el alto de la página.
+func (r *vistaRenderer) cuerpoYPie(t fyne.Size, x, y, ancho float32) {
+	w := r.w
 
 	// Los recientes conservan todas sus filas en el mismo flujo que las plantillas.
 	if w.cuerpo != nil {
@@ -1190,6 +1298,11 @@ func (r *vistaRenderer) Refresh() {
 	r.mas.Color = tema.Color("text-muted", v)
 	for _, o := range []fyne.CanvasObject{r.fondo, r.titulo, r.punto, r.redT, r.redD, r.mas} {
 		o.Refresh()
+	}
+	// El glifo de «Abrir un archivo» se compuso con la tinta del tema de entonces: al
+	// cambiarlo en caliente se quedaba oscuro sobre el botón oscuro.
+	if g := r.w.abrir.Glifo; g != nil {
+		g.Tenir("text", v)
 	}
 	r.w.insignia.Refresh()
 	r.Layout(r.w.Size())

@@ -46,6 +46,9 @@ type FranjaSoloLectura struct {
 	// Accion es el botón que la desbloquea; Secundaria, una segunda salida discreta
 	// («Rechazar» en la franja del dueño). Los crea NuevaFranjaSoloLectura.Con.
 	Accion, Secundaria *Boton
+
+	// glifo es el de la izquierda: el candado, salvo que se pida otro (ConGlifo).
+	glifo *iconos.Icono
 }
 
 var (
@@ -76,6 +79,13 @@ func (f *FranjaSoloLectura) Con(rotulo string, alPulsar func()) *FranjaSoloLectu
 // ConSecundaria le pone la segunda salida (fantasma, xs), que va delante de la principal.
 func (f *FranjaSoloLectura) ConSecundaria(rotulo string, alPulsar func()) *FranjaSoloLectura {
 	f.Secundaria = NuevoBoton(rotulo, alPulsar).Con(Fantasma, TallaXS)
+	return f
+}
+
+// ConGlifo cambia el candado por otro glifo: la misma franja sirve para un aviso que no
+// es un bloqueo (el del último fallo, NuevaFranjaFallo).
+func (f *FranjaSoloLectura) ConGlifo(g iconos.Icono) *FranjaSoloLectura {
+	f.glifo = &g
 	return f
 }
 
@@ -130,6 +140,14 @@ func (f *FranjaSoloLectura) MinSize() fyne.Size {
 	return MedidaFranjaSoloLectura(f)
 }
 
+// glifoDe es el glifo de la izquierda: el candado si no se pidió otro.
+func (f *FranjaSoloLectura) glifoDe() iconos.Icono {
+	if f.glifo != nil {
+		return *f.glifo
+	}
+	return iconos.Candado
+}
+
 // CreateRenderer compone el fondo, su filete, el candado, el texto y los botones.
 func (f *FranjaSoloLectura) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -137,7 +155,7 @@ func (f *FranjaSoloLectura) CreateRenderer() fyne.WidgetRenderer {
 		f:      f,
 		fondo:  canvas.NewRectangle(tema.Color("bg-subtle", v)),
 		filete: canvas.NewRectangle(tema.Color("border", v)),
-		glifo:  iconos.Trazo(iconos.Candado, ladoCandado, "text-muted", v),
+		glifo:  iconos.Trazo(f.glifoDe(), ladoCandado, "text-muted", v),
 		texto:  Texto(f.Texto, tema.TextoSM, Normal, tema.Color("text-muted", v)),
 		texto2: Texto("", tema.TextoSM, Normal, tema.Color("text-muted", v)),
 		nota:   Texto(f.Nota, tema.TextoSM, Medio, tema.Color("text", v)),

@@ -12,7 +12,16 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, ConfirmDialog, Dropdown, EmptyState, Icon, IconButton, MenuItem } from '@sytue/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Dropdown,
+  EmptyState,
+  Icon,
+  IconButton,
+  MenuItem,
+  cx,
+} from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import {
@@ -29,7 +38,7 @@ import { useT } from '../i18n/index.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { diasParaPurga } from '../lib/plazoPapelera.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
@@ -123,7 +132,7 @@ function Papelera({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nav.trash')}>
-      <div class="mx-auto flex h-full w-full max-w-7xl flex-col px-4 py-6">
+      <div class={cx(PAGINA, 'flex h-full flex-col')}>
         <div class="flex flex-wrap items-center gap-2">
           <Nav t={t} locale={locale} activa="trash" />
           {fotos && fotos.length > 0 ? (

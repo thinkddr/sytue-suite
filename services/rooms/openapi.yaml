@@ -384,6 +384,28 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/channels/{channelID}/make-private:
+    parameters:
+      - $ref: "#/components/parameters/ChannelID"
+    post:
+      tags: [channels]
+      summary: Pasar un canal público a privado (admin del canal o del equipo que sea miembro)
+      description: >-
+        Solo en ese sentido: un privado no vuelve a público. Los miembros se quedan;
+        quien solo lo leía por ser del equipo deja de verlo, de encontrarlo en «explorar»
+        y de recibirlo en tiempo real, y sale de la sala de Matrix. Sobre un canal que
+        ya es privado contesta lo mismo sin cambiar nada. 409 `default_channel` para
+        los canales por defecto del equipo, a los que entra todo el que llega.
+      responses:
+        "200":
+          description: Canal, ya privado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/v1/channels/{channelID}/read:
     parameters:
       - $ref: "#/components/parameters/ChannelID"

@@ -110,33 +110,41 @@ function ProjectsInner({ projects: initial, live: initialLive, locale, error }: 
         subtitle={t('projects.subtitle')}
         actions={
           <>
-            <Input
-              type="search"
-              value={query}
-              placeholder={t('projects.searchLabel')}
-              aria-label={t('projects.searchLabel')}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              // El marcador es el rótulo corto, no la frase larga: «Search
-              // project or repository» no cabía en la caja y ensancharla para
-              // que cupiera echaba los dos botones fuera de la pantalla.
-              class="w-64 min-w-0"
-            />
+            {/* El ancho va en el ENVOLTORIO. `Input` y `Select` son `w-full` y el
+                `w-64` puesto en el propio campo no ganaba (lo decide el orden de
+                la hoja, no el de la cadena): el buscador se quedaba con una fila
+                entera y el orden y los dos botones bajaban a una tercera. A todo
+                el ancho en el teléfono; en una fila desde `sm`. */}
+            <div class="w-full sm:w-64">
+              <Input
+                type="search"
+                value={query}
+                // El marcador es el rótulo corto, no la frase larga: «Search
+                // project or repository» no cabía en la caja y ensancharla para
+                // que cupiera echaba los dos botones fuera de la pantalla.
+                placeholder={t('projects.searchLabel')}
+                aria-label={t('projects.searchLabel')}
+                leadingIcon={<Icon name="search" size={16} />}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+              />
+            </div>
             {/* Con una docena de proyectos el orden de alta deja de servir para
                 encontrar nada; «pausados primero» es el repaso de lo que se apagó
                 y sigue reservando dominio y base de datos. */}
             {projects.length > 1 ? (
-              <Select
-                value={orden}
-                class="w-48 shrink-0"
-                aria-label={t('projects.sort.label')}
-                onChange={(e) => setOrden(e.currentTarget.value as OrdenProyectos)}
-              >
-                <option value="recent">{t('projects.sort.recent')}</option>
-                <option value="name">{t('projects.sort.name')}</option>
-                {pausados > 0 ? (
-                  <option value="paused">{t('projects.sort.paused', { count: pausados })}</option>
-                ) : null}
-              </Select>
+              <div class="w-full sm:w-auto">
+                <Select
+                  value={orden}
+                  aria-label={t('projects.sort.label')}
+                  onChange={(e) => setOrden(e.currentTarget.value as OrdenProyectos)}
+                >
+                  <option value="recent">{t('projects.sort.recent')}</option>
+                  <option value="name">{t('projects.sort.name')}</option>
+                  {pausados > 0 ? (
+                    <option value="paused">{t('projects.sort.paused', { count: pausados })}</option>
+                  ) : null}
+                </Select>
+              </div>
             ) : null}
             <Button
               variant="secondary"

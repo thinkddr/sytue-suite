@@ -212,6 +212,9 @@ export const hr: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Premjesti',
   'files.selection.download': 'Preuzmi',
+  'files.zip.tooLarge':
+    'Odabir je veći od 512 MB i ne stane u ZIP pripremljen u pregledniku. Može se preuzeti u dijelovima.',
+  'files.zip.failed': 'ZIP nije moguće pripremiti.',
   'files.selection.trash': 'Otpad',
   'files.selection.clear': 'Poništi odabir',
   'shortcuts.title': 'Tipkovnički prečaci',
@@ -250,6 +253,8 @@ export const hr: AppCatalog<typeof en> = {
   'files.loadMore': 'Učitaj još',
   'files.loadMoreFailed': 'Nije moguće učitati više datoteka.',
   'files.retry': 'Pokušaj ponovno',
+  'files.waiting.hide': 'Sakrij',
+  'files.refresh': 'Osvježi',
   'files.cancel': 'Odustani',
   'files.create': 'Izradi',
   'files.error.sessionTitle': 'Sesija je istekla',
@@ -757,4 +762,21 @@ export const hr: AppCatalog<typeof en> = {
   'files.type.empty': 'U ovoj mapi nema ničeg te vrste',
   'preview.prev': 'Prethodna',
   'preview.next': 'Sljedeća',
+  'preview.position': '{current} od {total}',
+  'preview.unsupported': 'Za ovu vrstu datoteke nema pregleda.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Još na poslužitelju',
+  'servidor.subtitle':
+    'Poslužitelj ovo i dalje čuva i poslužuje: ono što dijelite, ono što je stiglo nakon šifriranja vaših podataka i ono što se otada promijenilo.',
+  'servidor.shared': 'Dijeljeno',
+  'servidor.changed': 'Promijenjeno nakon šifriranja',
+  'servidor.inVault':
+    'Vaši šifrirani podaci sadrže kopiju iz trenutka šifriranja; ovu ovdje vide osobe s kojima to dijelite.',
+  'servidor.link': 'Javna poveznica',
+  'servidor.stopSharing': 'Prestani dijeliti',
+  'servidor.stopped': 'Više se ne dijeli.',
+  'servidor.stopFailed': 'Dijeljenje nije moguće zaustaviti. Pokušajte ponovno.',
+  'servidor.loadFailed': 'Nije moguće učitati ono što je još na poslužitelju.',
+  'servidor.back': 'Natrag',
 };

@@ -52,7 +52,10 @@ export function BarraLectura({ t, campos, lectura, onCambiar }: BarraLecturaProp
       <label class="sr-only" for={idOrden}>
         {t('grid.sortBy')}
       </label>
-      <div class="min-w-0 basis-40">
+      {/* En el teléfono no cabe junto al buscador y baja a su fila: ahí la llena (pide
+          208 y crece). Con sus 160 px fijos se quedaba en «Orden de la vi…» con media
+          pantalla libre al lado. */}
+      <div class="min-w-0 basis-40 max-sm:grow max-sm:basis-52">
         <Select
           id={idOrden}
           value={lectura.campo}

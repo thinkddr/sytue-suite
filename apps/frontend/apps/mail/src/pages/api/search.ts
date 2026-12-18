@@ -6,7 +6,7 @@
  * relevancia/fecha y no expone cursor keyset como el listado de buzón).
  */
 import type { APIRoute } from 'astro';
-import { consulta } from '@sytue/auth/server';
+import { consulta, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 
@@ -14,7 +14,7 @@ export const prerender = false;
 
 const buscar: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const params = await consulta(ctx.request, ctx.url);
   const q = (params.get('q') ?? '').trim();

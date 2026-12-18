@@ -10,6 +10,7 @@
  * remitente sea de confianza: confiar quita la pregunta, no la protección de la IP.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailDelete, mailGet, mailPost } from '../../lib/mailrest.js';
 
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await mailGet(session.accessToken, '/api/v1/trusted-senders');
     if (!res.ok) return json({ error: 'mail_error', status: res.status }, 502);
@@ -33,7 +34,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as {
     address?: unknown;
     remove?: unknown;

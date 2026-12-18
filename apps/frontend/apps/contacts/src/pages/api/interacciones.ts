@@ -11,7 +11,7 @@
  */
 import type { APIRoute } from 'astro';
 import { HubClient, bearer, type SearchResult } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import {
   MAX_INTERACCIONES,
@@ -32,7 +32,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const correos = correosABuscar(ctx.url.searchParams.getAll('email'));
   if (!correos.length) return json({ items: [] });
   const hub = new HubClient({ baseUrl: HUB, auth: bearer(session.accessToken) });

@@ -105,6 +105,7 @@ export const ga: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Fógraí {app} de réir cineáil',
   'inbox.prefsKindCritical': 'Ar siúl i gcónaí: caithfidh tú beart a dhéanamh orthu',
   'inbox.prefsKind.messages': 'Ríomhphoist nua',
+  'inbox.prefsKind.heldMail': 'Post ag fanacht go mbogfar chuig an gcrann é',
   'inbox.prefsKind.directMessages': 'Teachtaireachtaí díreacha',
   'inbox.prefsKind.mentions': 'Tagairtí duit',
   'inbox.prefsKind.invitations': 'Cuirí',
@@ -257,6 +258,9 @@ export const ga: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Níorbh fhéidir an pasfhocal aipe a chruthú',
   'devices.oneClick.failBody':
     'Bain triail eile as i gceann nóiméid. Is féidir leat ceann a chruthú i Mo chuntas freisin.',
+  'devices.reauth.body':
+    'Cruthaíonn sé seo pasfhocal aipe nua, agus ní féidir é sin a dhéanamh ach laistigh de chúig nóiméad ón logáil isteach. Logáil isteach arís agus bain triail eile as.',
+  'devices.reauth.action': 'Logáil isteach arís',
   'devices.oneClick.onceTitle': 'Cóipeáladh é. Ní thaispeántar é ach an uair seo',
   'devices.oneClick.onceBody':
     'Greamaigh é áit a n-iarrann an ríomhchlár an pasfhocal. Má chailleann tú é, cúlghair é i Mo chuntas agus cruthaigh ceann eile.',
@@ -787,7 +791,7 @@ export const ga: AppCatalog<typeof en> = {
     'Coinníonn cód nó eochair slándála chomh maith le do phasfhocal daoine eile amach.',
   'firstSteps.recovery.title': 'Cuir bealach leis chun do chuntas a aisghabháil',
   'firstSteps.recovery.body':
-    'Ríomhphost eile nó uimhir fóin póca chun filleadh isteach má dhéanann tú dearmad ar do phasfhocal.',
+    'Pas-eochair nó ríomhphost lasmuigh de Sytue, chun filleadh isteach má dhéanann tú dearmad ar do phasfhocal.',
   'firstSteps.photo.title': 'Cuir grianghraf próifíle leis',
   'firstSteps.photo.body':
     'Ionas go n-aithneoidh do chomhghleacaithe thú i ríomhphost, i gcomhráite agus i gcruinnithe.',
@@ -813,6 +817,8 @@ export const ga: AppCatalog<typeof en> = {
   'search.partial':
     "Níor fhreagair {sources}, mar sin d'fhéadfadh torthaí a bheith in easnamh. Bain triail eile as i gceann tamaillín.",
   'search.partialJoin': ' agus ',
+  'recent.onDevice':
+    'Tá an ghníomhaíocht ó {sources} criptithe ar do ghléasanna agus ní thaispeántar anseo í: féach í san aip féin.',
   'search.showing': 'Ag taispeáint {count} as {total} toradh.',
   'search.loadMore': 'Lódáil tuilleadh torthaí',
   'search.loadMoreFailed': 'Níorbh fhéidir tuilleadh torthaí a lódáil. Bain triail eile as.',

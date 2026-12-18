@@ -131,7 +131,7 @@ func nuevoPanelAjustes(f *Folio, t func(string, i18n.Vars) string) *panelAjustes
 	}, pasos: pasosParrafo()}
 	titulo := func(clave string) fyne.CanvasObject {
 		// `sytue-overline text-text-subtle px-3 pt-3 pb-1`
-		r := ui.NuevoRotulo(ui.Versalitas(p.tr(clave)), tema.TextoXS, ui.SemiNegrita, "text-subtle")
+		r := ui.NuevoRotulo(p.tr(clave), tema.TextoXS, ui.SemiNegrita, "text-subtle")
 		return container.New(layout.NewCustomPaddedLayout(tema.Espacio(3), tema.Espacio(1), tema.Espacio(3), tema.Espacio(3)), r)
 	}
 	filas := []fyne.CanvasObject{titulo("settings.spacing")}

@@ -12,6 +12,7 @@
  * rechaza esos métodos tras el proxy; es el mismo patrón que /api/pin y /api/save.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -26,7 +27,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const drafts = await chatClient({
       accessToken: session.accessToken,
@@ -40,7 +41,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: { channelId?: string; parentId?: string; body?: string };
   try {

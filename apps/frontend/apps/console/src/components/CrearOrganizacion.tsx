@@ -12,7 +12,7 @@
  * que solo sabría devolver 403.
  */
 import { useState } from 'preact/hooks';
-import { Button, FieldGroup, Input, Modal } from '@sytue/ui';
+import { Button, FieldGroup, InlineHelp, Input, Modal } from '@sytue/ui';
 import type { ConsoleMessageKey as MessageKey, T } from '../i18n/index.js';
 import type { PlatformActivation } from '../lib/platform.js';
 
@@ -179,11 +179,7 @@ function CrearOrganizacionModal({ t, onClose }: { t: T; onClose: (creada: boolea
             )}
           </>
         )}
-        {error && (
-          <p class="sy-warning" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <InlineHelp tone="danger">{error}</InlineHelp>}
         <div class="sy-form__actions">
           <Button variant="secondary" onClick={cerrar}>
             {creada ? t('common.close') : t('common.cancel')}

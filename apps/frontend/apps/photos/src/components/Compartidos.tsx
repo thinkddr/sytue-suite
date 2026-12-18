@@ -26,8 +26,9 @@ import { useT } from '../i18n/index.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { posicionVisor } from '../lib/posicionVisor.js';
 import { RUTA } from '../lib/ruta.js';
+import { REJILLA_COMPARTIDOS } from '../lib/rejilla.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import { Nav } from './Nav.js';
 import { EsqueletoAlbumes, EsqueletoFilas } from './Esqueletos.js';
 import { VisorCompartido } from './VisorCompartido.js';
@@ -109,7 +110,7 @@ function CompartidoConmigo({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={titulo}>
-      <div class="mx-auto w-full max-w-7xl px-4 py-6">
+      <div class={PAGINA}>
         <Nav t={t} locale={locale} activa="shared" />
         {album ? (
           <header class="mb-4 flex flex-wrap items-center gap-2">
@@ -199,7 +200,7 @@ function CompartidoConmigo({
         ) : lista.length === 0 ? (
           <EmptyState class="flex-1" title={tc('sharedWithMe.empty')} spot="emptyPhotos" />
         ) : (
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
+          <ul class={REJILLA_COMPARTIDOS}>
             {lista.map((al) => (
               <li key={al.id}>
                 <a

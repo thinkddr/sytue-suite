@@ -12,13 +12,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
-// Chromium, Table/PartesInforme reales, Figtree14px con tnum (2026-10-04).
+// Chromium, Table/PartesInforme reales, 14px con tnum (2026-10-04; anchos re-medidos el
+// 2026-12-06 con IBM Plex Sans, cuyas cifras ya son tabulares: 0,6 em cada una).
 // El objeto comparte la geometría de CSS incluso al recibir otra caja exterior.
 func TestElTextoTabularComoObjetoConservaLaCajaDeLinea(t *testing.T) {
 	for _, c := range []struct {
 		texto string
 		ancho float32
-	}{{"1", 8.734375}, {"3025,00 €", 68.234375}} {
+	}{{"1", 8.40625}, {"3025,00 €", 66.265625}} {
 		tabular := NuevoTextoTabular(c.texto, tema.TextoBase, Normal, tema.Color("text", tema.Claro))
 		o := tabular.Objeto()
 		m := o.MinSize()

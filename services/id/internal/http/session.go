@@ -215,8 +215,27 @@ func (s *Server) currentSession(r *http.Request) (domain.Session, bool) {
 	return sess, true
 }
 
-// createSession crea una sesión SSO y emite su cookie.
+// createSession crea una sesión SSO y emite su cookie. La identificación es la de
+// ahora: la de todos los métodos de login.
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request, userID, orgID string, amr []string) error {
+	return s.createSessionDesde(w, r, userID, orgID, amr, time.Time{})
+}
+
+// identificadaEn es el `auth_time` con el que nace una sesión: el de la
+// identificación que se le pasa o, si es cero, ahora. Uno futuro también se queda en
+// ahora: una sesión no puede presumir de una identificación que aún no ha ocurrido,
+// y con él la ventana de la marca de volver a entrar se alargaría sola.
+func identificadaEn(authTime, ahora time.Time) time.Time {
+	if authTime.IsZero() || authTime.After(ahora) {
+		return ahora
+	}
+	return authTime
+}
+
+// createSessionDesde es createSession con el `auth_time` de una identificación ya
+// hecha: el del origen del paso del segundo factor (sesionTrasElCodigo), que prueba
+// el código ahora pero no vuelve a hacer el primer factor. A cero, el de ahora.
+func (s *Server) createSessionDesde(w http.ResponseWriter, r *http.Request, userID, orgID string, amr []string, authTime time.Time) error {
 	// Bloqueo de emergencia (mig 0035): con el interruptor levantado no se abre
 	// NINGUNA sesión nueva. Va lo primero, antes incluso del Acceso Condicional,
 	// porque el supuesto del bloqueo es que la credencial ya está en manos
@@ -307,6 +326,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request, userID, o
 	}
 	now := time.Now()
 	exp := now.Add(s.cfg.SessionTTL)
+	authTime = identificadaEn(authTime, now)
 	// La IP se usa AQUÍ y no vuelve a tocar el disco: se resuelve la ubicación
 	// aproximada y se cifra en el acto con la clave derivada de este token. Lo que
 	// se persiste es solo ese texto cifrado; ni la IP ni el token quedan en la
@@ -335,7 +355,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request, userID, o
 		TokenHash:    domain.HashToken(token),
 		UserID:       userID,
 		OrgID:        orgID,
-		AuthTime:     now,
+		AuthTime:     authTime,
 		AMR:          amr,
 		UserAgent:    r.UserAgent(),
 		LugarCifrado: lugarCifrado,

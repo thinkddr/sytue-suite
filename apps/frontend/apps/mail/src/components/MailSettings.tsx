@@ -25,7 +25,6 @@ import { useEffect, useState } from 'preact/hooks';
 import { Badge, Button, Icon, Select, SettingsSection, SettingsShell } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import {
-  getVacation,
   AUTO_ADVANCE_OPTIONS,
   SWIPE_OPTIONS,
   UNDO_SEND_OPTIONS,
@@ -35,6 +34,7 @@ import {
   type UndoSendSeconds,
   type Vacation,
 } from '../client/mailApi.js';
+import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import { estadoVacaciones, type Status } from './VacationModal.js';
 
@@ -79,11 +79,11 @@ interface Props {
    * (la autorespuesta), y no se queda diciendo «apagada» justo después de encenderla.
    */
   version: number;
-  /** La ventana de deshacer de la cuenta; null mientras no se ha leído. */
+  /** La ventana de deshacer (de la cuenta o, con la bóveda, del dispositivo); null mientras no se ha leído. */
   undoSend: UndoSendSeconds | null;
   /** Se elige aquí mismo, sin diálogo: es un valor de cuatro, no un formulario. */
   onUndoSendChange: (seconds: UndoSendSeconds) => void;
-  /** Lectura (auto-avance y gestos) de la cuenta; null mientras no se ha leído. */
+  /** Lectura (auto-avance y gestos), como la ventana de deshacer; null mientras no se ha leído. */
   lectura?: ReadingPrefs | null;
   onLecturaChange?: (cambio: Partial<ReadingPrefs>) => void;
   /** Remitentes cuyas imágenes se enseñan sin preguntar; null mientras no se ha leído. */
@@ -121,6 +121,18 @@ export function MailSettings({
   // Se guarda la configuración y no la frase: la frase depende del idioma y del día,
   // y se escribe al pintar.
   const [vacacion, setVacacion] = useState<Vacation | null>(null);
+  // La de la bóveda con el buzón en la bóveda: la del servidor contesta «congelado» y la
+  // fila se quedaba siempre sin su distintivo.
+  const { getVacation } = usePrivateMailApi();
+  // Con el buzón en la bóveda, un cliente IMAP lee el buzón del SERVIDOR, al que ya no
+  // llega nada: «Clientes de correo» no se ofrece (como en la app de Fyne).
+  const enBoveda = useCorreoEnBoveda();
+  // Y «Deshacer el envío» y «Lectura» se guardan en este dispositivo, no en la cuenta
+  // (`ajustesDelDispositivo.ts`): en otro equipo se eligen otra vez, y esas filas lo
+  // dicen. Sin la bóveda son de la cuenta y no llevan nada.
+  const enEsteDispositivo: Status | null = enBoveda
+    ? { tone: 'neutral', label: t('settings.onThisDevice'), detail: '' }
+    : null;
 
   useEffect(() => {
     let vivo = true;
@@ -132,7 +144,7 @@ export function MailSettings({
     return () => {
       vivo = false;
     };
-  }, [version]);
+  }, [version, getVacation]);
   const vacaciones = vacacion ? estadoVacaciones(t, locale, vacacion) : null;
 
   const firma: Status = signature.trim()
@@ -227,6 +239,7 @@ export function MailSettings({
           ajuste: 'undo-send',
           titulo: 'settings.undoSendTitle',
           descripcion: 'settings.undoSendDescription',
+          estado: enEsteDispositivo,
           // Sin el valor guardado el selector se queda deshabilitado en vez de enseñar
           // un 10 que quizá no es el de la cuenta (y que, al tocarlo, lo pisaría).
           control: (
@@ -260,6 +273,7 @@ export function MailSettings({
           ajuste: 'auto-advance',
           titulo: 'settings.autoAdvanceTitle',
           descripcion: 'settings.autoAdvanceDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'autoAdvance',
             'settings.autoAdvanceTitle',
@@ -271,6 +285,7 @@ export function MailSettings({
           ajuste: 'swipe-right',
           titulo: 'settings.swipeRightTitle',
           descripcion: 'settings.swipeDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'swipeRight',
             'settings.swipeRightTitle',
@@ -282,6 +297,7 @@ export function MailSettings({
           ajuste: 'swipe-left',
           titulo: 'settings.swipeLeftTitle',
           descripcion: 'settings.swipeDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'swipeLeft',
             'settings.swipeLeftTitle',
@@ -355,6 +371,9 @@ export function MailSettings({
       ],
     },
   ];
+  const visibles = enBoveda
+    ? secciones.filter((s) => s.titulo !== 'settings.clientsTitle')
+    : secciones;
 
   return (
     // `level={2}`: el h1 de la ventana es el de la Sytue Shell; dentro del cuerpo
@@ -367,7 +386,7 @@ export function MailSettings({
       // puede bajar por encima de él.
       class="sytue-reserva-flotante h-full overflow-y-auto"
     >
-      {secciones.map((s) => (
+      {visibles.map((s) => (
         <SettingsSection
           key={s.titulo}
           title={t(s.titulo)}

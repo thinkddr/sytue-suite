@@ -147,6 +147,27 @@ func EvaluateAccess(policies []AccessPolicy, actx AccessContext) AccessDecision 
 	return decision
 }
 
+// ExigeSegundoPaso dice si alguna política habilitada de la organización puede
+// exigirle el segundo paso a la persona al entrar: una `require_mfa` que la incluye
+// (por usuario o por grupo) y de la que no está exenta. Las condiciones de red, de
+// app, de dispositivo y de hora NO se miran: dependen del intento de entrada, y
+// quien apaga hoy su último segundo paso desde la oficina mañana entra desde casa.
+//
+// Es lo que decide si se puede apagar el último segundo paso (D25). El login deniega
+// a quien una `require_mfa` cubre sin `mfa_enabled` (accesoCondicional), y antes de
+// entrar no se puede dar de alta ningún factor: apagarlo dejaría la cuenta fuera
+// hasta que alguien que administre la organización la excluya. En la duda, se exige.
+func ExigeSegundoPaso(policies []AccessPolicy, userID string, groupIDs []string) bool {
+	for i := range policies {
+		p := &policies[i]
+		if p.Enabled && p.Action == AccessRequireMFA &&
+			!p.excludes(userID, groupIDs) && p.appliesToSubject(userID, groupIDs) {
+			return true
+		}
+	}
+	return false
+}
+
 // excludes indica si el usuario (o alguno de sus grupos) está exento de la política.
 func (p *AccessPolicy) excludes(userID string, groupIDs []string) bool {
 	return containsStr(p.ExcludeUsers, userID) || intersects(p.ExcludeGroups, groupIDs)

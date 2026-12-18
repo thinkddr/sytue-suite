@@ -1,0 +1,22 @@
+diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
+--- a/dist/livekit-client.esm.mjs
++++ b/dist/livekit-client.esm.mjs
+@@ -24361,6 +24361,7 @@
+           packet.value = {
+             case: 'encryptedPacket',
+             value: new EncryptedPacket({
++              encryptionType: Encryption_Type.GCM,
+               encryptedValue: encryptedData.payload,
+               iv: encryptedData.iv,
+               keyIndex: encryptedData.keyIndex
+diff --git a/src/room/RTCEngine.ts b/src/room/RTCEngine.ts
+--- a/src/room/RTCEngine.ts
++++ b/src/room/RTCEngine.ts
+@@ -2106,6 +2106,7 @@
+         packet.value = {
+           case: 'encryptedPacket',
+           value: new EncryptedPacket({
++            encryptionType: Encryption_Type.GCM,
+             encryptedValue: encryptedData.payload,
+             iv: encryptedData.iv,
+             keyIndex: encryptedData.keyIndex,

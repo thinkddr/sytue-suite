@@ -3,8 +3,9 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Ver (/cast/watch/<id>): el reproductor (bajo demanda o directo), el título, quién
- * lo subió y cuándo, la descripción, Compartir, Descargar si procede, Gestionar si
- * se puede, y debajo los comentarios; en directo, el chat al lado.
+ * lo subió y cuándo, la descripción, Compartir, Descargar si procede (el original y
+ * las conversiones a otros formatos: DownloadDialog), Gestionar si se puede, y debajo
+ * los comentarios; en directo, el chat al lado.
  *
  * La ficha llega del servidor (con la sesión o, sin ella, la pública); lo que hace
  * falta para reproducir —las URL firmadas de /media o el token de LiveKit— se pide
@@ -39,11 +40,13 @@ import { ChatPanel } from '../components/ChatPanel.js';
 import { Comments } from '../components/Comments.js';
 import { Diapositivas } from '../components/Diapositivas.js';
 import { ShareDialog } from '../components/ShareDialog.js';
+import { DownloadDialog } from '../components/DownloadDialog.js';
 import { Capitulos, ConMarcas } from '../components/ConMarcas.js';
 import { useModeracion, type Moderacion } from '../components/Moderacion.js';
 import { ICONO_VISIBILIDAD } from '../components/VideoCard.js';
 import { reproducir, video as pedirVideo } from '../client/castApi.js';
 import { tipoDeFallo, type TipoDeFallo } from '../lib/fallo.js';
+import { conNombre, nombreDeDescarga } from '../lib/conversiones.js';
 import { ruta, urlDeMedia } from '../lib/rutas.js';
 import { capitulosDe, inicioDeUrl } from '../lib/marcas.js';
 import type { Reproduccion, Video } from '../lib/tipos.js';
@@ -89,6 +92,7 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
     inicial?.live?.viewers_now ?? null,
   );
   const [compartir, setCompartir] = useState(false);
+  const [descargar, setDescargar] = useState(false);
   const moderacion = useModeracion(t, locale, conSesion);
   // El `<video>` de la grabación, para saltar al capítulo de una diapositiva.
   const elVideo = useRef<HTMLVideoElement | null>(null);
@@ -175,44 +179,48 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
               : { maxWidth: 'min(72rem, calc((100dvh - var(--spacing-topbar) - 11rem) * 16 / 9))' }
           }
         >
-          {/* El reproductor, o lo que se ve en su lugar. */}
-          {!reproducible ? (
-            <Pendiente t={t} video={v} poster={poster} />
-          ) : falloPlay ? (
-            <div class="bg-surface-sunken rounded-card flex aspect-video items-center justify-center">
-              <Fallo t={t} tipo={falloPlay} reintentar={() => setV({ ...v })} />
-            </div>
-          ) : !play ? (
-            <div class="rounded-card flex aspect-video items-center justify-center bg-black">
-              <Spinner label={t('player.loading')} class="text-white" />
-            </div>
-          ) : enDirecto && play.live ? (
-            <LivePlayer
-              t={t}
-              conexion={play.live}
-              titulo={v.title}
-              espectadores={espectadores}
-              renovar={() =>
-                reproducir(v.id, conSesion)
-                  .then((p) => p.live ?? null)
-                  .catch(() => null)
-              }
-            />
-          ) : (
-            <Player
-              t={t}
-              hls={urlDeMedia(play.hls_url)}
-              webm={urlDeMedia(play.webm_url)}
-              poster={poster}
-              duracionMs={play.duration_ms ?? v.duration_ms}
-              titulo={v.title}
-              reanudar={user && !enDirecto ? { persona: user.id, video: v.id } : null}
-              inicio={inicio}
-              alVideo={(el) => {
-                elVideo.current = el;
-              }}
-            />
-          )}
+          {/* El reproductor, o lo que se ve en su lugar. En el teléfono va de borde a
+              borde de la hoja y sin esquinas, como en la nativa: a 390 de ancho, los 16
+              de cada lado eran un vídeo más pequeño para nada. */}
+          <div class="max-sm:-mx-4 max-sm:-mt-4 max-sm:*:rounded-none max-sm:*:border-x-0">
+            {!reproducible ? (
+              <Pendiente t={t} video={v} poster={poster} />
+            ) : falloPlay ? (
+              <div class="bg-surface-sunken rounded-card flex aspect-video items-center justify-center">
+                <Fallo t={t} tipo={falloPlay} reintentar={() => setV({ ...v })} />
+              </div>
+            ) : !play ? (
+              <div class="rounded-card flex aspect-video items-center justify-center bg-black">
+                <Spinner label={t('player.loading')} class="text-white" />
+              </div>
+            ) : enDirecto && play.live ? (
+              <LivePlayer
+                t={t}
+                conexion={play.live}
+                titulo={v.title}
+                espectadores={espectadores}
+                renovar={() =>
+                  reproducir(v.id, conSesion)
+                    .then((p) => p.live ?? null)
+                    .catch(() => null)
+                }
+              />
+            ) : (
+              <Player
+                t={t}
+                hls={urlDeMedia(play.hls_url)}
+                webm={urlDeMedia(play.webm_url)}
+                poster={poster}
+                duracionMs={play.duration_ms ?? v.duration_ms}
+                titulo={v.title}
+                reanudar={user && !enDirecto ? { persona: user.id, video: v.id } : null}
+                inicio={inicio}
+                alVideo={(el) => {
+                  elVideo.current = el;
+                }}
+              />
+            )}
+          </div>
 
           {v.kind === 'live' && reproducible ? (
             <Diapositivas
@@ -237,7 +245,9 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
                   <p class="text-text truncate text-sm font-semibold">
                     {v.owner.name || t('card.untitledOwner')}
                   </p>
-                  <p class="text-text-muted flex flex-wrap items-center gap-x-1.5 text-xs">
+                  {/* `overflow-hidden`: recorta el punto con que empieza cada renglón de
+                      `Metadatos`. */}
+                  <p class="text-text-muted overflow-hidden text-xs">
                     <Metadatos t={t} locale={locale} video={v} />
                   </p>
                 </div>
@@ -253,10 +263,23 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
                 >
                   {t('watch.share')}
                 </Button>
-                {descarga ? (
+                {/* Con sesión, el menú con el original y las conversiones; sin ella no
+                    se convierte (el servicio pide a alguien), así que el original va
+                    directo, con su nombre. */}
+                {descarga && conSesion ? (
                   <Button
                     variant="secondary"
-                    href={descarga}
+                    aria-haspopup="dialog"
+                    aria-expanded={descargar}
+                    leadingIcon={<Icon name="download" size={16} />}
+                    onClick={() => setDescargar(true)}
+                  >
+                    {t('watch.download')}
+                  </Button>
+                ) : descarga ? (
+                  <Button
+                    variant="secondary"
+                    href={conNombre(descarga, nombreDeDescarga(v.title, ''))}
                     leadingIcon={<Icon name="download" size={16} />}
                   >
                     {t('watch.download')}
@@ -327,6 +350,16 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
         abierto={compartir}
         cerrar={() => setCompartir(false)}
       />
+      {descarga && conSesion ? (
+        <DownloadDialog
+          t={t}
+          locale={locale}
+          video={v}
+          original={descarga}
+          abierto={descargar}
+          cerrar={() => setDescargar(false)}
+        />
+      ) : null}
       {moderacion.dialogos}
     </>
   );
@@ -416,15 +449,21 @@ function Metadatos({ t, locale, video: v }: { t: T; locale: Locale; video: Video
       {t(`visibility.${v.visibility}`)}
     </span>,
   );
+  // El punto va DELANTE de cada parte —también de la primera— en un hueco de ancho fijo,
+  // y la fila se corre ese ancho a la izquierda: el que abre cada renglón cae fuera y lo
+  // recorta el `overflow-hidden` del párrafo. Con el punto solo entre partes, en el
+  // teléfono la fila partía y el segundo renglón empezaba por «· Organización».
   return (
-    <>
+    <span class="-ms-3.5 flex flex-wrap items-center">
       {partes.map((p, i) => (
-        <span key={i} class="inline-flex items-center gap-1.5">
-          {i > 0 ? <span aria-hidden="true">·</span> : null}
+        <span key={i} class="inline-flex items-center">
+          <span aria-hidden="true" class="w-3.5 shrink-0 text-center">
+            ·
+          </span>
           {p}
         </span>
       ))}
-    </>
+    </span>
   );
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
 
 // Perfil de configuración de Apple (.mobileconfig): el «conector de sistema
@@ -42,16 +43,16 @@ func (s *Server) handleAppleProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.store.GetUserByID(r.Context(), sess.UserID)
 	if err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo cargar tu cuenta.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "account.load_failed"))
 		return
 	}
 	// La autoridad S/MIME de SU organización. Si no hay —o Mail no contesta— el
 	// perfil sale igual con sus tres cuentas: el correo tiene que poder
 	// configurarse aunque la firma no esté montada.
-	profile, err := buildAppleProfile(s.cfg, user, s.anclaSMIMEDeLaOrg(r, sess.OrgID), "")
+	profile, err := buildAppleProfile(idiomaDelPerfil(r, user), s.cfg, user, s.anclaSMIMEDeLaOrg(r, sess.OrgID), "")
 	if err != nil {
 		s.log.Error("perfil .mobileconfig", "error", err)
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo generar el perfil de configuración.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "apple_profile.failed"))
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-apple-aspen-config")
@@ -104,11 +105,31 @@ func (s *Server) anclaSMIMEDeLaOrg(r *http.Request, orgID string) string {
 	return string(cuerpo)
 }
 
+// idiomaDelPerfil decide en qué idioma van los textos del perfil: lo que el sistema
+// enseña antes de instalarlo, el nombre de la autoridad S/MIME y la etiqueta de su
+// contraseña de aplicación. Si la petición pide un idioma que el catálogo tiene
+// (Safari con el enlace, el navegador desde /account), ese, que es el del
+// dispositivo que lo va a instalar. Si no pide ninguno, el que la persona eligió en
+// «Mi cuenta» (el castellano si no ha elegido ninguno), que es lo que se recibía
+// antes, cuando el perfil solo estaba en castellano.
+//
+// Se mira el idioma, no si la cabecera existe: las apps nativas y el BFF del portal
+// (Bun) no mandan Accept-Language, pero el fetch de Node manda «*» por su cuenta, y
+// un iPhone en catalán manda uno que no tenemos. Con la cabecera bastando, los dos
+// recibirían el inglés de reserva de i18n.From, que no es ni el del dispositivo ni
+// el de la cuenta.
+func idiomaDelPerfil(r *http.Request, user domain.User) string {
+	if l, ok := i18n.Pedido(r); ok {
+		return l
+	}
+	return i18n.Normalize(user.Locale)
+}
+
 // buildAppleProfile construye el plist XML del perfil con las tres cuentas y,
 // cuando la organización tiene autoridad S/MIME, su certificado raíz. Con `clave`
 // (una contraseña de aplicación recién creada) las tres cuentas la llevan dentro y el
 // sistema no pide nada al instalar; vacía, la pide él.
-func buildAppleProfile(cfg Config, user domain.User, caPEM, clave string) ([]byte, error) {
+func buildAppleProfile(loc string, cfg Config, user domain.User, caPEM, clave string) ([]byte, error) {
 	imapHost, imapPort, err := splitAddr(cfg.MailIMAPAddr, 993)
 	if err != nil {
 		return nil, fmt.Errorf("MAIL_IMAP_ADDR: %w", err)
@@ -183,8 +204,10 @@ func buildAppleProfile(cfg Config, user domain.User, caPEM, clave string) ([]byt
 		caldav = append(caldav, plistDict{{"CalDAVPassword", clave}}...)
 	}
 
-	carddav := payload("carddav", "com.apple.carddav.account", "Sytue Contactos", plistDict{
-		{"CardDAVAccountDescription", "Sytue Contactos"},
+	// Mail, Calendar y Contacts son nombres de producto y no se traducen; «Sytue
+	// Contactos» era el único que salía en castellano.
+	carddav := payload("carddav", "com.apple.carddav.account", "Sytue Contacts", plistDict{
+		{"CardDAVAccountDescription", "Sytue Contacts"},
 		{"CardDAVHostName", cardHost},
 		{"CardDAVPort", cardPort},
 		{"CardDAVUseSSL", cardSSL},
@@ -209,7 +232,7 @@ func buildAppleProfile(cfg Config, user domain.User, caPEM, clave string) ([]byt
 	cuentas := []plistDict{mail, caldav, carddav}
 	if der := derDelPEM(caPEM); len(der) > 0 {
 		cuentas = append(cuentas, payload("smime-ca", "com.apple.security.root",
-			"Autoridad S/MIME de la organización", plistDict{
+			i18n.T(loc, "apple_profile.smime_ca"), plistDict{
 				{"PayloadCertificateFileName", "sytue-smime-ca.cer"},
 				{"PayloadContent", plistData(der)},
 			}))
@@ -221,7 +244,7 @@ func buildAppleProfile(cfg Config, user domain.User, caPEM, clave string) ([]byt
 		{"PayloadIdentifier", base + ".sytue-one"},
 		{"PayloadUUID", puid("configuration")},
 		{"PayloadDisplayName", "Sytue One — " + user.Email},
-		{"PayloadDescription", descripcionPerfil(clave != "")},
+		{"PayloadDescription", descripcionPerfil(loc, clave != "")},
 		{"PayloadOrganization", "Sytue"},
 		{"PayloadRemovalDisallowed", false},
 		{"PayloadContent", cuentas},
@@ -232,11 +255,11 @@ func buildAppleProfile(cfg Config, user domain.User, caPEM, clave string) ([]byt
 // descripcionPerfil es lo que el sistema enseña antes de instalar. Las cuentas entran
 // con una contraseña de APLICACIÓN —el IMAP rechaza la de la cuenta—: con ella dentro no
 // se pide nada; sin ella, la que pide el sistema es la que se crea en Mi cuenta.
-func descripcionPerfil(conClave bool) string {
+func descripcionPerfil(loc string, conClave bool) string {
 	if conClave {
-		return "Configura Correo, Calendario y Contactos de Sytue en este dispositivo. Lleva su propia contraseña de aplicación, que puedes revocar en Mi cuenta."
+		return i18n.T(loc, "apple_profile.description_key")
 	}
-	return "Configura Correo, Calendario y Contactos de Sytue en este dispositivo. Se te pedirá una contraseña de aplicación: créala en Mi cuenta."
+	return i18n.T(loc, "apple_profile.description_ask")
 }
 
 // derDelPEM saca el primer certificado de un PEM. Devuelve nil si no hay ninguno

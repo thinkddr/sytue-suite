@@ -3,8 +3,13 @@ run:
   modules-download-mode: readonly
   tests: true
   allow-parallel-runners: true
+  # `integration` también: las pruebas con `//go:build integration` no las veía ningún
+  # lint (ni el del CI ni el del pre-push) y se juntaron 85 avisos sin que nadie lo
+  # supiera hasta la tanda 11. Ningún fichero lleva `!integration`, así que añadirla
+  # solo suma ficheros: no deja de mirar ninguno.
   build-tags:
     - goolm
+    - integration
 output:
   formats:
     text:
@@ -263,6 +268,12 @@ linters:
       - linters:
           - tagliatelle
         path: platform/pkg/migcheck/migcheck_test\.go
+      # filippo.io/age v1.4.0 marca X25519 como obsoleto (SA1019) en favor de híbrido PQ;
+      # la bóveda y sus pruebas conservan la lectura/compatibilidad de identidades X25519
+      # heredadas durante la transición post-cuántica.
+      - linters:
+          - staticcheck
+        text: "SA1019: filippo\\.io/age\\.(GenerateX25519Identity|ParseX25519Recipient|ParseX25519Identity)"
     paths:
       - third_party$
       - builtin$

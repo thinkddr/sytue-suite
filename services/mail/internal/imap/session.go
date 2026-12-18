@@ -15,6 +15,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
@@ -32,6 +33,8 @@ type backend struct {
 	maxAuthFailPerMin int
 	// hub recibe la señal de cambios de lo que se escribe por IMAP. nil = sin señal.
 	hub *hubnotify.Client
+	// traza anota lo que se entrega por FETCH. nil = sin traza.
+	traza *auditlog.Registro
 }
 
 func (b *backend) newSession(conn *imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
@@ -207,6 +210,8 @@ func (s *session) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, options *
 		if len(options.BodySection) > 0 {
 			if err := s.writeBody(mw, m, options.BodySection); err != nil {
 				s.be.logger.Warn("imap: fetch body", "error", err)
+			} else {
+				s.leido(m)
 			}
 		}
 		if err := mw.Close(); err != nil {
@@ -214,6 +219,18 @@ func (s *session) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, options *
 		}
 	}
 	return nil
+}
+
+// leido deja en la traza de acceso (docs/security.md §1.7) que se entregó el
+// correo por IMAP, con la IP de la conexión: hasta ahora Thunderbird o el Mail del
+// teléfono podían bajarse el buzón entero sin que constara. Una vez al día por
+// correo y por equipo, porque un cliente vuelve a bajar lo que ya tenía (una
+// caché vaciada, otra carpeta sincronizada).
+func (s *session) leido(m domain.Message) {
+	s.be.traza.AnotarFuera(auditlog.Acceso{
+		Tenant: s.tenant, Actor: s.subject, IP: s.remoteIP, Accion: "mail.message.read",
+		Objetivo: m.ID.String(), Detalle: map[string]any{"via": "imap"}, UnaVezAlDia: true,
+	})
 }
 
 func (s *session) writeBody(mw *imapserver.FetchResponseWriter, m domain.Message, sections []*imap.FetchItemBodySection) error {

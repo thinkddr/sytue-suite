@@ -107,6 +107,7 @@ export const de: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app}-Benachrichtigungen nach Art',
   'inbox.prefsKindCritical': 'Immer aktiv: Hier müssen Sie handeln',
   'inbox.prefsKind.messages': 'Neue E-Mails',
+  'inbox.prefsKind.heldMail': 'E-Mails, die auf den Umzug in den Tresor warten',
   'inbox.prefsKind.directMessages': 'Direktnachrichten',
   'inbox.prefsKind.mentions': 'Erwähnungen',
   'inbox.prefsKind.invitations': 'Einladungen',
@@ -263,6 +264,9 @@ export const de: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Das App-Passwort konnte nicht erstellt werden',
   'devices.oneClick.failBody':
     'Versuchen Sie es gleich noch einmal. Sie können auch eines unter Mein Konto erstellen.',
+  'devices.reauth.body':
+    'Dabei wird ein neues App-Passwort erstellt, und das können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
+  'devices.reauth.action': 'Erneut anmelden',
   'devices.oneClick.onceTitle': 'Kopiert. Es wird nur dieses eine Mal angezeigt',
   'devices.oneClick.onceBody':
     'Fügen Sie es dort ein, wo das Programm nach dem Passwort fragt. Wenn Sie es verlieren, widerrufen Sie es unter Mein Konto und erstellen Sie ein neues.',
@@ -799,7 +803,7 @@ export const de: AppCatalog<typeof en> = {
     'Ein Code oder Sicherheitsschlüssel zusätzlich zum Passwort hält andere fern.',
   'firstSteps.recovery.title': 'Eine Möglichkeit zur Kontowiederherstellung hinzufügen',
   'firstSteps.recovery.body':
-    'Eine zweite E-Mail-Adresse oder Handynummer, falls du dein Passwort vergisst.',
+    'Ein Passkey oder eine E-Mail-Adresse außerhalb von Sytue, damit du wieder reinkommst, falls du dein Passwort vergisst.',
   'firstSteps.photo.title': 'Profilfoto hinzufügen',
   'firstSteps.photo.body':
     'Damit dich deine Kolleginnen und Kollegen in Mails, Chats und Meetings erkennen.',
@@ -827,6 +831,8 @@ export const de: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} hat nicht geantwortet, daher können Ergebnisse fehlen. Versuchen Sie es gleich noch einmal.',
   'search.partialJoin': ' und ',
+  'recent.onDevice':
+    'Die Aktivität aus {sources} ist auf Ihren Geräten verschlüsselt und erscheint hier nicht: Sie sehen sie in der jeweiligen App.',
   'search.showing': '{count} von {total} Ergebnissen werden angezeigt.',
   'search.loadMore': 'Weitere Ergebnisse laden',
   'search.loadMoreFailed': 'Weitere Ergebnisse konnten nicht geladen werden. Versuche es erneut.',

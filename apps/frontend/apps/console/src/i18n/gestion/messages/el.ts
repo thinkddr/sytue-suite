@@ -47,6 +47,43 @@ export const el: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Είναι σε αναστολή: ενεργοποιήστε τον ξανά στον κατάλογο για να επιστρέψει η πρόσβαση.',
   'gestion.bajas.fallo': 'Δεν ήταν δυνατή η επαναφορά του λογαριασμού',
+  'gestion.retenidas.titulo': 'Δεσμευμένες εφαρμογές ατόμων που αποχώρησαν',
+  'gestion.retenidas.ayuda':
+    'Όταν κάποιος μετέφερε μια εφαρμογή στο ιδιωτικό του θησαυροφυλάκιο, το αντίγραφο των δεδομένων του σε αυτήν στον διακομιστή πάγωσε. Αν δεν είναι πια εδώ για να την αποδεσμεύσει, μπορείτε να την επαναφέρετε στα δεδομένα του διακομιστή. Το Mail δεν αποδεσμεύεται ποτέ από εδώ.',
+  'gestion.retenidas.personales':
+    'Τα {drive} και {hub} ανήκουν στο άτομο: μπορούν να αποδεσμευτούν εδώ μόνο όταν ο λογαριασμός δεν μπορεί πια να επιστρέψει.',
+  'gestion.retenidas.situacion.former_member': 'Δεν είναι πια μέλος',
+  'gestion.retenidas.situacion.deleted': 'Ο λογαριασμός διαγράφηκε',
+  'gestion.retenidas.situacion.erasing': 'Ο λογαριασμός διαγράφεται',
+  'gestion.retenidas.situacion.closed': 'Ο λογαριασμός έκλεισε',
+  'gestion.retenidas.situacion.restorable': 'Κλειστός, μπορεί ακόμη να επαναφερθεί',
+  'gestion.retenidas.situacion.unknown': 'Άγνωστος λογαριασμός',
+  'gestion.retenidas.desde': 'παγωμένη από {when}',
+  'gestion.retenidas.noSoltable': 'δεν μπορεί να αποδεσμευτεί από εδώ',
+  'gestion.retenidas.salio': 'Αποχώρησε από τον οργανισμό {when}.',
+  'gestion.retenidas.salioAntes': 'Αποχώρησε από τον οργανισμό πριν από τις {date}.',
+  'gestion.retenidas.gracia':
+    'Αν το άτομο επιστρέψει πριν από τις {date}, θα βρει τις εφαρμογές του όπως τις άφησε. Η αποδέσμευση τώρα δεν περιμένει εκείνη την ημέρα και δεν αναιρείται.',
+  'gestion.retenidas.soltar': 'Αποδέσμευση',
+  'gestion.retenidas.confirmarTitulo':
+    'Επαναφορά των εφαρμογών του/της {name} στα δεδομένα του διακομιστή;',
+  'gestion.retenidas.confirmar':
+    'Επιστρέφουν στα δεδομένα του διακομιστή όπως ήταν τη στιγμή του παγώματος: {products}. Το άτομο ειδοποιείται αν ο λογαριασμός του είναι ακόμη ανοιχτός και ανήκει σε άλλον οργανισμό.',
+  'gestion.retenidas.entiendo':
+    'Κατανοώ ότι χάνεται ό,τι γράφτηκε μόνο στο θησαυροφυλάκιο μετά το πάγωμα',
+  'gestion.retenidas.resultado.released': 'Ξανά στα δεδομένα του διακομιστή: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Άλλαξε από τότε που φορτώθηκε η λίστα· δεν έγινε τίποτα: {products}',
+  'gestion.retenidas.resultado.not_releasable':
+    'Δεν μπορεί να αποδεσμευτεί για αυτόν τον λογαριασμό: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Ο οργανισμός συγχωνεύεται· δεν αποδεσμεύτηκε τίποτα. Δοκιμάστε ξανά όταν ολοκληρωθεί: {products}',
+  'gestion.retenidas.resultado.error': 'Δεν ήταν δυνατή η αποδέσμευση· δοκιμάστε ξανά: {products}',
+  'gestion.retenidas.nada': 'Αυτό το άτομο δεν έχει πια τίποτα δεσμευμένο εδώ',
+  'gestion.retenidas.esMiembro':
+    'Είναι ξανά μέλος: μόνο το ίδιο μπορεί να αποδεσμεύσει τις εφαρμογές του',
+  'gestion.retenidas.fallo':
+    'Η αποδέσμευση δεν ολοκληρώθηκε: ελέγξτε στη λίστα τι παραμένει δεσμευμένο.',
   'gestion.directorio.exportar': 'Εξαγωγή CSV',
   'gestion.dispositivos.buscar': 'Αναζήτηση ατόμου, συσκευής ή IP',
   'gestion.dispositivos.confianza': 'Φιλτράρισμα κατά εμπιστοσύνη',
@@ -81,6 +118,8 @@ export const el: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'ο λογαριασμός είναι κλειστός',
   'gestion.lote.codigo.last_owner': 'ο τελευταίος κάτοχος του οργανισμού',
   'gestion.lote.codigo.last_admin': 'ο τελευταίος διαχειριστής του οργανισμού',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'το Rooms δεν το επιβεβαίωσε· δεν άλλαξε τίποτα, δοκιμάστε ξανά όταν επανέλθει το Rooms',
   'gestion.lote.codigo.error': 'απρόσμενο σφάλμα· δοκιμάστε ξανά',
   'gestion.lote.seleccionarVisibles': 'Επιλογή όλων των ορατών ({count})',
   'gestion.lote.recortado':

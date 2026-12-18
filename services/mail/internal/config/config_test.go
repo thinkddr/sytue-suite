@@ -53,11 +53,31 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MaxRecipients != 100 {
 		t.Errorf("MaxRecipients = %d", cfg.MaxRecipients)
 	}
-	if cfg.QueueWorkers != 4 || cfg.QueueMaxAttempts != 8 {
-		t.Errorf("cola por defecto = %d/%d", cfg.QueueWorkers, cfg.QueueMaxAttempts)
+	if cfg.QueueWorkers != 4 {
+		t.Errorf("QueueWorkers = %d", cfg.QueueWorkers)
+	}
+	// Un aplazamiento (4xx) se reintenta cinco días desde que se encoló, como un
+	// MTA de fuera (RFC 5321 §4.5.4.1), y no un número de intentos: con el tope de
+	// 8 que había, quien tenía que pasar a la bóveda disponía de ~1-1,5 h antes de
+	// que el correo interno rebotara.
+	//
+	// VISTO EN ROJO (2026-12-06), con el defecto de 8 intentos a mano: reintentos
+	// por defecto = 120h0m0s y tope de 8 intentos; quiero 120h y sin tope.
+	if cfg.QueueRetryWindow != 5*24*time.Hour || cfg.QueueMaxAttempts != 0 {
+		t.Errorf("reintentos por defecto = %v y tope de %d intentos; quiero 120h y sin tope",
+			cfg.QueueRetryWindow, cfg.QueueMaxAttempts)
 	}
 	if cfg.QueueBaseBackoff != 30*time.Second {
 		t.Errorf("QueueBaseBackoff = %v", cfg.QueueBaseBackoff)
+	}
+	// A las 4 h sin entregarse se avisa una vez a quien escribió (D22), como un MTA
+	// de fuera; y un mensaje que deja la entrega a medias 3 veces rebota (D24).
+	//
+	// VISTO EN ROJO (2026-12-07), con los dos defectos a 0 a mano: aviso de retraso
+	// por defecto a los 0s y tope de 0 recogidas; quiero 4h y 3.
+	if cfg.QueueDelayNoticeAfter != 4*time.Hour || cfg.QueueMaxRecoveries != 3 {
+		t.Errorf("aviso de retraso por defecto a los %v y tope de %d recogidas; quiero 4h y 3",
+			cfg.QueueDelayNoticeAfter, cfg.QueueMaxRecoveries)
 	}
 	// JWKS derivado del issuer cuando OIDC_JWKS_URL está vacío.
 	if cfg.OIDCJWKSURL != "https://id.sytue.localhost/.well-known/jwks.json" {
@@ -169,6 +189,7 @@ func TestValidate(t *testing.T) {
 			MaxRecipients:            1,
 			QueueWorkers:             1,
 			QueueMaxAttempts:         1,
+			QueueRetryWindow:         time.Hour,
 		}
 	}
 	if err := base().validate(); err != nil {
@@ -181,7 +202,10 @@ func TestValidate(t *testing.T) {
 		"max message":  func(c *Config) { c.MaxMessageBytes = 0 },
 		"recipients":   func(c *Config) { c.MaxRecipients = 0 },
 		"workers":      func(c *Config) { c.QueueWorkers = 0 },
-		"attempts":     func(c *Config) { c.QueueMaxAttempts = 0 },
+		"attempts":     func(c *Config) { c.QueueMaxAttempts = -1 },
+		"plazo":        func(c *Config) { c.QueueRetryWindow = 0 },
+		"retraso":      func(c *Config) { c.QueueDelayNoticeAfter = -time.Hour },
+		"recogidas":    func(c *Config) { c.QueueMaxRecoveries = -1 },
 		"hostname":     func(c *Config) { c.Hostname = "" },
 	}
 	for name, mut := range cases {
@@ -202,6 +226,7 @@ func TestValidateProdRequiresTLS(t *testing.T) {
 		MaxRecipients:            1,
 		QueueWorkers:             1,
 		QueueMaxAttempts:         1,
+		QueueRetryWindow:         time.Hour,
 	}
 	c.Env = "prod"
 	if err := c.validate(); err == nil {
@@ -225,7 +250,7 @@ func TestValidateProdSMIMESinKEK(t *testing.T) {
 	c := Config{
 		Hostname: "mx", MTASTSMode: "testing", MaxMessageBytes: 1, MaxRecipients: 1,
 		DefaultMailboxQuotaBytes: 1,
-		QueueWorkers:             1, QueueMaxAttempts: 1,
+		QueueWorkers:             1, QueueMaxAttempts: 1, QueueRetryWindow: time.Hour,
 		TLSCertFile: "/c.pem", TLSKeyFile: "/k.pem",
 		SMIMEEnabled: true,
 	}

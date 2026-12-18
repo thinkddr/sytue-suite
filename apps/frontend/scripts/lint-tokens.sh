@@ -69,7 +69,7 @@ for dir in apps/*/ packages/office/; do
   css="$(ls "$dir"src/styles/*.css 2>/dev/null | head -1)" || continue
   [ -n "$css" ] || continue
   out="$(mktemp)"
-  bunx @tailwindcss/cli -i "$css" -o "$out" >/dev/null 2>&1 || { rm -f "$out"; continue; }
+  bun scripts/compilar-tailwind.mjs "$css" "$out" >/dev/null 2>&1 || { rm -f "$out"; continue; }
   faltan "$app" "$out" "$dir"src
   # Los paquetes de interfaz se pintan dentro de cada app y el portal los escanea
   # todos (`@source`): se comprueban una vez, contra su hoja.

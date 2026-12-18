@@ -50,9 +50,9 @@ func (g *registryRelayGate) Access(ctx context.Context, key resource.Resource, a
 	if err != nil {
 		return resource.VerifiedAccess{}, err
 	}
-	epoch, cap := g.initial.Epoch, g.initial.Cap
+	epoch, capability := g.initial.Epoch, g.initial.Cap
 	if hash != epoch.SHA256() {
-		epoch, cap = g.next, g.nextCap
+		epoch, capability = g.next, g.nextCap
 	}
 	if key != epoch.Value().Resource || hash != epoch.SHA256() {
 		return resource.VerifiedAccess{}, resource.ErrInvalid
@@ -61,7 +61,7 @@ func (g *registryRelayGate) Access(ctx context.Context, key resource.Resource, a
 	if err != nil {
 		return resource.VerifiedAccess{}, err
 	}
-	return resource.AuthorizeSession(ctx, epoch, cap, session, action)
+	return resource.AuthorizeSession(ctx, epoch, capability, session, action)
 }
 
 func (g *registryRelayGate) InitialEpoch(ctx context.Context, value resource.SignedEpoch) (resource.VerifiedEpoch, error) {
@@ -89,11 +89,11 @@ func (g *registryRelayGate) NextEpoch(ctx context.Context, value resource.Signed
 	signed.ProductKeyID = current.Binding().ProductKeyID
 	signed.Issuer = current.Actor()
 	signed.Signatures = matrixprooftest.Sign(g.tb, g.chainB.Device, signed, g.chainB.Origin.UserID, current.Actor().DeviceID)
-	cap, err := resource.VerifyCapability(ctx, signed, next, current.Device())
+	capability, err := resource.VerifyCapability(ctx, signed, next, current.Device())
 	if err != nil {
 		return resource.VerifiedEpoch{}, err
 	}
-	g.next, g.nextCap = next, cap
+	g.next, g.nextCap = next, capability
 	return next, nil
 }
 
@@ -132,13 +132,13 @@ func (f registryRelayFence) Revalidate(ctx context.Context, a resource.VerifiedA
 // encrypted locally; no application plaintext or private key enters either DB.
 // Matrix message publication/native UI and Office source migration remain their
 // separate required integration proofs; this specifically verifies durable Rotate.
-func prepareRegistryRelayFreshB(t *testing.T, ctx context.Context, directory *matrixDirectory.Client, provider *resource.SessionProvider, a, b resource.VerifiedSession, chainA, chainB *matrixprooftest.Fixture, aLeaf, bLeaf *pqc.Identity, retireB func() error) func() {
+func prepareRegistryRelayFreshB(ctx context.Context, t *testing.T, directory *matrixDirectory.Client, provider *resource.SessionProvider, a, b resource.VerifiedSession, chainA, chainB *matrixprooftest.Fixture, aLeaf, bLeaf *pqc.Identity, retireB func() error) func() {
 	t.Helper()
 	origin, err := directory.ResourceSessionOrigin(ctx, a.Scope(), a.Actor().DeviceID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal(&event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SessionID: id.SessionID(chainA.Master.PublicKey()), SenderKey: id.Curve25519(chainA.Self.PublicKey()), DeviceID: origin.DeviceID, MegolmCiphertext: []byte("opaque relay metadata fixture")})
+	raw, err := json.Marshal(&event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SessionID: id.SessionID(chainA.Master.PublicKey()), SenderKey: id.Curve25519(chainA.Self.PublicKey()), DeviceID: origin.DeviceID, MegolmCiphertext: []byte("opaque relay metadata fixture")}) //nolint:staticcheck // SA1019: el device_id heredado del cable Megolm; mautrix no tiene otra forma de ponerlo y resource.digest lo comprueba
 	if err != nil {
 		t.Fatal(err)
 	}

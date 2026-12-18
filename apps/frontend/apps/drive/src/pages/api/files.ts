@@ -22,6 +22,7 @@
  */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 import { ordenDeLaPeticion } from '../../lib/orden';
 
@@ -40,7 +41,7 @@ function fail(e: unknown, fallback: string): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const params = new URL(ctx.request.url).searchParams;
   const path = params.get('path') || '/';
@@ -62,7 +63,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   let body: { path?: unknown; name?: unknown; toPath?: unknown };
   try {
@@ -103,7 +104,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const path = new URL(ctx.request.url).searchParams.get('path');
   if (!path) return json({ error: 'missing_path' }, 400);

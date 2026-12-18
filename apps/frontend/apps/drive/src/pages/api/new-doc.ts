@@ -20,7 +20,7 @@
  */
 import type { APIRoute } from 'astro';
 import { enlaceDocumento } from '@sytue/config';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer, type DocKind } from '@sytue/api-clients';
 import { bff, toBffContext } from '../../lib/auth';
 
@@ -52,7 +52,7 @@ function docsBaseUrl(): string {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { kind?: unknown; title?: unknown };
   try {

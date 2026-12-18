@@ -48,7 +48,7 @@ func TestLaFilaDelSelectorEsLaDeLaWeb(t *testing.T) {
 	// Los colores medidos, contra los tokens: si la hoja cambia, esto lo dice.
 	for token, web := range map[string]color.NRGBA{
 		"text": {15, 29, 32, 255}, "text-muted": {67, 85, 90, 255},
-		"text-subtle": {88, 106, 111, 255}, "primary-text": {12, 99, 107, 255},
+		"text-subtle": {84, 101, 105, 255}, "primary-text": {12, 99, 107, 255},
 	} {
 		if got := tema.Color(token, tema.Claro); got != web {
 			t.Errorf("%s = %v y la web pinta %v", token, got, web)
@@ -71,9 +71,9 @@ func TestLaFilaDelSelectorEsLaDeLaWeb(t *testing.T) {
 	if fin := r.meta.Position().X + Medir(r.meta.Text, tema.TextoXS, Normal).Width; fin < 501.5 || fin > 502.5 {
 		t.Errorf("la meta termina en %v y en la web en 503,5 (886,5 − 383)", fin)
 	}
-	// El pelo de abajo: `rgba(15, 29, 32, .07)` sobre blanco es (238, 239, 239).
-	if c := color.NRGBAModel.Convert(img.At(400, 77)).(color.NRGBA); !cercaDe(c, color.NRGBA{238, 239, 239, 255}, 2) {
-		t.Errorf("el pelo de la fila pinta %v y la web (238, 239, 239)", c)
+	// El pelo de abajo: `rgba(15, 29, 32, .09)` sobre blanco es (233, 235, 235).
+	if c := color.NRGBAModel.Convert(img.At(400, 77)).(color.NRGBA); !cercaDe(c, color.NRGBA{233, 235, 235, 255}, 2) {
+		t.Errorf("el pelo de la fila pinta %v y la web (233, 235, 235)", c)
 	}
 	// El glifo cae entero entre 10,5 y 26,5 (×2: 21 y 53) y el nombre empieza en 35,25.
 	minG, maxG, primeroNombre := 9999, -1, -1
@@ -377,14 +377,15 @@ func TestElSelectorEsperaAQueSeDejeDeEscribir(t *testing.T) {
 	}
 }
 
-// La ruta del selector: «Mi unidad», ACTUAL, mide 67,75 × 26,25 en la web, que es su
-// rótulo en `font-medium` más `px-2`. Con el semi-negrita de la ruta del explorador
-// saldría más ancha.
+// La ruta del selector: «Mi unidad», ACTUAL, mide 78,625 × 30 en la web, que es su
+// rótulo en `font-medium` —62,625 en IBM Plex Sans a 14 px, medido en Chromium el
+// 2026-12-06— más `px-2`, sobre la línea de 22 con `py-1`. Con el semi-negrita de la ruta
+// del explorador saldría casi un píxel más ancha (63,547).
 func TestLaMigaDelSelectorNoCambiaDePeso(t *testing.T) {
 	m := NuevasMigas("Ruta", []string{"Mi unidad"}, nil)
 	m.Estilo = MigasDelSelector
-	if got := MedidaMigas(m); got.Height != 30 || got.Width < 77.43-0.2 || got.Width > 77.43+0.2 {
-		t.Errorf("la miga «Mi unidad» mide %v y en la web 67,75 × 26,25", got)
+	if got := MedidaMigas(m); got.Height != 30 || got.Width < 78.625-0.2 || got.Width > 78.625+0.2 {
+		t.Errorf("la miga «Mi unidad» mide %v y en la web 78,625 × 30", got)
 	}
 }
 

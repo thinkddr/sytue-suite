@@ -83,7 +83,7 @@ func TestLosCamposDeFormularioSePintanComoFichas(t *testing.T) {
 		t.Errorf("«las bases» empieza en %v y la casilla acaba en %v", fin.x, fs[1].x+fs[1].w)
 	}
 	// Se pinta la caja tenue con el marcador en su tinta; marcada, la casilla lleva el tic.
-	objs := f.pintarCajas(nil, f.cajas, 0, 0, 1, map[string]*canvas.Image{})
+	objs := f.pintarCajas(f.cajas, 0, 0, 1, map[string]*canvas.Image{})
 	cajas, marcador := 0, false
 	for _, o := range objs {
 		switch x := o.(type) {
@@ -139,7 +139,7 @@ func TestRellenarFormularioConElRatonYConElTeclado(t *testing.T) {
 	if !strings.Contains(f.Serializar(), `data-name="Acepto" data-checked="1"`) || *ediciones != 1 {
 		t.Fatalf("el clic en la casilla la marca y avisa (%d ediciones):\n%s", *ediciones, f.Serializar())
 	}
-	if pintado := f.pintarCajas(nil, f.cajas, 0, 0, 1, map[string]*canvas.Image{}); !hayTic(pintado) {
+	if pintado := f.pintarCajas(f.cajas, 0, 0, 1, map[string]*canvas.Image{}); !hayTic(pintado) {
 		t.Error("marcada, la casilla lleva el tic")
 	}
 	f.Mandar(editor.Deshacer, "")
@@ -186,7 +186,7 @@ func TestRellenarFormularioConElRatonYConElTeclado(t *testing.T) {
 		t.Fatalf("respuestas: %q", got)
 	}
 	// Ya con valor, el campo se pinta con él y no con el marcador.
-	if txt := textoPintado(f.pintarCajas(nil, f.cajas, 0, 0, 1, map[string]*canvas.Image{})); !strings.Contains(txt, "Ana López") || strings.Contains(txt, "Tu nombre") {
+	if txt := textoPintado(f.pintarCajas(f.cajas, 0, 0, 1, map[string]*canvas.Image{})); !strings.Contains(txt, "Ana López") || strings.Contains(txt, "Tu nombre") {
 		t.Errorf("pintado: %q", txt)
 	}
 

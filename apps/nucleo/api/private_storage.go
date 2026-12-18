@@ -70,11 +70,18 @@ func beginPrivateMigration(ctx context.Context, c *Client, scope storage.Scope, 
 	return frozenPrivateMigrationResponse(ctx, c, scope, epoch, request)
 }
 
+// frozenPrivateMigrationResponse pide congelar la fuente en la época `epoch` (el
+// `begin` de Drive y de Mail, y el alta de Mail) y comprueba que quedó así. Congelar
+// escribe bajo la valla de admisión: durante una fusión el servicio contesta su 503
+// y aquí es ErrFusionEnCurso (enFusion), como las escrituras en la bóveda. Con la
+// fuente en `legacy` es lo primero que se pide al abrir, así que sin esto quien lo
+// enseña pintaba un fallo y nunca llegaba al aviso de esperar.
 func frozenPrivateMigrationResponse(ctx context.Context, c *Client, scope storage.Scope, epoch string, request Request) (storage.LegacyMigrationState, error) {
 	state, err := JSON[storage.LegacyMigrationState](ctx, c, request)
-	if err == nil {
-		err = state.Validate(scope)
+	if err != nil {
+		return state, enFusion(err)
 	}
+	err = state.Validate(scope)
 	if err == nil && (state.Mode != "frozen" || state.Epoch != epoch) {
 		err = storage.ErrRecord
 	}

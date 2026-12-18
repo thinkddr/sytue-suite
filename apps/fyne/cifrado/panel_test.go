@@ -6,6 +6,7 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
@@ -257,6 +259,45 @@ func TestSoltarLaFuenteDesdeElPanelPideConfirmacion(t *testing.T) {
 	// Al repetir la confirmación, la casilla vuelve a estar sin marcar.
 	if !boton(t, c, "vault.release").Inerte {
 		t.Fatal("tras un fallo, la acción quedó armada")
+	}
+}
+
+// Si una fusión tiene cerrada la organización (api.ErrFusionEnCurso), no se soltó nada
+// y no es un fallo: la confirmación lo dice con vault.releaseMerging, no con «no se ha
+// podido», y no repite sola.
+//
+// VISTO EN ROJO (2026-12-13) sin distinguirla: «no dice que se está fusionando»
+// (enseñaba vault.releaseFailed).
+func TestSoltarLaFuenteDesdeElPanelDuranteUnaFusion(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	c.AbrirPanel()
+	c.Base.Bootstrap.StorageProduct = "notes"
+	c.diag, c.status = Diagnostico{Paso: PasoVerificar}, mx.VerificationStatus{HasIdentity: true}
+	llamadas := make(chan struct{}, 4)
+	c.SoltarFuente = func(context.Context) error {
+		llamadas <- struct{}{}
+		return fmt.Errorf("soltar: %w", api.ErrFusionEnCurso)
+	}
+	c.pintar()
+	boton(t, c, "vault.release").Tapped(nil)
+	cuerpo, _ := c.Objetos()
+	for _, o := range cuerpo {
+		if e, ok := o.(*ui.Eleccion); ok {
+			e.Tapped(nil)
+		}
+	}
+	boton(t, c, "vault.release").Tapped(nil)
+	esperarLibre(t, c)
+	dice := textos(c)
+	if !slices.Contains(dice, c.t("vault.releaseMerging")) || slices.Contains(dice, c.t("vault.releaseFailed")) {
+		t.Fatalf("no dice que se está fusionando: %q", dice)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(llamadas) != 1 {
+		t.Fatalf("%d peticiones por un clic", len(llamadas))
 	}
 }
 

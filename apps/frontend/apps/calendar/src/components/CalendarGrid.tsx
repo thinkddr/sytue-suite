@@ -9,7 +9,7 @@
 import type { JSX } from 'preact';
 import { useT } from '../i18n/index.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Button, Icon, Popover, cx, usePointerDrag, useToast } from '@sytue/ui';
+import { Button, EmptyState, Icon, Input, Popover, cx, usePointerDrag, useToast } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import type { CalendarEvent } from '../client/calendarApi.js';
 import {
@@ -33,13 +33,13 @@ import {
   sliceWeeks,
   limitWeekRows,
   rowCount,
-  barTextColor,
   type Bar,
   type Segment,
 } from './multiDayLayout.js';
 import { TimeGrid } from './TimeGrid.js';
 import { celdaEnPunto, desplazarDias, eventoDesplazado } from './arrastreMes.js';
 import { plegar } from '@sytue/i18n';
+import { pinturaBarra } from '../lib/apagados.js';
 
 // Geometría de las barras multi-día en la vista MES.
 // La barra mide 24, como las fichas con hora (`EventChip`): es un control y su objetivo
@@ -84,6 +84,11 @@ export interface GridEvent extends CalendarEvent {
   /** El evento viene de un calendario de SOLO LECTURA (suscripción ICS): no se
    * arrastra/redimensiona ni se edita, solo se ve. */
   readOnly?: boolean | undefined;
+  /** Ya terminó (`lib/apagados.ts`): se pinta en tenue, como en Google y Apple Calendar. */
+  pasado?: boolean | undefined;
+  /** Lo he rechazado yo y «Mostrar los eventos que he rechazado» lo deja a la vista: va
+   * tachado, para no confundirlo con lo que sí tengo. */
+  rechazado?: boolean | undefined;
 }
 
 interface Props {
@@ -283,14 +288,14 @@ function MonthBar({
 }): JSX.Element {
   const t = useT(locale);
   const event = seg.item;
-  const fill = event.color ?? accent;
+  const pintura = pinturaBarra(event.color ?? accent, event.pasado);
   const inL = seg.continuesLeft ? 0 : 3; // sin sangría en el corte: se pega al borde
   const inR = seg.continuesRight ? 0 : 3;
   return (
     <button
       type="button"
       title={event.summary}
-      aria-label={`${event.summary || t('event.untitled')}${seg.continuesLeft ? t('cal.fromEarlier') : ''}`}
+      aria-label={`${event.summary || t('event.untitled')}${seg.continuesLeft ? t('cal.fromEarlier') : ''}${event.rechazado ? ` · ${t('guests.status.declined')}` : ''}`}
       onPointerDown={onPointerDown}
       onClick={(e) => {
         e.stopPropagation();
@@ -311,21 +316,23 @@ function MonthBar({
         'sytue-focus-ring focus-visible:z-10',
         seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-[3px]',
         seg.continuesRight ? 'rounded-r-none' : 'rounded-r-[3px]',
+        pintura.clase,
       )}
       style={{
         top: `${seg.row * BAR_H}px`,
         left: `calc(${(seg.col / 7) * 100}% + ${inL}px)`,
         width: `calc(${(seg.span / 7) * 100}% - ${inL + inR}px)`,
         height: `${BAR_INNER_H}px`,
-        backgroundColor: fill,
-        color: barTextColor(fill),
+        ...pintura.estilo,
       }}
     >
       {seg.continuesLeft ? (
         <span class="sr-only">{event.summary}</span>
       ) : (
         // `text-xs`, el cuerpo de las fichas: a 24 de alto el `text-2xs` se quedaba chico.
-        <span class="truncate text-xs leading-none font-medium">
+        <span
+          class={cx('truncate text-xs leading-none font-medium', event.rechazado && 'line-through')}
+        >
           {event.summary || t('event.untitled')}
         </span>
       )}
@@ -703,6 +710,7 @@ export function CalendarGrid({
       onSelectEvent={onSelectEvent}
       onCreateRange={onCreateRange}
       onMoveResize={onMoveResize}
+      onOpenDay={onOpenDay}
     />
   );
 }
@@ -907,39 +915,54 @@ function AgendaView({
     else groups.set(dayKey(day), [p]);
   }
   const days = [...groups.values()];
+  // La columna de la hora mide lo que piden sus rótulos: si TODOS son «09:00» va
+  // estrecha (`w-11`), y basta uno largo —«Todo el día», «10:00 a. m.»— para que vuelva
+  // a los 80 px en todas, que es lo que las mantiene alineadas. Fija a 80, entre «09:00»
+  // y el título quedaba un hueco de medio centímetro, y en el teléfono el título se
+  // cortaba con ese sitio sin usar.
+  const horaCorta = matched.every(
+    (p) => !/^\d{8}$/.test(p.event.start) && timeLabel(locale, p.date).length <= 5,
+  );
 
   return (
     <div class="bg-surface flex h-full flex-col">
       <div class="border-border border-b p-2">
-        <input
+        {/* El `Input` de la casa con su lupa, como el buscador de Mail y de Contactos.
+            Era un `<input>` escrito a mano: sin lupa, en `text-sm` y con el borde
+            decorativo (`border-border`), que no llega al 3:1 que pide el contorno de
+            un control (WCAG 1.4.11). */}
+        <Input
           type="search"
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
           placeholder={t('search.events')}
           aria-label={t('search.events')}
-          class={cx(
-            'border-border bg-surface text-text h-9 w-full rounded-md border px-3 text-sm',
-            'placeholder:text-text-subtle focus-visible:outline-none',
-            'sytue-focus-ring',
-          )}
+          leadingIcon={<Icon name="search" size={16} />}
         />
       </div>
       {days.length === 0 ? (
-        // Un vacío que solo dice «no hay nada» deja al usuario sin salida: sin
-        // búsqueda en curso, la agenda vacía ofrece la acción que la llena.
-        <div class="flex flex-1 flex-col items-center justify-center gap-3 p-8">
-          <span class="text-text-subtle text-sm">
-            {q ? t('agenda.noMatches') : t('cal.noUpcoming')}
-          </span>
-          {q ? null : (
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Icon name="plus" size={16} />}
-              onClick={() => onCreateAt(cursor)}
-            >
-              {t('nav.createEvent')}
-            </Button>
+        // El vacío de la casa (`EmptyState`) y no un renglón gris suelto: con su
+        // ilustración y el título en su jerarquía, como el de las demás apps. Un vacío
+        // que solo dice «no hay nada» deja al usuario sin salida: sin búsqueda en curso,
+        // la agenda vacía ofrece la acción que la llena.
+        <div class="flex flex-1 flex-col items-center justify-center">
+          {q ? (
+            <EmptyState spot="emptySearch" title={t('agenda.noMatches')} />
+          ) : (
+            <EmptyState
+              spot="emptyCalendar"
+              title={t('cal.noUpcoming')}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<Icon name="plus" size={16} />}
+                  onClick={() => onCreateAt(cursor)}
+                >
+                  {t('nav.createEvent')}
+                </Button>
+              }
+            />
           )}
         </div>
       ) : (
@@ -972,6 +995,7 @@ function AgendaView({
                         event={p.event}
                         date={p.date}
                         color={color}
+                        horaCorta={horaCorta}
                         onClick={onSelectEvent}
                       />
                     </li>
@@ -991,12 +1015,15 @@ function AgendaRow({
   event,
   date,
   color,
+  horaCorta = false,
   onClick,
 }: {
   locale: Locale;
   event: GridEvent;
   date: Date;
   color: string;
+  /** Todas las horas de la lista son de cinco letras («09:00»): la columna va estrecha. */
+  horaCorta?: boolean;
   onClick: (e: GridEvent, anchor: DOMRect) => void;
 }): JSX.Element {
   const t = useT(locale);
@@ -1016,15 +1043,29 @@ function AgendaRow({
       title={event.summary}
     >
       <span
-        class="h-2 w-2 shrink-0 rounded-full"
+        class={cx('h-2 w-2 shrink-0 rounded-full', event.pasado && 'opacity-50')}
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
-      <span class="text-text-muted w-20 shrink-0 text-xs font-medium tabular-nums">
+      <span
+        class={cx(
+          'text-text-muted shrink-0 text-xs font-medium tabular-nums',
+          horaCorta ? 'w-11' : 'w-20',
+        )}
+      >
         {allDay ? t('event.allDay') : timeLabel(locale, date)}
       </span>
-      <span class="text-text min-w-0 flex-1 truncate text-sm">
+      <span
+        class={cx(
+          'min-w-0 flex-1 truncate text-sm',
+          event.pasado ? 'text-text-muted' : 'text-text',
+          event.rechazado && 'line-through',
+        )}
+      >
         {event.summary || t('event.untitled')}
+        {event.rechazado ? (
+          <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+        ) : null}
       </span>
       {event.location ? (
         <span class="sytue-meta hidden max-w-[38%] shrink truncate sm:block">{event.location}</span>
@@ -1063,6 +1104,7 @@ export function EventChip({
   /** Es la que se está arrastrando: su sitio de antes queda en tenue. */
   atenuado?: boolean | undefined;
 }): JSX.Element {
+  const t = useT(locale);
   // Un `<button>` de verdad: la celda del mes ya no es un botón, así que la píldora no
   // queda anidada en otro control y no necesita imitar el rol ni el teclado.
   return (
@@ -1096,18 +1138,30 @@ export function EventChip({
     >
       <span
         // En dos líneas el punto va con la primera (16 px de interlínea: 4 arriba).
-        class={cx('h-2 w-2 shrink-0 rounded-full', dosLineas && 'mt-1')}
+        class={cx(
+          'h-2 w-2 shrink-0 rounded-full',
+          dosLineas && 'mt-1',
+          event.pasado && 'opacity-50',
+        )}
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
       {dosLineas ? (
         // Dos líneas solo con la ventana a 640 px de alto o más: por debajo, la fila del
         // mes ya no da para 38 px de ficha y la segunda línea saldría cortada a la mitad.
-        <span class="min-w-0 truncate break-words [@media(min-height:40rem)]:line-clamp-2 [@media(min-height:40rem)]:whitespace-normal">
+        <span
+          class={cx(
+            'min-w-0 truncate break-words [@media(min-height:40rem)]:line-clamp-2 [@media(min-height:40rem)]:whitespace-normal',
+            event.pasado && 'text-text-muted',
+          )}
+        >
           <span class="text-text-muted me-1.5 hidden font-medium tabular-nums sm:inline">
             {timeLabel(locale, date)}
           </span>
-          {event.summary}
+          <span class={cx(event.rechazado && 'line-through')}>{event.summary}</span>
+          {event.rechazado ? (
+            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+          ) : null}
         </span>
       ) : (
         <>
@@ -1122,7 +1176,19 @@ export function EventChip({
           >
             {timeLabel(locale, date)}
           </span>
-          <span class="truncate">{event.summary}</span>
+          <span
+            class={cx(
+              'truncate',
+              event.pasado && 'text-text-muted',
+              event.rechazado && 'line-through',
+            )}
+          >
+            {event.summary}
+          </span>
+          {/* Fuera del título: `sr-only` es absoluto y no ocupa sitio en la fila. */}
+          {event.rechazado ? (
+            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+          ) : null}
         </>
       )}
     </button>

@@ -80,7 +80,11 @@ func TestPQCHybridNativeWasmInteroperabilityEveryProduct(t *testing.T) {
 	if err := os.WriteFile(input, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runtimeBytes, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "lib", "wasm", "wasm_exec.js"))
+	goRootBytes, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeBytes, err := os.ReadFile(filepath.Join(string(bytes.TrimSpace(goRootBytes)), "lib", "wasm", "wasm_exec.js"))
 	if err != nil {
 		t.Fatal(err)
 	}

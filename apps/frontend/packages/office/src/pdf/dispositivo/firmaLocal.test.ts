@@ -7,7 +7,7 @@
  *
  * Los PDF son los del corpus del verificador (`apps/nucleo/pdf/testdata/pdf`: uno de
  * LibreOffice con tabla clásica, otro con tabla y objetos en flujos, y otros ya
- * firmados por pyHanko) y los `.p12` los de `platform/pkg/pkcs12/testdata` —el clásico
+ * firmados por pyHanko) y los `.p12` los de `apps/nucleo/pkcs12/testdata` —el clásico
  * en 3DES y el moderno en AES—, con su contraseña de prueba. El repositorio es el de
  * verdad (`PrivateDriveRepository`) sobre el almacén sintético de sus pruebas.
  *
@@ -21,13 +21,14 @@ import type { PrivateDriveRepository } from '@sytue/offline/matrix';
 import { collectPrivateDriveFile } from '@sytue/offline/vault/drive';
 import { privateDriveWriteFixture } from '../../../../offline/src/matrix/private-drive-fixture.js';
 import { cifrarBloqueDES, descifrar3DESCBC } from './des';
+import { descifrarBloqueRC2, descifrarRC2CBC } from './rc2';
 import { ErrorPkcs12, leerPkcs12 } from './pkcs12';
 import { DocumentoPdf, ErrorPdf } from './pdfObjetos';
 import { firmarPdf, verificarFirmas } from './pades';
 import { firmarEnBoveda, motivoFirmaLocal, nombreFirmado, pdfsDeBoveda } from './firmarEnBoveda';
 
 const CORPUS = new URL('../../../../../../nucleo/pdf/testdata/pdf/', import.meta.url);
-const P12 = new URL('../../../../../../../platform/pkg/pkcs12/testdata/', import.meta.url);
+const P12 = new URL('../../../../../../../apps/nucleo/pkcs12/testdata/', import.meta.url);
 const CLAVE_P12 = 'secreta';
 
 const leer = async (base: URL, nombre: string) =>
@@ -58,8 +59,33 @@ test('DES da el vector conocido de FIPS 81, y 3DES-CBC con una clave repetida es
   expect(descifrar3DESCBC(k, iv, hex('3FA40E8A984D4815'))).toBeNull();
 });
 
-test('abre el .p12 clásico (3DES) y el moderno (AES); la contraseña mala se dice como tal', async () => {
-  for (const f of ['clasico.p12', 'moderno.p12']) {
+test('RC2 descifra los vectores de RFC 2268 §5, y un relleno que no cuadra da null', () => {
+  // Los mismos que prueba `apps/nucleo/rc2`: clave, bits efectivos, claro y cifrado.
+  for (const [clave, bits, claro, cifrado] of [
+    ['0000000000000000', 63, '0000000000000000', 'ebb773f993278eff'],
+    ['ffffffffffffffff', 64, 'ffffffffffffffff', '278b27e42e2f0d49'],
+    ['3000000000000000', 64, '1000000000000001', '30649edf9be7d2c2'],
+    ['88', 64, '0000000000000000', '61a8a244adacccf0'],
+    ['88bca90e90875a', 64, '0000000000000000', '6ccf4308974c267f'],
+    ['88bca90e90875a7f0f79c384627bafb2', 64, '0000000000000000', '1a807d272bbe5db1'],
+    ['88bca90e90875a7f0f79c384627bafb2', 128, '0000000000000000', '2269552ab0f85ca6'],
+    [
+      '88bca90e90875a7f0f79c384627bafb216f80a6f85920584c42fceb0be255daf1e',
+      129,
+      '0000000000000000',
+      '5b78d3a43dfff1f1',
+    ],
+  ] as const) {
+    expect(descifrarBloqueRC2(hex(clave), bits, hex(cifrado))).toEqual(hex(claro));
+  }
+  // Un bloque suelto descifrado no termina en un relleno válido: null, no basura.
+  expect(descifrarRC2CBC(hex('88'), 64, new Uint8Array(8), hex('61a8a244adacccf0'))).toBeNull();
+});
+
+test('abre el .p12 clásico (3DES), el moderno (AES) y el heredado (RC2-40); la contraseña mala se dice como tal', async () => {
+  // `heredado.p12` cifra la bolsa de los CERTIFICADOS con RC2-40, como Windows, keytool
+  // hasta el JDK 11 y OpenSSL 1.x: sin RC2 no hay certificado con el que firmar.
+  for (const f of ['clasico.p12', 'moderno.p12', 'heredado.p12']) {
     const datos = await leer(P12, f);
     const id = await leerPkcs12(datos.slice(), CLAVE_P12);
     expect(id.cadena[0]!.nombre).toBe('EMPRESA DE PRUEBAS SL');

@@ -184,8 +184,14 @@ func TestRcptAplazaElCorreoDeUnaCuentaDeMatrixRetirada(t *testing.T) {
 	})
 
 	t.Run("Rooms no contesta", func(t *testing.T) {
+		// Espera igual, pero con el 451 4.3.0 de un fallo al decidir y no con el
+		// 450 4.2.1 de la bóveda: la cola de salida le diría a quien escribe que la
+		// persona tiene que abrir Sytue Mail, y es una caída de Rooms.
 		rooms.contestar(callaccess.ErrUnavailable, nil)
-		aplazado(t, sesion().Rcpt(matrix.Address, nil))
+		var e *gosmtp.SMTPError
+		if err := sesion().Rcpt(matrix.Address, nil); !errors.As(err, &e) || e.Code != 451 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 3, 0}) {
+			t.Fatalf("quiero 451 4.3.0 si Rooms no contesta: %v", err)
+		}
 	})
 
 	t.Run("Matrix aún honrada", func(t *testing.T) {
@@ -209,4 +215,70 @@ func TestRcptAplazaElCorreoDeUnaCuentaDeMatrixRetirada(t *testing.T) {
 			t.Fatalf("con el plan de la bóveda se preguntó a Rooms: %v", got)
 		}
 	})
+}
+
+// Una época congelada sin ningún plan de entrada (el comienzo de una app antigua
+// de Matrix que no llegó a dar de alta la entrada) se aplaza en RCPT, con 450
+// 4.2.1 y sin preguntar a Rooms: así no entra en el mensaje, y la admisión no
+// falla en DATA con un 451 que devolvería el lote entero a los demás
+// destinatarios en cada reintento. En cuanto la bóveda da de alta el plan de esa
+// época, vuelve a recibir. Esto es el lado del MX; que la cola de salida, cuando
+// quien escribe es de aquí, siga con los demás tras ese 450 lo fija
+// delivery.TestLaColaEntregaALosAceptadosYSoloReintentaALosAplazados.
+func TestRcptAplazaUnaEpocaSinPlanSinTocarALosDemas(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	b := &bancoAplazado{pool: h.Pool, store: store.New(h.Pool), ctx: tenancy.Into(t.Context(), tenancy.Tenant{Slug: "acme"})}
+	cuenta := func(subject, address string) domain.Account {
+		account, err := b.store.EnsureAccount(b.ctx, subject, address, subject, 1<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return account
+	}
+	sinPlan := cuenta("persona-sin-plan", "sinplan@example.test")
+	legacy := cuenta("persona-legacy", "legacy@example.test")
+	epoch := uuid.New()
+	if _, err := b.store.BeginPrivateStorageMigration(b.ctx, sinPlan.Subject, epoch, func(context.Context, string) (io.ReadCloser, error) {
+		return nil, errors.New("buzón vacío: no hay MIME que leer")
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rooms := &roomsDePrueba{}
+	rooms.contestar(callaccess.ErrStorageMatrixRetired, nil)
+	inbound := delivery.NewInbound(b.store, nil, nil, nil, slog.New(slog.DiscardHandler), delivery.InboundConfig{MaxBytes: 1 << 20, Autoridad: rooms})
+	sesion := func() *mxSession {
+		s := &mxSession{d: Deps{Cfg: config.Config{MaxRecipients: 10}, Logger: slog.New(slog.DiscardHandler), Inbound: inbound}}
+		if err := s.Mail("fuera@example.org", nil); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	s := sesion()
+	err := s.Rcpt(sinPlan.Address, nil)
+	var e *gosmtp.SMTPError
+	if !errors.As(err, &e) || e.Code != 450 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 2, 1}) {
+		t.Fatalf("quiero 450 4.2.1 para la época sin plan: %v", err)
+	}
+	if err := s.Rcpt(legacy.Address, nil); err != nil {
+		t.Fatal("la cuenta en legacy del mismo mensaje no se aplaza", err)
+	}
+	if len(s.rcpts) != 1 || s.rcpts[0] != legacy.Address {
+		t.Fatalf("destinatarios del mensaje: %v", s.rcpts)
+	}
+	if got := rooms.preguntado(); len(got) != 0 {
+		t.Fatalf("sin plan se preguntó a Rooms: %v", got)
+	}
+	if n := b.tareas(t); n != 0 {
+		t.Fatalf("el correo aplazado dejó %d tareas en la cola", n)
+	}
+
+	// La bóveda abre el correo y da de alta el plan de esa época.
+	ambito := storage.Scope{Tenant: "acme", Subject: sinPlan.Subject, Product: "mail"}
+	deBoveda := matrixproof.Authority{Version: 1, Scope: ambito, UserID: vaultproof.UserID(ambito), RootKey: strings.Repeat("V", 42) + "A", Generation: 1, Status: "active"}
+	b.alta(t, pg.PrivateIngressConfig{Scope: ambito, Epoch: epoch}, 1, &deBoveda)
+	if err := sesion().Rcpt(sinPlan.Address, nil); err != nil {
+		t.Fatal("con el plan de la bóveda dado de alta sigue aplazado", err)
+	}
 }

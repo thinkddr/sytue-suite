@@ -12,6 +12,7 @@
 import { withBase } from '@sytue/config/base-path';
 import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matrix';
 import { isSessionOwnerDescriptor, sessionOwnerHeader } from '@sytue/config/session-owner';
+import { parsePqVaultExpect, type PqVaultExpect, type PqVaultRelease } from '@sytue/offline/vault';
 
 export const sourceReleaseProducts = [
   'calendar',
@@ -27,6 +28,9 @@ export const sourceReleaseProducts = [
   // Drive la suelta al vaciar su bóveda (PqVaultGate): sin fuente congelada, la
   // bóveda nueva no tendría de dónde importar el Drive del servidor.
   'drive',
+  // Photos, desde que su servicio sabe soltar (services/syphotos, migración 0019):
+  // las apps dejan Matrix salvo Rooms, y una cuenta congelada no tenía salida.
+  'photos',
 ] as const;
 export type SourceReleaseProduct = (typeof sourceReleaseProducts)[number];
 export function isSourceReleaseProduct(value: string): value is SourceReleaseProduct {
@@ -36,8 +40,20 @@ export function isSourceReleaseProduct(value: string): value is SourceReleasePro
 export interface FrozenSource {
   readonly mode: 'frozen' | 'private';
   readonly epoch: string;
+  /**
+   * La generación de la sesión comprobada con la que se leyó. Vaciar el Drive la
+   * manda con la época (`PqVaultRelease`, D17): soltar queda atado a esa sesión.
+   */
+  readonly session: string;
 }
-export type ReleaseOutcome = 'released' | 'reauth' | 'stale' | 'failed';
+/**
+ * `merging`: una fusión tiene cerrada la organización y el servicio no admite
+ * cambios de almacenamiento privado hasta que termine (503
+ * `private_storage_admission_closed`). No se soltó nada y no es culpa de nadie: se
+ * repite cuando acabe. Antes salía como `failed` y la persona leía «no se ha
+ * podido», sin saber que bastaba con esperar.
+ */
+export type ReleaseOutcome = 'released' | 'reauth' | 'stale' | 'merging' | 'failed';
 
 export interface SourceReleaseOptions {
   readonly basePath: string;
@@ -62,7 +78,9 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
       ? '/api/matrix/storage/migration'
       : '/api/private-storage/migration';
   const api = (path: string) => withBase(options.basePath, root + path);
-  const headers = async (signal?: AbortSignal): Promise<Record<string, string>> => {
+  const checked = async (
+    signal?: AbortSignal,
+  ): Promise<{ generation: string; headers: Record<string, string> }> => {
     const response = await send(withBase(options.basePath, '/auth/session'), {
       credentials: 'same-origin',
       cache: 'no-store',
@@ -80,23 +98,27 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
     )
       throw new Error('session_changed');
     return {
-      Accept: 'application/json',
-      [sessionOwnerHeader]: owner.generation,
-      [storageScopeHeader]: encodeStorageScopeHeader({
-        tenant: options.tenant,
-        subject: options.actor,
-        product: options.product,
-      }),
+      generation: owner.generation,
+      headers: {
+        Accept: 'application/json',
+        [sessionOwnerHeader]: owner.generation,
+        [storageScopeHeader]: encodeStorageScopeHeader({
+          tenant: options.tenant,
+          subject: options.actor,
+          product: options.product,
+        }),
+      },
     };
   };
   return {
     /** La fuente si está congelada o ya es privada; null si sigue en legacy. */
     async frozen(signal?: AbortSignal): Promise<FrozenSource | null> {
+      const session = await checked(signal);
       const response = await send(api(''), {
         credentials: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
-        headers: await headers(signal),
+        headers: session.headers,
         ...(signal ? { signal } : {}),
       });
       if (!response.ok) throw new Error('source_state_unavailable');
@@ -107,7 +129,7 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
         typeof state.epoch === 'string' &&
         epochPattern.test(state.epoch)
       )
-        return { mode: state.mode, epoch: state.epoch };
+        return { mode: state.mode, epoch: state.epoch, session: session.generation };
       throw new Error('source_state_invalid');
     },
     /** Suelta la fuente de esa época. La confirmación va en el cuerpo. */
@@ -122,7 +144,7 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
           cache: 'no-store',
           redirect: 'error',
           headers: {
-            ...(await headers(signal)),
+            ...(await checked(signal)).headers,
             'Content-Type': 'application/json',
           },
           body,
@@ -138,6 +160,7 @@ export function sourceReleaseClient(options: SourceReleaseOptions) {
       const code = failure?.error?.code;
       if (response.status === 401 && code === 'insufficient_user_authentication') return 'reauth';
       if (response.status === 409 && code === 'private_storage_release_stale') return 'stale';
+      if (response.status === 503 && code === 'private_storage_admission_closed') return 'merging';
       return 'failed';
     },
   };
@@ -195,46 +218,54 @@ export function takePendingRelease(
   }
 }
 
-/** A Sytue ID con `max_age=0` y de vuelta a esta misma página. */
-export function reauthenticationUrl(basePath: string, returnTo: string): string {
-  return withBase(basePath, '/auth/login?reauth=1&returnTo=' + encodeURIComponent(returnTo));
-}
-
 /**
- * «Vaciar» la bóveda de una app con fuente en el servidor (PqVaultGate): antes de
- * vaciar se suelta la fuente congelada, para que la bóveda nueva vuelva a importar
+ * «Vaciar» la bóveda de una app con fuente en el servidor (PqVaultGate): el mismo
+ * vaciado suelta la fuente congelada, para que la bóveda nueva vuelva a importar
  * los datos del servidor. Si para soltarla hay que identificarse otra vez, esta
  * marca (de esta pestaña, de esta cuenta y de esa época) dice a la vuelta que la
  * persona ya confirmó vaciar: se suelta y se vacía sin volver a preguntar.
+ *
+ * Lleva también lo que se vio de la bóveda (`expect`): D17 ata el vaciado a la época
+ * Y a la bóveda vista. Sin él, la vuelta vaciaba la que hubiera entonces, también lo
+ * que otro dispositivo publicó mientras la persona se identificaba y nadie vio al
+ * confirmar.
  */
 interface PendingEmpty {
   readonly actor: string;
   readonly tenant: string;
   readonly product: string;
   readonly epoch: string;
+  readonly expect?: PqVaultExpect;
   readonly at: number;
+}
+/** Lo que se confirmó: la época que suelta y, si se vio, la bóveda que vacía. */
+export interface PendingEmptyIntent {
+  readonly epoch: string;
+  readonly expect?: PqVaultExpect;
 }
 const pendingEmptyKey = (product: string) => 'sytue.vault-empty.' + product;
 
 export function rememberPendingEmpty(
   options: Pick<SourceReleaseOptions, 'actor' | 'tenant' | 'product'>,
   epoch: string,
+  expect?: PqVaultExpect,
   now = Date.now(),
 ): void {
   try {
-    const value: PendingEmpty = { ...options, epoch, at: now };
+    const value: PendingEmpty = { ...options, epoch, ...(expect ? { expect } : {}), at: now };
     sessionStorage.setItem(pendingEmptyKey(options.product), JSON.stringify(value));
   } catch {
     // Sin almacenamiento de sesión, a la vuelta se pide vaciar otra vez.
   }
 }
 
-/** La época con la que se confirmó vaciar, si es de esta cuenta y reciente. Se
- * borra al leerla: la vuelta repite la operación una sola vez. */
+/** La época con la que se confirmó vaciar (y la bóveda vista), si es de esta cuenta
+ * y reciente. Se borra al leerla: la vuelta repite la operación una sola vez. Una
+ * marca con lo visto deformado no vale: vaciar sin ello vaciaría otra bóveda. */
 export function takePendingEmpty(
   options: Pick<SourceReleaseOptions, 'actor' | 'tenant' | 'product'>,
   now = Date.now(),
-): string | null {
+): PendingEmptyIntent | null {
   try {
     const raw = sessionStorage.getItem(pendingEmptyKey(options.product));
     sessionStorage.removeItem(pendingEmptyKey(options.product));
@@ -251,43 +282,43 @@ export function takePendingEmpty(
       now - value.at > pendingLifetime
     )
       return null;
-    return value.epoch;
+    if (value.expect === undefined) return { epoch: value.epoch };
+    const expect = parsePqVaultExpect(value.expect);
+    return expect ? { epoch: value.epoch, expect } : null;
   } catch {
     return null;
   }
 }
 
-/** Lo que la puerta necesita de la fuente para vaciar (sustituible en pruebas). */
+/**
+ * Lo que la puerta necesita de la fuente para vaciar (sustituible en pruebas): solo
+ * leerla. Soltarla ya no es un paso aparte: va en la misma petición que vacía la
+ * bóveda (`PqVaultRelease`, ADR 0091 D17), y el servidor compara la época y lo
+ * visto de la bóveda en una transacción. Antes se soltaba primero y se vaciaba
+ * después, y si el vaciado se negaba la fuente quedaba suelta y la bóveda llena.
+ */
 export interface SourceReleaser {
   frozen: (signal?: AbortSignal) => Promise<FrozenSource | null>;
-  release: (epoch: string, signal?: AbortSignal) => Promise<ReleaseOutcome>;
+  /**
+   * Soltar por la ruta de siempre: solo para un servicio de Drive anterior a D17, que
+   * no conoce `release` en el vaciado (`PqVaultRelease.apart`).
+   */
+  release?: (epoch: string, signal?: AbortSignal) => Promise<ReleaseOutcome>;
 }
 
 /**
- * Suelta la fuente congelada antes de vaciar. `none`: no hay nada congelado (o ya
- * se soltó), se puede vaciar; `reauth`: hay que identificarse otra vez con esa
- * época; `failed`: no se pudo, y vaciar ahora dejaría la bóveda sin de dónde importar.
+ * Lo que suelta el vaciado: la época y la sesión con que se leyó y, si `releaser`
+ * sabe soltar por la ruta de siempre, cómo hacerlo con un servicio anterior a D17.
  */
-export async function releaseBeforeEmpty(
-  client: SourceReleaser,
-  signal?: AbortSignal,
-  expected?: string,
-): Promise<{ outcome: 'none' | 'released' | 'failed' } | { outcome: 'reauth'; epoch: string }> {
-  let frozen: FrozenSource | null;
-  try {
-    frozen = await client.frozen(signal);
-  } catch {
-    return { outcome: 'failed' };
-  }
-  if (!frozen) return { outcome: 'none' };
-  // De vuelta de Sytue ID solo se suelta la época que la persona confirmó.
-  if (expected !== undefined && frozen.epoch !== expected) return { outcome: 'failed' };
-  const outcome = await client.release(frozen.epoch, signal);
-  if (outcome === 'released') return { outcome };
-  if (outcome === 'reauth') return { outcome, epoch: frozen.epoch };
-  if (outcome === 'stale') {
-    const now = await client.frozen(signal).catch(() => undefined);
-    return { outcome: now === null ? 'none' : 'failed' };
-  }
-  return { outcome: 'failed' };
+export function releaseFor(
+  releaser: SourceReleaser,
+  epoch: string,
+  session: string,
+): PqVaultRelease {
+  const apart = releaser.release;
+  return {
+    epoch,
+    session,
+    ...(apart ? { apart: (signal?: AbortSignal) => apart(epoch, signal) } : {}),
+  };
 }

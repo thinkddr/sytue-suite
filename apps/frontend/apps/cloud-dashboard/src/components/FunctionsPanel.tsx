@@ -326,8 +326,8 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
                         ) : null}
                         {fn.id ? (
                           <Button
-                            variant="ghost"
-                            class="text-danger-text text-sm"
+                            variant="danger-ghost"
+                            class="text-sm"
                             disabled={deleting}
                             onClick={() => setPendingDelete(fn)}
                           >

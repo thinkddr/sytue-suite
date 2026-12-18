@@ -4,41 +4,28 @@
 package hubhttp
 
 import (
-	"context"
-	"errors"
-
 	"github.com/go-chi/chi/v5"
 
-	"git.sytue.eu/sytue/one/platform/pkg/authn"
-	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
-	"git.sytue.eu/sytue/one/services/hub/internal/store"
 )
 
-// mountHubPrivateIngress monta la entrada privada de avisos (ADR 0086): las mismas
-// rutas compartidas que Calendar y Mail (/private-storage/ingress/*), con la
-// identidad de la sesión, sin delegación.
-func mountHubPrivateIngress(api chi.Router, port httpx.PrivateIngressPort) {
-	handlers := httpx.NewPrivateIngressHandlers(httpx.PrivateIngressHTTPConfig{
-		Product:  "hub",
-		Port:     port,
-		MapError: hubIngressError,
-		// Un aviso cifrado cabe holgado: título, cuerpo y parámetros, y el sobre.
-		MaxBodyBytes: 1 << 20,
-		Identity: func(ctx context.Context) (httpx.PrivateSourceIdentity, bool) {
-			claims, ok := authn.FromContext(ctx)
-			return httpx.PrivateSourceIdentity{Tenant: claims.Tenant, Subject: claims.Subject, Delegado: claims.Delegado}, ok
-		},
-	})
-	handlers.Mount(api)
-}
-
-func hubIngressError(err error) *httpx.Error {
-	if shared := httpx.PrivateIngressError(err); shared != nil {
-		return shared
-	}
-	if errors.Is(err, store.ErrEntradaPrivada) || errors.Is(err, callaccess.ErrUnavailable) {
-		return httpx.ErrUnavailable.WithCode("private_ingress_required")
-	}
-	return hubSourceError(err)
+// mountHubPrivateIngress monta retiradas las rutas de aparato de la entrada privada
+// de avisos (/private-storage/ingress/*, las mismas que Mail y Calendar): todas
+// contestan 410 private_storage_matrix_retired (ADR 0091).
+//
+// Solo las usaba el receptor de Matrix de las apps antiguas (apps/nucleo/hub); las
+// de ahora enseñan la fuente retenida y no lo arrancan. Y lo que hacía ya no le
+// sirve a nadie, porque confirmar una entrega borraba la copia del aviso en el
+// servidor: desde ahí el aviso solo vivía en el Matrix de ese aparato, y al soltar
+// la fuente no volvía a `notifications`. Con las rutas en 410 ningún aparato
+// confirma, cada aviso se queda en `hub_private_notices` y soltar los devuelve
+// todos, también los críticos (correo aplazado, seguridad). Mientras tanto se ven
+// en la campana web, que lee esa copia.
+//
+// Se montan siempre: ya no dependen de la autoridad de Rooms, que solo servía para
+// verificar altas y recibos. En la app antigua el alta falla antes de guardar nada
+// en su diario, así que no deja trabajo pendiente nuevo, y sus avisos ya guardados
+// se abren igual (apps/fyne/secciones/hub, withHubReceiver).
+func mountHubPrivateIngress(api chi.Router) {
+	httpx.MountPrivateIngressRetired(api)
 }

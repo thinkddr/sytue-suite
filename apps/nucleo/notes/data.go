@@ -18,13 +18,13 @@ import (
 )
 
 func (r *Repository) notebooks(ctx context.Context) (map[string]api.Notebook, error) {
-	versions, err := r.selected("notebook")
+	versions, err := r.selected(ctx, "notebook")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]api.Notebook{}
 	for _, version := range versions {
-		if version.Commit.State != "live" {
+		if version.estado() != "live" {
 			continue
 		}
 		raw, err := r.readJSON(ctx, version)
@@ -312,16 +312,24 @@ func (r *Repository) saveNoteAcknowledged(ctx context.Context, id, notebook stri
 	}
 	var raw []byte
 	var err error
-	if acknowledge == nil {
+	confirmar := func(ctx context.Context, exact []byte) error {
+		var accepted api.Note
+		if json.Unmarshal(exact, &accepted) != nil || accepted.ID != id || accepted.NotebookID != notebook {
+			return ErrSource
+		}
+		return acknowledge(ctx, accepted)
+	}
+	switch {
+	case acknowledge == nil:
 		raw, err = r.mutate(ctx, op, request, prepare)
-	} else {
-		raw, err = r.engine.MutateAcknowledged(ctx, op, request, prepare, func(ctx context.Context, exact []byte) error {
-			var accepted api.Note
-			if json.Unmarshal(exact, &accepted) != nil || accepted.ID != id || accepted.NotebookID != notebook {
-				return ErrSource
-			}
-			return acknowledge(ctx, accepted)
-		})
+	case r.filas != nil:
+		// Sobre filas la escritura se confirma o no en el acto: no queda nada a medias
+		// que retomar (ResumeNoteAcknowledged), y se confirma con lo guardado.
+		if raw, err = r.mutate(ctx, op, request, prepare); err == nil {
+			err = confirmar(ctx, raw)
+		}
+	default:
+		raw, err = r.engine.MutateAcknowledged(ctx, op, request, prepare, confirmar)
 	}
 	defer clear(raw)
 	var result api.Note
@@ -336,11 +344,11 @@ func (r *Repository) markNote(ctx context.Context, id string, trash bool) error 
 		ID    string
 		Trash bool
 	}{id, trash}, func(ctx context.Context) (string, string, string, []byte, error) {
-		version, err := r.readyVersion("note", id)
+		version, err := r.readyVersion(ctx, "note", id)
 		if err != nil {
 			return "", "", "", nil, err
 		}
-		if trash && version.Commit.State != "live" || !trash && version.Commit.State != "trash" {
+		if trash && version.estado() != "live" || !trash && version.estado() != "trash" {
 			return "", "", "", nil, ErrNotFound
 		}
 		old, err := r.readJSON(ctx, version)
@@ -397,7 +405,7 @@ func (r *Repository) ListTrash(parent context.Context, limit int) ([]api.Trashed
 		return nil, err
 	}
 	defer done()
-	versions, err := r.selected("note")
+	versions, err := r.selected(ctx, "note")
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +415,7 @@ func (r *Repository) ListTrash(parent context.Context, limit int) ([]api.Trashed
 	}
 	out := []api.TrashedNote{}
 	for _, version := range versions {
-		if version.Commit.State != "trash" {
+		if version.estado() != "trash" {
 			continue
 		}
 		raw, err := r.readJSON(ctx, version)
@@ -460,6 +468,48 @@ func (r *Repository) ListTrash(parent context.Context, limit int) ([]api.Trashed
 	return out, nil
 }
 
+// notaBuscable es lo que Search mira de una nota: lo que da su resultado, su texto (el
+// HTML hecho texto) y ese texto con el título, plegado (buscar.Plegar). Sacarlo es lo que
+// cuesta buscar —el HTML a texto con expresiones regulares y el plegado, casi el 80 % de
+// la CPU con 5.000 notas—, así que en los cuadernos se guarda en la fila de la foto la
+// primera vez que se busca y sirve hasta que la nota cambia, que es cambiar de fila; en el
+// motor se saca en cada búsqueda, como siempre.
+type notaBuscable struct {
+	id, notebookID, title, kind string
+	updatedAt                   time.Time
+	indexable                   *bool
+	texto, plegado              string
+}
+
+// paraBuscar es la notaBuscable de la nota de c: la guardada en su fila, o sacada ahora.
+func (r *Repository) paraBuscar(ctx context.Context, c cabeza) (*notaBuscable, error) {
+	if c.fila != nil {
+		if b := c.fila.buscable.Load(); b != nil {
+			return b, nil
+		}
+	}
+	raw, err := r.readJSON(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	var note api.Note
+	err = json.Unmarshal(raw, &note)
+	clear(raw)
+	if err != nil {
+		return nil, ErrSource
+	}
+	texto := htmltext.Text(note.Content)
+	b := &notaBuscable{
+		id: note.ID, notebookID: note.NotebookID, title: note.Title, kind: note.Kind,
+		updatedAt: note.UpdatedAt, indexable: note.Indexable,
+		texto: texto, plegado: buscar.Plegar(note.Title + " " + texto),
+	}
+	if c.fila != nil {
+		c.fila.buscable.Store(b)
+	}
+	return b, nil
+}
+
 func (r *Repository) Search(parent context.Context, query string, limit int, archived bool) ([]api.NoteHit, error) {
 	ctx, done, err := r.start(parent)
 	if err != nil {
@@ -470,39 +520,34 @@ func (r *Repository) Search(parent context.Context, query string, limit int, arc
 	if err != nil {
 		return nil, err
 	}
-	versions, err := r.selected("note")
+	versions, err := r.selected(ctx, "note")
 	if err != nil {
 		return nil, err
 	}
 	out := []api.NoteHit{}
+	// Lo de la consulta, una vez: buscar.Contiene es comparar lo plegado de los dos.
+	tag, exact := model.HashtagDeConsulta(query)
+	key, aguja := buscar.Plegar(tag), buscar.Plegar(query)
 	for _, version := range versions {
-		if version.Commit.State != "live" {
+		if version.estado() != "live" {
 			continue
 		}
-		raw, err := r.readJSON(ctx, version)
+		note, err := r.paraBuscar(ctx, version)
 		if err != nil {
 			return nil, err
 		}
-		var note api.Note
-		err = json.Unmarshal(raw, &note)
-		clear(raw)
-		if err != nil {
-			return nil, ErrSource
-		}
-		nb, ok := books[note.NotebookID]
-		if !ok || !visibleNotebook(books, note.NotebookID) || (!archived && nb.ArchivedAt != nil) || nb.Encrypted || !noteIndexable(nb, note) {
+		nb, ok := books[note.notebookID]
+		if !ok || !visibleNotebook(books, note.notebookID) || (!archived && nb.ArchivedAt != nil) || nb.Encrypted || !noteIndexable(nb, api.Note{Indexable: note.indexable}) {
 			continue
 		}
-		text := htmltext.Text(note.Content)
-		if tag, exact := model.HashtagDeConsulta(query); exact {
-			key := buscar.Plegar(tag)
-			if !slices.ContainsFunc(model.Hashtags(note.Title+"\n"+text), func(value string) bool { return buscar.Plegar(value) == key }) {
+		if exact {
+			if !slices.ContainsFunc(model.Hashtags(note.title+"\n"+note.texto), func(value string) bool { return buscar.Plegar(value) == key }) {
 				continue
 			}
-		} else if !buscar.Contiene(note.Title+" "+text, query) {
+		} else if !strings.Contains(note.plegado, aguja) {
 			continue
 		}
-		out = append(out, api.NoteHit{ID: note.ID, NotebookID: note.NotebookID, Notebook: nb.Title, Title: note.Title, Snippet: text, Kind: note.Kind, UpdatedAt: note.UpdatedAt})
+		out = append(out, api.NoteHit{ID: note.id, NotebookID: note.notebookID, Notebook: nb.Title, Title: note.title, Snippet: note.texto, Kind: note.kind, UpdatedAt: note.updatedAt})
 	}
 	sortHits(out)
 	if limit > 0 && len(out) > limit {
@@ -589,11 +634,11 @@ func (r *Repository) noteFields(ctx context.Context, id string, in api.NoteInput
 		_ = put(fields, "width", 260)
 		return fields, target, nil
 	}
-	version, err := r.readyVersion("note", id)
+	version, err := r.readyVersion(ctx, "note", id)
 	if err != nil {
 		return nil, "", err
 	}
-	if version.Commit.State != "live" {
+	if version.estado() != "live" {
 		return nil, "", ErrNotFound
 	}
 	old, err := r.readJSON(ctx, version)

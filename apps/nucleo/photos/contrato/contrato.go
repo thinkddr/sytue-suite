@@ -859,7 +859,8 @@ func videos(t *testing.T, p Puerto) {
 
 // Borrar para siempre: una o toda la papelera; lo borrado no vuelve (ni se restaura ni
 // está en la papelera ni en sus álbumes), su original copiado y sus derivadas se van del
-// disco (el de una enlazada NO se toca), lo vivo se queda y lo borrado sigue conocido.
+// disco (el de una enlazada NO se toca), lo vivo se queda y lo borrado sigue conocido
+// por su huella, que es lo único que se ve de ello.
 //
 //nolint:gocognit,gocyclo // un recorrido de comportamiento paso a paso, como una prueba (_test.go): partirlo esconde el orden de lo que se prueba
 func borrarParaSiempre(t *testing.T, p Puerto) {
@@ -952,6 +953,13 @@ func borrarParaSiempre(t *testing.T, p Puerto) {
 	}
 	if _, ok, err := repo.FotoPorHuella(ctx, Huella(a)); err != nil || ok {
 		t.Fatal("una purgada por huella:", ok, err)
+	}
+	// De lo borrado para siempre se ve su huella y nada más: tampoco dónde estaba el
+	// fichero de una enlazada.
+	// VISTO EN ROJO (2026-12-06) en la fototeca de SQLite, con Purgar marcando solo
+	// `purgada`: «la ruta de una enlazada purgada: <carpeta de la prueba>/c.jpg true <nil>».
+	if ruta, _, ok, err := repo.RutaExterna(ctx, fc.ID); err != nil || ok || ruta != "" {
+		t.Fatal("la ruta de una enlazada purgada:", ruta, ok, err)
 	}
 }
 

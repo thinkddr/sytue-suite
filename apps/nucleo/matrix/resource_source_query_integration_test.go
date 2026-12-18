@@ -13,7 +13,7 @@ import (
 
 // Reuses the actual Synapse SDK account/session and strict non-reentrant lease.
 // No signing seam or replacement SDK is used for this source query.
-func exerciseNativeResourceSourceQuery(t testing.TB, ctx context.Context, c *Client, current resource.VerifiedSession, key resource.Resource, room string, lease offline.WorkLease) {
+func exerciseNativeResourceSourceQuery(ctx context.Context, t testing.TB, c *Client, current resource.VerifiedSession, key resource.Resource, room string, lease offline.WorkLease) {
 	t.Helper()
 	signed, err := c.SignResourceBootstrapSourceQuery(ctx, current, key, room, lease)
 	if err != nil {

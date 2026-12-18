@@ -9,6 +9,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 	"git.sytue.eu/sytue/one/services/rooms/internal/service"
+	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 )
@@ -54,7 +55,13 @@ func (h *Handlers) MatrixAccountAccess(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if err := h.svc.MatrixAccountAccess(r.Context(), req.Subject, req.Status, req.Version); err != nil {
+	// Sin la cabecera (el outbox, o un Sytue ID anterior), la orden ya está
+	// decidida y una retirada que Synapse no aplica se queda marcada.
+	origen := store.OrdenDecidida
+	if httpx.EsOrdenSincrona(r) {
+		origen = store.OrdenSincrona
+	}
+	if err := h.svc.MatrixAccountAccess(r.Context(), req.Subject, req.Status, req.Version, origen); err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
@@ -72,7 +79,13 @@ func (h *Handlers) MatrixTenantAccess(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if err := h.svc.MatrixTenantAccess(r.Context(), req.Subject, req.Tenant, req.Status, req.Version); err != nil {
+	// Como en la cuenta: sin la cabecera (el outbox, o un Sytue ID anterior), la
+	// orden ya está decidida y una retirada que Synapse no aplica se queda marcada.
+	origen := store.OrdenDecidida
+	if httpx.EsOrdenSincrona(r) {
+		origen = store.OrdenSincrona
+	}
+	if err := h.svc.MatrixTenantAccess(r.Context(), req.Subject, req.Tenant, req.Status, req.Version, origen); err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}

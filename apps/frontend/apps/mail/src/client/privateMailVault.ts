@@ -5,9 +5,38 @@
  * es la de las demás apps: volver a entrar en Sytue ID o vaciar con confirmación.
  */
 import { MatrixSecurityError } from '@sytue/offline/matrix/types';
-import type { PqVault } from '@sytue/offline/vault';
+import { PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
 import { openVaultMailPrivate, type VaultMailPrivatePorts } from '@sytue/offline/vault/mail';
 import { PrivateMailClient } from './privateMail.js';
+
+type Apertura = (options: PqVaultOpenOptions) => Promise<PqVault>;
+
+/**
+ * Cómo abre y cómo vacía la puerta del traspaso (ADR 0087): la primera apertura
+ * vacía y crea una bóveda NUEVA cuya clave se registra con la marca de traspaso.
+ * Una por montaje de la puerta.
+ *
+ * Después, mientras la puerta siga montada, se abre ESA bóveda (con la marca, por
+ * si su registro no llegó a hacerse) en vez de vaciar otra vez: «Reintentar» tras
+ * un fallo al preparar el correo volvía a vaciar, y se perdía lo que la primera ya
+ * hubiera reclamado de la entrada del servidor. Es `puertaTraspasoVaciada` del
+ * nativo (`apps/fyne/cifrado/aplicacion_correo.go`). «Vaciar» sigue vaciando.
+ */
+export function aperturasDelTraspaso(
+  abrir: Apertura = (options) => PqVault.open(options),
+  vaciar: Apertura = (options) => PqVault.reset(options),
+): { openVault: Apertura; resetVault: Apertura } {
+  let vaciada = false;
+  const nueva: Apertura = async (options) => {
+    const vault = await vaciar({ ...options, handover: true });
+    vaciada = true;
+    return vault;
+  };
+  return {
+    openVault: (options) => (vaciada ? abrir({ ...options, handover: true }) : nueva(options)),
+    resetVault: nueva,
+  };
+}
 
 interface Entry {
   job: Promise<PrivateMailClient>;

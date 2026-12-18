@@ -19,6 +19,7 @@ import { Button, Card, CardBody, CardHeader, CardTitle, InlineHelp, OrgMark } fr
 import type { Locale } from '@sytue/i18n';
 import { appDomains, themeColors } from '@sytue/config';
 import { useT, type T } from '../i18n/index.js';
+import { volverAEntrarSinSesion } from '../lib/reautenticar.js';
 
 interface Analisis {
   png: string;
@@ -109,6 +110,9 @@ function Inner({ slug, logoHash, t }: { slug: string; logoHash: string; t: T }) 
         method: 'PUT',
         body: fichero,
       });
+      // Con la sesión caída no hay imagen que culpar ni reintento que valga: a entrar, y
+      // de vuelta aquí a elegirla otra vez. Nada se ha guardado.
+      if (await volverAEntrarSinSesion(res)) return;
       const cuerpo = (await res.json().catch(() => ({}))) as Analisis & { message?: string };
       if (!res.ok) {
         setError(cuerpo.message ?? t('logo.error.generic'));
@@ -149,6 +153,7 @@ function Inner({ slug, logoHash, t }: { slug: string; logoHash: string; t: T }) 
       // Sin mirar la respuesta, un 403 vaciaba la tarjeta y el logo seguía puesto
       // hasta que alguien recargaba: éxito fingido.
       const res = await fetch('/api/admin/org/logo', { method: 'DELETE' });
+      if (await volverAEntrarSinSesion(res)) return;
       if (!res.ok) {
         setError(t('logo.error.delete'));
         return;

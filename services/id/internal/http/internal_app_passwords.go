@@ -44,6 +44,13 @@ type verifyAppPasswordResp struct {
 	Tenant  string `json:"tenant"`
 	Email   string `json:"email"`
 	Mailbox string `json:"mailbox,omitempty"`
+	// Locale es el idioma que la persona eligió en su perfil (users.locale), el
+	// mismo que lleva el claim `locale` de su token. Sytue Mail lo apunta en la
+	// cuenta al enviar por SMTP, para que los avisos de su cola de salida le
+	// lleguen en él (ADR 0087, D22): una contraseña de aplicación no lleva token, y
+	// sin esto quien solo envía desde Thunderbird los recibía siempre en
+	// castellano. Opcional y omitido si no hay: quien no lo lea sigue igual.
+	Locale string `json:"locale,omitempty"`
 }
 
 // internalSecretAuth exige el secreto compartido en Authorization: Bearer, en
@@ -62,13 +69,20 @@ func (s *Server) handleInternalVerifyAppPassword(w http.ResponseWriter, r *http.
 		httpx.Fail(w, r, err)
 		return
 	}
-	httpx.JSON(w, r, http.StatusOK, verifyAppPasswordResp{
+	httpx.JSON(w, r, http.StatusOK, respuestaDeAppPassword(d))
+}
+
+// respuestaDeAppPassword es lo que contesta la verificación de una contraseña de
+// aplicación válida: a quién pertenece, en qué organización entra y en qué idioma lee.
+func respuestaDeAppPassword(d dueno) verifyAppPasswordResp {
+	return verifyAppPasswordResp{
 		Subject: d.user.ID,
 		OrgID:   d.org.ID,
 		Tenant:  d.org.Slug,
 		Email:   d.user.Email,
 		Mailbox: d.buzon,
-	})
+		Locale:  d.user.Locale,
+	}
 }
 
 // dueno es a quién pertenece una contraseña de aplicación y en qué organización entra.

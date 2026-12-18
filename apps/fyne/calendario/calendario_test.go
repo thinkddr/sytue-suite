@@ -195,8 +195,10 @@ func TestLaPantallaSePintaConSusMedidas(t *testing.T) {
 	img := pintar(t, pantallaDeMuestra(t))
 
 	// 1. El carril mide 260 y su filete está en el píxel 259.
-	if got, quiero := px(img, 100, 300), tema.Color("sidebar-bg", tema.Claro); !mismoColor(got, quiero) {
-		t.Errorf("dentro del menú (100,300) se pinta %v y el token `sidebar-bg` es %v", got, quiero)
+	// En (100, 500): debajo de la lista de calendarios, donde el menú está vacío. En
+	// (100, 300) caía una letra de «Personal» en cuanto la lista se movió un píxel.
+	if got, quiero := px(img, 100, 500), tema.Color("sidebar-bg", tema.Claro); !mismoColor(got, quiero) {
+		t.Errorf("dentro del menú (100,500) se pinta %v y el token `sidebar-bg` es %v", got, quiero)
 	}
 	if got, quiero := px(img, 300, 300), tema.Color("surface", tema.Claro); !mismoColor(got, quiero) {
 		t.Errorf("a la derecha del menú (300,300) se pinta %v y debería ser la superficie %v", got, quiero)

@@ -18,3 +18,10 @@ export type {
   SytuePermission,
 } from './types.js';
 export { esCuentaPersonal, esPlanDePago, sinAdminPorPlan, soloOrganizacion } from './types.js';
+export {
+  PIDEN_VOLVER_A_ENTRAR,
+  SIN_SESION,
+  esSesionCaida,
+  pideVolverAEntrar,
+  sesionCaida,
+} from './volver-a-entrar.js';

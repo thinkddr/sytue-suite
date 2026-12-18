@@ -11,10 +11,10 @@ import {
   resolveOidcConfig,
   resolveSessionSecret,
   serverEnv,
+  sesionApi,
   type BffContext,
 } from '@sytue/auth/server';
 import type { APIContext, AstroGlobal } from 'astro';
-import type { SytueUser } from '@sytue/auth';
 
 const env = serverEnv(import.meta.env);
 
@@ -92,18 +92,13 @@ export function idBaseUrl(): string {
   );
 }
 
-/** Sesión resuelta del lado servidor: usuario + access token (uso interno). */
-export interface ServerSession {
-  user: SytueUser;
-  accessToken: string;
-}
-
 /**
  * Lee la sesión para endpoints API (BFF): devuelve null si no hay sesión válida
- * (el endpoint responde 401). El access token solo se usa en el servidor para
- * autorizar llamadas federadas; jamás se envía al navegador.
+ * (el endpoint responde 401 con `respuestaSinSesion`). El access token solo se usa en
+ * el servidor para autorizar llamadas federadas; jamás se envía al navegador.
+ *
+ * Es `sesionApi` de `@sytue/auth/server` sobre el BFF del portal, el mismo getter que
+ * monta `crearBffDeApp` en el resto de apps: lo propio del portal es cómo se monta el
+ * BFF (sus opciones de cookie), no cómo se lee la sesión. Aquí había una copia.
  */
-export async function getApiSession(ctx: APIContext): Promise<ServerSession | null> {
-  const session = await bff.getSession(toBffContext(ctx));
-  return session ? { user: session.user, accessToken: session.tokens.accessToken } : null;
-}
+export const getApiSession = sesionApi(bff);

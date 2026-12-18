@@ -14,12 +14,12 @@ import (
 // botonEstrella es el `FavoriteToggle` de ContactDetail.tsx.
 //
 // NO es un `ui.Boton` secundario, aunque lo parezca: es un `<button>` escrito a mano
-// con `grid h-9 w-9 place-items-center rounded-md border` y SIN fondo, así que sobre el
-// papel de la ficha se ve el papel, y su borde es `border` y no el `border-strong` del
-// secundario. Con el botón del catálogo salía un cuadrado blanco con un borde más
-// oscuro.
+// con `grid h-9 w-9 place-items-center rounded-md border` y SIN fondo, así que dentro de
+// su borde se ve la hoja, que es donde va la cabecera de la ficha, y su borde es `border`
+// y no el `border-strong` del secundario. Con el botón del catálogo salía un cuadrado
+// blanco con un borde más oscuro.
 //
-// «Sin fondo» se pinta con el fondo de la hoja (`ui.FondoHoja`: blanca sobre papel),
+// «Sin fondo» se pinta con el fondo de la hoja (`ui.FondoHoja`: en papel, el lienzo),
 // que es lo que se ve a través: `ui.Caja`
 // es un rectángulo del color del borde con el relleno encima (regla 4 de `ui.go`), así
 // que un relleno transparente dejaría ver el borde entero y saldría un cuadrado macizo.

@@ -46,6 +46,39 @@ export const sl: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} obnovljen',
   'gestion.bajas.reactivar': 'Je začasno onemogočen: za vrnitev dostopa ga aktivirajte v imeniku.',
   'gestion.bajas.fallo': 'Računa ni bilo mogoče obnoviti',
+  'gestion.retenidas.titulo': 'Zadržane aplikacije ljudi, ki so odšli',
+  'gestion.retenidas.ayuda':
+    'Ko je nekdo premaknil aplikacijo v svoj zasebni trezor, je bila strežniška kopija njegovih podatkov v njej zamrznjena. Če ga ni več, da bi jo sprostil, jo lahko vrnete na podatke na strežniku. Mail se od tu nikoli ne sprosti.',
+  'gestion.retenidas.personales':
+    '{drive} in {hub} pripadata osebi: tu ju je mogoče sprostiti šele, ko se račun ne more več vrniti.',
+  'gestion.retenidas.situacion.former_member': 'Ni več član',
+  'gestion.retenidas.situacion.deleted': 'Račun izbrisan',
+  'gestion.retenidas.situacion.erasing': 'Račun se briše',
+  'gestion.retenidas.situacion.closed': 'Račun zaprt',
+  'gestion.retenidas.situacion.restorable': 'Zaprt, še ga je mogoče obnoviti',
+  'gestion.retenidas.situacion.unknown': 'Neznan račun',
+  'gestion.retenidas.desde': 'zamrznjeno od {when}',
+  'gestion.retenidas.noSoltable': 'od tu ni mogoče sprostiti',
+  'gestion.retenidas.salio': 'Odhod iz organizacije: {when}.',
+  'gestion.retenidas.salioAntes': 'Odhod iz organizacije: pred {date}.',
+  'gestion.retenidas.gracia':
+    'Če se ta oseba vrne pred {date}, ostanejo njene aplikacije nespremenjene. Sprostitev zdaj ne čaka na ta dan in je ni mogoče razveljaviti.',
+  'gestion.retenidas.soltar': 'Sprosti',
+  'gestion.retenidas.confirmarTitulo': 'Vrniti aplikacije osebe {name} na podatke na strežniku?',
+  'gestion.retenidas.confirmar':
+    'Vrnejo se na podatke na strežniku, kakršni so bili ob zamrznitvi: {products}. Oseba prejme obvestilo, če je njen račun še odprt in pripada drugi organizaciji.',
+  'gestion.retenidas.entiendo':
+    'Razumem, da se izgubi, kar je bilo po zamrznitvi zapisano samo v trezorju',
+  'gestion.retenidas.resultado.released': 'Spet na podatkih na strežniku: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Spremenjeno od nalaganja seznama; nič ni bilo storjeno: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Za ta račun ni mogoče sprostiti: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizacija se združuje; nič ni bilo sproščeno. Poskusite znova, ko se združevanje konča: {products}',
+  'gestion.retenidas.resultado.error': 'Sprostitev ni uspela; poskusite znova: {products}',
+  'gestion.retenidas.nada': 'Ta oseba tu nima več ničesar zadržanega',
+  'gestion.retenidas.esMiembro': 'Spet je član: svoje aplikacije lahko sprosti samo ta oseba',
+  'gestion.retenidas.fallo': 'Sprostitev se ni končala: na seznamu preverite, kaj je še zadržano.',
   'gestion.directorio.exportar': 'Izvozi CSV',
   'gestion.dispositivos.buscar': 'Išči osebo, napravo ali IP',
   'gestion.dispositivos.confianza': 'Filtriraj po zaupanju',
@@ -80,6 +113,8 @@ export const sl: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'račun je zaprt',
   'gestion.lote.codigo.last_owner': 'zadnji lastnik organizacije',
   'gestion.lote.codigo.last_admin': 'zadnji skrbnik organizacije',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms tega ni potrdil; nič ni spremenjeno, poskusite znova, ko bo Rooms spet na voljo',
   'gestion.lote.codigo.error': 'nepričakovana napaka; poskusite znova',
   'gestion.lote.seleccionarVisibles': 'Izberi vse vidne ({count})',
   'gestion.lote.recortado':

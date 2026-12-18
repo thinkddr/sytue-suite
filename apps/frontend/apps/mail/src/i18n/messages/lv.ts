@@ -121,6 +121,7 @@ export const lv: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Atsaukšanas laiks saglabāts',
   'settings.readingSaved': 'Lasīšanas iestatījumi saglabāti',
+  'settings.onThisDevice': 'Šajā ierīcē',
   'settings.readingTitle': 'Lasīšana',
   'settings.autoAdvanceTitle': 'Pēc arhivēšanas vai dzēšanas',
   'settings.autoAdvanceDescription': 'Kas atveras, kad lasītā saruna pamet mapi.',
@@ -307,6 +308,13 @@ export const lv: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Izmēģiniet citus vārdus vai meklējiet pēc adreses vai temata.',
   'list.emptyTitle': '{folder}: nav ziņojumu',
   'list.emptyDescription': 'Šeit parādīsies saņemtie ziņojumi. Pa to laiku varat uzrakstīt pirmo.',
+  'list.inboxEmptyTitle': 'Viss izdarīts',
+  'list.inboxEmptyDescription': 'Iesūtnē nekas nav palicis. Jaunie ziņojumi parādīsies šeit.',
+  'list.junkEmptyTitle': 'Nav surogātpasta',
+  'list.junkEmptyDescription':
+    'Ziņojumi, kas izskatās pēc surogātpasta, nonāk šeit, prom no iesūtnes.',
+  'list.trashEmptyTitle': 'Atkritne ir tukša',
+  'list.trashEmptyDescription': 'Izdzēstie ziņojumi paliek šeit, līdz iztukšosiet atkritni.',
   'list.selectConversation': 'Atlasīt sarunu: {subject}',
   'list.unreadPrefix': 'Nelasīts. ',
   'list.messagesInThread': {
@@ -439,6 +447,8 @@ export const lv: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} {name} rakstīja:',
   'reader.showQuoted': 'Rādīt citēto tekstu',
   'reader.hideQuoted': 'Slēpt citēto tekstu',
+  'reader.expandAll': 'Izvērst visu',
+  'reader.collapseAll': 'Sakļaut visu',
   'reader.unknownSender': 'Nezināma adrese',
   'batch.toolbar': 'Grupveida darbības',
   'batch.selected': {
@@ -519,6 +529,9 @@ export const lv: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Sūtīt bez pielikumiem',
   'compose.noAttachmentBody': 'Ziņojumā minēts pielikums, bet neviens nav pievienots. Tomēr sūtīt?',
   'compose.noAttachmentSend': 'Tomēr sūtīt',
+  'compose.noSubjectTitle': 'Sūtīt bez temata',
+  'compose.noSubjectBody': 'Ziņojumam nav temata. Tomēr sūtīt?',
+  'compose.noSubjectSend': 'Tomēr sūtīt',
   'compose.sendFailed': 'Ziņojumu neizdevās nosūtīt',
   'compose.sendForbidden': 'Jūsu pastkaste nevar sūtīt no šīs adreses. Pārbaudiet lauku “No”.',
   'compose.sendInvalid': 'Ziņojums tika noraidīts: pārbaudiet adreses un sūtīšanas datumu.',
@@ -528,7 +541,16 @@ export const lv: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datums un laiks',
   'compose.scheduleFuture': 'Izvēlieties datumu un laiku nākotnē',
   'compose.scheduled': 'Sūtīšana ieplānota',
+  'compose.sendAfterMerge':
+    'Organizācija pašlaik tiek apvienota. Nosūtīšana ir pieprasīta, un vēstule tiks nosūtīta, kad apvienošana būs pabeigta. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts.',
+  'compose.scheduleAfterMerge':
+    'Organizācija pašlaik tiek apvienota. Nosūtīšana uz šo laiku ir pieprasīta un tiks ieplānota, kad apvienošana būs pabeigta. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts.',
   'compose.scheduleFailed': 'Sūtīšanu neizdevās ieplānot',
+  'compose.sendUnconfirmed': 'Nosūtīšanu neizdevās apstiprināt',
+  'compose.sendUnconfirmedBody':
+    'Iespējams, ziņojums jau ir nosūtīts. Ja mēģināsiet vēlreiz, tas netiks nosūtīts divreiz.',
+  'compose.scheduleUnconfirmedBody':
+    'Iespējams, nosūtīšana jau ir ieplānota. Ja mēģināsiet vēlreiz, tā netiks ieplānota divreiz.',
   'editor.toolbar': 'Ziņojuma formatējums',
   'editor.rule': 'Horizontāla līnija',
   'editor.image': 'Ievietot attēlu',
@@ -630,6 +652,10 @@ export const lv: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Šī mape ir tukša.',
   'drive.loadMoreFailed': 'Vairāk failu neizdevās ielādēt.',
   'drive.footer': 'Izvēlieties failu, lai pievienotu to kā saiti uz Sytue Drive.',
+  'drive.footerVault': 'Izvēlieties failu, ko pievienot. Tas tiek atšifrēts šajā ierīcē.',
+  'drive.vaultSignIn': 'Vēlreiz pierakstieties Sytue ID, lai atbloķētu savu šifrēto Drive.',
+  'drive.vaultPending':
+    'Jūsu Drive vēl pāriet uz pilnīgu šifrēšanu. Atveriet to Sytue Drive, lai to pabeigtu.',
   'scheduled.title': 'Ieplānotās sūtīšanas',
   'scheduled.loading': 'Ielādē ieplānotās sūtīšanas',
   'scheduled.loadError': 'Ieplānotās sūtīšanas neizdevās ielādēt.',
@@ -643,6 +669,41 @@ export const lv: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Atcelt vairs nevar; ziņojums jau ir nosūtīts',
   'scheduled.timeUpdated': 'Laiks atjaunināts',
   'scheduled.rescheduleGone': 'Mainīt laiku vairs nevar; ziņojums jau ir nosūtīts',
+  'scheduled.skippedTitle': 'Netiks nosūtīti',
+  'scheduled.skippedTraspaso':
+    'Nav nosūtīts: atcelts, pārceļot jūsu pastu uz glabātuvi vai to iztukšojot. Ja tas vēl vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.skippedDudoso':
+    'Iespējams, tas ir nosūtīts. Pirms rakstāt to vēlreiz, pārbaudiet nosūtītos.',
+  'scheduled.skippedCancelando':
+    'Tiek atcelts: no šejienes tas netiek nosūtīts, un tas tiks atcelts, tiklīdz atbildēs sūtīšanas serveris.',
+  'scheduled.skippedNoVale': 'No šejienes to nevar nosūtīt.',
+  'scheduled.skippedSalio': 'Tas tika nosūtīts, pirms to varēja atcelt. Nav jāraksta vēlreiz.',
+  'scheduled.skippedDiscard': 'Noņemt no saraksta',
+  'scheduled.skippedDiscardError': 'Neizdevās noņemt no saraksta. Mēģiniet vēlāk vēlreiz.',
+  'scheduled.skippedNotice': 'Ieplānotajās sūtīšanās ir ko pārbaudīt.',
+  'scheduled.skippedView': 'Skatīt',
+  'scheduled.retainedTitle': 'No servera, nenosūtīti',
+  'scheduled.retainedBody':
+    'Tie bija servera rindā, kad jūsu pasts tika pārcelts uz glabātuvi, un paši netiek nosūtīti.',
+  'scheduled.retainedSend': 'Sūtīt',
+  'scheduled.retainedConfirmNow': 'Tas tiks nosūtīts tagad.',
+  'scheduled.retainedConfirmAt': 'Tas tiks nosūtīts {date}.',
+  'scheduled.retainedQueued': 'Gatavs: tas tiks nosūtīts plānotajā laikā.',
+  'scheduled.retainedAlready':
+    'Nosūtīšana jau ir pieprasīta, no šejienes vai no citas ierīces, un to nevar pieprasīt vēlreiz.',
+  'scheduled.retainedError': 'Neizdevās nosūtīt. Mēģiniet vēlreiz vēlāk.',
+  'scheduled.retainedNoLlego':
+    'Tas nesasniedza adresātus, lai gan ir nosūtītajos, un vairs netiks mēģināts. Ja tas vēl vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.retainedDudoso':
+    'Nav zināms, vai tas sasniedza adresātus: tas, ka vēstule ir nosūtītajos, nenozīmē, ka tā tika nosūtīta. Ja vajag, pajautājiet viņiem, pirms rakstāt to vēlreiz.',
+  'scheduled.retainedDiscardStarted':
+    'Nosūtīšana jau ir pieprasīta, tāpēc to nevar noņemt. Ja tas vēl ir sarakstā augstāk, atceliet to tur.',
+  'scheduled.retainedPending':
+    'Nosūtīšana ir pieprasīta, taču to vēl neizdevās apstiprināt. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts. Jūs to redzēsiet sarakstā augstāk, kur to varat atcelt.',
+  'scheduled.retainedRemoved':
+    'Tas tika noņemts vai atcelts citā ierīcē un netiks nosūtīts. Ja tas vēl ir vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.retainedRemovedDraft':
+    'Tas tika noņemts vai atcelts citā ierīcē un netiks nosūtīts. Tas ir melnrakstos, ja jums to vēl vajag.',
   'labels.title': 'Birkas',
   'labels.whatTitle': 'Kas ir birka',
   'labels.whatBody':

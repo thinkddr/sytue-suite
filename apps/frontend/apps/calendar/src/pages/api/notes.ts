@@ -20,7 +20,7 @@
 import type { APIRoute } from 'astro';
 import { NotesClient, bearer } from '@sytue/api-clients';
 import { rutaConOrg } from '@sytue/config';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { json } from '../../lib/caldav.js';
 
@@ -30,7 +30,7 @@ const env = serverEnv(import.meta.env);
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const eventUid = new URL(ctx.request.url).searchParams.get('event')?.trim();
   if (!eventUid) return json({ error: 'missing_event' }, 400);

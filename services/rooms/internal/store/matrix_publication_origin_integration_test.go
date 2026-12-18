@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof/matrixprooftest"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/publication"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
+	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 )
 
 // Ciphertext is synthetic here: real SDK encryption/backup and the homeserver
@@ -120,7 +121,7 @@ func TestPublicationOriginAcknowledgementSurvivesProducerWithdrawal(t *testing.T
 	if err := f.st.AdmitMatrixPublicationOrigin(ctx, f.scope, event.Sender, event, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	f.gate.keys.Origin.DeviceActive = false
@@ -235,7 +236,7 @@ func TestPublicationRecoveryRetainsOriginalProducerAfterDeviceWithdrawal(t *test
 			t.Fatal("crossed retained history boundary")
 		}
 	}
-	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.ReadMatrixStoragePublicationRecovery(ctx, f.scope.Subject, f.scope.Product, selection.RoomID, selection.TransactionID); err == nil {

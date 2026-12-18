@@ -242,7 +242,7 @@ func TestCallPendingJoinExpiresAndLifecycleRevokesStandalone(t *testing.T) {
 	if _, err := st.PrepareCallEncryption(ctx, room.ID, "alice", "A", join, mediadomain.RoleHost); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 17, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 17, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.CallEncryption(ctx, room.ID, "alice", "A", join); !errors.Is(err, mediadomain.ErrPermission) {

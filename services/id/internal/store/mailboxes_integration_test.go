@@ -511,3 +511,68 @@ func TestBuzonesDeLaPersonaSoloDeSusOrganizaciones(t *testing.T) {
 		t.Fatalf("fuera de acme, sus buzones son %v", b)
 	}
 }
+
+// TestEnSytueMail: Sytue Mail recibe en un buzón o alias en pie, sin distinguir
+// mayúsculas, y en cualquier dirección de un dominio propio verificado, tenga o no
+// buzón (si no lo tiene, rebota; fuera de Sytue no llega). No recibe en un alias
+// retirado fuera de esos dominios, ni en uno que solo está reclamado, ni en el correo
+// de acceso de nadie. Es lo que decide si el enlace de «olvidé mi contraseña» se
+// puede leer sin haber entrado (ADR 0041). Las respuestas salen en el orden pedido.
+func TestEnSytueMail(t *testing.T) {
+	st, ctx := newStore(t)
+	st.SetSuiteDomain("sytue.eu")
+	org := orgConBuzones(ctx, t, st, "acme")
+	ana := usuarioConNombre(ctx, t, st, "ana@personal.example", "Ana", "Pérez")
+	if err := st.ReserveMailbox(ctx, nil, org.ID, ana.ID, "ana@acme.example"); err != nil {
+		t.Fatalf("ReserveMailbox: %v", err)
+	}
+	// Los dos alias, antes de verificar acme.eu: así nacen en acme.sytue.eu, que no
+	// está en org_mail_domains, y lo que los hace de Sytue es solo la fila del alias.
+	equipo, err := st.AddMailboxAlias(ctx, org.ID, ana.ID, "equipo")
+	if err != nil {
+		t.Fatalf("AddMailboxAlias(equipo): %v", err)
+	}
+	ventas, err := st.AddMailboxAlias(ctx, org.ID, ana.ID, "ventas")
+	if err != nil {
+		t.Fatalf("AddMailboxAlias(ventas): %v", err)
+	}
+	if err := st.DeleteMailboxAlias(ctx, org.ID, ventas.ID); err != nil {
+		t.Fatalf("DeleteMailboxAlias: %v", err)
+	}
+	verificado(ctx, t, st, org.ID, "acme.eu")
+	reclamado(ctx, t, st, org.ID, "acme-sin-verificar.example")
+
+	casos := []struct {
+		addr   string
+		quiero bool
+	}{
+		{"ana@acme.example", true},
+		{" Ana@ACME.example ", true}, // como llega de un formulario
+		{equipo.Address, true},
+		{ventas.Address, false},
+		{"nadie@acme.eu", true},
+		{"Nadie@ACME.EU", true},
+		{"nadie@acme-sin-verificar.example", false},
+		{"nadie@acme.example", false},
+		{"ana@personal.example", false},
+	}
+	dirs := make([]string, len(casos))
+	for i, c := range casos {
+		dirs[i] = c.addr
+	}
+	got, err := st.EnSytueMail(ctx, dirs...)
+	if err != nil {
+		t.Fatalf("EnSytueMail: %v", err)
+	}
+	if len(got) != len(casos) {
+		t.Fatalf("EnSytueMail: %d respuestas para %d direcciones", len(got), len(casos))
+	}
+	for i, c := range casos {
+		if got[i] != c.quiero {
+			t.Errorf("EnSytueMail(%q) = %v, quiero %v", c.addr, got[i], c.quiero)
+		}
+	}
+	if vacio, err := st.EnSytueMail(ctx); err != nil || vacio != nil {
+		t.Errorf("sin direcciones: %v, %v; quiero nil sin preguntar", vacio, err)
+	}
+}

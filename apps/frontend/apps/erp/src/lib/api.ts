@@ -8,6 +8,8 @@
  * El prefijo `/erp` lo pone el shim de `basePath` (@sytue/ui), así que aquí las
  * rutas se escriben desde `/api/` y nunca con el prefijo a mano.
  */
+import { esSesionCaida } from '@sytue/auth';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import type { ErpMessageKey } from '../i18n/index.js';
 
 /** Error del servicio con su estado, para que la interfaz pueda distinguirlos. */
@@ -119,8 +121,11 @@ export const ERRORES: Record<string, ErpMessageKey> = {
   multiple_json_objects: 'error.code.badRequest',
   unsupported_media_type: 'error.code.badRequest',
   body_too_large: 'error.code.tooLarge',
+  // Un 401 con cualquiera de estos dos es la sesión caída, y en la web lo resuelve antes
+  // `esSesionCaida` en `claveDeError`. Las filas se quedan porque la tabla de Fyne es
+  // esta misma, fila a fila (`TestMensajeDeErrorTablaComoLaWeb`): sin `unauthenticated`
+  // aquí, esa prueba falla con «unauthenticated está en Fyne y no en la web».
   unauthorized: 'error.code.sessionExpired',
-  // El BFF contesta así cuando la cookie de sesión ya no vale.
   unauthenticated: 'error.code.sessionExpired',
   forbidden: 'error.code.forbidden',
   no_active_organization: 'error.code.noActiveOrg',
@@ -143,16 +148,14 @@ const PREFIJO_SIN_VERBO = 'sin_verbo_';
  * frase única —en inglés— era lo que se hacía antes de tener los detalles.
  */
 export function claveDeError(err: ErrorApi): ErpMessageKey {
+  // La sesión caída se reconoce como en toda la web: un 401 con el código del BFF sin
+  // sesión, con el genérico del servicio o sin código (el `HTTP 401` de un proxy).
+  if (esSesionCaida(err.estado, err.codigo)) return 'error.code.sessionExpired';
   if (err.codigo.startsWith(PREFIJO_SIN_VERBO)) return 'error.code.actionNotAllowed';
   if (err.codigo === 'unprocessable' && Object.keys(err.porCampo).length > 0) {
     return 'error.code.checkFields';
   }
-  const clave = ERRORES[err.codigo];
-  if (clave) return clave;
-  // Sin código —el 401 que el BFF corta antes de llegar al servicio, un `HTTP 502`
-  // del proxy—, el estado es lo único que hay.
-  if (!err.codigo && err.estado === 401) return 'error.code.sessionExpired';
-  return 'error.generic';
+  return ERRORES[err.codigo] ?? 'error.generic';
 }
 
 /**
@@ -189,21 +192,21 @@ export async function api<T>(ruta: string, init?: RequestInit): Promise<T> {
   if (!headers.has('content-type')) headers.set('content-type', 'application/json');
   const resp = await fetch(`/api/${ruta}`, { ...init, headers });
   if (!resp.ok) {
-    const cuerpo = (await resp.json().catch(() => null)) as {
-      error?: string | CuerpoDeError;
-    } | null;
-    // El servicio manda un objeto; el BFF, cuando corta antes, el código a secas
-    // (`{ error: 'unauthenticated' }`). Sin leer los dos, ese 401 llegaba sin código.
-    const error: CuerpoDeError | undefined =
-      typeof cuerpo?.error === 'string' ? { code: cuerpo.error } : cuerpo?.error;
+    const cuerpo = (await resp.json().catch(() => null)) as { error?: unknown } | null;
+    // El servicio y el 401 sin sesión del BFF (`respuestaSinSesion`) mandan el sobre;
+    // el BFF, cuando corta antes por otra cosa, el código a secas
+    // (`{ error: 'bad_path' }`). El código lo lee `codigoDeError`, la pieza de toda la
+    // web; del sobre salen además el mensaje y los fallos por campo.
+    const sobre =
+      cuerpo?.error && typeof cuerpo.error === 'object' ? (cuerpo.error as CuerpoDeError) : null;
     const campos = Object.fromEntries(
-      (error?.details?.fields ?? []).map((f) => [f.field, f.message]),
+      (sobre?.details?.fields ?? []).map((f) => [f.field, f.message]),
     );
     throw new ErrorApi(
-      error?.message ?? `HTTP ${resp.status}`,
+      sobre?.message ?? `HTTP ${resp.status}`,
       resp.status,
       campos,
-      error?.code ?? '',
+      codigoDeError(cuerpo) ?? '',
     );
   }
   if (resp.status === 204) return undefined as T;

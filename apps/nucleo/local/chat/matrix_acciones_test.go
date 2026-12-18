@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,10 @@ type accionesFalso struct {
 	medios   map[string][]byte
 	unidas   []string
 	viejaAPI bool // el servidor no tiene la API de medios autenticada
+	// cambios son los PUT de estado y de directorio, en orden («tipo cuerpo»);
+	// fallaEstado, el tipo de estado al que el servidor contesta M_FORBIDDEN.
+	cambios     []string
+	fallaEstado string
 }
 
 func (f *accionesFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +64,22 @@ func (f *accionesFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"room_id": salaClara, "name": "General", "join_rule": "public"},
 			map[string]any{"room_id": "!plaza:ejemplo.org", "name": "Plaza", "topic": "De todo", "join_rule": "public"},
 		}})
+	case r.Method == http.MethodPut && strings.Contains(p, "/state/"):
+		raw, _ := io.ReadAll(r.Body)
+		tipo := p[strings.LastIndex(p, "/")+1:]
+		f.cambios = append(f.cambios, tipo+" "+strings.TrimSpace(string(raw)))
+		if tipo == f.fallaEstado {
+			w.WriteHeader(http.StatusForbidden)
+			responder(map[string]string{"errcode": "M_FORBIDDEN", "error": "nivel"})
+			return
+		}
+		responder(map[string]string{"event_id": "$estado"})
+	case r.Method == http.MethodPut && strings.HasPrefix(p, "/_matrix/client/v3/directory/list/room/"):
+		raw, _ := io.ReadAll(r.Body)
+		f.cambios = append(f.cambios, "directorio "+strings.TrimSpace(string(raw)))
+		// Synapse, de serie, solo deja tocar el directorio a sus administradores.
+		w.WriteHeader(http.StatusForbidden)
+		responder(map[string]string{"errcode": "M_FORBIDDEN", "error": "directorio"})
 	case strings.HasPrefix(p, "/_matrix/client/v3/join/"):
 		f.unidas = append(f.unidas, strings.TrimPrefix(p, "/_matrix/client/v3/join/"))
 		responder(map[string]string{"room_id": "!plaza:ejemplo.org"})
@@ -243,6 +264,164 @@ func TestMatrixLeeAdjuntosYHilos(t *testing.T) {
 	}
 }
 
+// raizConHilo es una raíz de GET /threads: el evento con el resumen de su hilo.
+func raizConHilo(raiz map[string]any, ultimo string, hora int64, cuenta int, participo bool) map[string]any {
+	resp := ev("m.room.message", raiz["event_id"].(string)+"-ultima", ultimo, hora, map[string]any{
+		"msgtype": "m.text", "body": "la última", "m.relates_to": map[string]any{"rel_type": "m.thread", "event_id": raiz["event_id"]},
+	})
+	raiz["unsigned"] = map[string]any{"m.relations": map[string]any{"m.thread": map[string]any{
+		"latest_event": resp, "count": cuenta, "current_user_participated": participo,
+	}}}
+	return raiz
+}
+
+// TestMatrixHilosDeAntesDeLoCargado: «Hilos» trae del servidor (GET /threads con
+// include=participated, Matrix 1.4) los hilos en los que quien mira escribió aunque
+// empezaran antes de lo cargado, con cuántas respuestas tienen, cuándo fue la última y
+// quién la escribió; uno que también está cargado sale una vez, con lo más nuevo de los
+// dos; y la sala cuyo servidor no tiene /threads deja lo cargado. VISTO EN ROJO con el
+// MisHilos de antes (solo lo cargado: no salía «$vieja»), uniendo con un append (salía
+// dos veces «$hola») y sin el current_user_participated (en «$vieja», en la que solo
+// escribió Luis lo último, quien mira no participaba y «Hilos» la habría quitado).
+func TestMatrixHilosDeAntesDeLoCargado(t *testing.T) {
+	ctx := context.Background()
+	f, srv := nuevoFalso(t)
+	f.hilos = map[string][]any{salaClara: {
+		raizConHilo(ev("m.room.message", "$vieja", otroMx, 500, map[string]any{"msgtype": "m.text", "body": "¿quién trae el pastel?"}), otroMx, 2600, 7, true),
+		raizConHilo(ev("m.room.message", "$hola", otroMx, 3000, map[string]any{"msgtype": "m.text", "body": "hola Ana"}), otroMx, 3250, 3, true),
+	}}
+	m := NuevaMatrix(srv.URL, yoMx, "tok", srv.Client())
+	if _, _, err := m.Canales(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Una respuesta de quien mira a «$hola», ya cargada y más nueva que la del servidor.
+	raw, _ := json.Marshal(map[string]any{"msgtype": "m.text", "body": "¡hola!", "m.relates_to": map[string]any{"rel_type": "m.thread", "event_id": "$hola"}})
+	m.mu.Lock()
+	m.aplicar(m.salas[salaClara], eventoMx{Tipo: "m.room.message", ID: "$mia", Remite: yoMx, Hora: 3300, Contenid: raw}, false)
+	m.mu.Unlock()
+
+	hs, err := m.MisHilos(ctx)
+	if err != nil || len(hs) != 2 {
+		t.Fatalf("hilos: %+v %v; quiero «$vieja» y «$hola», una vez cada uno", hs, err)
+	}
+	slices.SortFunc(hs, func(a, b api.RoomsThreadSummary) int { return strings.Compare(a.Root.ID, b.Root.ID) })
+	hola, vieja := hs[0], hs[1]
+	if vieja.Root.ID != "$vieja" || vieja.Root.Body != "¿quién trae el pastel?" || vieja.Root.ChannelID != salaClara || vieja.Root.ReplyCount != 7 ||
+		!vieja.LastActivity.Equal(time.UnixMilli(2600)) || !participa(vieja.Root.ThreadParticipants, Yo) || !participa(vieja.Root.ThreadParticipants, otroMx) {
+		t.Errorf("el hilo de antes de lo cargado: %+v", vieja)
+	}
+	if hola.Root.ID != "$hola" || hola.Root.ReplyCount != 3 || !hola.LastActivity.Equal(time.UnixMilli(3300)) ||
+		!participa(hola.Root.ThreadParticipants, Yo) || !participa(hola.Root.ThreadParticipants, otroMx) {
+		t.Errorf("el hilo cargado y del servidor: %+v", hola)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if q := f.pedidosHilos[salaClara]; q != "include=participated&limit=20" {
+		t.Errorf("la consulta de /threads es %q", q)
+	}
+	if _, ok := f.pedidosHilos[salaCifrada]; !ok {
+		t.Error("no se ha preguntado por la sala cifrada, que también puede tener hilos")
+	}
+}
+
 func igualAdjunto(a, b api.RoomsAttachment) bool {
 	return a.FileID == b.FileID && a.Name == b.Name && a.ContentType == b.ContentType && a.SizeBytes == b.SizeBytes
+}
+
+// salaConEstado mete en la cuenta una sala con ese estado, como la traería /sync.
+func salaConEstado(t *testing.T, m *Matrix, id string, estados ...map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"state": map[string]any{"events": estados}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s salaSync
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.aplicarSala(id, s, "s1")
+	m.mu.Unlock()
+}
+
+// Cerrar una sala pública desde Sytue Office. Se ofrece solo donde el nivel de quien
+// mira alcanza a lo que hay que cambiar (o, sin power_levels, a quien la creó); la
+// historia legible por cualquiera se cierra ANTES que la entrada; el directorio que el
+// servidor no deja tocar no lo hace fallar; una sala que ya no era pública no pide
+// nada; y si el servidor dice que no, sigue pública. Notas no lo ofrece.
+//
+// VISTO EN ROJO (2026-12-06): sin mirar el nivel de history_visibility, se ofrecía en
+// el mirador; sin el caso de quien la creó, no se ofrecía en la vieja; con la entrada
+// cerrada antes que la historia, falló el orden de los cambios; y con el directorio
+// haciendo fallar el cierre, el 403 de Synapse dejó la plaza sin cerrar.
+func TestMatrixCerrarSalaPublica(t *testing.T) {
+	ctx := context.Background()
+	a, n, f := agregadorConMatrix(t)
+	p, err := a.prov("mx1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := p.(*Matrix)
+	publica := estado("m.room.join_rules", "", map[string]any{"join_rule": "public"})
+	legible := estado("m.room.history_visibility", "", map[string]any{"history_visibility": "world_readable"})
+	poderes := func(yo int) map[string]any {
+		return estado("m.room.power_levels", "", map[string]any{
+			"users": map[string]any{yoMx: yo, otroMx: 100}, "state_default": 50,
+			"events": map[string]any{"m.room.history_visibility": 100},
+		})
+	}
+	creada := estado("m.room.create", "", map[string]any{})
+	creada["sender"] = yoMx
+	salaConEstado(t, m, "!plaza:ejemplo.org", publica, legible, poderes(100))
+	salaConEstado(t, m, "!mirador:ejemplo.org", publica, legible, poderes(50))
+	salaConEstado(t, m, "!foro:ejemplo.org", publica, poderes(0))
+	salaConEstado(t, m, "!vieja:ejemplo.org", publica, creada)
+
+	ofrece := map[string]bool{
+		"!plaza:ejemplo.org": true, "!mirador:ejemplo.org": false, "!foro:ejemplo.org": false,
+		"!vieja:ejemplo.org": true, salaClara: false,
+	}
+	for sala, quiero := range ofrece {
+		if got := a.PuedeHacerPrivado(IDCanal("mx1", sala)); got != quiero {
+			t.Errorf("¿se ofrece cerrar %s? %v, y debía %v", sala, got, quiero)
+		}
+	}
+	notas, _, _ := n.Canales(ctx)
+	if a.PuedeHacerPrivado(IDCanal(CuentaNotas, notas[0].ID)) {
+		t.Error("Notas ofrece cerrar un canal")
+	}
+	if _, err := a.MakeChannelPrivate(ctx, IDCanal(CuentaNotas, notas[0].ID)); !errors.Is(err, ErrNoDisponible) {
+		t.Errorf("cerrar en Notas: %v", err)
+	}
+
+	plaza := IDCanal("mx1", "!plaza:ejemplo.org")
+	c, err := a.MakeChannelPrivate(ctx, plaza)
+	if err != nil || c.Kind != "private" || c.ID != plaza {
+		t.Fatalf("cerrar la plaza: %+v, %v", c, err)
+	}
+	quiero := []string{
+		`m.room.history_visibility {"history_visibility":"shared"}`,
+		`m.room.join_rules {"join_rule":"invite"}`,
+		`directorio {"visibility":"private"}`,
+	}
+	if !slices.Equal(f.cambios, quiero) {
+		t.Fatalf("cambios al cerrar: %q", f.cambios)
+	}
+	if a.PuedeHacerPrivado(plaza) {
+		t.Error("cerrada, se sigue ofreciendo")
+	}
+
+	f.cambios = nil
+	if c, err := a.MakeChannelPrivate(ctx, IDCanal("mx1", salaClara)); err != nil || c.Kind != "private" || len(f.cambios) != 0 {
+		t.Fatalf("una sala que no era pública: %+v, %v, %q", c, err, f.cambios)
+	}
+
+	f.fallaEstado = "m.room.join_rules"
+	vieja := IDCanal("mx1", "!vieja:ejemplo.org")
+	if _, err := a.MakeChannelPrivate(ctx, vieja); err == nil {
+		t.Fatal("el M_FORBIDDEN del servidor no llega")
+	}
+	if !a.PuedeHacerPrivado(vieja) || slices.Contains(f.cambios, `directorio {"visibility":"private"}`) {
+		t.Fatalf("tras el no del servidor la sala no sigue pública: %q", f.cambios)
+	}
 }

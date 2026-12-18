@@ -216,6 +216,9 @@ export const lt: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Perkelti',
   'files.selection.download': 'Atsisiųsti',
+  'files.zip.tooLarge':
+    'Pasirinkti elementai viršija 512 MB ir netelpa į naršyklėje paruoštą ZIP. Juos galima atsisiųsti dalimis.',
+  'files.zip.failed': 'Nepavyko paruošti ZIP.',
   'files.selection.trash': 'Šiukšlinė',
   'files.selection.clear': 'Išvalyti pasirinkimą',
   'shortcuts.title': 'Spartieji klavišai',
@@ -254,6 +257,8 @@ export const lt: AppCatalog<typeof en> = {
   'files.loadMore': 'Įkelti daugiau',
   'files.loadMoreFailed': 'Nepavyko įkelti daugiau failų.',
   'files.retry': 'Bandyti dar kartą',
+  'files.waiting.hide': 'Slėpti',
+  'files.refresh': 'Atnaujinti',
   'files.cancel': 'Atšaukti',
   'files.create': 'Sukurti',
   'files.error.sessionTitle': 'Sesija baigėsi',
@@ -773,4 +778,21 @@ export const lt: AppCatalog<typeof en> = {
   'files.type.empty': 'Šiame aplanke nieko tokio tipo nėra',
   'preview.prev': 'Ankstesnis',
   'preview.next': 'Kitas',
+  'preview.position': '{current} iš {total}',
+  'preview.unsupported': 'Šio tipo failų peržiūra negalima.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Vis dar serveryje',
+  'servidor.subtitle':
+    'Serveris vis dar saugo ir teikia tai: kuo dalijatės, kas atsirado po jūsų duomenų šifravimo ir kas nuo tada pasikeitė.',
+  'servidor.shared': 'Bendrinama',
+  'servidor.changed': 'Pakeista po šifravimo',
+  'servidor.inVault':
+    'Jūsų šifruotuose duomenyse yra kopija iš šifravimo momento; šią mato žmonės, su kuriais tuo dalijatės.',
+  'servidor.link': 'Vieša nuoroda',
+  'servidor.stopSharing': 'Nebebendrinti',
+  'servidor.stopped': 'Tai nebebendrinama.',
+  'servidor.stopFailed': 'Nepavyko nutraukti bendrinimo. Bandykite dar kartą.',
+  'servidor.loadFailed': 'Nepavyko įkelti to, kas dar yra serveryje.',
+  'servidor.back': 'Atgal',
 };

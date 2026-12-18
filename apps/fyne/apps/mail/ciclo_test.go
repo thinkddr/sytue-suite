@@ -100,10 +100,10 @@ func TestLaCarpetaExternaSePausaEnSegundoPlano(t *testing.T) {
 func TestFondoNoCancelaEnvioExternoEnCamino(t *testing.T) {
 	s := &correoFalso{sent: api.ExternalMailSent{}}
 	b, rd := redactorDeCuenta(t, s)
-	rd.r.B.Para, rd.r.B.Cuerpo = "to@example.eu", "mensaje sintético"
+	rd.r.B.Para, rd.r.B.Asunto, rd.r.B.Cuerpo = "to@example.eu", "Hola", "mensaje sintético"
 	var trabajo func()
 	b.Lanzar = func(f func()) { trabajo = f }
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{})
 	b.EnSegundoPlano()
 	trabajo()
 	if s.sends != 1 || b.redaccion != nil {

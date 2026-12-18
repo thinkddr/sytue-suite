@@ -58,6 +58,10 @@ type Fake struct {
 	// BeforeReset, si no es nil, corre justo antes de comprobar un vaciado: la
 	// otra mitad de una carrera (la web publicando su recibo).
 	BeforeReset func(*Fake)
+	// Releases son las épocas de la fuente que soltaron los vaciados que se
+	// aplicaron (`release`, ADR 0091 D17): como en el servidor, solo cuentan si
+	// el vaciado pasó.
+	Releases []string
 	// FailList hace fallar el listado de registros (¿está vacía?).
 	FailList bool
 	// FailAppend, si no es nil, decide antes de guardar cada registro nuevo (con
@@ -237,28 +241,23 @@ func (f *Fake) putKey(w http.ResponseWriter, r *http.Request) {
 		Reset     bool                        `json:"reset"`
 		Expect    *api.PQVaultExpect          `json:"expect"`
 		CopyID    string                      `json:"copy_id"`
+		Release   *struct {
+			Epoch   string `json:"epoch"`
+			Discard bool   `json:"discard_private_writes"`
+		} `json:"release"`
 	}
-	if json.NewDecoder(r.Body).Decode(&req) != nil || req.Wrapper.Validate() != nil || (!req.Reset && req.Expect != nil) {
+	if json.NewDecoder(r.Body).Decode(&req) != nil || req.Wrapper.Validate() != nil || (!req.Reset && req.Expect != nil) ||
+		(req.Release != nil && (!req.Reset || req.Expect == nil || !req.Release.Discard)) {
 		http.Error(w, "bad", http.StatusBadRequest)
 		return
 	}
-	if req.Reset {
-		if f.BeforeReset != nil {
-			before := f.BeforeReset
-			f.BeforeReset = nil
-			before(f)
-		}
-		// Sin expect (nativos v3.22 y anteriores) se vacía sin comparar, como antes.
-		if req.Expect != nil && *req.Expect != (api.PQVaultExpect{VaultID: f.VaultID, Version: f.Version}) {
-			f.conflict(w, api.CodePQVaultChanged)
-			return
-		}
-		if f.copyActive() && f.Copy.ID != req.CopyID {
-			f.conflict(w, api.CodePQVaultCopyInProgress)
-			return
-		}
+	if req.Reset && !f.resetAllowed(w, req.Expect, req.CopyID) {
+		return
 	}
 	f.putKeys = append(f.putKeys, req.Reset)
+	if req.Release != nil {
+		f.Releases = append(f.Releases, req.Release.Epoch)
+	}
 	if req.Reset {
 		f.Records, f.Keys, f.txns = nil, nil, map[string]int{}
 		f.Version++
@@ -276,6 +275,26 @@ func (f *Fake) putKey(w http.ResponseWriter, r *http.Request) {
 	f.Keys = slices.DeleteFunc(f.Keys, func(k recoverywrap.PQVaultWrapper) bool { return k.KeyID == req.Wrapper.KeyID })
 	f.Keys = append([]recoverywrap.PQVaultWrapper{req.Wrapper}, f.Keys...)
 	f.json(w, http.StatusOK, f.state())
+}
+
+// resetAllowed comprueba un vaciado como el servidor: sigue como se vio y nadie
+// más tiene una marca de copia activa. Si no, contesta el 409 y devuelve false.
+func (f *Fake) resetAllowed(w http.ResponseWriter, expect *api.PQVaultExpect, copyID string) bool {
+	if f.BeforeReset != nil {
+		before := f.BeforeReset
+		f.BeforeReset = nil
+		before(f)
+	}
+	// Sin expect (nativos v3.22 y anteriores) se vacía sin comparar, como antes.
+	if expect != nil && *expect != (api.PQVaultExpect{VaultID: f.VaultID, Version: f.Version}) {
+		f.conflict(w, api.CodePQVaultChanged)
+		return false
+	}
+	if f.copyActive() && f.Copy.ID != copyID {
+		f.conflict(w, api.CodePQVaultCopyInProgress)
+		return false
+	}
+	return true
 }
 
 func (f *Fake) append(w http.ResponseWriter, r *http.Request) {

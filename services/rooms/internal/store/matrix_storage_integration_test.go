@@ -74,7 +74,7 @@ func TestMatrixStorageRoomsIsolateProductActorTenantAndRevoke(t *testing.T) {
 	if _, err := st.EnsureMatrixStorageRooms(ctx, "alice", "../drive", provision); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatal("invalid product provisioned", err)
 	}
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 7, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 7, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, room := range rooms {
@@ -170,7 +170,7 @@ func TestMatrixStorageIdentityVersionsPreserveLegacyAndRevokeBoth(t *testing.T) 
 	if calls != before {
 		t.Fatal("invalid request changed remote rooms")
 	}
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 8, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 8, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(gate.rooms) != calls {

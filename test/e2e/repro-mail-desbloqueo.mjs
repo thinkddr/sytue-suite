@@ -12,14 +12,17 @@
 // medía el esqueleto de carga. Aquí se espera al final de verdad: o la app, o el
 // código del fallo.
 //
-// DOS PASADAS, y la segunda solo si la primera no abre:
-//   1. Tal cual está desplegado.
-//   2. Con el arreglo de `PqcSourcePort.capabilitiesHandlers` inyectado en el JS de Mail
-//      (el puerto temporal de capacidades responde a `authority.revalidate`). Dice si el
-//      arreglo basta ANTES de publicarlo, y si no, cuál es el siguiente fallo. El
-//      handler inyectado no revalida por su cuenta: lo hace el `run` del puerto, antes y
-//      después de cada llamada, así que la autoridad se comprueba igual.
-// Con el arreglo ya desplegado, la primera pasada abre y la segunda no se hace.
+// DOS PASADAS desde el 2026-11-29: la primera, en un navegador limpio (un dispositivo
+// nuevo); la segunda, VOLVER A ENTRAR en el mismo, que es lo que la persona hace a
+// diario y lo que no puede tardar. De cada una, cuánto tardó y qué pidió.
+//
+// LA PRIMERA ES LARGA, tal cual está desplegado (2026-11-29). La segunda, con el arreglo de
+// `PqcSourcePort.capabilitiesHandlers` inyectado, sobró en cuanto v4.0.3 lo publicó, y
+// lo que quedaba era «agotado» sin código: la puerta abriendo sin decir si avanzaba.
+// Ahora espera hasta ESPERA_MS y cada 30 s dice qué pide la página (peticiones
+// terminadas por ruta, las que siguen en curso y desde cuándo, las fallidas): una
+// importación que avanza se ve en descargas y subidas; una puerta colgada, en nada, o
+// en una petición que no vuelve.
 //
 // SOLO PRUEBA ALGO SI LA CUENTA ABRE SU CORREO POR LA BÓVEDA (`estadoDelCorreo`). Con el
 // correo en Matrix, la puerta de la bóveda no se monta y «abierta» no dice nada: así
@@ -32,14 +35,27 @@
 //   SYTUE_AUDIT_EMAIL=… SYTUE_AUDIT_PASS=… SYTUE_AUDIT_TOTP=… bun run repro-mail-desbloqueo.mjs
 import { chromium } from 'playwright';
 import { codigoTOTP, porQueNoEntra } from './tests/helpers.ts';
-import { PERFIL_CIFRADO, estadoDelCorreo, estadoPuertaCifrado } from './tests/puerta-cifrado.ts';
+import {
+  PERFIL_CIFRADO,
+  espejoDeLaBovedaGuardado,
+  estadoDelCorreo,
+  estadoPuertaCifrado,
+  nucleoDesplegado,
+} from './tests/puerta-cifrado.ts';
 
 const DOMINIO = process.env.SYTUE_BASE_DOMAIN || 'sytue.eu';
 const IDP = `id.${DOMINIO}`;
 // Por el host de organización, como `sembrar-auditoria.mjs`: el flujo OIDC empieza y
 // acaba en el mismo host.
 const HOST = `${process.env.SYTUE_ORG_HOST || 'corporate'}.${DOMINIO}`;
-const BASE = '/mail';
+/**
+ * La app que se sondea: Mail, o Drive con `SYTUE_SONDA_APP=drive` (lo pone
+ * `repro-drive-desbloqueo.mjs`). Son las dos que guardan sus datos en la bóveda y
+ * hacen esperar a la persona con «Desbloqueando…» al entrar.
+ */
+const APP = process.env.SYTUE_SONDA_APP === 'drive' ? 'drive' : 'mail';
+const NOMBRE = APP === 'drive' ? 'Drive' : 'Mail';
+const BASE = `/${APP}`;
 const CRED = {
   email: process.env.SYTUE_AUDIT_EMAIL || '',
   pass: process.env.SYTUE_AUDIT_PASS || '',
@@ -57,8 +73,18 @@ if (!CRED.email || !CRED.pass) {
  * de Mail: vacía el correo privado de la cuenta en Matrix y abre una bóveda nueva.
  */
 const TRASPASO = process.env.SYTUE_TRASPASO_BOVEDA === '1';
-/** Lo que puede tardar la preparación de Mail con el núcleo sin caché (más, si traspasa). */
-const ESPERA_MS = TRASPASO ? 600_000 : 240_000;
+/**
+ * Lo que puede tardar la preparación de Mail con el núcleo sin caché. Un navegador limpio
+ * es un dispositivo nuevo: adopta y comprueba lo ya importado antes de seguir.
+ */
+const ESPERA_MS = 1_200_000;
+/**
+ * Lo más que puede tardar VOLVER a entrar en Mail en el mismo navegador. Holgado para
+ * un runner compartido; lo que busca es que no vuelva a ser cosa de minutos.
+ */
+const VOLVER_MS = 45_000;
+/** Cada cuánto se cuenta lo que pide la página. */
+const TRAMO_MS = 30_000;
 /** Tanto tiempo seguido sin puerta para darla por abierta (y no una página a medio hidratar). */
 const ABIERTA_MS = 10_000;
 
@@ -98,12 +124,150 @@ async function arregloServido() {
   return rotos.length ? 'roto' : 'arreglado';
 }
 
-// El código del fallo que deja la puerta en la consola (`PqVaultGate`).
+/**
+ * ¿Abre el espejo de la bóveda desplegado cada página del historial de varios en varios
+ * (v4.0.21, `ingest` de `record-mirror.ts`) o de uno en uno? Por la FORMA del JS
+ * minificado, como `arregloServido`: los dos piden `this.loose.get(….event_id) ?? await
+ * this.open(`, y solo el de varios en varios lo envuelve en un `try` que se queda con el
+ * primer fallo (`failure ??= { error }`).
+ *
+ * POR QUÉ. El 2026-12-05 esta sonda midió Mail con la v4.0.21 publicada y dio lo mismo que
+ * con la v4.0.17 (24 s limpio). Producción seguía sirviendo el JS de antes, el mismo
+ * `MailApp.*.js` que el día anterior, y nada en la salida lo decía. Medir una mejora
+ * contra un despliegue que no la lleva no mide nada.
+ */
+const INGEST = /this\.loose\.get\([\w$]+\.event_id\)\?\?\(?await this\.open\(/u;
+const INGEST_EN_PARALELO =
+  /this\.loose\.get\([\w$]+\.event_id\)\?\?\(?await this\.open\([^]{0,80}?\}catch\(([\w$]+)\)\{[\w$]+\?\?=\{error:\1\}/u;
+async function decirEspejo() {
+  const js = await Promise.all(jsMail);
+  const conIngest = js.filter((j) => INGEST.test(j.texto));
+  console.log(
+    !conIngest.length
+      ? `   espejo de la bóveda desplegado: no se vio su JS (${js.length} ficheros leídos); no se afirma nada`
+      : conIngest.some((j) => INGEST_EN_PARALELO.test(j.texto))
+        ? '   espejo de la bóveda desplegado: abre cada página del historial de ocho en ocho (v4.0.21 o posterior)'
+        : '   espejo de la bóveda desplegado: abre de UNO EN UNO. Lo desplegado es anterior a v4.0.21: ' +
+          'estos tiempos no miden la bóveda en paralelo',
+  );
+}
+
+// El código del fallo que deja la puerta en la consola (`PqVaultGate`), y las
+// excepciones sin capturar.
 const avisos = [];
 page.on('console', (m) => {
   const t = m.text();
   if (t.startsWith('[sytue]')) avisos.push(t.slice(0, 400));
 });
+page.on('pageerror', (e) => avisos.push(`excepción en la página: ${String(e).slice(0, 300)}`));
+
+/**
+ * Lo que pide la página, por ruta y sin identificadores (ni salas, ni usuarios, ni
+ * objetos): si la puerta avanza o espera algo que no vuelve. Con el contexto entero,
+ * para no perder lo que pidan los workers del núcleo.
+ */
+const red = { hechas: new Map(), enCurso: new Map(), fallidas: [], pasada: new Map(), linea: [] };
+function ruta(url) {
+  const u = new URL(url);
+  // Los registros de la bóveda, aparte: una página del historial (`records?…`) no es
+  // lo mismo que un registro pedido suelto (`records/:id`), y antes salían juntos. Lo
+  // que alargaba la apertura era pedir el historial entero y cada documento suelto en
+  // cada operación del buzón.
+  const registros = /\/api\/pq-vault\/records(\/[^/]+)?$/u.exec(u.pathname);
+  if (registros)
+    return `${u.hostname.split('.')[0]} pq-vault/records${
+      registros[1] ? '/:id' : u.searchParams.has('transaction_id') ? '?transaction_id' : '?página'
+    }`;
+  const partes = u.pathname
+    .split('/')
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((p) => {
+      let d = p;
+      try {
+        d = decodeURIComponent(p);
+      } catch {
+        // tal cual
+      }
+      return /^[!$@#]/.test(d) || (/\d/.test(d) && d.length > 12) || d.length > 40 ? ':id' : d;
+    });
+  return `${u.hostname.split('.')[0]} /${partes.join('/')}`;
+}
+ctx.on('request', (req) => red.enCurso.set(req, Date.now()));
+ctx.on('requestfinished', (req) => {
+  const ini = red.enCurso.get(req);
+  red.enCurso.delete(req);
+  const k = ruta(req.url());
+  if (ini !== undefined) red.linea.push({ k, ini, fin: Date.now() });
+  red.hechas.set(k, (red.hechas.get(k) ?? 0) + 1);
+  red.pasada.set(k, (red.pasada.get(k) ?? 0) + 1);
+});
+ctx.on('requestfailed', (req) => {
+  const ini = red.enCurso.get(req);
+  red.enCurso.delete(req);
+  if (ini !== undefined) red.linea.push({ k: ruta(req.url()), ini, fin: Date.now(), fallo: true });
+  red.fallidas.push(`${ruta(req.url())} (${req.failure()?.errorText ?? 'sin motivo'})`);
+});
+
+function informarRed(desde) {
+  const ahora = Date.now();
+  const total = [...red.hechas.values()].reduce((a, n) => a + n, 0);
+  const rutas = [...red.hechas]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([k, n]) => `${n}× ${k}`);
+  const colgadas = [...red.enCurso]
+    .map(([req, t]) => [ruta(req.url()), Math.round((ahora - t) / 1000)])
+    .filter(([, s]) => s >= 10)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([k, s]) => `${k} (${s} s)`);
+  const fallidas = red.fallidas.splice(0);
+  console.log(
+    `   ${Math.round((ahora - desde) / 1000)} s · ${total} peticiones: ${rutas.join(', ') || 'ninguna'}` +
+      (colgadas.length ? ` · sin volver: ${colgadas.join(', ')}` : '') +
+      (fallidas.length ? ` · ${fallidas.length} fallidas: ${fallidas.slice(0, 3).join(', ')}` : ''),
+  );
+  red.hechas.clear();
+}
+
+/** Todo lo pedido en una pasada entera (una apertura), y se pone a cero. */
+function resumenDePasada() {
+  const total = [...red.pasada.values()].reduce((a, n) => a + n, 0);
+  const rutas = [...red.pasada]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([k, n]) => `${n}× ${k}`);
+  red.pasada.clear();
+  return `${total} peticiones: ${rutas.join(', ') || 'ninguna'}`;
+}
+
+/**
+ * LA LÍNEA DE TIEMPO de una pasada, hasta que la app abre: qué se pidió, cuándo y cuánto
+ * tardó, en orden de salida. Contar peticiones no decía cuál alarga la espera; esto
+ * enseña lo que va en serie (una sale cuando acaba la anterior) y lo que no vuelve.
+ * Sin identificadores, como el resto (`ruta`). Va después el resumen por ruta: cuántas,
+ * cuánto suman y la más lenta.
+ */
+function lineaDeTiempo(desde, hasta) {
+  const linea = red.linea.filter((p) => p.ini <= hasta).sort((a, b) => a.ini - b.ini);
+  red.linea.length = 0;
+  const s = (ms) => ((ms - desde) / 1000).toFixed(1).padStart(5);
+  console.log(`   línea de tiempo hasta abrir (${linea.length} peticiones; segundo de salida → de vuelta, duración):`);
+  for (const p of linea.slice(0, 160))
+    console.log(`   ${s(p.ini)} → ${s(p.fin)} ${String(p.fin - p.ini).padStart(6)} ms  ${p.k}${p.fallo ? ' (fallida)' : ''}`);
+  const porRuta = new Map();
+  for (const p of linea) {
+    const r = porRuta.get(p.k) ?? { n: 0, suma: 0, max: 0 };
+    r.n++;
+    r.suma += p.fin - p.ini;
+    r.max = Math.max(r.max, p.fin - p.ini);
+    porRuta.set(p.k, r);
+  }
+  console.log('   por ruta (las que más suman):');
+  for (const [k, r] of [...porRuta].sort((a, b) => b[1].suma - a[1].suma).slice(0, 12))
+    console.log(`   ${String(r.n).padStart(4)}× ${String(r.suma).padStart(7)} ms en total, la más lenta ${String(r.max).padStart(6)} ms  ${k}`);
+}
 
 /** Dónde está la página y qué dice, sin la query ni ninguna dirección de correo. */
 async function dondeEsta() {
@@ -164,24 +328,35 @@ async function abrirMail() {
   await entrar();
   await page.waitForURL(enMail, { timeout: 60_000 }).catch(() => {});
   if (enMail(new URL(page.url()))) origenMail = new URL(page.url()).origin;
-  else throw new Error(`Mail no llega a abrir: ${await dondeEsta()}`);
+  else throw new Error(`${NOMBRE} no llega a abrir: ${await dondeEsta()}`);
 }
 
 /** Espera al final de la puerta: `abierta`, `fallo` (con su código) o `cerrada`. */
 async function esperarPuerta() {
   avisos.length = 0;
+  red.pasada.clear();
+  red.linea.length = 0;
+  // El reloj arranca ANTES de ir a la app: lo que espera la persona desde que entra. La
+  // primera tirada con dos pasadas (run 46292664234) lo arrancaba después del inicio de
+  // sesión y daba «2 s» en el navegador limpio y 16 s al volver a entrar.
+  const desde = Date.now();
   await abrirMail();
   let reentrado = false,
     abiertaDesde = 0;
-  const hasta = Date.now() + ESPERA_MS;
+  const hasta = desde + ESPERA_MS;
+  let tramo = desde + TRAMO_MS;
   while (Date.now() < hasta) {
     await page.waitForTimeout(2000);
+    if (Date.now() >= tramo) {
+      informarRed(desde);
+      tramo += TRAMO_MS;
+    }
     const codigo =
       (await page
         .evaluate(() => document.querySelector('[data-sytue-boveda-fallo]')?.getAttribute('data-sytue-boveda-fallo') ?? '')
         .catch(() => '')) ||
       (avisos.find((a) => a.includes('no abrió:'))?.split('no abrió:')[1]?.trim() ?? '');
-    if (codigo) return { estado: 'fallo', codigo };
+    if (codigo) return { estado: 'fallo', codigo, segundos: Math.round((Date.now() - desde) / 1000) };
     const estado = await page.evaluate(estadoPuertaCifrado, PERFIL_CIFRADO).catch(() => 'abriendo');
     if (estado === 'cerrada') {
       // Sin la clave de desbloqueo en este contexto: se vuelve a entrar como lo haría
@@ -202,51 +377,57 @@ async function esperarPuerta() {
     }
     if (estado === 'abierta') {
       abiertaDesde ||= Date.now();
-      if (Date.now() - abiertaDesde >= ABIERTA_MS) return { estado: 'abierta', codigo: '' };
+      // Lo que tardó es hasta que dejó de haber puerta, no hasta darla por buena.
+      if (Date.now() - abiertaDesde >= ABIERTA_MS)
+        return { estado: 'abierta', codigo: '', segundos: Math.round((abiertaDesde - desde) / 1000), desde, hasta: abiertaDesde };
     } else abiertaDesde = 0;
   }
-  return { estado: 'agotado', codigo: '' };
+  return { estado: 'agotado', codigo: '', segundos: Math.round((Date.now() - desde) / 1000) };
+}
+
+/**
+ * Lo que el espejo de la bóveda tiene guardado en este navegador (ver
+ * `espejoDeLaBovedaGuardado`). Lo nuevo se guarda junto y con un pequeño retraso
+ * (`pendingTopDelayMs`), así que se espera antes de mirar.
+ */
+async function espejoGuardado() {
+  await page.waitForTimeout(2500);
+  return page.evaluate(espejoDeLaBovedaGuardado).catch(() => -1);
+}
+
+/**
+ * Qué núcleo de Mail sirve el despliegue y si lleva ya el arreglo de la importación
+ * (v4.0.13: une lo que dos importadores publicaron dos veces). La marca es el nombre
+ * de un paso del motivo de fallo que no existía antes: `archivo_unido`.
+ */
+async function decirNucleo() {
+  if (APP !== 'mail') return;
+  const nucleo = await page.evaluate(nucleoDesplegado, [BASE, 'mail', 'archivo_unido']).catch(() => null);
+  console.log(
+    nucleo
+      ? `   núcleo de Mail desplegado: sha256 ${nucleo.sha256.slice(0, 16)}…, ${(nucleo.bytes / (1 << 20)).toFixed(1)} MiB; ` +
+          (nucleo.lleva
+            ? 'LLEVA el arreglo de la importación (v4.0.13 o posterior)'
+            : 'NO lleva el arreglo de la importación: lo desplegado es anterior a v4.0.13')
+      : '   núcleo de Mail desplegado: no se pudo mirar',
+  );
 }
 
 function informar(etiqueta, r) {
-  console.log(`\n── ${etiqueta}: ${r.estado}`);
+  console.log(`\n── ${etiqueta}: ${r.estado} a los ${r.segundos} s · ${resumenDePasada()}`);
   if (r.codigo) console.log(`   código del fallo: ${r.codigo}`);
   if (r.texto) console.log(`   la puerta dice: ${r.texto}`);
+  if (r.hasta) lineaDeTiempo(r.desde, r.hasta);
   for (const a of avisos) console.log(`   consola: ${a}`);
 }
 
 /**
- * El arreglo, sobre el JS minificado: el puerto temporal de capacidades que solo lleva
- * `source.capabilities`. El de Matrix ya empieza por `authority.revalidate` (v4.0.2) y
- * no casa.
+ * El puerto temporal de capacidades roto (anterior a v4.0.3), sobre el JS minificado: el
+ * que solo lleva `source.capabilities`. El de Matrix ya empieza por
+ * `authority.revalidate` (v4.0.2) y no casa. Lo mira el traspaso antes de vaciar nada.
  */
 const SOLO_CAPACIDADES =
   /handlers:\{\s*(["'`])source\.capabilities\1\s*:\s*([\w$]+)\.handlers\[\s*(["'`])source\.capabilities\3\s*\]\s*\}/g;
-let parches = 0;
-async function inyectarArreglo() {
-  await ctx.route(
-    (u) => u.hostname.endsWith(DOMINIO) && u.pathname.endsWith('.js'),
-    async (route) => {
-      const res = await route.fetch();
-      const texto = await res.text();
-      let n = 0;
-      const nuevo = texto.replace(SOLO_CAPACIDADES, (_m, _q, fuente) => {
-        n++;
-        return (
-          'handlers:{"authority.revalidate":async(r,c)=>(c.assertOpen(),new Uint8Array),' +
-          `"source.capabilities":${fuente}.handlers["source.capabilities"]}`
-        );
-      });
-      if (!n) return route.fulfill({ response: res });
-      parches += n;
-      console.log(`   parche aplicado en ${new URL(route.request().url()).pathname} (${n})`);
-      const headers = { ...res.headers() };
-      delete headers['content-encoding'];
-      delete headers['content-length'];
-      return route.fulfill({ status: res.status(), headers, body: nuevo });
-    },
-  );
-}
 
 /**
  * Pide el traspaso como el botón «Pasar a la bóveda» (`pedirTraspaso` de
@@ -295,39 +476,64 @@ async function pedirTraspaso() {
 
 let salida = 1;
 try {
+  if (TRASPASO && APP !== 'mail') throw new Error('el traspaso a la bóveda es solo del correo');
   if (TRASPASO) await pedirTraspaso();
   const tal = await esperarPuerta();
   // Sin la bóveda, «abierta» no dice nada de ella: Matrix o la pantalla de «Pasar a la
   // bóveda» tampoco llevan la marca de la puerta (ver `estadoDelCorreo`).
-  const { almacen, entrada } = await page
-    .evaluate(estadoDelCorreo, BASE)
-    .catch(() => ({ almacen: 'dudoso', entrada: 'dudoso' }));
-  console.log(`\n   la cuenta abre su correo por «${almacen}»; entrada privada «${entrada}»`);
-  informar('Mail tal cual está desplegado', tal);
+  // Drive vive siempre en la bóveda; lo de Matrix o bóveda es solo del correo.
+  const { almacen, entrada } =
+    APP === 'mail'
+      ? await page
+          .evaluate(estadoDelCorreo, BASE)
+          .catch(() => ({ almacen: 'dudoso', entrada: 'dudoso' }))
+      : { almacen: 'boveda', entrada: 'no aplica' };
+  if (APP === 'mail')
+    console.log(`\n   la cuenta abre su correo por «${almacen}»; entrada privada «${entrada}»`);
+  informar(`${NOMBRE} tal cual está desplegado`, tal);
   if (tal.estado === 'abierta' && almacen !== 'boveda') {
     console.log(
       '\n✗ La cuenta no abre su correo por la bóveda: esta sonda no prueba el camino de la bóveda.',
     );
   } else if (tal.estado === 'abierta') {
-    console.log('\n✓ Mail abre sus datos cifrados en la bóveda.');
-    salida = 0;
-  } else if (TRASPASO) {
-    // Con el traspaso no se inyecta nada: la bóveda nueva se abre con el código servido.
-    console.log('\n✗ El traspaso no terminó de abrir la bóveda: el código de arriba es el fallo.');
-  } else {
-    if (tal.codigo.includes('host.authority.revalidate'))
-      console.log('   → reproducido: el puerto temporal de capacidades no responde a authority.revalidate.');
-    await inyectarArreglo();
-    const arreglado = await esperarPuerta();
-    informar('Mail con el arreglo inyectado', arreglado);
-    if (!parches) {
-      console.log('\n✗ No se encontró en el JS de Mail el puerto a arreglar: la segunda pasada no prueba nada.');
-    } else if (arreglado.estado === 'abierta') {
-      console.log('\n✓ Con el arreglo, Mail abre sus datos cifrados.');
-      salida = 0;
+    console.log(`\n✓ ${NOMBRE} abre sus datos cifrados en la bóveda (${tal.segundos} s en un navegador limpio).`);
+    await decirNucleo();
+    await decirEspejo();
+    const guardado = await espejoGuardado();
+    console.log(
+      guardado > 0
+        ? `   espejo de la bóveda en este navegador: ${guardado} entradas guardadas`
+        : guardado === 0
+          ? '   espejo de la bóveda en este navegador: NADA guardado. Lo desplegado es anterior a ' +
+            'v4.0.12 o el almacén del equipo no guarda: volver a entrar costará el historial entero.'
+          : '   espejo de la bóveda en este navegador: no se pudo mirar',
+    );
+    // VOLVER A ENTRAR, en el mismo navegador: lo que hace la persona cada vez que abre
+    // Mail. La bóveda guarda en el equipo lo que ya vio (`record-mirror.ts`), así que
+    // no puede costar otra vez el historial entero. Esto es lo que se queda esperando
+    // quien entra a diario, y la primera pasada no lo medía.
+    const otra = await esperarPuerta();
+    informar(`Volver a entrar en ${NOMBRE}, mismo navegador`, otra);
+    if (otra.estado !== 'abierta') {
+      console.log(`\n✗ ${NOMBRE} abrió la primera vez y no al volver a entrar.`);
+    } else if (otra.segundos * 1000 > VOLVER_MS) {
+      console.log(
+        `\n✗ Volver a entrar en ${NOMBRE} tarda ${otra.segundos} s (tope: ${VOLVER_MS / 1000} s): ` +
+          'la persona se queda mirando «Desbloqueando…» cada vez que entra.',
+      );
     } else {
-      console.log('\n✗ Con el arreglo sigue sin abrir: el código de arriba es el SIGUIENTE fallo.');
+      console.log(`\n✓ Volver a entrar en ${NOMBRE} tarda ${otra.segundos} s.`);
+      salida = 0;
     }
+  } else if (tal.estado === 'agotado') {
+    const ahora = Date.now();
+    const colgadas = [...red.enCurso].map(([req, t]) => `${ruta(req.url())} (${Math.round((ahora - t) / 1000)} s)`);
+    console.log(
+      `\n✗ La puerta sigue abriendo a los ${ESPERA_MS / 60_000} min, sin código de fallo.` +
+        (colgadas.length ? ` Sin volver: ${colgadas.slice(0, 8).join(', ')}` : ' Ninguna petición en curso.'),
+    );
+  } else {
+    console.log(`\n✗ ${NOMBRE} no abrió sus datos cifrados: el código de arriba es el fallo.`);
   }
 } catch (e) {
   console.log(`\n✗ excepción: ${String(e).slice(0, 400)}`);

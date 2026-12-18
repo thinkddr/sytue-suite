@@ -432,7 +432,7 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
           placeholder={t('groups.searchPlaceholder')}
           aria-label={t('groups.searchPlaceholder')}
           leadingIcon={<Icon name="search" size={16} />}
-          class="w-60"
+          class="w-full sm:w-60"
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
         <Button
@@ -779,9 +779,8 @@ function Inner({ locale, groups, users, live = true }: GroupsPanelProps) {
                 </div>
               ) : (
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  class="text-danger-text"
                   aria-expanded={confirmingDelete}
                   onClick={() => {
                     setConfirmingDelete(true);

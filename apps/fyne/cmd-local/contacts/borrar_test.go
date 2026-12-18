@@ -11,15 +11,16 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 )
 
 // «Eliminar para siempre» un contacto por la fachada de la pantalla lo quita del disco
 // (la base de la libreta y su diario) sin cerrar la app, y lo demás se sigue leyendo.
 func TestBorrarUnContactoDelTodoSeVaDelDisco(t *testing.T) {
-	antes := libreta.EsperaVaciar
-	libreta.EsperaVaciar = 20 * time.Millisecond
-	t.Cleanup(func() { libreta.EsperaVaciar = antes })
+	antes := almacen.EsperaVaciar
+	almacen.EsperaVaciar = 20 * time.Millisecond
+	t.Cleanup(func() { almacen.EsperaVaciar = antes })
 
 	dir := t.TempDir()
 	ctx := t.Context()

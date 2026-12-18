@@ -18,24 +18,31 @@ import {
   useUltimo,
 } from '@sytue/ui';
 import {
-  bridgeHandoffKey,
   cancelPqVaultCopy,
+  falloAjenoALoGuardado,
+  fusionEnCurso,
   PqVault,
   PqVaultDisabledError,
   PqVaultError,
+  parsePqVaultExpect,
   pqVaultProfile,
   readPqVaultCopy,
+  takeUnlockSkip,
+  vaciarArreglaDrive,
   vaultFailureCode,
   type PqVaultCopyOptions,
   type PqVaultExpect,
   type PqVaultOpenOptions,
+  type PqVaultRelease,
 } from '@sytue/offline/vault';
 import type { MatrixGateMessage } from './MatrixDeviceGate.js';
+import { buildSignInUrl, normalizeBase } from './entrar-para-desbloquear.js';
 import {
-  releaseBeforeEmpty,
+  releaseFor,
   rememberPendingEmpty,
   sourceReleaseClient,
   takePendingEmpty,
+  type FrozenSource,
   type SourceReleaser,
 } from './source-release.js';
 import { MatrixStorageFixtureContext } from './storage-fixture-context.js';
@@ -60,27 +67,17 @@ export type PqVaultGateMessage =
   | 'vault.emptyTitle'
   | 'vault.emptyBody'
   | 'vault.emptyUnderstood'
+  | 'vault.emptyMailBody'
+  | 'vault.emptyMailUnderstood'
+  | 'vault.releaseUnderstood'
+  | 'vault.releaseMerging'
   | 'vault.failed'
+  | 'vault.failedMail'
   | 'vault.copyInProgress'
   | 'vault.copyCancel'
   | 'vault.copyCancelHint'
   | 'vault.moreInfo'
   | 'vault.attention';
-
-function normalizeBase(value: string | undefined): string {
-  if (!value || value === '/') return '';
-  // Sin regex: `/\/+$/` es cuadrático con muchas barras seguidas.
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
-  return value.slice(0, end);
-}
-
-function buildSignInUrl(basePath: string, returnTo: string): string {
-  const params = new URLSearchParams({ unlock: '1', returnTo });
-  const key = bridgeHandoffKey();
-  if (key) params.set('key', key);
-  return `${normalizeBase(basePath)}/auth/login?${params.toString()}`;
-}
 
 /**
  * «Vaciar» que pidió identificarse antes de tocar la bóveda (a este navegador le
@@ -88,15 +85,26 @@ function buildSignInUrl(basePath: string, returnTo: string): string {
  * pestaña y esta cuenta, dice a la vuelta que la persona ya confirmó vaciar: sin
  * ella, la puerta abría la bóveda de antes, volvía a fallar y había que vaciar otra
  * vez. Solo se pone si la bóveda no se llegó a vaciar: nunca se vacía dos veces.
+ * Lleva lo que se vio de la bóveda, si se vio: la vuelta vacía esa, no la que haya.
  */
 const resetIntentKey = (product: string) => 'sytue.vault-reset.' + product;
 const resetIntentLifetime = 10 * 60 * 1000;
 
-function rememberResetIntent(product: string, actor: string, tenant: string | undefined): void {
+function rememberResetIntent(
+  product: string,
+  actor: string,
+  tenant: string | undefined,
+  expect: PqVaultExpect | undefined,
+): void {
   try {
     sessionStorage.setItem(
       resetIntentKey(product),
-      JSON.stringify({ actor, tenant: tenant ?? '', at: Date.now() }),
+      JSON.stringify({
+        actor,
+        tenant: tenant ?? '',
+        ...(expect ? { expect } : {}),
+        at: Date.now(),
+      }),
     );
   } catch {
     // Sin almacenamiento de sesión, a la vuelta se pide vaciar otra vez.
@@ -107,12 +115,18 @@ function rememberResetIntent(product: string, actor: string, tenant: string | un
 // producto en este rato: si a la vuelta la bóveda sigue sin abrir, ir otra vez sería
 // un bucle, y la persona ve el botón y lo que pasa.
 const AUTO_SIGN_IN_WINDOW = 3 * 60 * 1000;
+// La persona eligió «Seguir sin desbloquear» en Sytue ID (`takeUnlockSkip`): en esta
+// pestaña y este producto no se vuelve sola hasta que pulse el botón. La ventana de
+// arriba no bastaba: el alta de una passkey o leer el aviso pasan de tres minutos, y
+// la vuelta automática llevaba a otro inicio de sesión y al mismo aviso, en bucle.
+const AUTO_SIGN_IN_HELD = 'held';
 function autoSignInKey(product: string): string {
   return `sytue.vault-auto-signin.${product}`;
 }
 function takeAutoSignIn(product: string, now: number): boolean {
   try {
     const raw = sessionStorage.getItem(autoSignInKey(product));
+    if (raw === AUTO_SIGN_IN_HELD) return false;
     const at = raw ? Number(raw) : NaN;
     if (Number.isFinite(at) && now >= at && now - at < AUTO_SIGN_IN_WINDOW) return false;
     sessionStorage.setItem(autoSignInKey(product), String(now));
@@ -120,6 +134,25 @@ function takeAutoSignIn(product: string, now: number): boolean {
   } catch {
     // Sin almacenamiento no hay cómo evitar el bucle: mejor el botón.
     return false;
+  }
+}
+function holdAutoSignIn(product: string): void {
+  try {
+    sessionStorage.setItem(autoSignInKey(product), AUTO_SIGN_IN_HELD);
+  } catch {
+    // Sin almacenamiento, takeAutoSignIn ya no va sola.
+  }
+}
+/**
+ * Un viaje a Sytue ID que pide la persona (el botón, «Vaciar»): levanta la espera de
+ * «Seguir sin desbloquear» y cuenta como el viaje de esta ventana, para que la vuelta
+ * no se vaya sola enseguida otra vez.
+ */
+function rememberAutoSignIn(product: string, now: number): void {
+  try {
+    sessionStorage.setItem(autoSignInKey(product), String(now));
+  } catch {
+    // Nada que recordar.
   }
 }
 function forgetAutoSignIn(product: string): void {
@@ -130,22 +163,89 @@ function forgetAutoSignIn(product: string): void {
   }
 }
 
-function takeResetIntent(product: string, actor: string, tenant: string | undefined): boolean {
+/** El vaciado confirmado, con lo visto si lo hubo; `null` si no hay (o no vale). */
+function takeResetIntent(
+  product: string,
+  actor: string,
+  tenant: string | undefined,
+): { expect?: PqVaultExpect } | null {
   try {
     const raw = sessionStorage.getItem(resetIntentKey(product));
     sessionStorage.removeItem(resetIntentKey(product));
-    if (!raw) return false;
-    const value = JSON.parse(raw) as { actor?: unknown; tenant?: unknown; at?: unknown };
+    if (!raw) return null;
+    const value = JSON.parse(raw) as {
+      actor?: unknown;
+      tenant?: unknown;
+      expect?: unknown;
+      at?: unknown;
+    };
     const age = typeof value.at === 'number' ? Date.now() - value.at : -1;
-    return (
-      value.actor === actor &&
-      value.tenant === (tenant ?? '') &&
-      age >= 0 &&
-      age <= resetIntentLifetime
-    );
+    if (
+      value.actor !== actor ||
+      value.tenant !== (tenant ?? '') ||
+      age < 0 ||
+      age > resetIntentLifetime
+    )
+      return null;
+    if (value.expect === undefined) return {};
+    // Lo visto deformado no vale: vaciar sin ello vaciaría otra bóveda.
+    const expect = parsePqVaultExpect(value.expect);
+    return expect ? { expect } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Si «Vaciar» puede arreglar un fallo genérico (`vault.failed`), con la regla de la
+ * app nativa: vaciar solo cuando el fallo puede venir de lo guardado. Antes la puerta
+ * lo ofrecía ante cualquiera, también uno pasajero, y vaciar no es reintentar: en Mail,
+ * con la autoridad del correo en la bóveda, borra el correo recibido desde el traspaso;
+ * en Drive, suelta la fuente (se pierde lo escrito desde que pasó a la bóveda) y estrena
+ * la bóveda del Drive entero. Sin «Vaciar» queda «Reintentar», y volver a entrar.
+ *
+ * - Soltar la fuente o vaciar falló (`release`, o `open` con `vaciando`): la persona ya
+ *   confirmó vaciar, no se tocó nada, y «Vaciar» es repetir lo que pidió, confirmándolo
+ *   otra vez (el `vaciando` de la puerta nativa).
+ * - Drive con la bóveda ya abierta (`prepare`): solo lo guardado que no cuadra
+ *   (`vaciarArreglaDrive`, el `fallarAbierta` del Drive nativo).
+ * - Todo lo demás —abrir la bóveda de cualquier app, Drive incluido, y preparar el
+ *   correo—: todo menos la red, el servidor, la sesión, el acceso y el plazo
+ *   (`falloAjenoALoGuardado`, como `BovedaFallo` y el `fallarAbierta` del correo nativo).
+ *   Lo que no se reconoce cuenta como de lo guardado: nadie se queda sin salida.
+ */
+function vaciarPuedeArreglar(
+  product: MatrixStorageProduct,
+  stage: 'release' | 'open' | 'prepare',
+  failure: unknown,
+  vaciando: boolean,
+): boolean {
+  if (stage === 'release' || (stage === 'open' && vaciando)) return true;
+  if (product === 'drive' && stage === 'prepare') return vaciarArreglaDrive(failure);
+  return !falloAjenoALoGuardado(failure);
+}
+
+/**
+ * Qué dice «Vaciar» en cada app. El texto común habla de «la clave perdida», y en Mail
+ * casi nunca es eso: lo que no abre es lo guardado, y vaciar borra el correo recibido
+ * desde el traspaso, la copia de lo enviado y los cambios, y cancela lo programado. Eso
+ * hay que leerlo antes de marcar la casilla (D11). El aviso de fallo tampoco promete
+ * vaciar «si la clave se perdió»: dice que antes se verá qué se pierde. Las demás apps
+ * siguen con el común. La app nativa elige igual (`clavesVaciar` en apps/fyne/cifrado).
+ */
+function textosVaciar(product: MatrixStorageProduct): {
+  cuerpo: PqVaultGateMessage;
+  casilla: PqVaultGateMessage;
+  fallo: PqVaultGateMessage;
+} {
+  if (product === 'mail') {
+    return {
+      cuerpo: 'vault.emptyMailBody',
+      casilla: 'vault.emptyMailUnderstood',
+      fallo: 'vault.failedMail',
+    };
+  }
+  return { cuerpo: 'vault.emptyBody', casilla: 'vault.emptyUnderstood', fallo: 'vault.failed' };
 }
 
 async function closeThenDrain(closing: Promise<void> | undefined, vault: PqVault): Promise<void> {
@@ -183,8 +283,9 @@ export interface PqVaultGateProps {
    * Ir sola a Sytue ID cuando a este navegador le falta la clave (`signin`), tiene
    * una que no es la de la bóveda (`wrong`) o Sytue ID pide identificarse de nuevo
    * (`reauth`), en vez de enseñar «Iniciar sesión». Una vez por pestaña y producto
-   * cada pocos minutos: si a la vuelta sigue igual, se enseña el botón. Por defecto,
-   * sí.
+   * cada pocos minutos: si a la vuelta sigue igual, se enseña el botón. Y no tras
+   * «Seguir sin desbloquear» en Sytue ID, hasta que la persona pulse el botón. Por
+   * defecto, sí.
    */
   autoSignIn?: boolean;
   /**
@@ -208,8 +309,23 @@ export interface PqVaultGateProps {
    * ponerla donde quiera; si no, va encima.
    */
   skeleton?: ComponentChildren | ((status: JSX.Element) => ComponentChildren);
+  /**
+   * Cuánto se espera antes de enseñar la franja «Desbloqueando…» sobre el esqueleto
+   * (`defaultStripDelayMs` por defecto; 0, enseguida). Sustituible en pruebas.
+   */
+  stripDelayMs?: number;
+  /** Cada cuánto se mira lo que lleva hecho la bóveda mientras abre. Sustituible en pruebas. */
+  activityIntervalMs?: number;
   children: ComponentChildren | ((vault: PqVault) => ComponentChildren);
 }
+
+/**
+ * Una bóveda que abre enseguida no enseña puerta ninguna: la app carga, como cualquier
+ * otra. Antes, cada entrada en Drive o en Mail empezaba con «Desbloqueando tus datos
+ * cifrados…» aunque durase un instante, y parecía que cada app tenía su propia puerta.
+ * Si tarda más que esto, la franja dice qué pasa.
+ */
+const defaultStripDelayMs = 1200;
 
 const defaultOpenVault = (options: PqVaultOpenOptions): Promise<PqVault> => PqVault.open(options);
 const defaultResetVault = (options: PqVaultOpenOptions): Promise<PqVault> => PqVault.reset(options);
@@ -245,6 +361,8 @@ export function PqVaultGate({
   prewarm,
   background = false,
   skeleton,
+  stripDelayMs = defaultStripDelayMs,
+  activityIntervalMs = 2000,
   children,
 }: PqVaultGateProps): JSX.Element {
   const fixture = useContext(MatrixStorageFixtureContext);
@@ -287,14 +405,27 @@ export function PqVaultGate({
   // Otro dispositivo está pasando su Drive de Matrix a esta bóveda (ADR 0086).
   const [copying, setCopying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // «Vaciar» del Drive no soltó ni vació nada porque una fusión tiene cerrada la
+  // organización (`merging`): basta con esperar. No es `error`, que se pinta en rojo.
+  const [merging, setMerging] = useState(false);
   const [error, setError] = useState<PqVaultGateMessage | null>(null);
   // El código corto del último fallo genérico (`prepare/drive.import.row_heads`): va
   // en «Más información» y en la consola, para saber qué comprobación lo rechazó.
   const [failureCode, setFailureCode] = useState<string | null>(null);
+  // Si «Vaciar» puede arreglar ese fallo genérico (`vaciarPuedeArreglar`); si no, la
+  // puerta solo deja reintentar y volver a entrar.
+  const [vaciable, setVaciable] = useState(true);
   const [show, setShow] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  // Vaciar que suelta la fuente (Drive): la casilla de lo que se pierde al soltarla.
+  const [releaseUnderstood, setReleaseUnderstood] = useState(false);
   const [tick, setTick] = useState(0);
+  // La apertura lleva ya un rato: toca enseñar la franja sobre el esqueleto.
+  const [tarda, setTarda] = useState(false);
+  // Lo que la bóveda lleva leído y guardado mientras abre (`PqVault.activity`): con un
+  // buzón grande son minutos, y sin esto la franja parecía colgada.
+  const [actividad, setActividad] = useState<{ read: number; written: number } | null>(null);
   // En segundo plano, hasta que la app está lista la bóveda ni se empieza a abrir.
   const [aplazada, setAplazada] = useState(enSegundoPlano && !fixture);
   const esperaHechaRef = useRef(!enSegundoPlano);
@@ -311,6 +442,9 @@ export function PqVaultGate({
   const resetRequestedRef = useRef(false);
   // Lo que se vio de la bóveda cuando la clave no la abrió: vaciar solo vacía eso.
   const wrongExpectRef = useRef<PqVaultExpect | undefined>(undefined);
+  // La fuente que suelta el mismo vaciado (Drive, D17): la época que se leyó al
+  // pulsar «Vaciar», con la sesión comprobada. Sin ella (legacy), se vacía sin más.
+  const releaseRef = useRef<PqVaultRelease | null>(null);
   const hasFunctionChildrenRef = useRef(typeof children === 'function');
   const prepareRef = useRef(prepare);
   const activateRef = useRef(activate);
@@ -381,18 +515,47 @@ export function PqVaultGate({
     setNeedReauth(false);
     setWrongKey(false);
     setCopying(false);
+    setMerging(false);
     setError(null);
     setFailureCode(null);
 
+    // De vuelta de Sytue ID con «Seguir sin desbloquear»: esta pestaña no vuelve sola.
+    if (takeUnlockSkip()) holdAutoSignIn(product);
     let shouldReset = resetRequestedRef.current;
     resetRequestedRef.current = false;
-    // De vuelta de identificarse tras un «vaciar» que no llegó a vaciar.
-    if (!shouldReset && takeResetIntent(product, actor, tenant)) shouldReset = true;
-    const expect = shouldReset ? wrongExpectRef.current : undefined;
+    let expect = shouldReset ? wrongExpectRef.current : undefined;
     wrongExpectRef.current = undefined;
+    // De vuelta de identificarse tras un «vaciar» que no llegó a vaciar: contra lo
+    // que se vio entonces, si se vio.
+    if (!shouldReset) {
+      const intent = takeResetIntent(product, actor, tenant);
+      if (intent) {
+        shouldReset = true;
+        expect = intent.expect;
+      }
+    }
+    let release = shouldReset ? releaseRef.current : null;
+    releaseRef.current = null;
+    // Un vaciado confirmado que no llegó al servidor porque había que volver a
+    // entrar: a la vuelta se repite. Si soltaba la fuente, con su época: repetirlo
+    // sin ella vaciaría la bóveda dejando la fuente congelada, y la bóveda nueva no
+    // tendría de dónde importar el Drive.
+    // Con lo visto de la bóveda (el `expect` del fallo, o el que ya traía este
+    // vaciado): la vuelta vacía esa, no lo que otro dispositivo publique mientras.
+    const rememberEmpty = (pending: PqVaultRelease | null, seen: PqVaultExpect | undefined) => {
+      if (pending && releaseOwner) rememberPendingEmpty(releaseOwner, pending.epoch, seen);
+      else rememberResetIntent(product, actor, tenant, seen);
+    };
     // Dónde iba la apertura cuando falló: vaciar o soltar la fuente, abrir la
     // bóveda, o preparar la app sobre ella (la importación de Drive).
     let stage: 'release' | 'open' | 'prepare' = 'open';
+    // Este vaciado ya es la vuelta de identificarse para soltar la fuente. Si el
+    // servicio vuelve a pedirlo, no se manda otra vez a Sytue ID: con una
+    // identificación que nunca le basta (una passkey sin verificación de usuario en
+    // una cuenta con segundo factor, un reloj desfasado) cada vuelta repetía el viaje
+    // y la pestaña no salía del bucle. Se para con el aviso y «Vaciar», como antes de
+    // D17, y otro viaje es otro clic de la persona.
+    let returnedFromReauth = false;
     void (async () => {
       try {
         // Una app que no guarda nada en la bóveda no reparte su primera carga con
@@ -403,17 +566,21 @@ export function PqVaultGate({
           esperaHechaRef.current = true;
           setAplazada(false);
         }
-        // De vuelta de Sytue ID tras confirmar «vaciar»: se suelta la época que la
-        // persona vio y se vacía, sin volver a preguntar.
+        // De vuelta de Sytue ID tras confirmar «vaciar»: se vacía soltando la época
+        // que la persona vio, sin volver a preguntar. La sesión es la nueva (la de
+        // haberse identificado): se lee otra vez con la fuente. Si otra pestaña ya la
+        // soltó (legacy), se vacía sin más; si está en otra época, el servidor no
+        // suelta ni vacía nada (`source_changed`).
         const pendingRelease = releaserRef.current;
         if (!shouldReset && pendingRelease && releaseOwner) {
           const confirmed = takePendingEmpty(releaseOwner);
           if (confirmed) {
             stage = 'release';
-            const released = await releaseBeforeEmpty(pendingRelease, controller.signal, confirmed);
-            if (released.outcome !== 'none' && released.outcome !== 'released')
-              throw new PqVaultError('unavailable');
+            const now = await pendingRelease.frozen(controller.signal);
+            release = now ? releaseFor(pendingRelease, confirmed.epoch, now.session) : null;
+            expect = confirmed.expect;
             shouldReset = true;
+            returnedFromReauth = true;
             stage = 'open';
           }
         }
@@ -430,6 +597,7 @@ export function PqVaultGate({
           basePath: resolvedBase,
           signal: controller.signal,
           ...(expect ? { expect } : {}),
+          ...(release ? { release } : {}),
         });
         opened = instance;
         if (!mounted || controller.signal.aborted) {
@@ -476,6 +644,30 @@ export function PqVaultGate({
           return;
         }
         if (failure instanceof PqVaultError) {
+          // Soltar la fuente al vaciar pide una identificación reciente: no se soltó
+          // ni se vació nada. A la vuelta se repite con la MISMA época, sin volver a
+          // preguntar (takePendingEmpty). Como antes de D17, sin esperar a autoSignIn:
+          // la persona acaba de confirmar vaciar. Si ya es esa vuelta, no se va otra
+          // vez (`returnedFromReauth`): sigue abajo, al aviso con «Vaciar».
+          if (
+            failure.reason === 'source_reauth' &&
+            release &&
+            releaseOwner &&
+            notOpened &&
+            !returnedFromReauth
+          ) {
+            rememberPendingEmpty(releaseOwner, release.epoch, failure.expect ?? expect);
+            // Es un viaje que pidió la persona: levanta la espera de «Seguir sin
+            // desbloquear» (D4) para que la vuelta pueda ir sola a por la clave.
+            rememberAutoSignIn(product, Date.now());
+            setBusy(true);
+            navigateRef.current(
+              buildSignInUrl(resolvedBase, window.location.pathname + window.location.search, {
+                reauth: true,
+              }),
+            );
+            return;
+          }
           // La clave es de la cuenta y vive en Sytue ID: sin ella aquí, con una que
           // no es la de la bóveda o con Sytue ID pidiendo identificarse de nuevo, se
           // va a buscarla sin pedir nada a la persona (una vez; ver autoSignIn).
@@ -491,16 +683,17 @@ export function PqVaultGate({
             takeAutoSignIn(product, Date.now())
           ) {
             if (failure.reason === 'signin' && shouldReset && notOpened)
-              rememberResetIntent(product, actor, tenant);
+              rememberEmpty(release, failure.expect ?? expect);
             setBusy(true);
             navigateRef.current(
-              buildSignInUrl(resolvedBase, window.location.pathname + window.location.search) +
-                (failure.reason === 'reauth' ? '&reauth=1' : ''),
+              buildSignInUrl(resolvedBase, window.location.pathname + window.location.search, {
+                reauth: failure.reason === 'reauth',
+              }),
             );
             return;
           }
           if (failure.reason === 'signin') {
-            if (shouldReset && notOpened) rememberResetIntent(product, actor, tenant);
+            if (shouldReset && notOpened) rememberEmpty(release, failure.expect ?? expect);
             setNeedSignIn(true);
             return;
           }
@@ -519,12 +712,33 @@ export function PqVaultGate({
             return;
           }
         }
+        // La organización en plena fusión (503 `private_storage_admission_closed`): no
+        // se escribió nada. Al vaciar soltando la fuente (D17), no se soltó ni se vació;
+        // al abrir o preparar la app, no se congeló la fuente ni se publicó un registro.
+        // Llega como `merging` de la bóveda, como el 503 del cliente HTTP (congelar el
+        // Drive en `legacy`) o dentro del rechazo del núcleo de Mail (`fusionEnCurso`).
+        // Se dice sin tono de error y NO se repite solo: la fusión puede durar, y vaciar
+        // es algo que la persona confirma cada vez. «Vaciar» sigue ahí para cuando
+        // acabe, contra lo mismo visto (`expect`) si este vaciado lo llevaba (la clave
+        // que no abría): lo que otro dispositivo publique mientras no lo vio nadie al
+        // confirmar. Solo si este paso ya era un vaciado (`vaciarPuedeArreglar`): la
+        // fusión no es de lo guardado, y en una apertura que nadie pidió vaciar (crear
+        // la bóveda escribe sus claves con el mismo PUT) «Vaciar» sería un borrado ante
+        // nada que fallara (D14).
+        if (fusionEnCurso(failure)) {
+          wrongExpectRef.current = expect;
+          setVaciable(vaciarPuedeArreglar(product, stage, failure, shouldReset));
+          setMerging(true);
+          return;
+        }
         // Cualquier otro fallo (clave que no cuadra, bóveda corrupta, migración que
-        // no entra) deja ofrecer reintentar, volver a entrar o vaciar. Con su código:
-        // sin él, en producción no había forma de saber qué comprobación fue.
+        // no entra) deja reintentar y volver a entrar; vaciar, solo si puede venir de
+        // lo guardado (`vaciarPuedeArreglar`). Con su código: sin él, en producción
+        // no había forma de saber qué comprobación fue.
         const code = `${stage}/${vaultFailureCode(failure)}`;
         console.warn(`[sytue] la bóveda de ${product} no abrió: ${code}`);
         setFailureCode(code);
+        setVaciable(vaciarPuedeArreglar(product, stage, failure, shouldReset));
         setError('vault.failed');
       } finally {
         soltarNucleo?.();
@@ -554,34 +768,66 @@ export function PqVaultGate({
     navigateRef,
   ]);
 
-  // «Vaciar»: con fuente en el servidor (Drive), primero se suelta la fuente
-  // congelada; si para eso hay que identificarse otra vez, se vuelve aquí y se
-  // termina (takePendingEmpty). Después, la bóveda se vacía y se vuelve a abrir.
+  // «Vaciar»: con fuente en el servidor (Drive), se lee en qué época está la fuente
+  // y el MISMO vaciado la suelta (D17): el servidor compara esa época y lo visto de la
+  // bóveda en una transacción, y o suelta y vacía, o no toca nada. Si para soltarla
+  // hay que identificarse otra vez, el efecto vuelve aquí a la vuelta.
   const emptyVault = async () => {
     const current = releaserRef.current;
     if (current && releaseOwner) {
       setBusy(true);
       setError(null);
       setWrongKey(false);
-      const released = await releaseBeforeEmpty(current);
-      if (released.outcome === 'reauth') {
-        rememberPendingEmpty(releaseOwner, released.epoch);
-        navigate(
-          buildSignInUrl(resolvedBase, window.location.pathname + window.location.search) +
-            '&reauth=1',
-        );
-        return;
-      }
-      if (released.outcome === 'failed') {
+      setMerging(false);
+      let frozen: FrozenSource | null;
+      try {
+        frozen = await current.frozen();
+      } catch {
         setBusy(false);
         setFailureCode('release/failed');
+        // No se tocó nada: «Vaciar» repite lo que la persona ya confirmó.
+        setVaciable(true);
         setError('vault.failed');
         return;
       }
+      releaseRef.current = frozen ? releaseFor(current, frozen.epoch, frozen.session) : null;
     }
     resetRequestedRef.current = true;
     setTick((value) => value + 1);
   };
+
+  useEffect(() => {
+    if (!busy) {
+      setActividad(null);
+      return undefined;
+    }
+    const mirar = (): void => {
+      const abierta = liveVaultRef.current;
+      const hecho = abierta && !abierta.isClosed ? abierta.activity : undefined;
+      if (!hecho || hecho.read + hecho.written <= 0) return;
+      setActividad((antes) =>
+        antes && antes.read === hecho.read && antes.written === hecho.written
+          ? antes
+          : { read: hecho.read, written: hecho.written },
+      );
+    };
+    const timer = setInterval(mirar, activityIntervalMs);
+    return () => clearInterval(timer);
+  }, [busy, activityIntervalMs]);
+
+  const conEsqueleto = skeleton !== undefined;
+  useEffect(() => {
+    if (!busy || !conEsqueleto) {
+      setTarda(false);
+      return undefined;
+    }
+    if (stripDelayMs <= 0) {
+      setTarda(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setTarda(true), stripDelayMs);
+    return () => clearTimeout(timer);
+  }, [busy, conEsqueleto, stripDelayMs]);
 
   const bound =
     vault !== null &&
@@ -619,11 +865,36 @@ export function PqVaultGate({
   // Con `reauth` (Sytue ID pide identificarse de nuevo), con `max_age=0`: si no,
   // el relevo entrega el código con la sesión de antes y vuelve el 403.
   const signIn = (): void => {
+    rememberAutoSignIn(product, Date.now());
     navigate(
-      buildSignInUrl(resolvedBase, window.location.pathname + window.location.search) +
-        (needReauth && needSignIn ? '&reauth=1' : ''),
+      buildSignInUrl(resolvedBase, window.location.pathname + window.location.search, {
+        reauth: needReauth && needSignIn,
+      }),
     );
   };
+
+  // Un fallo genérico que vaciar no arregla (`vaciarPuedeArreglar`): «Reintentar» va
+  // primero y el aviso es el de la app nativa en ese caso (`matrix.failed`), que no
+  // promete un «Vaciar» que no está.
+  const soloReintentar = error === 'vault.failed' && !vaciable && !wrongKey;
+  const retry = (): void => setTick((value) => value + 1);
+  // Lo destructivo, aparte y sin relleno: no puede leerse como «Reintentar».
+  const botonVaciar = (
+    <div class="border-border-subtle border-t pt-3">
+      <Button
+        variant="ghost"
+        size="sm"
+        leadingIcon={<Icon name="trash" size={16} />}
+        onClick={() => {
+          setUnderstood(false);
+          setReleaseUnderstood(false);
+          setResetting(true);
+        }}
+      >
+        {t('vault.empty')}
+      </Button>
+    </div>
+  );
 
   // La jerga (algoritmos, perfil, huella de la clave) va en «Más información»: la
   // pantalla dice qué pasa y qué hacer. El barrido de pantallas reconoce la puerta
@@ -634,7 +905,13 @@ export function PqVaultGate({
       <p class="text-text-muted text-sm">{t('matrix.subtitle')}</p>
       {error ? (
         <p class="text-danger-text text-sm" role="alert">
-          {t(error)}
+          {t(
+            soloReintentar
+              ? 'matrix.failed'
+              : error === 'vault.failed'
+                ? textosVaciar(product).fallo
+                : error,
+          )}
         </p>
       ) : null}
       {busy ? (
@@ -652,26 +929,36 @@ export function PqVaultGate({
       {!busy && (wrongKey || error === 'vault.failed') ? (
         <div class="flex flex-col gap-3">
           {wrongKey ? <p class="text-text-muted text-sm">{t('vault.wrongKey')}</p> : null}
+          {soloReintentar ? (
+            <div class="flex flex-wrap gap-2">
+              <Button onClick={retry}>{t('action.retry')}</Button>
+              <Button variant="secondary" onClick={signIn}>
+                {t('vault.signInAgain')}
+              </Button>
+            </div>
+          ) : (
+            <div class="flex flex-wrap gap-2">
+              <Button onClick={signIn}>{t('vault.signInAgain')}</Button>
+              <Button variant="secondary" onClick={retry}>
+                {t('action.retry')}
+              </Button>
+            </div>
+          )}
+          {soloReintentar ? null : botonVaciar}
+        </div>
+      ) : null}
+      {!busy && merging ? (
+        <div class="flex flex-col gap-3">
+          {/* Un aviso, no un error: la fusión no es culpa de nadie y basta con esperar. */}
+          <p class="text-text-muted text-sm" role="status">
+            {t('vault.releaseMerging')}
+          </p>
           <div class="flex flex-wrap gap-2">
-            <Button onClick={signIn}>{t('vault.signInAgain')}</Button>
-            <Button variant="secondary" onClick={() => setTick((value) => value + 1)}>
+            <Button variant="secondary" onClick={retry}>
               {t('action.retry')}
             </Button>
           </div>
-          {/* Lo destructivo, aparte y sin relleno: no puede leerse como «Reintentar». */}
-          <div class="border-border-subtle border-t pt-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="trash" size={16} />}
-              onClick={() => {
-                setUnderstood(false);
-                setResetting(true);
-              }}
-            >
-              {t('vault.empty')}
-            </Button>
-          </div>
+          {vaciable ? botonVaciar : null}
         </div>
       ) : null}
       {!busy && copying ? (
@@ -701,7 +988,13 @@ export function PqVaultGate({
         </div>
       ) : null}
       {bound ? <p class="text-success-text">{t('matrix.trusted')}</p> : null}
-      {!busy && !bound && !needSignIn && !wrongKey && !copying && error !== 'vault.failed' ? (
+      {!busy &&
+      !bound &&
+      !needSignIn &&
+      !wrongKey &&
+      !copying &&
+      !merging &&
+      error !== 'vault.failed' ? (
         <Button variant="secondary" onClick={() => setTick((value) => value + 1)}>
           {t('action.retry')}
         </Button>
@@ -750,22 +1043,36 @@ export function PqVaultGate({
     </Modal>
   );
 
+  // Con fuente en el servidor (Drive), vaciar la suelta antes (`emptyVault`): se
+  // vuelve a la copia de cuando pasó al cifrado y se pierde lo escrito después,
+  // también lo que no era de Matrix. Lo dice la casilla de soltar (ADR 0091), la
+  // misma que la de la fuente retenida; la de vaciar solo habla de la clave.
+  const sueltaFuente = releaser !== null && releaseOwner !== null;
+  const confirmado = understood && (!sueltaFuente || releaseUnderstood);
   const vaciar = (
     <Modal open={resetting} onClose={() => setResetting(false)} title={t('vault.emptyTitle')}>
       <div class="flex flex-col gap-4">
-        <p class="text-text-muted text-sm">{t('vault.emptyBody')}</p>
+        <p class="text-text-muted text-sm">{t(textosVaciar(product).cuerpo)}</p>
         <Checkbox
           checked={understood}
           onChange={(event) => setUnderstood(event.currentTarget.checked)}
-          label={t('vault.emptyUnderstood')}
+          label={t(textosVaciar(product).casilla)}
         />
+        {sueltaFuente ? (
+          <Checkbox
+            checked={releaseUnderstood}
+            onChange={(event) => setReleaseUnderstood(event.currentTarget.checked)}
+            label={t('vault.releaseUnderstood')}
+          />
+        ) : null}
         <Button
           variant="danger"
-          disabled={!understood || busy}
+          disabled={!confirmado || busy}
           onClick={() => {
-            if (!understood) return;
+            if (!confirmado) return;
             setResetting(false);
             setUnderstood(false);
+            setReleaseUnderstood(false);
             void emptyVault();
           }}
         >
@@ -792,14 +1099,19 @@ export function PqVaultGate({
   }
 
   // La franja discreta «Desbloqueando…» del esqueleto. Nada de la bóveda: solo dice
-  // que se está abriendo.
+  // que se está abriendo. No sale hasta que la apertura tarda (ver `tarda`).
   const franja = (
     <p
       class="text-text-muted border-border-subtle bg-surface flex items-center gap-2 border-b px-4 py-2 text-sm"
       role="status"
     >
       <Spinner size={14} />
-      {t('matrix.unlocking')}
+      <span>{t('matrix.unlocking')}</span>
+      {actividad ? (
+        <span class="tabular-nums" data-sytue-boveda-actividad="true">
+          {translate('vault.working', { read: actividad.read, written: actividad.written })}
+        </span>
+      ) : null}
     </p>
   );
 
@@ -823,10 +1135,10 @@ export function PqVaultGate({
       <div class="contents" data-sytue-boveda="abriendo" aria-busy="true">
         <VaultStatusContext.Provider value={status}>
           {typeof skeleton === 'function' ? (
-            skeleton(franja)
+            skeleton(tarda ? franja : <></>)
           ) : (
             <>
-              {franja}
+              {tarda ? franja : null}
               {skeleton}
             </>
           )}

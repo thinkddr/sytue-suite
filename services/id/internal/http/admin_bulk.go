@@ -359,6 +359,12 @@ func (s *Server) bulkSuspender(ctx context.Context, id string) bulkResult {
 		revoked = n
 		return nil
 	})
+	if errors.Is(err, store.ErrRoomsNoContesta) {
+		// Suspender sigue esperando a Rooms: a esta persona no se le ha cambiado
+		// nada y se puede repetir cuando Rooms vuelva. El mismo código que la
+		// respuesta de una sola (errorDeRevocacion).
+		return bulkResult{ID: id, Code: errRevocacionSinConfirmar.Code}
+	}
 	if err != nil {
 		return bulkResult{ID: id, Code: "error"}
 	}

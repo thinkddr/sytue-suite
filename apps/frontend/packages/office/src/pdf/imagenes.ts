@@ -14,6 +14,8 @@
  * servidor.
  */
 
+import { bytesABase64 } from '../lib/base64';
+
 /** Formatos que ofrece la exportación. */
 export type FormatoImagen = 'png' | 'jpeg';
 
@@ -118,15 +120,7 @@ function cargarSVG(svg: string): Promise<HTMLImageElement> {
  * hace lanzar. Se codifica a UTF-8 primero, que es lo que el SVG declara.
  */
 function aBase64(texto: string): string {
-  const bytes = new TextEncoder().encode(texto);
-  let binario = '';
-  // A trozos: `String.fromCharCode(...bytes)` con una página entera desborda la
-  // pila de argumentos y falla justo con los documentos grandes.
-  const paso = 0x8000;
-  for (let i = 0; i < bytes.length; i += paso) {
-    binario += String.fromCharCode(...bytes.subarray(i, i + paso));
-  }
-  return btoa(binario);
+  return bytesABase64(new TextEncoder().encode(texto));
 }
 
 /**

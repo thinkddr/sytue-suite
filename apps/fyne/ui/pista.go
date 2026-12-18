@@ -142,7 +142,16 @@ func portalDePistas(o fyne.CanvasObject) *fyne.Container {
 	if c == nil || c.Overlays().Top() != nil {
 		return nil
 	}
-	return portalesPista.de(c)
+	portal := portalesPista.de(c)
+	if portal == nil {
+		return nil
+	}
+	// Si el objeto no está montado en ese lienzo (p. ej. un lienzo software aparte en
+	// pruebas donde el driver devuelve siempre la última ventana), no se desvía al portal.
+	if fyne.CurrentApp().Driver().AbsolutePositionForObject(o).IsZero() {
+		return nil
+	}
+	return portal
 }
 
 // PortalDePistas es [portalDePistas] para las pistas que un paquete de fuera coloca él
@@ -265,6 +274,16 @@ func (p *Pista) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// portalActivo devuelve el portal donde se pinta la burbuja: el puesto a mano o, si no
+// hay ninguno, el de la pantalla (`BarraSuite`), para que una pista dentro de un
+// desplazador o de un carril estrecho nunca se recorte contra su borde.
+func (p *Pista) portalActivo() *fyne.Container {
+	if p.Portal != nil {
+		return p.Portal
+	}
+	return portalDePistas(p)
+}
+
 type pistaRenderer struct {
 	p       *Pista
 	sombra  *Sombra
@@ -275,8 +294,10 @@ type pistaRenderer struct {
 	objetos []fyne.CanvasObject
 	// fundido es la imagen de la burbuja mientras entra con `sytue-fade-in`.
 	fundido *canvas.Image
-	// enPortal es lo que esta pista tiene puesto en su [Pista.Portal].
-	enPortal []fyne.CanvasObject
+	// portalEnUso y enPortal recuerdan en qué portal colocó esta pista sus objetos, para
+	// retirarlos al cerrarse, al cambiar de portal (p. ej. al abrir una capa) o al destruirse.
+	portalEnUso *fyne.Container
+	enPortal    []fyne.CanvasObject
 }
 
 // burbujaYFlecha son las primitivas de la burbuja: la caja, las líneas y la flecha.
@@ -294,7 +315,7 @@ func (r *pistaRenderer) burbujaYFlecha() []fyne.CanvasObject {
 // el origen para pintarlas y se devuelven a su sitio.
 func (r *pistaRenderer) fundirEntrada() {
 	c := lienzoDe(r.p)
-	if c == nil || MenosMovimiento() || r.fundido != nil || r.p.Portal != nil {
+	if c == nil || MenosMovimiento() || r.fundido != nil || r.p.portalActivo() != nil {
 		return
 	}
 	objs := r.burbujaYFlecha()
@@ -368,20 +389,51 @@ func (r *pistaRenderer) rehacer() {
 			o.Hide()
 		}
 	}
-	if portal := r.p.Portal; portal != nil {
+	if !r.p.abierta {
+		// Cerrada (incluido CreateRenderer): nunca consultamos portalDePistas ni
+		// AbsolutePositionForObject, que recorre el árbol pidiendo renderers y causaría
+		// recursión si un antepasado aún está creando el suyo.
+		r.vaciarPortal()
+		r.fundido = nil
+		return
+	}
+	portal := r.p.portalActivo()
+	if r.portalEnUso != nil && r.portalEnUso != portal {
+		r.vaciarPortal()
+	}
+	if portal != nil {
 		r.alPortal(portal, r.objetos[1:])
 		r.objetos = r.objetos[:1]
 	}
 	if r.fundido != nil { // entrando: la burbuja la pinta su imagen
-		if !r.p.abierta {
-			r.fundido = nil
-			return
-		}
 		for _, o := range r.burbujaYFlecha() {
 			o.Hide()
 		}
 		r.objetos = append(r.objetos, r.fundido)
 	}
+}
+
+// vaciarPortal retira de `r.portalEnUso` lo que esta pista colocó en él.
+func (r *pistaRenderer) vaciarPortal() {
+	if r.portalEnUso == nil || len(r.enPortal) == 0 {
+		r.portalEnUso = nil
+		r.enPortal = nil
+		return
+	}
+	mias := make(map[fyne.CanvasObject]bool, len(r.enPortal))
+	for _, o := range r.enPortal {
+		mias[o] = true
+	}
+	quedan := r.portalEnUso.Objects[:0:0]
+	for _, o := range r.portalEnUso.Objects {
+		if !mias[o] {
+			quedan = append(quedan, o)
+		}
+	}
+	r.portalEnUso.Objects = quedan
+	r.portalEnUso.Refresh()
+	r.enPortal = nil
+	r.portalEnUso = nil
 }
 
 // alPortal cambia en el portal lo que esta pista tenía puesto por `flotantes`: solo lo
@@ -398,8 +450,10 @@ func (r *pistaRenderer) alPortal(portal *fyne.Container, flotantes []fyne.Canvas
 		}
 	}
 	r.enPortal = nil
+	r.portalEnUso = nil
 	if r.p.abierta {
 		r.enPortal = append(r.enPortal, flotantes...)
+		r.portalEnUso = portal
 	}
 	quedan = append(quedan, r.enPortal...)
 	portal.Objects = quedan
@@ -440,7 +494,7 @@ func (r *pistaRenderer) MinSize() fyne.Size { return r.p.Hijo.MinSize() }
 
 func (r *pistaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 
-func (r *pistaRenderer) Destroy() {}
+func (r *pistaRenderer) Destroy() { r.vaciarPortal() }
 
 // ladoPista es por dónde sale la burbuja, ya volteada si no cabía.
 type ladoPista int
@@ -543,7 +597,7 @@ func (r *pistaRenderer) Layout(t fyne.Size) {
 	}
 	pos, lado, flecha := colocarPista(ancla, m, abs, ventana, r.p.preferido())
 	x, y := pos.X, pos.Y
-	if portal := r.p.Portal; portal != nil {
+	if portal := r.portalEnUso; portal != nil {
 		// En el portal, lo mismo contado desde su esquina.
 		o := d.AbsolutePositionForObject(r.p).Subtract(d.AbsolutePositionForObject(portal))
 		x, y = x+o.X, y+o.Y
@@ -577,8 +631,8 @@ func (r *pistaRenderer) Layout(t fyne.Size) {
 	}
 	r.flecha.Resize(fyne.NewSize(diag, diag))
 	r.flecha.Move(fyne.NewPos(fx, fy))
-	if r.p.Portal != nil && r.p.abierta {
-		r.p.Portal.Refresh()
+	if r.portalEnUso != nil && r.p.abierta {
+		r.portalEnUso.Refresh()
 	}
 }
 

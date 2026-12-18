@@ -46,6 +46,41 @@ export const fi: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} palautettu',
   'gestion.bajas.reactivar': 'Se on jäädytetty: aktivoi se hakemistossa, jotta käyttö palaa.',
   'gestion.bajas.fallo': 'Tiliä ei voitu palauttaa',
+  'gestion.retenidas.titulo': 'Lähteneiden henkilöiden pidätetyt sovellukset',
+  'gestion.retenidas.ayuda':
+    'Kun joku siirsi sovelluksen yksityiseen holviinsa, hänen tietojensa palvelinkopio siinä jäädytettiin. Jos hän ei ole enää täällä vapauttamassa sitä, voit palauttaa sen palvelimen tietoihin. Mailia ei koskaan vapauteta täältä.',
+  'gestion.retenidas.personales':
+    '{drive} ja {hub} kuuluvat henkilölle: ne voi vapauttaa täällä vasta, kun tili ei voi enää palata.',
+  'gestion.retenidas.situacion.former_member': 'Ei enää jäsen',
+  'gestion.retenidas.situacion.deleted': 'Tili poistettu',
+  'gestion.retenidas.situacion.erasing': 'Tiliä poistetaan',
+  'gestion.retenidas.situacion.closed': 'Tili suljettu',
+  'gestion.retenidas.situacion.restorable': 'Suljettu, vielä palautettavissa',
+  'gestion.retenidas.situacion.unknown': 'Tuntematon tili',
+  'gestion.retenidas.desde': 'jäädytetty {when} alkaen',
+  'gestion.retenidas.noSoltable': 'ei voi vapauttaa täältä',
+  'gestion.retenidas.salio': 'Poistui organisaatiosta {when}.',
+  'gestion.retenidas.salioAntes': 'Poistui organisaatiosta ennen {date}.',
+  'gestion.retenidas.gracia':
+    'Jos henkilö palaa ennen {date}, sovellukset ovat ennallaan. Vapauttaminen nyt ei odota sitä päivää, eikä sitä voi perua.',
+  'gestion.retenidas.soltar': 'Vapauta',
+  'gestion.retenidas.confirmarTitulo':
+    'Palautetaanko henkilön {name} sovellukset palvelimen tietoihin?',
+  'gestion.retenidas.confirmar':
+    'Ne palaavat palvelimen tietoihin sellaisina kuin ne olivat jäädytettäessä: {products}. Henkilölle ilmoitetaan, jos hänen tilinsä on yhä auki ja hän kuuluu toiseen organisaatioon.',
+  'gestion.retenidas.entiendo':
+    'Ymmärrän, että jäädytyksen jälkeen vain holviin kirjoitettu menetetään',
+  'gestion.retenidas.resultado.released': 'Palautettu palvelimen tietoihin: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Muuttunut luettelon lataamisen jälkeen; mitään ei tehty: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Ei voi vapauttaa tälle tilille: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organisaatiota yhdistetään; mitään ei vapautettu. Yritä uudelleen, kun yhdistäminen on valmis: {products}',
+  'gestion.retenidas.resultado.error': 'Vapauttaminen epäonnistui; yritä uudelleen: {products}',
+  'gestion.retenidas.nada': 'Tällä henkilöllä ei ole enää mitään pidätettynä täällä',
+  'gestion.retenidas.esMiembro': 'Hän on taas jäsen: vain hän itse voi vapauttaa sovelluksensa',
+  'gestion.retenidas.fallo':
+    'Vapauttaminen ei päättynyt: tarkista luettelosta, mitä on yhä pidätettynä.',
   'gestion.directorio.exportar': 'Vie CSV',
   'gestion.dispositivos.buscar': 'Hae henkilöä, laitetta tai IP-osoitetta',
   'gestion.dispositivos.confianza': 'Suodata luotettavuuden mukaan',
@@ -79,6 +114,8 @@ export const fi: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'tili on suljettu',
   'gestion.lote.codigo.last_owner': 'organisaation viimeinen omistaja',
   'gestion.lote.codigo.last_admin': 'organisaation viimeinen ylläpitäjä',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms ei vahvistanut sitä; mitään ei muutettu, yritä uudelleen, kun Rooms palaa',
   'gestion.lote.codigo.error': 'odottamaton virhe; yritä uudelleen',
   'gestion.lote.seleccionarVisibles': 'Valitse kaikki näkyvät ({count})',
   'gestion.lote.recortado':

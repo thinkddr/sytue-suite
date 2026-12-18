@@ -22,6 +22,20 @@ const (
 	PrivateIngressEnrollmentHistoryNamespace = "private-ingress-enrollment-history-v1"
 )
 
+const (
+	// MailOutboundCanceledNamespace es el registro de los envíos que se retiraron sin
+	// salir (mail/outbound_otro_catalogo.go: lo que Matrix o una bóveda vaciada dejó
+	// programado), con la referencia al MIME que preparó el dispositivo y que sigue en
+	// MailOutboundStagingNamespace. No es trabajo pendiente; va con lo que se conserva
+	// al cerrar sesión porque su MIME también se conserva: borrar solo el registro
+	// dejaba ese MIME en el almacén sin nada que lo nombrara.
+	MailOutboundCanceledNamespace = "mail-private-outbound-canceled-v1"
+	// MailRetainedDismissedNamespace guarda los envíos que se quedaron en la cola del
+	// servidor al traspasar y que la persona quitó de «Del servidor, sin enviar»
+	// (mail/retained_outbound.go). Tampoco es trabajo pendiente.
+	MailRetainedDismissedNamespace = "mail-private-retained-dismissed-v1"
+)
+
 // IdentityJournalNamespace and IdentityHistoryNamespace retain the existing
 // Drive routing contract for every application using the shared transfer.
 func IdentityJournalNamespace(product string) string {
@@ -89,7 +103,7 @@ func privateStagingNamespaces(product string) []string {
 		return []string{"drive-private-upload-source-v1", "drive-private-cutover-history-v1", "drive-vault-migration-history-v1", PrivateIngressStagingNamespace}
 	}
 	if product == "mail" {
-		return []string{MailWriteHistoryNamespace, MailDraftRevisionStagingNamespace, MailOutboundStagingNamespace, "mail-private-source-stage-v1", IdentityHistoryNamespace(product), PrivateIngressStagingNamespace, PrivateIngressEnrollmentHistoryNamespace}
+		return []string{MailWriteHistoryNamespace, MailDraftRevisionStagingNamespace, MailOutboundStagingNamespace, MailOutboundCanceledNamespace, MailRetainedDismissedNamespace, "mail-private-source-stage-v1", IdentityHistoryNamespace(product), PrivateIngressStagingNamespace, PrivateIngressEnrollmentHistoryNamespace}
 	}
 	namespaces := []string{product + "-private-stage-v1", IdentityHistoryNamespace(product), PrivateIngressStagingNamespace}
 	if product == "calendar" || product == "hub" {

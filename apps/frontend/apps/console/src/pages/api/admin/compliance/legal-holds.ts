@@ -14,6 +14,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import {
   loadHolds,
   createServiceHold,
@@ -32,16 +33,14 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const includeReleased = new URL(ctx.request.url).searchParams.get('include_released') === 'true';
   return json(await loadHolds(guard.session, includeReleased));
 };
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
 
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const services = scopeServices(body?.scope);

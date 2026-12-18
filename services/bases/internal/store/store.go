@@ -156,20 +156,50 @@ func autorizar(ctx context.Context, tx pgx.Tx, a domain.Actor, baseID, tabla str
 	return nil
 }
 
-// quienesVenBase son el propietario de la base y las personas de la organización con un
-// permiso sobre ella (o sobre una de sus tablas). Ni grupos ni toda la organización, que
-// no se avisan uno a uno, ni personas de fuera, que son de otra organización.
+// quienesVenBase son el propietario de la base y quienes tienen un permiso sobre ella (o
+// sobre una de sus tablas): personas, grupos y toda la organización, como destinatarios
+// de la señal (DestinoDeLaSenal). Las personas de fuera no, que son de otra organización.
 func quienesVenBase(ctx context.Context, tx pgx.Tx, a domain.Actor, baseID string) ([]string, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT owner_sub FROM bases WHERE id = $1 AND tenant = $2
+		SELECT $3::text, owner_sub FROM bases WHERE id = $1 AND tenant = $2
 		UNION
-		SELECT principal_id FROM base_permissions
-		 WHERE base_id = $1 AND tenant = $2 AND principal_kind = $3
-		LIMIT $4`, baseID, a.Tenant, domain.PrincipalUsuario, domain.MaxPermisosPorBase+1)
+		SELECT principal_kind, principal_id FROM base_permissions
+		 WHERE base_id = $1 AND tenant = $2 AND principal_kind = ANY($4::text[])
+		LIMIT $5`, baseID, a.Tenant, domain.PrincipalUsuario,
+		[]string{domain.PrincipalUsuario, domain.PrincipalGrupo, domain.PrincipalOrganizacion}, domain.MaxPermisosPorBase+1)
 	if err != nil {
 		return nil, fmt.Errorf("quiénes ven la base: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	var out []string
+	for rows.Next() {
+		var kind, id string
+		if err := rows.Scan(&kind, &id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("quiénes ven la base: %w", err)
+		}
+		if d := DestinoDeLaSenal(kind, id); d != "" {
+			out = append(out, d)
+		}
+	}
+	return out, rows.Err()
+}
+
+// DestinoDeLaSenal es a quién llega la señal de cambios (ADR 0078) por una entrada de
+// permiso: a la persona; a un grupo y a toda la organización, como destinatarios
+// colectivos que el Hub reparte entre sus sesiones (hubnotify.AlGrupo,
+// hubnotify.ATodaLaOrganizacion), porque el servicio no sabe quiénes son. Hasta el
+// 2026-12-05 esos no la recibían y su widget esperaba al latido. Vacío: a nadie (una
+// persona de fuera es de otra organización).
+func DestinoDeLaSenal(kind, id string) string {
+	switch kind {
+	case domain.PrincipalUsuario:
+		return id
+	case domain.PrincipalGrupo:
+		return hubnotify.AlGrupo(id)
+	case domain.PrincipalOrganizacion:
+		return hubnotify.ATodaLaOrganizacion
+	}
+	return ""
 }
 
 // baseDeTabla resuelve la base de una tabla. Un id de tabla de otro tenant no
@@ -507,10 +537,11 @@ func (s *Store) RevocarPermiso(ctx context.Context, a domain.Actor, base, permis
 		if err != nil {
 			return errNoFilas(err)
 		}
-		if kind == domain.PrincipalUsuario {
+		if d := DestinoDeLaSenal(kind, id); d != "" {
 			// Quien pierde el permiso deja de ver la base en su widget: también le llega la
-			// señal (antes, solo a quien lo concedía o lo revocaba).
-			hubnotify.AvisarTambien(ctx, id)
+			// señal (antes, solo a quien lo concedía o lo revocaba), y a todo un grupo o
+			// toda la organización si el permiso era suyo.
+			hubnotify.AvisarTambien(ctx, d)
 		}
 		return auditar(ctx, tx, a, base, nil, nil, nil, "permission.revoke", jsonDe(map[string]string{"kind": kind, "principal": id, "role": rol}), nil)
 	})

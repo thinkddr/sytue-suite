@@ -6,6 +6,7 @@ package http
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
@@ -104,5 +106,16 @@ func TestPDFFormEditsRequireSignatureInvalidationConsent(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatal("explicitly confirmed form edit rejected", operation, response.Code)
 		}
+	}
+}
+
+// El campo que un formulario no admite viaja en params: es lo que la pantalla
+// usa para señalar esa casilla en vez de dar un error del documento entero.
+func TestErrorDeDominioLlevaElCampoRechazado(t *testing.T) {
+	err := errorDeDominio(&domain.CampoRechazado{Campo: "fecha", Aviso: "Fecha mala"})
+	var api *httpx.Error
+	if !errors.As(err, &api) || api.Status != http.StatusUnprocessableEntity || api.Code != "pdf_field_invalid" ||
+		api.Params["field"] != "fecha" || api.Params["alert"] != "Fecha mala" {
+		t.Fatalf("errorDeDominio = %#v", err)
 	}
 }

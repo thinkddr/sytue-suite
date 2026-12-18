@@ -208,6 +208,65 @@ public final class WidgetSnapshotPrueba {
         WidgetSnapshot pronto = new WidgetSnapshot(3, "mail", "generation-one", mediodia, mediodia + 60, true,
                 Collections.<WidgetSnapshot.Counter>emptyList(), Arrays.asList(reunion), null);
         check(WidgetSnapshot.proximoRepintado(pronto, mediodia, madrid) == mediodia + 60, "repaint at expiry; mail items never end");
+        // El inicio de un evento con hora también: pasa a «Ahora» y el siguiente es otro.
+        WidgetSnapshot.Item luego = new WidgetSnapshot.Item("Luego", "", "", "", mediodia + 900, mediodia + 4500,
+                false, false, false);
+        WidgetSnapshot conLuego = new WidgetSnapshot(3, "calendar", "generation-one", mediodia, mediodia + 86400, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), Arrays.asList(terminado, reunion, luego), null);
+        check(WidgetSnapshot.proximoRepintado(conLuego, mediodia, madrid) == mediodia + 900,
+                "calendar repaints when the next event starts");
+        check(WidgetSnapshot.proximoRepintado(conLuego, mediodia + 900, madrid) == mediodia + 1800,
+                "then when the current one ends");
+        check(WidgetSnapshot.proximoRepintado(conLuego, mediodia + 1800, madrid) == mediodia + 4500,
+                "then when the last one ends");
+        // Uno de día completo no cuenta su inicio (flotante, medianoche UTC: en Nueva York, las
+        // 19:00 de la víspera): cambia a la medianoche local que sigue a su día.
+        TimeZone nuevaYork = TimeZone.getTimeZone("America/New_York");
+        long mediodiaNY = 1794070800L; // 2026-11-07 12:00 en Nueva York
+        WidgetSnapshot.Item manana = new WidgetSnapshot.Item("Feria", "", "", "", 1794096000L, 1794182400L,
+                true, false, false); // 2026-11-08
+        WidgetSnapshot diaCompleto = new WidgetSnapshot(3, "calendar", "generation-one", mediodiaNY,
+                mediodiaNY + 86400, true, Collections.<WidgetSnapshot.Counter>emptyList(),
+                Collections.singletonList(manana), null);
+        check(WidgetSnapshot.proximoRepintado(diaCompleto, mediodiaNY, nuevaYork) == 1794114000L + 5,
+                "an all-day event adds no start moment");
+        WidgetSnapshot correoFuturo = new WidgetSnapshot(3, "mail", "generation-one", mediodia, mediodia + 3600, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), Collections.singletonList(luego), null);
+        check(WidgetSnapshot.proximoRepintado(correoFuturo, mediodia, madrid) == mediodia + 3600,
+                "other products do not repaint at an item's start");
+        // One: el inicio y el final de lo de la agenda, y el próximo cambio de saludo (5, 12, 20 h).
+        WidgetSnapshot.Item enCurso = new WidgetSnapshot.Item("Reunión", "", "", "", mediodia - 600, mediodia + 1800,
+                false, true, false, "/agenda?date=2026-11-07");
+        WidgetSnapshot.Item mas = new WidgetSnapshot.Item("Comida", "", "", "", mediodia + 2700, mediodia + 6300,
+                false, true, false, "/agenda?date=2026-11-07");
+        WidgetSnapshot.Item todoElDia = new WidgetSnapshot.Item("Feria", "", "", "", 1794009600L, 1794096000L,
+                true, true, false, "/agenda?date=2026-11-07&all_day=1");
+        WidgetSnapshot.Item hecho = new WidgetSnapshot.Item("Informe", "1 KB", "Docus", "#2968ec", mediodia - 7200, 0,
+                false, false, false, "/actividad");
+        WidgetSnapshot hub = new WidgetSnapshot(3, "one", "generation-one", mediodia, mediodia + 86400, true,
+                Collections.singletonList(new WidgetSnapshot.Counter("events", 3)),
+                Arrays.asList(todoElDia, enCurso, mas, hecho), null);
+        check(WidgetSnapshot.proximoRepintado(hub, mediodia, madrid) == mediodia + 1800, "one repaints when an event ends");
+        check(WidgetSnapshot.proximoRepintado(hub, mediodia + 1800, madrid) == mediodia + 2700,
+                "one repaints when an event starts");
+        check(WidgetSnapshot.proximoRepintado(hub, mediodia + 2700, madrid) == mediodia + 6300,
+                "one repaints when the last event ends");
+        long veinte = 1794078000L; // 2026-11-07 20:00 en Madrid
+        check(WidgetSnapshot.proximoRepintado(hub, mediodia + 6300, madrid) == veinte,
+                "then at the evening greeting");
+        check(WidgetSnapshot.proximoRepintado(hub, 1794016800L, madrid) == 1794024000L,
+                "at 03:00 the morning greeting comes at 05:00");
+        check(WidgetSnapshot.proximoRepintado(hub, mediodia - 2, madrid) == mediodia,
+                "just before noon, the afternoon greeting");
+        check(WidgetSnapshot.proximoRepintado(hub, 1794081600L, madrid) == medianoche,
+                "after 20:00 midnight comes first, before tomorrow's 05:00");
+        WidgetSnapshot soloActividad = new WidgetSnapshot(3, "one", "generation-one", mediodia, mediodia + 86400, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), Collections.singletonList(hecho), null);
+        check(WidgetSnapshot.proximoRepintado(soloActividad, mediodia + 60, madrid) == veinte,
+                "past activity adds nothing; the greeting does");
+        WidgetSnapshot hubPronto = new WidgetSnapshot(3, "one", "generation-one", mediodia, mediodia + 120, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), Arrays.asList(enCurso, mas), null);
+        check(WidgetSnapshot.proximoRepintado(hubPronto, mediodia, madrid) == mediodia + 120, "the expiry still counts in one");
         check(agenda.conVigentes(mediodia, madrid).items.size() == 1
                 && agenda.conVigentes(mediodia, madrid).items.get(0).title.equals("Reunión"), "only current calendar rows");
         check(pronto.conVigentes(mediodia + 3600, madrid) == pronto, "other products are not trimmed");

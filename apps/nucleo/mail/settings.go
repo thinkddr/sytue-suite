@@ -44,7 +44,7 @@ func (r *Repository) materializeSettings(ctx context.Context, snapshot storage.A
 		if err != nil {
 			return err
 		}
-		snapshot, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+		snapshot, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, snapshot)
 		if err != nil {
 			return err
 		}

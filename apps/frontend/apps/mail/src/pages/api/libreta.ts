@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 
 export const prerender = false;
 
@@ -30,7 +30,7 @@ export interface EntradaDeLibreta {
  */
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await fetch(`${CONTACTS_BASE_URL}/api/v1/contacts/all?limit=${PAGINA}`, {
       headers: { authorization: `Bearer ${session.accessToken}`, accept: 'application/json' },

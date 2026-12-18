@@ -6,6 +6,7 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestWopiLockExclusion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	f := seedFile(t, ctx, st, root.ID, "informe.docx", 10)
+	f := seedFile(ctx, t, st, root.ID, "informe.docx", 10)
 
 	// El primer editor lo toma.
 	if _, err := st.AcquireWopiLock(ctx, f.ID, "editor-A", "u1", time.Hour); err != nil {
@@ -40,7 +41,7 @@ func TestWopiLockExclusion(t *testing.T) {
 	}
 
 	// El segundo, con OTRO identificador: la sentencia no debe concederlo.
-	if _, err := st.AcquireWopiLock(ctx, f.ID, "editor-B", "u2", time.Hour); err != store.ErrLockConflict {
+	if _, err := st.AcquireWopiLock(ctx, f.ID, "editor-B", "u2", time.Hour); !errors.Is(err, store.ErrLockConflict) {
 		t.Fatalf("segundo LOCK = %v, quiero ErrLockConflict", err)
 	}
 
@@ -51,7 +52,7 @@ func TestWopiLockExclusion(t *testing.T) {
 
 	// Soltar con el identificador de otro NO debe funcionar: si funcionara, cualquiera
 	// podría liberar el fichero que otro tiene abierto y sobrescribirlo.
-	if err := st.ReleaseWopiLock(ctx, f.ID, "editor-B"); err != store.ErrLockConflict {
+	if err := st.ReleaseWopiLock(ctx, f.ID, "editor-B"); !errors.Is(err, store.ErrLockConflict) {
 		t.Fatalf("UNLOCK ajeno = %v, quiero ErrLockConflict", err)
 	}
 
@@ -59,7 +60,7 @@ func TestWopiLockExclusion(t *testing.T) {
 	if err := st.ReleaseWopiLock(ctx, f.ID, "editor-A"); err != nil {
 		t.Fatalf("UNLOCK propio: %v", err)
 	}
-	if _, err := st.GetWopiLock(ctx, f.ID); err != domain.ErrNotFound {
+	if _, err := st.GetWopiLock(ctx, f.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("tras soltar debería no haber lock; err=%v", err)
 	}
 }
@@ -77,14 +78,14 @@ func TestWopiLockCaducadoSeReclama(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	f := seedFile(t, ctx, st, root.ID, "hoja.xlsx", 10)
+	f := seedFile(ctx, t, st, root.ID, "hoja.xlsx", 10)
 
 	// TTL negativo ⇒ nace caducado (el reloj es el de PostgreSQL, no el de Go).
 	if _, err := st.AcquireWopiLock(ctx, f.ID, "editor-muerto", "u1", -time.Minute); err != nil {
 		t.Fatalf("LOCK caducado: %v", err)
 	}
 	// No se ve como vivo…
-	if _, err := st.GetWopiLock(ctx, f.ID); err != domain.ErrNotFound {
+	if _, err := st.GetWopiLock(ctx, f.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("un lock caducado no debe verse vivo; err=%v", err)
 	}
 	// …y otro editor puede reclamarlo.
@@ -106,11 +107,11 @@ func TestWopiLockAisladoPorOrganizacion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	f := seedFile(t, ctx, st, root.ID, "privado.docx", 10)
+	f := seedFile(ctx, t, st, root.ID, "privado.docx", 10)
 	if _, err := st.AcquireWopiLock(ctx, f.ID, "editor-A", "u1", time.Hour); err != nil {
 		t.Fatalf("LOCK: %v", err)
 	}
-	if _, err := st.GetWopiLock(tenantCtx("otra"), f.ID); err != domain.ErrNotFound {
+	if _, err := st.GetWopiLock(tenantCtx("otra"), f.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal("otra organización vio el bloqueo: el aislamiento por RLS no se aplica")
 	}
 }

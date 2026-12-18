@@ -120,6 +120,7 @@ export const da: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Fortrydelsestiden er gemt',
   'settings.readingSaved': 'Læseindstillinger gemt',
+  'settings.onThisDevice': 'På denne enhed',
   'settings.readingTitle': 'Læsning',
   'settings.autoAdvanceTitle': 'Efter arkivering eller sletning',
   'settings.autoAdvanceDescription': 'Hvad der åbnes, når samtalen, du læser, forlader mappen.',
@@ -287,6 +288,12 @@ export const da: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Ingen beskeder i {folder}',
   'list.emptyDescription':
     'De beskeder, du modtager, vises her. I mellemtiden kan du selv skrive den første.',
+  'list.inboxEmptyTitle': 'Du er helt ajour',
+  'list.inboxEmptyDescription': 'Der er intet tilbage i din indbakke. Nye beskeder vises her.',
+  'list.junkEmptyTitle': 'Ingen spam',
+  'list.junkEmptyDescription': 'Beskeder, der ligner spam, havner her, væk fra din indbakke.',
+  'list.trashEmptyTitle': 'Papirkurven er tom',
+  'list.trashEmptyDescription': 'Beskeder, du sletter, bliver her, indtil du tømmer papirkurven.',
   'list.selectConversation': 'Vælg samtale: {subject}',
   'list.unreadPrefix': 'Ulæst. ',
   'list.messagesInThread': { one: '{count} besked i tråden', other: '{count} beskeder i tråden' },
@@ -406,6 +413,8 @@ export const da: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Den {date} skrev {name}:',
   'reader.showQuoted': 'Vis citeret tekst',
   'reader.hideQuoted': 'Skjul citeret tekst',
+  'reader.expandAll': 'Udvid alle',
+  'reader.collapseAll': 'Fold alle sammen',
   'reader.unknownSender': 'Ukendt',
   'batch.toolbar': 'Handlinger for flere',
   'batch.selected': { one: '{count} valgt', other: '{count} valgt' },
@@ -478,6 +487,9 @@ export const da: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Beskeden nævner en vedhæftet fil, men der er ingen vedhæftet. Vil du sende den alligevel?',
   'compose.noAttachmentSend': 'Send alligevel',
+  'compose.noSubjectTitle': 'Send uden emne',
+  'compose.noSubjectBody': 'Beskeden har intet emne. Vil du sende den alligevel?',
+  'compose.noSubjectSend': 'Send alligevel',
   'compose.sendFailed': 'Beskeden kunne ikke sendes',
   'compose.sendForbidden': 'Din postkasse kan ikke sende fra den adresse. Tjek feltet Fra.',
   'compose.sendInvalid': 'Beskeden blev afvist: tjek modtagerne og den planlagte dato.',
@@ -487,7 +499,16 @@ export const da: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dato og klokkeslæt',
   'compose.scheduleFuture': 'Vælg en dato og et klokkeslæt i fremtiden',
   'compose.scheduled': 'Afsendelsen er planlagt',
+  'compose.sendAfterMerge':
+    'Organisationen er ved at blive lagt sammen. Afsendelsen er bestilt, og mailen sendes, når sammenlægningen er færdig. Denne enhed bliver ved med at forsøge, mens du har din mail åben.',
+  'compose.scheduleAfterMerge':
+    'Organisationen er ved at blive lagt sammen. Afsendelsen er bestilt til det tidspunkt og bliver planlagt, når sammenlægningen er færdig. Denne enhed bliver ved med at forsøge, mens du har din mail åben.',
   'compose.scheduleFailed': 'Afsendelsen kunne ikke planlægges',
+  'compose.sendUnconfirmed': 'Afsendelsen kunne ikke bekræftes',
+  'compose.sendUnconfirmedBody':
+    'Beskeden er måske allerede sendt. Hvis du prøver igen, bliver den ikke sendt to gange.',
+  'compose.scheduleUnconfirmedBody':
+    'Afsendelsen er måske allerede planlagt. Hvis du prøver igen, bliver den ikke planlagt to gange.',
   'editor.toolbar': 'Formatering af beskeden',
   'editor.rule': 'Vandret linje',
   'editor.image': 'Indsæt billede',
@@ -587,6 +608,10 @@ export const da: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Denne mappe er tom.',
   'drive.loadMoreFailed': 'Flere filer kunne ikke indlæses.',
   'drive.footer': 'Vælg en fil for at vedhæfte den som et link til Sytue Drive.',
+  'drive.footerVault': 'Vælg en fil for at vedhæfte den. Den dekrypteres på denne enhed.',
+  'drive.vaultSignIn': 'Log ind i Sytue ID igen for at låse dit krypterede Drive op.',
+  'drive.vaultPending':
+    'Dit Drive er stadig ved at gå over til end-to-end-kryptering. Åbn det i Sytue Drive for at gøre det færdigt.',
   'scheduled.title': 'Planlagte afsendelser',
   'scheduled.loading': 'Indlæser planlagte afsendelser',
   'scheduled.loadError': 'De planlagte afsendelser kunne ikke indlæses.',
@@ -600,6 +625,42 @@ export const da: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Det er for sent at annullere; beskeden er allerede sendt',
   'scheduled.timeUpdated': 'Tidspunktet er opdateret',
   'scheduled.rescheduleGone': 'Det er for sent at flytte tidspunktet; beskeden er allerede sendt',
+  'scheduled.skippedTitle': 'Bliver ikke sendt',
+  'scheduled.skippedTraspaso':
+    'Ikke sendt: den blev annulleret, da din mail blev flyttet til boksen, eller da boksen blev tømt. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.skippedDudoso':
+    'Den er måske blevet sendt. Tjek dine sendte mails, før du skriver den igen.',
+  'scheduled.skippedCancelando':
+    'Annulleres: den sendes ikke herfra, og den annulleres, så snart afsendelsesserveren svarer.',
+  'scheduled.skippedNoVale': 'Kan ikke sendes herfra.',
+  'scheduled.skippedSalio':
+    'Den blev sendt, før den kunne annulleres. Du behøver ikke skrive den igen.',
+  'scheduled.skippedDiscard': 'Fjern fra listen',
+  'scheduled.skippedDiscardError': 'Den kunne ikke fjernes fra listen. Prøv igen senere.',
+  'scheduled.skippedNotice': 'Der er afsendelser at tjekke i Planlagte afsendelser.',
+  'scheduled.skippedView': 'Vis',
+  'scheduled.retainedTitle': 'Fra serveren, ikke sendt',
+  'scheduled.retainedBody':
+    'De lå i serverens kø, da din mail blev flyttet til boksen, og de sendes ikke af sig selv.',
+  'scheduled.retainedSend': 'Send',
+  'scheduled.retainedConfirmNow': 'Den sendes nu.',
+  'scheduled.retainedConfirmAt': 'Den sendes {date}.',
+  'scheduled.retainedQueued': 'Færdig: den sendes på det planlagte tidspunkt.',
+  'scheduled.retainedAlready':
+    'Afsendelsen er allerede bestilt, herfra eller fra en anden enhed, og den kan ikke bestilles igen.',
+  'scheduled.retainedError': 'Den kunne ikke sendes. Prøv igen senere.',
+  'scheduled.retainedNoLlego':
+    'Den nåede ikke frem til modtagerne, selvom den ligger i dine sendte mails, og den bliver ikke forsøgt igen. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.retainedDudoso':
+    'Det vides ikke, om den nåede frem: at den ligger i dine sendte mails, betyder ikke, at den blev sendt. Spørg om nødvendigt modtagerne, før du skriver den igen.',
+  'scheduled.retainedDiscardStarted':
+    'Afsendelsen er allerede bestilt, så den kan ikke fjernes. Hvis den stadig står i listen ovenfor, så annuller den der.',
+  'scheduled.retainedPending':
+    'Afsendelsen er bestilt, men kunne endnu ikke bekræftes. Denne enhed bliver ved med at forsøge, mens du har din mail åben. Du ser den i listen ovenfor, hvor du kan annullere den.',
+  'scheduled.retainedRemoved':
+    'Den blev fjernet eller annulleret på en anden enhed og bliver ikke sendt. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.retainedRemovedDraft':
+    'Den blev fjernet eller annulleret på en anden enhed og bliver ikke sendt. Den ligger i Kladder, hvis du stadig får brug for den.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Hvad en etiket er',
   'labels.whatBody':

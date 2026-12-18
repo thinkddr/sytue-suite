@@ -16,6 +16,7 @@
  * llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -46,7 +47,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ path, size, content_type: contentType }),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) {
     // Preserva los 4xx del servicio y el 507 (cuota): el hilo distingue la cuota
     // para NO caer al fallback (fallaría igual). El resto de 5xx → 502.

@@ -24,7 +24,14 @@ import (
 // PrivateApplicationConfig supplies domain construction and presentation. Native
 // consent, recovery, identity lifetime, retries and source-safe teardown are shared.
 type PrivateApplicationConfig[R PrivateRepository] struct {
-	Suite       *sesion.Suite
+	Suite *sesion.Suite
+	// NativeApp es la app nativa desde la que se abre el repositorio, por la clave de
+	// producto de la suite («pdf», «photos»): en un conjunto (sesion.ConSecciones), la
+	// sección que lo monta. Decide el consumidor del almacenamiento
+	// (storage.NativeReturnApp: PDF y Photos leen el Drive como `matrix-native/<app>`), la
+	// vuelta del navegador de Matrix y el diario. Vacío, la de Suite: la suite que la
+	// sección recibió en Contexto.Suite (ya es la suya) o la del binario.
+	NativeApp   string
 	Application fyne.App
 	Window      fyne.Window
 	Product     string
@@ -52,6 +59,8 @@ func NewPrivateApplication[R PrivateRepository](cfg PrivateApplicationConfig[R])
 	if cfg.Suite == nil || cfg.Application == nil || cfg.Window == nil || !storage.Product(cfg.Product) || cfg.Translate == nil || cfg.Build == nil || cfg.Mount == nil {
 		return nil, ErrPrivateResources
 	}
+	// Desde aquí, todo con la suite de la app que abre el repositorio (NativeApp).
+	cfg.Suite = cfg.suite()
 	factory, err := NewNativeFactory(cfg.Suite, cfg.Product)
 	if err != nil {
 		return nil, err
@@ -169,9 +178,16 @@ func (a *PrivateApplication[R]) Retry()                    { a.core.retry() }
 func (a *PrivateApplication[R]) Show()                     { a.core.show() }
 func (a *PrivateApplication[R]) Close()                    { a.core.close() }
 
-// Retire suelta la cuenta actual sin cerrar la app: AplicacionRegistros la usa
-// cuando la cuenta deja de ir por Matrix (soltada la fuente). Volver a Matrix es
-// Retry, que la adopta de nuevo.
+// appMatrix es lo que un anfitrión usa de PrivateApplication (sustituible en pruebas):
+// el de Mail y el de Drive, Photos y PDF, que todavía pueden ir por Matrix.
+type appMatrix interface {
+	Objeto() fyne.CanvasObject
+	Retry()
+	Retire()
+}
+
+// Retire suelta la cuenta actual sin cerrar la app: un anfitrión la usa cuando la
+// cuenta deja de ir por Matrix. Volver a Matrix es Retry, que la adopta de nuevo.
 func (a *PrivateApplication[R]) Retire()                 { a.core.retire() }
 func (a *PrivateApplication[R]) State() ApplicationState { return a.state }
 

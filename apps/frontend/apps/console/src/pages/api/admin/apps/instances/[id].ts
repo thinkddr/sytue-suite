@@ -9,6 +9,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { deleteInstance, proxyStatus } from '../../../../../lib/gateway.js';
 
 export const prerender = false;
@@ -25,8 +26,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   try {
     await deleteInstance(guard.session, ctx.params.id ?? '');
     return json({ deleted: true });

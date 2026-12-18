@@ -45,7 +45,7 @@ func (s sourceControlMetadataWitness) ReadResourceBootstrapSource(_ context.Cont
 // The source SQL witness is artificial in THIS test; its original three-product
 // SQL/HTTP trajectory is separately tested in Docs. All Rooms Registry, consumed
 // consent, directory/SDK, internal HTTP/MAC and Service checks here are actual.
-func exerciseResourceSourceControlWithActualRegistry(t testing.TB, ctx context.Context, st *store.Store, cfg config.Config, current resource.VerifiedSession, chain *matrixprooftest.Fixture) {
+func exerciseResourceSourceControlWithActualRegistry(ctx context.Context, t testing.TB, st *store.Store, cfg config.Config, current resource.VerifiedSession, chain *matrixprooftest.Fixture) {
 	t.Helper()
 	var identityActive atomic.Bool
 	identityActive.Store(true)

@@ -175,6 +175,13 @@ export const sl: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Želite izbrisati »{name}« za vse? Njegova sporočila ne bodo več na voljo. Tega ni mogoče razveljaviti.',
   'channel.deleteFailed': 'Kanala ni bilo mogoče izbrisati.',
+  'channel.makePrivate': 'Spremeni v zasebni kanal',
+  'channel.confirmMakePrivate':
+    'Želite »{name}« spremeniti v zasebni kanal? Odslej ga bodo videli in v iskanju našli le njegovi člani; preostala ekipa ga ne bo več videla in se mu ne bo mogla pridružiti. Sporočila ostanejo. Zasebnega kanala ni mogoče znova narediti javnega.',
+  'channel.makePrivateFailed': 'Kanala ni bilo mogoče spremeniti v zasebnega.',
+  'channel.makePrivateDefault':
+    'Privzeti kanali ekipe ostanejo javni: vanje je dodan vsak, ki se pridruži ekipi.',
+  'channel.nowPrivate': '»{name}« je zdaj zaseben: vidijo ga le njegovi člani.',
   'dm.delete': 'Izbriši klepet',
   'dm.confirmDelete':
     'Želite izbrisati klepet z osebo {name}? Izbriše se samo za vas: drugi ga obdržijo. Če kdo znova piše, se bo znova pojavil samo z novimi sporočili.',

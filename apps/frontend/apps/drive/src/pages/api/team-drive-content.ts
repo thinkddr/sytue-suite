@@ -16,6 +16,7 @@
  * checkOrigin CSRF de Astro. El token NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { ordenDeLaPeticion } from '../../lib/orden';
 
@@ -86,7 +87,7 @@ export const GET: APIRoute = async (ctx) => {
       ctx,
       `/api/v1/team-drives/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/content`,
     );
-    if (!res) return json({ error: 'unauthenticated' }, 401);
+    if (!res) return respuestaSinSesion();
     if (!res.ok) return json({ error: 'download_failed' }, res.status >= 500 ? 502 : res.status);
     const headers = new Headers({
       'cache-control': 'no-store',
@@ -137,7 +138,7 @@ export const GET: APIRoute = async (ctx) => {
     ctx,
     `/api/v1/team-drives/${encodeURIComponent(id)}/children${suffix}`,
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'list_failed' }, res.status >= 500 ? 502 : res.status);
   const body = (await res.json()) as {
     role?: string;
@@ -175,7 +176,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(parent ? { parent_id: parent, name } : { name }),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'folder_failed' }, res.status >= 500 ? 502 : res.status);
   return json({ resource: folderNode((await res.json()) as RawFolder) }, 201);
 };
@@ -199,7 +200,7 @@ export const PUT: APIRoute = async (ctx) => {
     `/api/v1/team-drives/${encodeURIComponent(id)}/files?${goQs.toString()}`,
     { method: 'POST', headers: { 'content-type': type }, body: data },
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   // Preserva 4xx del servicio y el 507 de cuota (la UI de subida lo distingue).
   if (!res.ok) {
     const status = (res.status >= 400 && res.status < 500) || res.status === 507 ? res.status : 502;
@@ -221,7 +222,7 @@ export const DELETE: APIRoute = async (ctx) => {
     method: 'DELETE',
     headers: { 'content-type': 'application/octet-stream' },
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'delete_failed' }, res.status >= 500 ? 502 : res.status);
   return json({ ok: true });
 };

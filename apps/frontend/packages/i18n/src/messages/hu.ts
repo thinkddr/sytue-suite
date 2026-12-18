@@ -14,6 +14,7 @@ export const hu: Catalog = {
   'matrix.unknownKey':
     'Ezt a fiókot még azelőtt titkosították, hogy a Sytue a kulcsát a bejelentkezéseddel védte volna. Ellenőrizd ezt a készüléket egy másikról, amelyen már be vagy jelentkezve.',
   'matrix.unlocking': 'Titkosított adataid feloldása…',
+  'vault.working': 'Még dolgozik: beolvasott elemek: {read}, mentett: {written}.',
   'matrix.signIn': 'Bejelentkezés a Sytue ID-be',
   'matrix.signInBody':
     'A Sytue ID-be való bejelentkezés feloldja a titkosított adataidat ezen az eszközön. Jelentkezz be újra a jelszavaddal vagy hozzáférési kulcsoddal, hogy itt megnyisd őket.',
@@ -45,6 +46,14 @@ export const hu: Catalog = {
   'vault.releaseSignIn':
     'A személyazonosság megerősítéséhez a Sytue ID először újbóli bejelentkezést kér.',
   'vault.releaseFailed': 'Nem sikerült visszatérni a szerveren lévő adatokhoz. Próbálja újra.',
+  'vault.releaseMerging':
+    'A szervezet összevonása folyamatban van. Próbálja újra, amikor az összevonás befejeződött.',
+  'vault.retiredBody':
+    'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. A folytatáshoz térjen vissza ahhoz a másolathoz, amelyet a szerver akkor megőrzött. Minden, ami ezután bármelyik eszközön íródott, elvész, és nem állítható vissza.',
+  'vault.releaseElsewhere':
+    'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. A szerveren lévő adatokhoz való visszatéréshez nyissa meg azt az alkalmazást, amelyhez tartoznak.',
+  'vault.releaseBuilding':
+    'Az alkalmazás adatainak titkosítása egy másik eszközön kezdődött el, és még nem fejeződött be. Próbálja újra később.',
   'vault.moveTitle': 'A Drive áthelyezése a titkosított széfbe',
   'vault.moveOffer':
     'A Drive-od még a korábbi titkosításban van tárolva. Helyezd át abba a széfbe, amelyet a web és a többi eszközöd használ.',
@@ -62,19 +71,31 @@ export const hu: Catalog = {
   'vault.copyInProgress':
     'Egy másik eszköz éppen áthelyezi a Drive-odat a titkosított széfbe. Várd meg, amíg befejeződik, és próbáld újra.',
   'vault.copyCancel': 'Másolás megszakítása',
-  'vault.copyCancelHint':
-    'Ha a másolás elakadt, megszakíthatod: semmi sem törlődik, és arról az eszközről újra elindíthatod.',
+  'vault.copyCancelHint': 'Ha a másolás elakadt, megszakíthatod: semmi sem törlődik.',
   'vault.releaseNotice':
-    'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból. Itt az a másolat látható, amelyet a szerver akkor megőrzött; ami később íródott, csak a titkosított adatokban van meg. Ha azok már nem nyithatók meg, visszatérhet a szerveren lévő adatokhoz.',
+    'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. Itt az a másolat látható, amelyet a szerver akkor megőrzött. Ahhoz, hogy módosíthassa, térjen vissza a szerveren lévő adatokhoz.',
   'notifications.kind.security.storage.released': '{name}: visszatérés a szerveren lévő adataihoz',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: egy szervezet adminisztrációja visszaállította a szerveren lévő adatokat',
   'vault.signInAgain': 'Újbóli bejelentkezés a Sytue ID-be',
+  'vault.addPasskey': 'Hozzáférési kulcs hozzáadása',
+  'vault.addPasskeyBody':
+    'A fiókjának nincs Sytue-jelszava: a titkosított adatait egy ezt támogató hozzáférési kulcs nyitja meg. Adja hozzá a böngészőben; ennek az eszköznek a kulcsa (ujjlenyomat, arc vagy képernyőzár) általában megfelel. Ha végzett, visszatér ide, és az adatai megnyílnak.',
   'vault.empty': 'Titkosított adatok kiürítése',
   'vault.emptyTitle': 'Az alkalmazás titkosított adatainak kiürítése',
   'vault.emptyBody':
     'Az alkalmazás által az elveszett kulccsal titkosított adatok törlődnek a Sytue-ból, és új kulcs jön létre. A fiókja többi része nem változik. Ez nem vonható vissza.',
   'vault.emptyUnderstood': 'Megértettem, hogy az elveszett kulccsal titkosított adatok törlődnek',
+  'vault.emptyMailBody':
+    'Az alkalmazás titkosított levelei törlődnek a Sytue-ból, és új kulcs jön létre. A Mail attól a másolattól indul újra, amelyet a szerver megőrzött, amikor a levelezése titkosításra váltott; ha kezdettől titkosított volt, üresen indul. Elvész, ami csak a széfben van: a széfbe kerülés óta kapott levelek, az elküldöttek másolata és az, amit módosított (mappák, piszkozatok, aláírások és szűrők). A még el nem ment ütemezett küldések nem mennek el. Az eszköz beállításai és a fiókja többi része nem változik. Ez nem vonható vissza.',
+  'vault.emptyMailUnderstood':
+    'Megértettem, hogy törlődnek a kapott levelek és a Mailben végzett módosítások a széfbe kerülés óta',
   'vault.failed':
     'A titkosított adatokat nem sikerült megnyitni. Próbálja újra, vagy jelentkezzen be újra a Sytue ID-be. Ha a kulcs elveszett, kiürítheti az alkalmazás titkosított adatait.',
+  'vault.failedMail':
+    'A titkosított leveleit nem sikerült megnyitni. Próbálja újra, vagy jelentkezzen be újra a Sytue ID-be. Ha továbbra sem nyílik meg, kiürítheti; előtte látni fogja, mi vész el.',
+  'vault.accessDenied':
+    'A fiókja jelenleg nem fér hozzá a titkosított adataihoz ebben a szervezetben. Ha úgy gondolja, hogy ez hiba, forduljon a szervezete adminisztrációjához.',
   'vault.moreInfo': 'További információ',
   'vault.attention': 'A titkosított adataid figyelmet igényelnek',
   'matrix.incoming': 'Készülék ellenőrzése',
@@ -134,6 +155,9 @@ export const hu: Catalog = {
   'shell.skipToContent': 'Ugrás a tartalomra',
   'shell.appSwitcher': 'Sytue One — a csomag alkalmazásai',
   'shell.apps': 'Sytue One alkalmazások',
+  'shell.sections': 'Szakaszok',
+  'shell.sections.home': 'Kezdőlap',
+  'shell.sections.open': 'Ugrás másik szakaszra',
   'shell.shortcutHint': 'Billentyűparancs: {keys}',
   'shell.shortcuts.title': 'Billentyűparancsok',
   'shell.shortcuts.group': 'A teljes csomag',
@@ -163,6 +187,8 @@ export const hu: Catalog = {
     'Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy te vagy az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezz be a Sytue-fiókoddal.',
   'shell.lock.rememberNotebook': 'Megjegyzés ezen az eszközön ezzel: {metodo}',
   'shell.documentsProvider.openApp': 'Nyisd meg a Sytue Drive-ot, hogy itt lásd a fájljaidat.',
+  'shell.crash.notice': 'Legutóbb a(z) {app} alkalmazás hiba miatt bezárult.',
+  'shell.crash.copy': 'Jelentés másolása',
   'shell.graphics.unsupported':
     'Ennek az alkalmazásnak OpenGL 2.1 kell, de a számítógép grafikus illesztőprogramja nem kínálja ({detalle}). Telepítsd vagy frissítsd a videokártya illesztőprogramját. Videokártya nélkül (távoli asztal vagy virtuális gép) nem nyitható meg.',
   'shell.lock.reasonNotebook': 'a titkosított jegyzetfüzeted megnyitása',
@@ -250,6 +276,8 @@ export const hu: Catalog = {
   },
   'notifications.markAllRead': 'Az összes megjelölése olvasottként',
   'notifications.kind.mail.message.received': 'Új e-mail tőle: {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Az új leveleid várakoznak: nyisd meg a Mail alkalmazást, és helyezd át őket a széfbe. Különben néhány nap múlva visszakerülnek a feladókhoz.',
   'notifications.kind.calendar.invitation': '{actor} meghívta: „{title}”',
   'notifications.kind.calendar.reminder.due': 'Emlékeztető: {title}',
   'notifications.kind.notes.reminder.due': 'Emlékeztető: {title}',
@@ -344,6 +372,7 @@ export const hu: Catalog = {
   'account.language': 'Nyelv',
   'account.languageRestart': 'A következő alkalmazásindításkor lép érvénybe',
   'account.myAccount': 'Saját fiók (Sytue ID)',
+  'account.deleteAccount': 'Fiókom törlése',
   'account.signIn': 'Bejelentkezés',
   'account.signedOutTitle': 'Nincs bejelentkezve',
   'account.signedOutDescription': 'Jelentkezzen be Sytue One-fiókjával, hogy itt lássa az adatait.',
@@ -351,8 +380,11 @@ export const hu: Catalog = {
   'account.signOutFailed':
     'Nem sikerült kijelentkezni ezen az eszközön. A Drive még csatlakoztatva lehet. Próbáld újra.',
   'account.signOutPending.title': 'Fel nem töltött jegyzetek',
+  'account.signOutPending.titleMixed': 'El nem küldött változások',
   'account.signOutPending.body':
     'A Notepadsben vannak ezen az eszközön még fel nem töltött jegyzetek ({count}). Kijelentkezéskor törlődnek róla.',
+  'account.signOutPending.bodyMixed':
+    'Ezen az eszközön vannak még el nem küldött változások ({count}): Notepads-jegyzetek, sorban álló e-mailek vagy feltöltések. A „Feltöltés és kijelentkezés” csak a jegyzeteket küldi el, és nem tudja, amíg a Notes a szerveren lévő adatokhoz való visszatérést kéri: ezt előbb a Notesban kell elvégezni. A többi akkor megy el, amikor az alkalmazását kapcsolattal megnyitják. Elvetéskor ezek a változások törlődnek erről az eszközről; amit egy másik alkalmazás tárol, titkosítva ott maradhat, amíg az az alkalmazás újra nem használja.',
   'account.signOutPending.upload': 'Feltöltés és kijelentkezés',
   'account.signOutPending.discard': 'Elvetés és kijelentkezés',
   'presence.online': 'Elérhető',
@@ -517,6 +549,18 @@ export const hu: Catalog = {
   'widgets.openToUpdate': 'Nyitott alkalmazással frissül',
   'widgets.updatedAgo': 'Frissítve {time}',
   'widgets.updatedAt': 'Frissítve: {time}',
+  'widgets.allDay': 'Egész nap',
+  'widgets.now': 'Most',
+  'widgets.next': 'Következő',
+  'widgets.today': 'Ma',
+  'widgets.tomorrow': 'Holnap',
+  'widgets.live': 'Élő',
+  'widgets.recent': 'Legutóbbiak',
+  'widgets.albums': 'Albumok',
+  'widgets.noEventsToday': 'Mára nincs semmi a naptárban.',
+  'widgets.greetingMorning': 'Jó reggelt',
+  'widgets.greetingAfternoon': 'Jó napot',
+  'widgets.greetingEvening': 'Jó estét',
 
   'linkedServices.services': 'Szolgáltatások',
   'linkedServices.changed':

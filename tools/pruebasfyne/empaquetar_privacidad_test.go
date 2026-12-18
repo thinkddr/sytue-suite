@@ -17,9 +17,10 @@ import (
 	"git.sytue.eu/sytue/one/tools/guiontest"
 )
 
-// TestEmpaquetarManifiestoDePrivacidadDeCadaApp: cada una de las quince apps host lleva
-// su PrivacyInfo.xcprivacy (generar.py), en la fase de recursos de su target de Xcode y en
-// el .app que arma la CLI (empaquetar.sh), antes de firmar. Declara las cuatro API de
+// TestEmpaquetarManifiestoDePrivacidadDeCadaApp: cada una de las quince apps lleva su
+// PrivacyInfo.xcprivacy (generar.py), en la fase de recursos de su target de Xcode —si lo
+// tiene: las que van dentro de Sytue One o de Mail en las tiendas de Apple no lo tienen— y
+// en el .app que arma la CLI (empaquetar.sh), antes de firmar. Declara las cuatro API de
 // motivo requerido que usa el Go, el fork de Fyne, GLFW y SQLite —fechas de ficheros,
 // hora desde el arranque, espacio en disco y UserDefaults—, el motivo de los ficheros que
 // elige la persona solo en las apps que los abren, ningún rastreo, y los mismos datos que
@@ -34,7 +35,13 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apps := 0
+	apps, hosts := 0, 0
+	dentro := map[string]bool{}
+	for _, toml := range tomls {
+		for _, s := range empaquetarConjuntoApple(guiontest.Leer(t, toml)) {
+			dentro[s] = true
+		}
+	}
 	for _, toml := range tomls {
 		app := filepath.Base(filepath.Dir(toml))
 		if app == "demo" {
@@ -56,7 +63,12 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 			}
 		}
 		texto := guiontest.Leer(t, toml)
-		eligeFicheros := regexp.MustCompile(`(?m)^\s*(ficheros|archivos)\s*=\s*"si"|^\s*extensiones\s*=\s*"[^"]+"`).MatchString(texto)
+		// Sytue One declara lo de todo lo que lleva dentro: sus secciones también eligen ficheros.
+		eligeFicheros := false
+		for _, de := range append([]string{app}, empaquetarConjuntoApple(texto)...) {
+			eligeFicheros = eligeFicheros || regexp.MustCompile(`(?m)^\s*(ficheros|archivos)\s*=\s*"si"|^\s*extensiones\s*=\s*"[^"]+"`).MatchString(
+				guiontest.Leer(t, empaquetarUnir(d.fyne, "cmd", de, "FyneApp.toml")))
+		}
 		quiero := map[string][]string{
 			"NSPrivacyAccessedAPICategoryDiskSpace":      {"E174.1"},
 			"NSPrivacyAccessedAPICategoryFileTimestamp":  {"C617.1"},
@@ -82,8 +94,15 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 			t.Errorf("%s: %d datos en el manifiesto y %d en su etiqueta de la tienda: %v", app, len(datos), filas, datos)
 		}
 		// En la fase de recursos de su target: Xcode lo pone donde Apple lo busca. Los
-		// identificadores son los de generar.py (`ident`).
+		// identificadores son los de generar.py (`ident`). Sin target, ni fase.
 		recursos := empaquetarObjetoXcode(proyecto, empaquetarIdent("recursos", app))
+		if dentro[app] {
+			if recursos != "" {
+				t.Errorf("%s va dentro de otra app en las tiendas de Apple y aún tiene target de Xcode", app)
+			}
+			continue
+		}
+		hosts++
 		fichero := empaquetarObjetoXcode(proyecto, empaquetarIdent("bf", app, "privacidad"))
 		if !strings.Contains(recursos, "isa = PBXResourcesBuildPhase;") ||
 			!strings.Contains(recursos, empaquetarIdent("bf", app, "privacidad")) ||
@@ -94,10 +113,10 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 	if apps != 15 {
 		t.Fatalf("%d apps host; son quince", apps)
 	}
-	// Una referencia y un fichero de compilación por app (y el de las extensiones de los
-	// widgets, aparte).
-	if n := strings.Count(proyecto, "path = PrivacyInfo.xcprivacy;"); n != 16 {
-		t.Errorf("%d referencias a PrivacyInfo.xcprivacy en el proyecto; son 15 apps y los widgets", n)
+	// Una referencia y un fichero de compilación por app con target (y el de las extensiones
+	// de los widgets, aparte).
+	if n := strings.Count(proyecto, "path = PrivacyInfo.xcprivacy;"); hosts == 0 || n != hosts+1 {
+		t.Errorf("%d referencias a PrivacyInfo.xcprivacy en el proyecto; son %d apps con target y los widgets", n, hosts)
 	}
 	guion := guiontest.Leer(t, d.guion)
 	ruta := `manifiesto="$FYNE/xcode/$app/PrivacyInfo.xcprivacy"`
@@ -112,6 +131,22 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 	if !strings.Contains(guion, `if [ -f "$manifiesto" ]; then`) || !strings.Contains(guion, "::warning::$app: este tag no trae PrivacyInfo.xcprivacy") {
 		t.Error("empaquetar.sh tiene que avisar, no abortar, con un tag que aún no trae el manifiesto")
 	}
+}
+
+// empaquetarConjuntoApple son las apps que una lleva dentro en las tiendas de Apple, de su
+// FyneApp.toml (`conjunto_apple`).
+func empaquetarConjuntoApple(toml string) []string {
+	m := regexp.MustCompile(`(?m)^\s*conjunto_apple\s*=\s*"([^"]*)"`).FindStringSubmatch(toml)
+	if m == nil {
+		return nil
+	}
+	var r []string
+	for _, n := range strings.Split(m[1], ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			r = append(r, n)
+		}
+	}
+	return r
 }
 
 // empaquetarIdent es `ident` de generar.py: los identificadores estables del proyecto.

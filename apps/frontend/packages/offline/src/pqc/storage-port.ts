@@ -10,7 +10,7 @@ import {
   storagePublicationTarget,
   type StorageRole,
 } from '../matrix/storage.js';
-import { storageFileRequest } from '../matrix/storage-file-upload.js';
+import { storageFileRequest, storageSourceBlockBytes } from '../matrix/storage-file-upload.js';
 import type { StorageFileRequest } from '../matrix/storage-file-codec.js';
 import type { MatrixReference } from '../matrix/types.js';
 import type { HostCallContext, HostHandler, HostMethod } from './host-port.js';
@@ -263,26 +263,40 @@ export class PqcStoragePort {
             request,
             {
               size: request.size_bytes,
+              // El subidor pide bloques cifrados enteros (hasta 8 MiB) y el núcleo
+              // no da más de 256 KiB por lectura (`ChunkBytes`): se piden por trozos.
+              // Pidiéndolo de una vez, todo correo de más de 256 KiB fallaba al subir
+              // con `storage.file.upload…core.rechazado` (2026-11-29).
               read: async (offset, length, signal) => {
-                checked(ctx);
-                signal.throwIfAborted();
-                const input = json({ source, offset, length });
+                const out = new Uint8Array(length);
                 try {
-                  const data = await runtime.invoke<Uint8Array<ArrayBuffer>>(
-                    { operation: 'core.source.read', port, scope: storage.scope, input },
-                    signal,
-                  );
-                  try {
+                  for (let done = 0; done < length;) {
                     checked(ctx);
                     signal.throwIfAborted();
-                    if (data.byteLength !== length) return fail();
-                    return data;
-                  } catch (error) {
-                    data.fill(0);
-                    throw error;
+                    const part = Math.min(storageSourceBlockBytes, length - done);
+                    const input = json({ source, offset: offset + done, length: part });
+                    try {
+                      const data = await runtime.invoke<Uint8Array<ArrayBuffer>>(
+                        { operation: 'core.source.read', port, scope: storage.scope, input },
+                        signal,
+                      );
+                      try {
+                        checked(ctx);
+                        signal.throwIfAborted();
+                        if (data.byteLength !== part) return fail();
+                        out.set(data, done);
+                      } finally {
+                        data.fill(0);
+                      }
+                    } finally {
+                      input.fill(0);
+                    }
+                    done += part;
                   }
-                } finally {
-                  input.fill(0);
+                  return out;
+                } catch (error) {
+                  out.fill(0);
+                  throw error;
                 }
               },
             },

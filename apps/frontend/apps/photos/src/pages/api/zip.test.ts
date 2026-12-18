@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test';
 const fuente = await Bun.file(new URL('./zip.ts', import.meta.url).pathname).text();
 
 test('sin sesión no se pide nada a Drive', () => {
-  expect(fuente).toContain("if (!sesion) return json({ error: 'unauthenticated' }, 401);");
+  expect(fuente).toContain('if (!sesion) return respuestaSinSesion();');
 });
 
 test('pide el ZIP a Drive con el token de la sesión y reenvía el cuerpo sin leerlo', () => {

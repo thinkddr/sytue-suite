@@ -13,6 +13,7 @@ import (
 	"github.com/emersion/go-sasl"
 	gosmtp "github.com/emersion/go-smtp"
 
+	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
@@ -33,6 +34,7 @@ type submissionSession struct {
 	subject       string
 	tenant        string
 	address       string // dirección autenticada (envelope-from forzado)
+	locale        string // idioma de quien entra según Sytue ID; vacío si no se sabe
 	from          string
 	rcpts         []string
 }
@@ -61,7 +63,7 @@ func (s *submissionSession) Auth(mech string) (sasl.Server, error) {
 				return &gosmtp.SMTPError{Code: 454, EnhancedCode: gosmtp.EnhancedCode{4, 7, 0}, Message: "Too many failed authentication attempts, try again later"}
 			}
 		}
-		subject, tenant, address, err := s.d.Verifier.Authenticate(context.Background(), username, password)
+		id, err := s.d.Verifier.Identificar(context.Background(), username, password)
 		if err != nil {
 			// Contar Y REGISTRAR. Hasta ahora un ataque de diccionario contra los
 			// buzones no dejaba ni una línea en el log: no solo no se frenaba, es
@@ -73,7 +75,7 @@ func (s *submissionSession) Auth(mech string) (sasl.Server, error) {
 			return gosmtp.ErrAuthFailed
 		}
 		s.authenticated = true
-		s.subject, s.tenant, s.address = subject, tenant, strings.ToLower(address)
+		s.subject, s.tenant, s.address, s.locale = id.Subject, id.Tenant, strings.ToLower(id.Address), id.Locale
 		return nil
 	}), nil
 }
@@ -116,11 +118,7 @@ func (s *submissionSession) Data(r io.Reader) error {
 	if len(s.rcpts) == 0 {
 		return &gosmtp.SMTPError{Code: 554, EnhancedCode: gosmtp.EnhancedCode{5, 5, 1}, Message: "No recipients"}
 	}
-	// Fijar tenant en el contexto para que el encolado respete RLS.
-	ctx := context.Background()
-	if t, err := tenancy.New(s.tenant); err == nil {
-		ctx = tenancy.Into(ctx, t)
-	}
+	ctx := s.contexto()
 	sub := delivery.SubmitMessage{
 		Subject:    s.subject,
 		From:       s.from,
@@ -140,6 +138,23 @@ func (s *submissionSession) Data(r io.Reader) error {
 		}
 	}
 	return nil
+}
+
+// contexto es el del encolado. Lleva el tenant, para que se respete RLS, y quién
+// envía con su idioma, para que la cola apunte en qué idioma escribirle los avisos
+// (ADR 0087, D22): es la misma pieza que en JMAP (delivery.recordarIdioma, que lee
+// los claims), y sin ellos quien solo envía desde Thunderbird o el móvil recibía
+// los avisos en castellano o en el último idioma de la web.
+//
+// Solo esos dos claims, y a propósito: ni roles, ni scopes, ni organización. Nada
+// aguas abajo puede tomar esta sesión por una petición de la API con más permisos
+// de los que acreditó el AUTH, y lo que exija algo más sigue cerrado como estaba.
+func (s *submissionSession) contexto() context.Context {
+	ctx := context.Background()
+	if t, err := tenancy.New(s.tenant); err == nil {
+		ctx = tenancy.Into(ctx, t)
+	}
+	return authn.Into(ctx, authn.Claims{Subject: s.subject, Locale: s.locale})
 }
 
 func (s *submissionSession) Reset() { s.from = ""; s.rcpts = nil }

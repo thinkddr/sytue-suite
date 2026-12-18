@@ -21,6 +21,7 @@
  * `checkOrigin` (CSRF) de Astro. Mismo patrón que el resto de subidas.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, bearer } from '@sytue/api-clients';
 import { bff, toBffContext, driveBaseUrl } from '../../lib/auth';
 
@@ -41,7 +42,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const len = Number(ctx.request.headers.get('content-length') ?? '0');
   if (Number.isFinite(len) && len > MAX_BYTES) return json({ error: 'too_large' }, 413);

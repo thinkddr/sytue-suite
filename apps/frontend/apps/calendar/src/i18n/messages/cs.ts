@@ -587,4 +587,11 @@ export const cs: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Zkopírování se nezdařilo. Označte text a zkopírujte ho ručně.',
   'availability.textHeader': 'Moje dostupnost ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Zobrazit jen tento kalendář',
+  'nav.showAll': 'Zobrazit všechny kalendáře',
+  'popover.repeatsCustom': 'Opakuje se podle vlastního plánu',
+  'popover.copyDetails': 'Kopírovat podrobnosti',
+  'popover.detailsCopied': 'Podrobnosti zkopírovány',
+  'popover.copyFailed': 'Podrobnosti se nepodařilo zkopírovat.',
+  'popover.emailGuests': 'Napsat pozvaným osobám',
 };

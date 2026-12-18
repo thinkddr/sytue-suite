@@ -317,7 +317,7 @@ func ImportIdentity(address, certPEM, keyPEM string) (*Identity, error) {
 		}
 	}
 	if !esDelBuzon(id.Certificate, addr) {
-		return nil, invalido("el certificado no es de %s (lleva %v)", addr, id.Certificate.EmailAddresses)
+		return nil, deOtraDireccion{invalido("el certificado no es de %s (lleva %v)", addr, id.Certificate.EmailAddresses)}
 	}
 	if !slices.Contains(id.Certificate.ExtKeyUsage, x509.ExtKeyUsageEmailProtection) &&
 		!slices.Contains(id.Certificate.ExtKeyUsage, x509.ExtKeyUsageAny) {
@@ -339,6 +339,14 @@ func ImportIdentity(address, certPEM, keyPEM string) (*Identity, error) {
 // El texto es «smime» a secas porque siempre viaja delante de la explicación:
 // lo que se lee es «smime: la clave privada no es la de este certificado».
 var ErrMaterialInvalido = errors.New("smime")
+
+// deOtraDireccion es el material que está bien pero no lleva la dirección pedida.
+// Al importar se prueba con cada dirección de la cuenta, y es el único fallo que
+// depende de cuál: un certificado caducado del alias tiene que decir «no está
+// vigente», no «no es de» la principal.
+type deOtraDireccion struct{ error }
+
+func (e deOtraDireccion) Unwrap() error { return e.error }
 
 // invalido compone un error de material con el centinela delante.
 func invalido(formato string, args ...any) error {

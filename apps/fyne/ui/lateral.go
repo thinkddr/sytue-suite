@@ -101,11 +101,13 @@ func ColorFondoLateral(v tema.Variante) color.NRGBA {
 func RellenoNav() float32 { return tema.Forma("nav-pad") }
 
 // BordeSobre es el borde `nombre` compuesto sobre el fondo `fondo`, que es donde lo pinta
-// la web: un `rgba(tinta, .12)` sobre lo que tenga detrás. `tema.Color` da los bordes
-// aplanados sobre `surface`, y eso solo acierta sobre `surface`. Medido el 2026-09-27 en
-// oscuro: el pie de los diálogos y el separador de los menús, sobre `surface-raised`,
-// salían #243339 donde la web pinta #2a3b44 (Δ 11); el filete de la cabecera del ERP y
-// el de las columnas de Drive, sobre `bg`, #2d3b42 donde la web pinta #263035 (Δ 13).
+// la web: un `rgba` de tinta —el alfa es del token— sobre lo que tenga detrás.
+// `tema.Color` da los bordes aplanados sobre `surface`, y eso solo acierta sobre
+// `surface`. Se midió el 2026-09-27 en oscuro, con la paleta de entonces: el pie de los
+// diálogos y el separador de los menús, sobre `surface-raised`, salían #243339 donde la
+// web pintaba #2a3b44 (Δ 11); el filete de la cabecera del ERP y el de las columnas de
+// Drive, sobre `bg`, #2d3b42 donde la web pintaba #263035 (Δ 13). Con los tres grises
+// del ADR 0092 la diferencia es de cuatro a seis niveles, y se sigue viendo.
 func BordeSobre(nombre, fondo string, v tema.Variante) color.NRGBA {
 	relleno := tema.Color(fondo, v)
 	if relleno.A != 0xff {
@@ -1401,18 +1403,18 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 func ultima(l []string) string { return l[len(l)-1] }
 
 // tachar pone el `line-through` sobre una línea del rótulo que empieza en (x, y). Va
-// donde lo pone el navegador, en el `yStrikeoutPosition` de Figtree —0,3 em sobre la
-// línea base, con 0,05 em de grueso, que a estos tamaños es un píxel—. La línea base
-// sale de centrar la caja de la fuente (1,2 em, ascendente 0,95) en la caja de línea,
-// que es lo que hace `ColocarTexto`.
+// donde lo pone el navegador, en el `yStrikeoutPosition` de la fuente —0,31 em sobre la
+// línea base en IBM Plex Sans, con 0,06 em de grueso, que a estos tamaños es un píxel—.
+// La línea base es la de `ColocarTexto` (LineaBase), que sale de las métricas de la cara
+// y no de un número escrito aquí: con las de Figtree (1,2 em de caja, 0,95 de ascenso) la
+// raya subía un tercio de píxel al cambiar de fuente.
 func tachar(r *canvas.Rectangle, si bool, texto string, m metricaFila, x, y float32) {
 	if !si || texto == "" {
 		r.Hide()
 		return
 	}
-	t := m.texto.Tam
-	base := y + (m.texto.Linea-1.2*t)/2 + 0.95*t
-	r.Move(fyne.NewPos(x, base-0.3*t))
+	base := y + LineaBase(m.texto, m.peso)
+	r.Move(fyne.NewPos(x, base-TachadoLetra*m.texto.Tam))
 	r.Resize(fyne.NewSize(Medir(texto, m.texto, m.peso).Width, tema.Borde))
 	r.Show()
 }

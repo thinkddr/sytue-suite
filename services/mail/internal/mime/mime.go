@@ -127,12 +127,14 @@ func ParseSobre(rs io.ReadSeeker, size int64) (domain.Message, error) {
 			// tenía con qué resolverlas.
 			//
 			// `multipart/` fuera: es el envoltorio, no un fichero.
-			if !strings.HasPrefix(ct, "text/") && !strings.HasPrefix(ct, "multipart/") && !esFirma(ct) {
+			if !strings.HasPrefix(ct, "text/") && !strings.HasPrefix(ct, "multipart/") && !esMetadato(ct) {
 				env.HasAttach = true
 			}
 		case *gomail.AttachmentHeader:
+			// go-message da por adjunto toda parte sin disposición que no sea
+			// texto ni multipart: así llega la de un informe de entrega.
 			ct, _, _ := ph.ContentType()
-			if !esFirma(ct) {
+			if !esMetadato(ct) {
 				env.HasAttach = true
 			}
 		}
@@ -194,6 +196,12 @@ func headerAddrList(h mail.Header, key string) []string {
 	return out
 }
 
+// esMetadato reconoce las partes que no son texto y tampoco son un fichero: dicen
+// algo DEL mensaje (que va firmado, qué pasó con su entrega), y no llevan el clip.
+func esMetadato(contentType string) bool {
+	return esFirma(contentType) || esInformeDeEntrega(contentType)
+}
+
 // esFirma reconoce la parte de firma S/MIME, que NO es un adjunto.
 //
 // Todo correo que sale de Sytue va firmado, así que el clip aparecía en todos:
@@ -203,6 +211,20 @@ func headerAddrList(h mail.Header, key string) []string {
 func esFirma(contentType string) bool {
 	switch strings.ToLower(strings.TrimSpace(contentType)) {
 	case "application/pkcs7-signature", "application/x-pkcs7-signature":
+		return true
+	}
+	return false
+}
+
+// esInformeDeEntrega reconoce la parte de un aviso de entrega que leen los
+// programas (RFC 3464, y RFC 6533 para la internacional), que tampoco es un
+// adjunto: es el «failed» o «delayed» de cada destinatario, y el texto que lee la
+// persona va en la parte de delante. Los avisos de no entrega y de retraso de la
+// propia cola salen así (delivery.buildBounceNotice), y sin esto llevarían todos el
+// clip de un fichero que no hay.
+func esInformeDeEntrega(contentType string) bool {
+	switch strings.ToLower(strings.TrimSpace(contentType)) {
+	case "message/delivery-status", "message/global-delivery-status":
 		return true
 	}
 	return false

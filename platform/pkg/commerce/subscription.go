@@ -92,12 +92,39 @@ func (p Plan) UnitPriceCents(education bool) int {
 	return precio
 }
 
-// ValidSeatPriceCents indica si un precio unitario es el de algún plan de pago,
-// con o sin descuento educativo. Es lo que comprueba la pasarela de pago, que
+// ValidSeatPriceCents indica si un precio unitario es el de un contrato de algún
+// plan de pago (PrecioDeContrato). Es lo que comprueba la pasarela de pago, que
 // conoce importes y no planes.
 func ValidSeatPriceCents(cents int) bool {
-	for _, p := range []Plan{PlanPro, PlanEnterprise} {
-		if cents == p.UnitPriceCents(false) || cents == p.UnitPriceCents(true) {
+	return PlanPro.PrecioDeContrato(cents) || PlanEnterprise.PrecioDeContrato(cents)
+}
+
+// preciosAnteriores son las tarifas por usuario que tuvo cada plan antes de la
+// de hoy. Un contrato firmado entonces conserva su precio: docs/business.md
+// promete que lo único que puede subírselo es la revalorización comprometida
+// (PriceRiseCents cada PriceRiseYears). Enterprise costaba 20 EUR hasta el
+// 2026-09-22 (mig id/0095). Una tarifa que cambie se AÑADE aquí, no se borra:
+// quitarla dejaría sin acceso a quien la firmó.
+var preciosAnteriores = map[Plan][]int{
+	PlanEnterprise: {2000},
+}
+
+// PrecioDeContrato dice si `cents` puede ser el precio por usuario de un contrato
+// de este plan: la tarifa de hoy, con o sin el descuento educativo, o una
+// anterior. Es lo que se comprueba de un contrato vivo, y no la tarifa de hoy con
+// la marca educativa de hoy: el precio se fija al contratar, y ni cambiar una
+// tarifa ni marcar o desmarcar a la organización como educativa lo cambian. Lo
+// que sí rechaza es el precio de otro plan —un Enterprise a precio de Pro daría
+// 1 TB por usuario a 5 EUR— y cualquier importe que nadie haya cobrado nunca.
+func (p Plan) PrecioDeContrato(cents int) bool {
+	if cents <= 0 {
+		return false
+	}
+	if cents == p.UnitPriceCents(false) || cents == p.UnitPriceCents(true) {
+		return true
+	}
+	for _, anterior := range preciosAnteriores[p] {
+		if cents == anterior {
 			return true
 		}
 	}

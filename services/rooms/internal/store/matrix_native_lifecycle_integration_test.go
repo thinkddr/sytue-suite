@@ -39,7 +39,7 @@ func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApplyMatrixTenantAccess(acme, "alice", "removed", 10, func(context.Context) error { t.Error("removal requested activation proof"); return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(acme, "alice", "removed", 10, store.OrdenDecidida, func(context.Context) error { t.Error("removal requested activation proof"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var acmeCount, betaCount, otherCount int
@@ -62,7 +62,7 @@ func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
 	if _, err := st.CreateMatrixNativeConsentForIdentity(acme, "alice", challenge, "drive", storage.IsolatedIdentity); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("denied actor created new consent", err)
 	}
-	if err := st.ApplyMatrixTenantAccess(acme, "alice", "active", 11, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(acme, "alice", "active", 11, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.FinishMatrixNativeConsentForIdentity(acme, "alice", a, ticket, challenge, "drive", storage.IsolatedIdentity); !errors.Is(err, domain.ErrForbidden) {
@@ -75,14 +75,14 @@ func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
 		t.Fatal("other actor lost consent", err)
 	}
 	fresh := create(acme, "alice")
-	if err := st.ApplyMatrixAccountAccess(acme, "alice", "suspended", 20, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixAccountAccess(acme, "alice", "suspended", 20, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	count()
 	if acmeCount != 0 || betaCount != 0 || otherCount != 1 {
 		t.Fatal("global retirement crossed a subject or missed another tenant", acmeCount, betaCount, otherCount)
 	}
-	if err := st.ApplyMatrixAccountAccess(acme, "alice", "active", 21, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixAccountAccess(acme, "alice", "active", 21, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range []struct {
@@ -96,16 +96,23 @@ func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
 	_ = create(acme, "alice")
 }
 
-func TestMatrixNativeCreationSerializesWithIdentityWithdrawal(t *testing.T) {
+// Mientras la retirada de la cuenta llama a Synapse, crear un consentimiento ya
+// se niega, y en el acto: la denegación se marcó antes de llamar, y la llamada no
+// tiene la fila de la identidad tomada (R2). Antes se esperaba al final de la
+// llamada para negarlo; ahora esperar ese cerrojo sería el fallo.
+func TestMatrixNativeCreationDeniedWhileIdentityWithdrawalCallsSynapse(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	st.SetMatrixGate(&matrixGate{})
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 10*time.Second)
 	defer cancel()
 	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	releaseRemote := func() { once.Do(func() { close(release) }) }
+	defer releaseRemote()
 	revoked := make(chan error, 1)
 	go func() {
-		revoked <- st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 30, func(context.Context) error {
+		revoked <- st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 30, store.OrdenDecidida, func(context.Context) error {
 			close(entered)
 			select {
 			case <-release:
@@ -120,27 +127,17 @@ func TestMatrixNativeCreationSerializesWithIdentityWithdrawal(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	created := make(chan error, 1)
-	go func() {
-		_, err := st.CreateMatrixNativeConsentForIdentity(ctx, "alice", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "drive", storage.IsolatedIdentity)
-		created <- err
-	}()
-	early := false
-	var creationErr error
-	select {
-	case creationErr = <-created:
-		early = true
-	case <-time.After(100 * time.Millisecond):
+	// Con un plazo corto: si esperara el cerrojo de la retirada, saldría por plazo
+	// y no por la denegación.
+	quick, quickCancel := context.WithTimeout(ctx, 2*time.Second)
+	_, creationErr := st.CreateMatrixNativeConsentForIdentity(quick, "alice", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "drive", storage.IsolatedIdentity)
+	quickCancel()
+	if !errors.Is(creationErr, domain.ErrForbidden) {
+		t.Fatal("consent not denied at once while the withdrawal called Synapse", creationErr)
 	}
-	close(release)
+	releaseRemote()
 	if err := <-revoked; err != nil {
 		t.Fatal(err)
-	}
-	if !early {
-		creationErr = <-created
-	}
-	if early || !errors.Is(creationErr, domain.ErrForbidden) {
-		t.Fatal("consent escaped the identity withdrawal lock", early, creationErr)
 	}
 }
 
@@ -150,18 +147,18 @@ func TestMatrixTenantStorageRevocationRetryKeepsDenialAndDoesNotRelockActivation
 	gate := &matrixGate{err: domain.ErrMatrixUnavailable}
 	st.SetMatrixGate(gate)
 	ctx := tenantCtx("acme")
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 40, func(context.Context) error { return nil }); !errors.Is(err, domain.ErrMatrixUnavailable) {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 40, store.OrdenDecidida, func(context.Context) error { return nil }); !errors.Is(err, domain.ErrMatrixUnavailable) {
 		t.Fatal("remote withdrawal failure acknowledged", err)
 	}
 	if err := st.MatrixActorAllowed(ctx, "alice"); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("failed remote withdrawal lost durable denial", err)
 	}
 	gate.err = nil
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "active", 41, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "active", 41, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	before := len(gate.storageRevocations)
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 40, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 40, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(gate.storageRevocations) != before {
@@ -203,7 +200,7 @@ func TestMatrixTenantStorageWithdrawalLosesToNewerActivationWhileWaitingForIdent
 	}
 	removed := make(chan error, 1)
 	go func() {
-		removed <- st.ApplyMatrixTenantAccess(acme, "alice", "removed", 50, func(context.Context) error { return nil })
+		removed <- st.ApplyMatrixTenantAccess(acme, "alice", "removed", 50, store.OrdenDecidida, func(context.Context) error { return nil })
 	}()
 	for {
 		err := st.MatrixActorAllowed(acme, "alice")
@@ -221,7 +218,7 @@ func TestMatrixTenantStorageWithdrawalLosesToNewerActivationWhileWaitingForIdent
 	}
 	// The durable denial committed; its remote phase still waits on the person
 	// lock. A newer activation must win before that waiting withdrawal resumes.
-	if err := st.ApplyMatrixTenantAccess(acme, "alice", "active", 51, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(acme, "alice", "active", 51, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	releaseRoot()

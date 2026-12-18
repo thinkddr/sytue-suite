@@ -23,7 +23,7 @@ import { DriveClient, bearer, HttpError } from '@sytue/api-clients';
 import { driveFileUrl } from '@sytue/config';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 
 export const prerender = false;
 
@@ -65,7 +65,7 @@ function freeName(taken: ReadonlySet<string>, name: string): string {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { emailId?: unknown; index?: unknown };
   try {

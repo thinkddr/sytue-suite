@@ -151,6 +151,20 @@ export function contactsBaseUrl(): string {
   );
 }
 
+/**
+ * La API de Sytue Analytics, para su traza de acceso en la auditoría unificada. Solo
+ * por el Service interno (no tiene nombre público): vacía si el despliegue no tiene
+ * Analytics, y entonces la fuente ni se pide ni se da por caída.
+ *
+ * Lee el entorno al llamarla, no la copia de `env` de arriba: es la única dirección sin
+ * valor por defecto, y una copia hecha antes de poner la variable la apaga sin decir
+ * nada. Pasaba en la batería de la consola: otro fichero cargaba este módulo antes que
+ * audit-siem.test.ts y Analytics salía de la auditoría (CI de a58d8657).
+ */
+export function analyticsBaseUrl(): string {
+  return serverEnv(import.meta.env).SYTUE_ANALYTICS_API_URL ?? '';
+}
+
 /** Sytue ERP, para los permisos por módulo. Por el Service interno, como Rooms. */
 export function erpBaseUrl(): string {
   return env.SYTUE_SYERP_INTERNAL_URL ?? env.SYTUE_SYERP_BASE_URL ?? 'https://erp.sytue.eu';

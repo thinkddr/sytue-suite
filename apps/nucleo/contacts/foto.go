@@ -6,7 +6,6 @@ package contacts
 import (
 	"bytes"
 	"context"
-	"sync"
 )
 
 // # La instantánea guardada
@@ -43,12 +42,6 @@ type fotoGuardada struct {
 	trash     *TrashIndex
 }
 
-// fotos es la instantánea guardada de un repositorio.
-type fotos struct {
-	mu     sync.Mutex
-	actual *fotoGuardada
-}
-
 // foto es la instantánea del catálogo actual: la guardada si sigue valiendo, o una
 // leída ahora (que se guarda).
 func (r *Repository) foto(parent context.Context) (*fotoGuardada, error) {
@@ -63,7 +56,7 @@ func (r *Repository) foto(parent context.Context) (*fotoGuardada, error) {
 	if err != nil {
 		return nil, err
 	}
-	if foto := r.fotos.de(revision); foto != nil {
+	if foto, ok := r.fotos.De(revision); ok {
 		return foto, nil
 	}
 	catalog, err := r.core.Catalog()
@@ -75,33 +68,8 @@ func (r *Repository) foto(parent context.Context) (*fotoGuardada, error) {
 		return nil, err
 	}
 	foto := &fotoGuardada{revision: revision, snapshot: read.snapshot, favorites: read.favorites, trash: read.trash}
-	r.fotos.poner(foto)
+	r.fotos.Poner(revision, foto)
 	return foto, nil
-}
-
-// de es la guardada si es de esa revisión.
-func (f *fotos) de(revision uint64) *fotoGuardada {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.actual != nil && f.actual.revision == revision {
-		return f.actual
-	}
-	return nil
-}
-
-// poner guarda foto, salvo que ya haya una de una revisión posterior.
-func (f *fotos) poner(foto *fotoGuardada) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.actual == nil || foto.revision >= f.actual.revision {
-		f.actual = foto
-	}
-}
-
-func (f *fotos) olvidar() {
-	f.mu.Lock()
-	f.actual = nil
-	f.mu.Unlock()
 }
 
 // escritura es lo que vio y compuso la preparación de una escritura de un agregado.
@@ -123,5 +91,5 @@ func (r *Repository) anotarEscritura(hecha *escritura, raw []byte) {
 	if !ok || !hecha.candidate.IndexesKeep(hecha.change, hecha.base.favorites, hecha.base.trash) {
 		return
 	}
-	r.fotos.poner(&fotoGuardada{revision: revision, snapshot: hecha.candidate, favorites: hecha.base.favorites, trash: hecha.base.trash})
+	r.fotos.Poner(revision, &fotoGuardada{revision: revision, snapshot: hecha.candidate, favorites: hecha.base.favorites, trash: hecha.base.trash})
 }

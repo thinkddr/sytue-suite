@@ -13,6 +13,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { DriveResource } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { toResource, type RawNode } from '../../lib/nodes';
 
@@ -27,7 +28,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/favorites');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'favorites_failed' }, res.status >= 500 ? 502 : res.status);
   const body = (await res.json()) as { items?: RawNode[] };
   const items: DriveResource[] = (body.items ?? []).map(toResource);
@@ -50,7 +51,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...target, favorite: body.favorite === true }),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'favorite_failed' }, res.status >= 500 ? 502 : res.status);
   return json({ ok: true });
 };

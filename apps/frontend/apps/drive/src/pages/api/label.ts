@@ -20,6 +20,7 @@
  * navegador.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -33,7 +34,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/sensitivity-labels');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   // Sin taxonomía definida NO es un error: la organización todavía no clasifica nada, y
   // la UI debe poder decirlo en vez de enseñar un fallo.
   if (!res.ok) return json({ labels: [] });
@@ -64,7 +65,7 @@ export const POST: APIRoute = async (ctx) => {
       })
     : await driveFetch(ctx, path, { method: 'DELETE' });
 
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'label_failed' }, res.status >= 500 ? 502 : res.status);
   const text = await res.text();
   return new Response(text || '{"ok":true}', {

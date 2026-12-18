@@ -3,7 +3,11 @@
 
 package notify
 
-import "testing"
+import (
+	"testing"
+
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
+)
 
 func recibido(ch <-chan Evento) bool {
 	select {
@@ -65,5 +69,66 @@ func TestSubscribeBajaDeLosDosIndices(t *testing.T) {
 	cancel()
 	if len(h.subs) != 0 || len(h.porPersona) != 0 {
 		t.Fatalf("quedan suscripciones: %v %v", h.subs, h.porPersona)
+	}
+}
+
+// La señal de cambios ALaPersona (hubnotify) le llega a la persona en la sesión de
+// cualquiera de sus organizaciones, como un aviso: quien firma desde fuera una petición
+// de CertiPDF la lista en la suya, no en la de quien pidió. Con ese destinatario,
+// ningún otro evento va a nadie, ni a otra persona.
+//
+// VISTO EN ROJO (2026-12-05) sin la rama de DeLaPersona en Dispatch: la señal de acme
+// no le llegó a bea en su sesión de globex.
+func TestLaSenalALaPersonaCruzaDeOrganizacion(t *testing.T) {
+	h := NewHub(4)
+	beaGlobex, c1 := h.Subscribe("globex", []string{"bea"}, "bea")
+	defer c1()
+	anaAcme, c2 := h.Subscribe("acme", []string{"ana"}, "ana")
+	defer c2()
+
+	h.Dispatch("acme", hubnotify.ALaPersona("bea"), Evento{Nombre: hubnotify.EventoDatos})
+	if !recibido(beaGlobex) {
+		t.Error("la señal a la persona de acme no le llega a bea en su sesión de globex")
+	}
+	if recibido(anaAcme) {
+		t.Error("la señal a bea le llega a otra persona")
+	}
+	h.Dispatch("acme", hubnotify.ALaPersona("bea"), Evento{Nombre: "avatar"})
+	if recibido(beaGlobex) {
+		t.Error("un evento que no es la señal cruza de organización con ALaPersona")
+	}
+}
+
+// Un destinatario colectivo llega a las sesiones de la organización suscritas a él (las
+// de ese grupo, ese rol, o todas) y a ninguna de otra organización; y con él, ningún
+// evento que no sea la señal va a nadie.
+//
+// VISTO EN ROJO (2026-12-05) sin la rama de EsColectivo en Dispatch: el avatar a
+// `grupo:ventas` le llegó a ana.
+func TestLosColectivosSoloEnSuOrganizacionYSoloLaSenal(t *testing.T) {
+	h := NewHub(4)
+	ana, c1 := h.Subscribe("acme", []string{"ana"}, append([]string{"ana"}, hubnotify.Colectivos([]string{"ventas"}, nil)...)...)
+	defer c1()
+	luis, c2 := h.Subscribe("acme", []string{"luis"}, append([]string{"luis"}, hubnotify.Colectivos(nil, []string{"admin"})...)...)
+	defer c2()
+	bea, c3 := h.Subscribe("globex", []string{"bea"}, append([]string{"bea"}, hubnotify.Colectivos([]string{"ventas"}, []string{"admin"})...)...)
+	defer c3()
+
+	datos := Evento{Nombre: hubnotify.EventoDatos}
+	h.Dispatch("acme", hubnotify.AlGrupo("ventas"), datos)
+	if !recibido(ana) || recibido(luis) || recibido(bea) {
+		t.Error("la señal al grupo ventas de acme no llega solo a ana")
+	}
+	h.Dispatch("acme", hubnotify.AlRol("admin"), datos)
+	if recibido(ana) || !recibido(luis) || recibido(bea) {
+		t.Error("la señal al rol admin de acme no llega solo a luis")
+	}
+	h.Dispatch("acme", hubnotify.ATodaLaOrganizacion, datos)
+	if !recibido(ana) || !recibido(luis) || recibido(bea) {
+		t.Error("la señal a toda acme no llega a sus dos sesiones y a nadie de globex")
+	}
+	h.Dispatch("acme", hubnotify.AlGrupo("ventas"), Evento{Nombre: "avatar"})
+	if recibido(ana) {
+		t.Error("un evento que no es la señal llega por un grupo")
 	}
 }

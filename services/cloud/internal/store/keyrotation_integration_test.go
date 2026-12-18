@@ -42,7 +42,7 @@ type secretosSembrados struct {
 }
 
 // sembrarSecretos deja un secreto de cada tipo cifrado con el sellador dado.
-func sembrarSecretos(t *testing.T, ctx context.Context, st *store.Store, tenant string, sealer *crypto.Sealer) secretosSembrados {
+func sembrarSecretos(ctx context.Context, t *testing.T, st *store.Store, tenant string, sealer *crypto.Sealer) secretosSembrados {
 	t.Helper()
 	s := secretosSembrados{
 		webhook:    "test_webhook_prev",
@@ -94,7 +94,7 @@ func sembrarSecretos(t *testing.T, ctx context.Context, st *store.Store, tenant 
 
 // comprobarLegibles lee los cuatro secretos por los mismos caminos que el
 // controlador/builder en producción y exige que el sellador dado los abra.
-func comprobarLegibles(t *testing.T, ctx context.Context, st *store.Store, tenant string, sealer *crypto.Sealer, s secretosSembrados, fase string) {
+func comprobarLegibles(ctx context.Context, t *testing.T, st *store.Store, tenant string, sealer *crypto.Sealer, s secretosSembrados, fase string) {
 	t.Helper()
 	abrir := func(qué string, enc []byte, quiero string) {
 		t.Helper()
@@ -158,8 +158,8 @@ func TestRotateSecretKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSealer(k1): %v", err)
 	}
-	s := sembrarSecretos(t, ctx, st, tenant, vieja)
-	comprobarLegibles(t, ctx, st, tenant, vieja, s, "antes de rotar")
+	s := sembrarSecretos(ctx, t, st, tenant, vieja)
+	comprobarLegibles(ctx, t, st, tenant, vieja, s, "antes de rotar")
 
 	if censo := censoDeClaves(t, st); censo[1] != 4 {
 		t.Fatalf("antes de rotar: censo %v, se esperaban 4 blobs en la versión 1", censo)
@@ -178,7 +178,7 @@ func TestRotateSecretKeys(t *testing.T) {
 	if anillo.Version() != 2 {
 		t.Fatalf("anillo: primaria %d, se esperaba 2", anillo.Version())
 	}
-	comprobarLegibles(t, ctx, st, tenant, anillo, s, "con la clave nueva añadida")
+	comprobarLegibles(ctx, t, st, tenant, anillo, s, "con la clave nueva añadida")
 
 	// Fase 3 — re-sellado incremental. Debe tocar las 3 tablas.
 	stats, err := st.RotateSecretKeys(context.Background(), anillo.Version(), anillo.Reseal)
@@ -188,7 +188,7 @@ func TestRotateSecretKeys(t *testing.T) {
 	if stats.EnvVars != 1 || stats.Services != 1 || stats.Projects != 1 {
 		t.Fatalf("re-sellado: stats %+v, se esperaba 1 fila por tabla", stats)
 	}
-	comprobarLegibles(t, ctx, st, tenant, anillo, s, "recién re-sellado")
+	comprobarLegibles(ctx, t, st, tenant, anillo, s, "recién re-sellado")
 
 	censo := censoDeClaves(t, st)
 	if censo[2] != 4 || censo[1] != 0 {
@@ -207,7 +207,7 @@ func TestRotateSecretKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSealer(solo k2): %v", err)
 	}
-	comprobarLegibles(t, ctx, st, tenant, nueva, s, "con la clave vieja retirada")
+	comprobarLegibles(ctx, t, st, tenant, nueva, s, "con la clave vieja retirada")
 
 	// Y lo que se escriba a partir de ahora se cifra con la 2 y también se lee.
 	nuevoEnc, err := nueva.SealString("valor-post-rotacion")

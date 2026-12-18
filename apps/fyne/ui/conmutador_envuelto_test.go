@@ -12,12 +12,13 @@ import (
 	"fyne.io/fyne/v2/test"
 )
 
-// Chromium, Onboarding/Switch reales, Figtree y rem16 (2026-10-04):
-// etiqueta natural315.21875x22 y móvil266x44; carril36x20 y hueco10.
+// Chromium, Onboarding/Switch reales, rem16 (2026-10-04; la etiqueta, re-medida el
+// 2026-12-06 con IBM Plex Sans): etiqueta natural 318.921875x22 y móvil 266x44; carril
+// 36x20 y hueco 10.
 func TestElConmutadorReparteLaEtiquetaSinAlterarElCarril(t *testing.T) {
 	const rotulo = "IVA mensual (gran empresa o devolución mensual)"
 	c := NuevoConmutador(rotulo, nil)
-	for _, caso := range []struct{ limite, ancho, alto float32 }{{0, 361.21875, 22}, {458, 361.21875, 22}, {266, 312, 44}} {
+	for _, caso := range []struct{ limite, ancho, alto float32 }{{0, 364.921875, 22}, {458, 364.921875, 22}, {266, 312, 44}} {
 		c.AnchoEtiqueta = caso.limite
 		m := c.MinSize()
 		if math.Abs(float64(m.Width-caso.ancho)) > .3 || m.Height != caso.alto {
@@ -26,8 +27,11 @@ func TestElConmutadorReparteLaEtiquetaSinAlterarElCarril(t *testing.T) {
 		r := c.CreateRenderer().(*conmutadorRenderer)
 		c.Resize(m)
 		r.Layout(m)
-		if r.carril.Size() != fyne.NewSize(36, 20) || r.carril.Position().Y != (caso.alto-20)/2 {
-			t.Fatal("el carril mantiene36x20 y se centra en la etiqueta")
+		// El carril va con la PRIMERA línea (22 de caja, 20 de carril: un píxel de margen),
+		// también cuando la etiqueta se reparte en dos: hasta el 2026-11-29 iba centrado
+		// en el bloque, a y=12 en el caso de 44.
+		if r.carril.Size() != fyne.NewSize(36, 20) || r.carril.Position().Y != (22-20)/2 {
+			t.Fatalf("el carril mantiene 36x20 y va con la primera línea: %v en y=%v", r.carril.Size(), r.carril.Position().Y)
 		}
 		if caso.limite > 0 {
 			if !r.parrafo.Visible() || r.texto.Visible() || r.parrafo.Position().X != 46 || r.parrafo.Size().Height != caso.alto {

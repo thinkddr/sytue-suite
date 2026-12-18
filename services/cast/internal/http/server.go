@@ -148,6 +148,11 @@ func NewRouter(d Deps) http.Handler {
 				rapido.Get("/videos/{id}/slides", h.Diapositivas)
 				rapido.Put("/videos/{id}/poster", h.SubirPoster)
 				rapido.Post("/videos/{id}/poster:frame", h.PosterDeFotograma)
+				// Convertir a otro formato para descargarlo (MP4, WebM, MOV, MKV, GIF,
+				// MP3, M4A, Opus): quien puede descargar el original; borrar, quien edita.
+				rapido.Get("/videos/{id}/conversions", h.Conversiones)
+				rapido.Post("/videos/{id}/conversions", h.Convertir)
+				rapido.Delete("/videos/{id}/conversions/{format}", h.BorrarConversion)
 
 				// Con quién se comparte (visibilidad `people`).
 				rapido.Get("/videos/{id}/people", h.Personas)

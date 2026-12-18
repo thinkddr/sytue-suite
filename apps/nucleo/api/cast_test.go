@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -375,3 +377,234 @@ type sesionFija string
 
 func (s sesionFija) AccessToken(context.Context) (string, error) { return string(s), nil }
 func (sesionFija) Invalidate(string)                             {}
+
+// conversionesCast es la lista tal cual la pinta services/cast: los ocho formatos en
+// el orden de la tabla, el tipo del original y lo pedido, con la URL solo en la lista.
+const conversionesCast = `{"formats":[
+{"format":"mp4","extension":".mp4","name":"MP4","audio_only":false,"remux":false,"max_seconds":0},
+{"format":"webm","extension":".webm","name":"WebM","audio_only":false,"remux":false,"max_seconds":0},
+{"format":"mov","extension":".mov","name":"MOV","audio_only":false,"remux":false,"max_seconds":0},
+{"format":"mkv","extension":".mkv","name":"MKV","audio_only":false,"remux":true,"max_seconds":0},
+{"format":"gif","extension":".gif","name":"GIF","audio_only":false,"remux":false,"max_seconds":60},
+{"format":"mp3","extension":".mp3","name":"MP3","audio_only":true,"remux":false,"max_seconds":0},
+{"format":"m4a","extension":".m4a","name":"M4A","audio_only":true,"remux":false,"max_seconds":0},
+{"format":"opus","extension":".opus","name":"Opus","audio_only":true,"remux":false,"max_seconds":0}],
+"original":{"extension":".mov","name":"MOV"},
+"items":[
+{"format":"mp4","status":"ready","bytes":123456,"failure":"","updated_at":"2026-12-06T17:00:00Z","download_url":"/media/v1/tok.9/conversions/mp4.mp4"},
+{"format":"mp3","status":"pending","bytes":0,"failure":"","updated_at":"2026-12-06T17:01:00Z"},
+{"format":"gif","status":"failed","bytes":0,"failure":"Conversion failed!","updated_at":"2026-12-06T17:02:00Z"}],
+"has_audio":false}`
+
+// TestCastConversionesHablanElCable: la lista, pedir (202 en cola, 200 si ya estaba) y
+// borrar (204), con método, ruta y cuerpo exactos; y cada «no» del servicio llega como
+// el *Error de siempre, con su estado y su código.
+func TestCastConversionesHablanElCable(t *testing.T) {
+	var vistas []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cuerpo, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		vistas = append(vistas, r.Method+" "+r.URL.RequestURI()+" "+string(cuerpo))
+		mu.Unlock()
+		fallo := func(estado int, codigo, detalles string) {
+			w.WriteHeader(estado)
+			_, _ = io.WriteString(w, `{"error":{"code":"`+codigo+`","message":"no","details":`+detalles+`},"request_id":"r"}`)
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/videos/v1/conversions":
+			_, _ = io.WriteString(w, conversionesCast)
+		case "GET /api/v1/videos/v2/conversions":
+			// Un servicio que no dice si hay sonido: se da por hecho que sí.
+			_, _ = io.WriteString(w, `{"formats":[],"original":{"extension":"","name":""},"items":[]}`)
+		case "GET /api/v1/videos/ajeno/conversions":
+			fallo(http.StatusForbidden, "forbidden", "null")
+		case "GET /api/v1/videos/procesando/conversions":
+			fallo(http.StatusConflict, CastErrVideoNotReady, "null")
+		case "POST /api/v1/videos/v1/conversions":
+			var in struct{ Format string }
+			_ = json.Unmarshal(cuerpo, &in)
+			switch in.Format {
+			case "webm":
+				w.WriteHeader(http.StatusAccepted)
+				_, _ = io.WriteString(w, `{"format":"webm","status":"pending","bytes":0,"failure":"","updated_at":"2026-12-06T17:03:00Z"}`)
+			case "mp4":
+				_, _ = io.WriteString(w, `{"format":"mp4","status":"ready","bytes":123456,"failure":"","updated_at":"2026-12-06T17:00:00Z","download_url":"/media/v1/tok.9/conversions/mp4.mp4"}`)
+			case "avi":
+				fallo(http.StatusBadRequest, "invalid_format", "null")
+			case "mp3":
+				fallo(http.StatusUnprocessableEntity, CastErrNoAudio, "null")
+			case "mkv":
+				fallo(http.StatusInsufficientStorage, "quota_exceeded", `{"available_bytes":2048}`)
+			case "mov":
+				fallo(http.StatusConflict, CastErrPrivateStorageFrozen, "null")
+			}
+		case "DELETE /api/v1/videos/v1/conversions/mp4":
+			w.WriteHeader(http.StatusNoContent)
+		case "DELETE /api/v1/videos/v1/conversions/webm":
+			fallo(http.StatusConflict, CastErrConversionRunning, "null")
+		default:
+			t.Errorf("petición inesperada: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c, ctx := NewCast(srv.URL, nil, nil), context.Background()
+
+	cs, err := c.Conversions(ctx, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs.Formats) != 8 || cs.Formats[0].Format != "mp4" || cs.Formats[7].Name != "Opus" || cs.HasAudio {
+		t.Fatalf("lista mal leída: %+v", cs)
+	}
+	if gif, ok := cs.Formato("gif"); !ok || gif.MaxSeconds != 60 || gif.Extension != ".gif" || gif.AudioOnly {
+		t.Errorf("GIF: %+v", gif)
+	}
+	if mkv, _ := cs.Formato("mkv"); !mkv.Remux {
+		t.Errorf("MKV no se lee como sin recodificar: %+v", mkv)
+	}
+	if mp3, _ := cs.Formato("mp3"); !mp3.AudioOnly {
+		t.Errorf("MP3 no se lee como solo audio: %+v", mp3)
+	}
+	if cs.Original.Extension != ".mov" || cs.Original.Name != "MOV" {
+		t.Errorf("original: %+v", cs.Original)
+	}
+	mp4, ok := cs.Item("mp4")
+	if !ok || mp4.Status != CastConversionReady || mp4.Bytes != 123456 || mp4.DownloadURL != "/media/v1/tok.9/conversions/mp4.mp4" ||
+		!mp4.UpdatedAt.Equal(time.Date(2026, 12, 6, 17, 0, 0, 0, time.UTC)) || mp4.EnCurso() {
+		t.Errorf("la de MP4: %+v", mp4)
+	}
+	if gif, _ := cs.Item("gif"); gif.Status != CastConversionFailed || gif.Failure != "Conversion failed!" || gif.DownloadURL != "" {
+		t.Errorf("la fallida: %+v", gif)
+	}
+	if _, ok := cs.Item("webm"); ok || !cs.EnCurso() {
+		t.Errorf("una no pedida aparece, o la de MP3 en cola no cuenta como en curso: %+v", cs.Items)
+	}
+	if sin, err := c.Conversions(ctx, "v2"); err != nil || !sin.HasAudio {
+		t.Errorf("sin has_audio se tiene que dar por hecho que hay sonido: %+v %v", sin, err)
+	}
+
+	encolada, err := c.Convert(ctx, "v1", "webm")
+	if err != nil || encolada.Status != CastConversionPending || !encolada.EnCurso() {
+		t.Errorf("202: %+v %v", encolada, err)
+	}
+	cs.Poner(encolada)
+	if lista, err := c.Convert(ctx, "v1", "mp4"); err != nil || lista.Status != CastConversionReady || lista.DownloadURL == "" {
+		t.Errorf("200 de una que ya estaba: %+v %v", lista, err)
+	}
+	if err := c.DeleteConversion(ctx, "v1", "mp4"); err != nil {
+		t.Errorf("204: %v", err)
+	}
+	cs.Quitar("mp4")
+	if _, ok := cs.Item("mp4"); ok || len(cs.Items) != 3 {
+		t.Errorf("poner y quitar: %+v", cs.Items)
+	}
+
+	// Los «no»: estado y código, como el resto de Cast.
+	codigo := func(err error) (int, string) {
+		var e *Error
+		if !errors.As(err, &e) {
+			t.Fatalf("no es un *Error: %v", err)
+		}
+		return e.Status, e.Code()
+	}
+	_, err = c.Conversions(ctx, "ajeno")
+	if s, _ := codigo(err); s != http.StatusForbidden {
+		t.Errorf("403: %v", err)
+	}
+	_, err = c.Conversions(ctx, "procesando")
+	if s, k := codigo(err); s != http.StatusConflict || k != CastErrVideoNotReady {
+		t.Errorf("409 video_not_ready: %v", err)
+	}
+	for _, x := range []struct {
+		formato string
+		estado  int
+		codigo  string
+	}{
+		{"avi", http.StatusBadRequest, "invalid_format"},
+		{"mp3", http.StatusUnprocessableEntity, CastErrNoAudio},
+		{"mkv", http.StatusInsufficientStorage, "quota_exceeded"},
+		{"mov", http.StatusConflict, CastErrPrivateStorageFrozen},
+	} {
+		_, err := c.Convert(ctx, "v1", x.formato)
+		if s, k := codigo(err); s != x.estado || k != x.codigo {
+			t.Errorf("%s: %d %q, y se esperaba %d %q", x.formato, s, k, x.estado, x.codigo)
+		}
+	}
+	_, err = c.Convert(ctx, "v1", "mkv")
+	if quedan, ok := CastQuotaAvailable(err); !ok || quedan != 2048 {
+		t.Errorf("507 sin lo que queda: %d %v", quedan, ok)
+	}
+	err = c.DeleteConversion(ctx, "v1", "webm")
+	if s, k := codigo(err); s != http.StatusConflict || k != CastErrConversionRunning {
+		t.Errorf("409 conversion_running: %v", err)
+	}
+
+	quiero := []string{
+		"GET /api/v1/videos/v1/conversions ",
+		"GET /api/v1/videos/v2/conversions ",
+		`POST /api/v1/videos/v1/conversions {"format":"webm"}`,
+		`POST /api/v1/videos/v1/conversions {"format":"mp4"}`,
+		"DELETE /api/v1/videos/v1/conversions/mp4 ",
+	}
+	if len(vistas) < len(quiero) || !slices.Equal(vistas[:len(quiero)], quiero) {
+		t.Fatalf("peticiones:\n%s\nse esperaban:\n%s", strings.Join(vistas, "\n"), strings.Join(quiero, "\n"))
+	}
+}
+
+// TestCastTiposDelOriginal: la lista de extensiones que se ofrecen al subir es la de
+// upload.hint, cada una con un Content-Type que el servicio acepta (`video/*` u
+// octet-stream); lo desconocido va como octet-stream. Y del Content-Type de lo servido
+// sale la extensión con la que se guarda.
+func TestCastTiposDelOriginal(t *testing.T) {
+	if len(CastExtensionesOriginal) != 26 {
+		t.Errorf("%d extensiones y la lista del encargo tiene 26", len(CastExtensionesOriginal))
+	}
+	for _, e := range CastExtensionesOriginal {
+		tipo := CastTipoOriginal("Vídeo de prueba" + strings.ToUpper(e))
+		if !strings.HasPrefix(tipo, "video/") && tipo != "application/octet-stream" {
+			t.Errorf("%s se subiría como %q, que el servicio rechaza", e, tipo)
+		}
+		if !CastEsOriginal("a" + e) {
+			t.Errorf("%s no se admite", e)
+		}
+	}
+	for nombre, quiero := range map[string]string{
+		"a.mkv": "video/x-matroska", "b.MOV": "video/quicktime", "c.mts": "video/mp2t", "d.wmv": "video/x-ms-wmv",
+		"e.mxf": "application/octet-stream", "f.txt": "application/octet-stream", "sin-extension": "application/octet-stream",
+	} {
+		if got := CastTipoOriginal(nombre); got != quiero {
+			t.Errorf("CastTipoOriginal(%q) = %q, se esperaba %q", nombre, got, quiero)
+		}
+	}
+	if CastEsOriginal("notas.txt") || CastEsOriginal("foto.jpg") {
+		t.Error("se admite lo que no es un vídeo")
+	}
+	for tipo, quiero := range map[string]string{
+		"video/quicktime": ".mov", "video/x-matroska": ".mkv", "Video/MP4; codecs=avc1": ".mp4",
+		"audio/ogg": ".opus", "image/gif": ".gif", "application/octet-stream": "", "": "",
+	} {
+		if got := CastExtensionDeTipo(tipo); got != quiero {
+			t.Errorf("CastExtensionDeTipo(%q) = %q, se esperaba %q", tipo, got, quiero)
+		}
+	}
+}
+
+// TestCastMediaDiceSuTipo: lo servido dice con qué Content-Type llega, para guardar el
+// original con su extensión.
+func TestCastMediaDiceSuTipo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "video/quicktime")
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader("moov"))
+	}))
+	defer srv.Close()
+	m, err := NewCast(srv.URL, nil, nil).Media(context.Background(), "/media/v1/tok.9/original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	if m.Type() != "video/quicktime" || m.Size() != 4 {
+		t.Errorf("tipo %q, tamaño %d", m.Type(), m.Size())
+	}
+}

@@ -72,6 +72,14 @@ func PDFPideClave(err error) bool {
 	return errors.As(err, &e) && e.Code() == "pdf_password_required"
 }
 
+// PDFPideCertificado dice si el documento está cifrado para un certificado
+// (Adobe.PubSec): lo que abre la elección del `.p12` en vez del campo de contraseña.
+// Con el certificado, [PDF.FichaDeCertificado] da lo que se manda después como clave.
+func PDFPideCertificado(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code() == "pdf_certificate_required"
+}
+
 // PDFMensaje es la frase —en inglés: está escrita en el servicio— con la que el motor
 // explica un rechazo («Page 9 does not exist: the document has 3.»), o "".
 func PDFMensaje(err error) string {

@@ -123,6 +123,7 @@ export const nl: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tijd om ongedaan te maken opgeslagen',
   'settings.readingSaved': 'Leesinstellingen opgeslagen',
+  'settings.onThisDevice': 'Op dit apparaat',
   'settings.readingTitle': 'Lezen',
   'settings.autoAdvanceTitle': 'Na archiveren of verwijderen',
   'settings.autoAdvanceDescription': 'Wat er opent als het gesprek dat je leest de map verlaat.',
@@ -295,6 +296,15 @@ export const nl: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Geen berichten in {folder}',
   'list.emptyDescription':
     'Berichten die je ontvangt, verschijnen hier. Schrijf intussen zelf het eerste.',
+  'list.inboxEmptyTitle': 'Je bent helemaal bij',
+  'list.inboxEmptyDescription':
+    'Er staat niets meer in je inbox. Nieuwe berichten verschijnen hier.',
+  'list.junkEmptyTitle': 'Geen spam',
+  'list.junkEmptyDescription':
+    'Berichten die op spam lijken, komen hier terecht, weg van je inbox.',
+  'list.trashEmptyTitle': 'De prullenbak is leeg',
+  'list.trashEmptyDescription':
+    'Berichten die je verwijdert, blijven hier tot je de prullenbak leegt.',
   'list.selectConversation': 'Gesprek selecteren: {subject}',
   'list.unreadPrefix': 'Ongelezen. ',
   'list.messagesInThread': {
@@ -421,6 +431,8 @@ export const nl: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Op {date} schreef {name}:',
   'reader.showQuoted': 'Geciteerde tekst tonen',
   'reader.hideQuoted': 'Geciteerde tekst verbergen',
+  'reader.expandAll': 'Alles uitvouwen',
+  'reader.collapseAll': 'Alles samenvouwen',
   'reader.unknownSender': 'Onbekend',
   'batch.toolbar': 'Bulkacties',
   'batch.selected': { one: '{count} geselecteerd', other: '{count} geselecteerd' },
@@ -491,6 +503,9 @@ export const nl: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Het bericht noemt een bijlage, maar er is er geen toegevoegd. Toch verzenden?',
   'compose.noAttachmentSend': 'Toch verzenden',
+  'compose.noSubjectTitle': 'Verzenden zonder onderwerp',
+  'compose.noSubjectBody': 'Het bericht heeft geen onderwerp. Toch verzenden?',
+  'compose.noSubjectSend': 'Toch verzenden',
   'compose.sendFailed': 'Het bericht kon niet worden verzonden',
   'compose.sendForbidden':
     'Je mailbox kan niet verzenden vanaf dat adres. Controleer het veld Van.',
@@ -501,7 +516,16 @@ export const nl: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum en tijd',
   'compose.scheduleFuture': 'Kies een datum en tijd in de toekomst',
   'compose.scheduled': 'Verzending gepland',
+  'compose.sendAfterMerge':
+    'De organisatie wordt samengevoegd. Verzenden is aangevraagd en het bericht gaat weg zodra het samenvoegen klaar is. Dit apparaat blijft het proberen zolang je mail open is.',
+  'compose.scheduleAfterMerge':
+    'De organisatie wordt samengevoegd. Verzenden op dat tijdstip is aangevraagd en wordt ingepland zodra het samenvoegen klaar is. Dit apparaat blijft het proberen zolang je mail open is.',
   'compose.scheduleFailed': 'De verzending kon niet worden gepland',
+  'compose.sendUnconfirmed': 'Het verzenden kon niet worden bevestigd',
+  'compose.sendUnconfirmedBody':
+    'Het bericht is misschien al verzonden. Als je het opnieuw probeert, wordt het niet twee keer verzonden.',
+  'compose.scheduleUnconfirmedBody':
+    'Het verzenden is misschien al ingepland. Als je het opnieuw probeert, wordt het niet twee keer ingepland.',
   'editor.toolbar': 'Opmaak van het bericht',
   'editor.rule': 'Horizontale lijn',
   'editor.image': 'Afbeelding invoegen',
@@ -604,6 +628,10 @@ export const nl: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Deze map is leeg.',
   'drive.loadMoreFailed': 'Er konden geen bestanden meer worden geladen.',
   'drive.footer': 'Kies een bestand om het als link naar Sytue Drive bij te voegen.',
+  'drive.footerVault': 'Kies een bestand om bij te voegen. Het wordt op dit apparaat ontsleuteld.',
+  'drive.vaultSignIn': 'Meld je opnieuw aan bij Sytue ID om je versleutelde Drive te ontgrendelen.',
+  'drive.vaultPending':
+    'Je Drive stapt nog over op end-to-end-versleuteling. Open hem in Sytue Drive om dat af te ronden.',
   'scheduled.title': 'Geplande verzendingen',
   'scheduled.loading': 'Geplande verzendingen laden',
   'scheduled.loadError': 'De geplande verzendingen konden niet worden geladen.',
@@ -617,6 +645,43 @@ export const nl: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Het is te laat om te annuleren; het bericht is al verzonden',
   'scheduled.timeUpdated': 'Tijd bijgewerkt',
   'scheduled.rescheduleGone': 'Het is te laat om de tijd te wijzigen; het bericht is al verzonden',
+  'scheduled.skippedTitle': 'Worden niet verzonden',
+  'scheduled.skippedTraspaso':
+    'Niet verzonden: geannuleerd toen je e-mail naar de kluis werd overgezet of toen de kluis werd geleegd. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.skippedDudoso':
+    'Misschien is het verzonden. Kijk bij Verzonden voordat je het opnieuw schrijft.',
+  'scheduled.skippedCancelando':
+    'Wordt geannuleerd: vanaf hier wordt het niet verzonden, en het wordt geannuleerd zodra de verzendserver reageert.',
+  'scheduled.skippedNoVale': 'Kan niet van hieruit worden verzonden.',
+  'scheduled.skippedSalio':
+    'Het is verzonden voordat het kon worden geannuleerd. Je hoeft het niet opnieuw te schrijven.',
+  'scheduled.skippedDiscard': 'Uit de lijst verwijderen',
+  'scheduled.skippedDiscardError':
+    'Kon niet uit de lijst worden verwijderd. Probeer het later opnieuw.',
+  'scheduled.skippedNotice': 'Er zijn verzendingen om na te kijken in Geplande verzendingen.',
+  'scheduled.skippedView': 'Bekijken',
+  'scheduled.retainedTitle': 'Van de server, niet verzonden',
+  'scheduled.retainedBody':
+    'Deze stonden in de wachtrij van de server toen je e-mail naar de kluis werd overgezet, en ze worden niet vanzelf verzonden.',
+  'scheduled.retainedSend': 'Verzenden',
+  'scheduled.retainedConfirmNow': 'Het wordt nu verzonden.',
+  'scheduled.retainedConfirmAt': 'Het wordt verzonden op {date}.',
+  'scheduled.retainedQueued': 'Klaar: het wordt op het geplande tijdstip verzonden.',
+  'scheduled.retainedAlready':
+    'Verzenden is al aangevraagd, hier of op een ander apparaat, en kan niet opnieuw worden aangevraagd.',
+  'scheduled.retainedError': 'Verzenden is niet gelukt. Probeer het later opnieuw.',
+  'scheduled.retainedNoLlego':
+    'Het is niet bij de ontvangers aangekomen, ook al staat het bij Verzonden, en het wordt niet opnieuw geprobeerd. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.retainedDudoso':
+    'Niet bekend is of het is aangekomen: dat het bij Verzonden staat, betekent niet dat het is verstuurd. Vraag het zo nodig na voordat je het opnieuw schrijft.',
+  'scheduled.retainedDiscardStarted':
+    'Verzenden is al aangevraagd, dus het kan niet worden verwijderd. Staat het nog in de lijst hierboven, annuleer het daar.',
+  'scheduled.retainedPending':
+    'Verzenden is aangevraagd, maar kon nog niet worden bevestigd. Dit apparaat blijft het proberen zolang je mail open is. Je ziet het in de lijst hierboven, waar je het kunt annuleren.',
+  'scheduled.retainedRemoved':
+    'Het is op een ander apparaat verwijderd of geannuleerd en wordt niet verzonden. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.retainedRemovedDraft':
+    'Het is op een ander apparaat verwijderd of geannuleerd en wordt niet verzonden. Het staat in Concepten, voor het geval je het nog nodig hebt.',
   'labels.title': 'Labels',
   'labels.whatTitle': 'Wat een label is',
   'labels.whatBody':

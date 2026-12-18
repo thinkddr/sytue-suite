@@ -21,7 +21,7 @@ const snapshot = {
   blobs: 1,
 };
 function fixture(
-  product: 'drive' | 'contacts' = 'drive',
+  product: 'drive' | 'contacts' | 'photos' = 'drive',
   responseFor?: (request: Request) => Response,
 ) {
   const calls: Request[] = [];
@@ -42,6 +42,7 @@ function fixture(
     env: {
       SYTUE_DRIVE_INTERNAL_URL: 'https://internal.test',
       SYTUE_CONTACTS_INTERNAL_URL: 'https://contacts.internal.test',
+      SYTUE_PHOTOS_INTERNAL_URL: 'https://photos.internal.test',
     },
     product,
     fetchImpl: (async (url, init) => {
@@ -73,7 +74,7 @@ function fixture(
         method,
         headers: {
           [storageScopeHeader]: encodeStorageScopeHeader(activeScope),
-          ...(product === 'contacts' ? { [sessionOwnerHeader]: 'a'.repeat(64) } : {}),
+          ...(product !== 'drive' ? { [sessionOwnerHeader]: 'a'.repeat(64) } : {}),
           authorization: 'Bearer synthetic-browser-injection',
           ...extra,
         },
@@ -387,24 +388,32 @@ test('foreign sessions, extra routes, unsafe methods and unbounded bodies are re
   expect(f.calls).toHaveLength(0);
 });
 test('«soltar la fuente» passes only a bounded POST to release, also on Drive with its session', async () => {
-  const f = fixture('contacts');
   const body = JSON.stringify({ epoch, discard_private_writes: true });
   const headers = { 'content-type': 'application/json', 'content-length': String(body.length) };
-  const response = await f.send('release', 'POST', headers, body);
-  expect(response.status).toBe(200);
-  expect(f.calls).toHaveLength(1);
-  expect(new URL(f.calls[0]!.url).pathname).toBe('/api/v1/private-storage/migration/release');
-  expect(await f.calls[0]!.text()).toBe(body);
-  for (const [method, extra, sent] of [
-    ['GET', {}, undefined],
-    ['DELETE', {}, undefined],
-    ['POST', { 'content-length': '129' }, 'x'.repeat(129)],
-    ['POST', { [sessionOwnerHeader]: 'b'.repeat(64) }, body],
-  ] as [string, Record<string, string>, string?][]) {
-    const rejected = await f.send('release', method, { ...headers, ...extra }, sent);
-    expect(rejected.status).toBeGreaterThanOrEqual(400);
+  // Photos también, desde que su servicio suelta (services/syphotos, migración 0019).
+  // VISTO EN ROJO (2026-12-06) con la exclusión de Photos de antes (`product !==
+  // 'photos'`): «Expected: 200 Received: 400».
+  for (const [product, service] of [
+    ['contacts', 'https://contacts.internal.test'],
+    ['photos', 'https://photos.internal.test'],
+  ] as const) {
+    const f = fixture(product);
+    const response = await f.send('release', 'POST', headers, body);
+    expect(response.status).toBe(200);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.url).toBe(service + '/api/v1/private-storage/migration/release');
+    expect(await f.calls[0]!.text()).toBe(body);
+    for (const [method, extra, sent] of [
+      ['GET', {}, undefined],
+      ['DELETE', {}, undefined],
+      ['POST', { 'content-length': '129' }, 'x'.repeat(129)],
+      ['POST', { [sessionOwnerHeader]: 'b'.repeat(64) }, body],
+    ] as [string, Record<string, string>, string?][]) {
+      const rejected = await f.send('release', method, { ...headers, ...extra }, sent);
+      expect(rejected.status).toBeGreaterThanOrEqual(400);
+    }
+    expect(f.calls).toHaveLength(1);
   }
-  expect(f.calls).toHaveLength(1);
   // Drive la suelta al vaciar su bóveda: con la sesión comprobada, nunca sin ella.
   const drive = fixture('drive');
   expect((await drive.send('release', 'POST', headers, body)).status).toBe(409);

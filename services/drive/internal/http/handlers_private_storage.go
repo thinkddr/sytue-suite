@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -41,6 +42,106 @@ func privateStorageAPIError(err error) error {
 	}
 }
 
+// colaboracionExenta son las escrituras que la puerta deja llegar aunque el Drive de
+// quien llama esté en la bóveda (ADR 0091, D7): subir a lo que te comparten, pedir
+// edición, concederla y rechazarla, y revocar un share propio. La app de Drive va
+// siempre a la bóveda, así que sin esto quien la usa no podía colaborar ni dejar de
+// compartir —una salida de privacidad cerrada—. Decide la BD: la valla por elemento
+// (0047) deja pasar lo compartido y siempre la revocación, y lo capturado sin
+// compartir sigue dando PST01 → 409 por cualquier ruta.
+//
+// Formas EXACTAS de las rutas de server.go, no prefijos: un prefijo aceptaría rutas
+// que no son de nadie. Y sin ruta codificada (RawPath vacía), porque chi enruta por
+// RawPath cuando la hay y la comprobación iría sobre otra cadena que la del router.
+var colaboracionExentas = []struct {
+	metodo string
+	ruta   *regexp.Regexp
+}{
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/shared/[^/]+/files$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/shared/[^/]+/edit-requests$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/shared/[^/]+/edit-requests/[^/]+/grant$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/shared/[^/]+/edit-requests/[^/]+$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/shares/[^/]+$`)},
+}
+
+func colaboracionExenta(r *http.Request) bool {
+	if r.URL.RawPath != "" {
+		return false
+	}
+	for _, exenta := range colaboracionExentas {
+		if r.Method == exenta.metodo && exenta.ruta.MatchString(r.URL.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// fueraDeLaCapturaService sabe si un elemento de quien llama se quedó fuera de una
+// captura sin lo compartido (store.FueraDeLaCaptura).
+type fueraDeLaCapturaService interface {
+	FueraDeLaCaptura(context.Context, string, uuid.UUID) (bool, error)
+}
+
+// duenaExentas son las escrituras de la dueña sobre UN elemento suyo que la puerta
+// deja llegar a la base, con el Drive en la bóveda, cuando ese elemento se quedó
+// fuera de una captura sin lo compartido (D7, fase 2; 0054): renombrarlo o moverlo
+// (PATCH), tirarlo (DELETE), restaurarlo y purgarlo. Lo que no se capturó no está
+// en la bóveda, y sin esto se le quedaba de solo lectura —y, al dejar de
+// compartirlo, ni en la bóveda ni modificable en el servidor—. La base vuelve a
+// decidir con la misma regla: un movimiento a algo que no esté compartido sigue
+// vallado, y lo capturado sigue dando PST01 → 409.
+//
+// Formas EXACTAS, como colaboracionExentas, sin ruta codificada, y con el
+// identificador como UUID: lo que no lo es no se consulta.
+var duenaExentas = []struct {
+	metodo string
+	ruta   *regexp.Regexp
+}{
+	{http.MethodPatch, regexp.MustCompile(`^/api/v1/(files|folders)/([^/]+)$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/(files|folders)/([^/]+)$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/(files|folders)/([^/]+)/restore$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/(files|folders)/([^/]+)/purge$`)},
+}
+
+// elementoDeLaDuena dice qué elemento toca una escritura de duenaExentas: "file" o
+// "folder" y su identificador. ok es false si la petición no es una de ellas.
+func elementoDeLaDuena(r *http.Request) (kind string, id uuid.UUID, ok bool) {
+	if r.URL.RawPath != "" {
+		return "", uuid.Nil, false
+	}
+	for _, exenta := range duenaExentas {
+		if r.Method != exenta.metodo {
+			continue
+		}
+		m := exenta.ruta.FindStringSubmatch(r.URL.Path)
+		if m == nil {
+			continue
+		}
+		id, err := uuid.Parse(m[2])
+		if err != nil || id == uuid.Nil || id.String() != m[2] {
+			return "", uuid.Nil, false
+		}
+		return strings.TrimSuffix(m[1], "s"), id, true
+	}
+	return "", uuid.Nil, false
+}
+
+// fueraDeLaCaptura dice si la puerta deja llegar a la base esta escritura de la
+// dueña sobre algo que no se capturó. Cualquier error es «no»: la puerta sigue
+// cerrada, que es lo de antes.
+func (h *Handlers) fueraDeLaCaptura(r *http.Request) bool {
+	kind, id, ok := elementoDeLaDuena(r)
+	if !ok {
+		return false
+	}
+	source, ok := h.migration.(fueraDeLaCapturaService)
+	if !ok {
+		return false
+	}
+	fuera, err := source.FueraDeLaCaptura(r.Context(), kind, id)
+	return err == nil && fuera
+}
+
 func (h *Handlers) guardLegacyStorageWrites(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -48,7 +149,8 @@ func (h *Handlers) guardLegacyStorageWrites(next http.Handler) http.Handler {
 			path == "/api/v1/private-storage/migration" || path == "/api/v1/private-storage/migration/release" ||
 			strings.HasPrefix(path, "/api/v1/cipher/blobs/") ||
 			strings.HasPrefix(path, "/api/v1/pq-vault/") ||
-			path == "/api/v1/storage" || strings.HasPrefix(path, "/api/v1/storage/") || path == "/api/v1/quota" {
+			path == "/api/v1/storage" || strings.HasPrefix(path, "/api/v1/storage/") || path == "/api/v1/quota" ||
+			colaboracionExenta(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -57,7 +159,7 @@ func (h *Handlers) guardLegacyStorageWrites(next http.Handler) http.Handler {
 			httpx.Fail(w, r, toAPIError(err))
 			return
 		}
-		if state.Mode != "legacy" {
+		if state.Mode != "legacy" && !h.fueraDeLaCaptura(r) {
 			httpx.Fail(w, r, toAPIError(domain.ErrPrivateStorageFrozen))
 			return
 		}

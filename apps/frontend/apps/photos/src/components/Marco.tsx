@@ -10,6 +10,15 @@ import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import { getAccessToken } from '@sytue/auth/client';
 
+/**
+ * La caja de contenido de TODAS las vistas: el mismo tope y el mismo canalón. La
+ * galería iba a `max-w-screen-2xl px-4 lg:px-8` y las otras ocho a `max-w-7xl px-4`,
+ * así que la tira de pestañas —que es la misma— saltaba 16 px de lado al pasar de
+ * «Fotos» a «Álbumes» a 1280, y más en una pantalla ancha, donde cada tope centra en
+ * un sitio distinto. Quien necesite más (`flex h-full flex-col`) lo añade con `cx`.
+ */
+export const PAGINA = 'mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-8';
+
 export interface MarcoProps {
   user: SytueUser;
   hubBaseUrl: string;

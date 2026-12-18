@@ -89,6 +89,7 @@ export const fi: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Sovelluksen {app} ilmoitukset tyypeittäin',
   'inbox.prefsKindCritical': 'Aina käytössä: nämä vaativat toimiasi',
   'inbox.prefsKind.messages': 'Uudet sähköpostit',
+  'inbox.prefsKind.heldMail': 'Holviin siirtoa odottava posti',
   'inbox.prefsKind.directMessages': 'Yksityisviestit',
   'inbox.prefsKind.mentions': 'Maininnat',
   'inbox.prefsKind.invitations': 'Kutsut',
@@ -232,6 +233,9 @@ export const fi: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Sovellussalasanaa ei voitu luoda',
   'devices.oneClick.failBody':
     'Yritä hetken päästä uudelleen. Voit myös luoda sellaisen kohdassa Oma tili.',
+  'devices.reauth.body':
+    'Tämä luo uuden sovellussalasanan, ja sen voi tehdä vain viiden minuutin kuluessa kirjautumisesta. Kirjaudu uudelleen ja yritä uudestaan.',
+  'devices.reauth.action': 'Kirjaudu uudelleen',
   'devices.oneClick.onceTitle': 'Kopioitu. Se näytetään vain tämän kerran',
   'devices.oneClick.onceBody':
     'Liitä se kohtaan, jossa ohjelma kysyy salasanaa. Jos se katoaa, peru se kohdassa Oma tili ja luo uusi.',
@@ -728,7 +732,7 @@ export const fi: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Koodi tai suojausavain salasanan lisäksi pitää muut ulkona.',
   'firstSteps.recovery.title': 'Lisää tapa palauttaa tilisi',
   'firstSteps.recovery.body':
-    'Toinen sähköpostiosoite tai matkapuhelinnumero, jos unohdat salasanasi.',
+    'Pääsyavain tai sähköpostiosoite Sytuen ulkopuolelta, jotta pääset takaisin, jos unohdat salasanasi.',
   'firstSteps.photo.title': 'Lisää profiilikuva',
   'firstSteps.photo.body':
     'Jotta kollegasi tunnistavat sinut sähköpostissa, keskusteluissa ja kokouksissa.',
@@ -753,6 +757,8 @@ export const fi: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} ei vastannut, joten osa tuloksista voi puuttua. Yritä hetken kuluttua uudelleen.',
   'search.partialJoin': ' ja ',
+  'recent.onDevice':
+    'Ei näytetä tässä: {sources}. Toiminta on salattu laitteillasi; näet sen kyseisessä sovelluksessa.',
   'search.showing': 'Näytetään {count}/{total} tulosta.',
   'search.loadMore': 'Lataa lisää tuloksia',
   'search.loadMoreFailed': 'Lisää tuloksia ei voitu ladata. Yritä uudelleen.',

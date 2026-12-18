@@ -145,6 +145,17 @@ export function alineadoDerecha(tipo: Campo['tipo']): boolean {
   return tipo === 'dinero' || tipo === 'entero' || tipo === 'decimal';
 }
 
+/**
+ * Las celdas que no se parten mientras la tabla tenga sitio: cifras y fechas. Con
+ * `table-layout: auto` el navegador encoge todas las columnas a la vez, y un nombre largo
+ * en una fila bastaba para partir «21 nov 2026» en dos líneas y «FV-2026-00008» en dos o
+ * tres por los guiones en TODAS, con la columna del nombre medio vacía. La referencia
+ * tampoco se parte: su celda la decide la tabla, no el campo.
+ */
+export function enUnaLinea(tipo: Campo['tipo']): boolean {
+  return alineadoDerecha(tipo) || tipo === 'fecha' || tipo === 'fechahora';
+}
+
 /** Nombre legible de una fila en las listas y en la paleta. */
 export function nombreDe(r: Registro): string {
   return r.etiqueta || r.ref || r.id.slice(0, 8);

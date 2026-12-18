@@ -24,15 +24,58 @@ type PrivateSourceIdentity struct {
 	Delegado        bool
 }
 
-// PrivateSourcePort owns authorization, frozen state/epoch consistency and the
-// continuing ingress policy. Begin must require a real domain capability; the
+// PrivateSourcePort owns authorization and frozen state/epoch consistency. The
 // transport never infers readiness from a historical source or an option flag.
 // Open returns an owned reader whose Close safely interrupts a concurrent Read.
+//
+// No tiene Begin: congelar la fuente era el primer paso de la copia a Matrix, y
+// desde el 2026-12-06 esa ruta contesta PrivateStorageMatrixRetired (ADR 0091).
+// Lo que queda sirve a quien ya congeló: leer el modo, terminar la copia y, con
+// soltarfuente, volver a legacy.
 type PrivateSourcePort interface {
 	State(context.Context, storage.Scope) (storage.AppMigrationState, error)
-	Begin(context.Context, storage.Scope, uuid.UUID) (storage.AppMigrationState, error)
 	Page(context.Context, storage.Scope, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error)
 	Open(context.Context, storage.Scope, uuid.UUID, string, string) (storage.StreamSourceRow, io.ReadCloser, error)
+}
+
+// ErrPrivateStorageMatrixRetired es la respuesta al comienzo de la copia a Matrix
+// (`POST /private-storage/migration`) en los servicios donde solo la pedía el
+// importador de registros de las apps nativas anteriores al 2026-11-23, y a las
+// rutas de aparato de una entrada privada retirada (MountPrivateIngressRetired). 410
+// y no 409: no es un conflicto que se resuelva reintentando, la operación ya no
+// existe.
+var ErrPrivateStorageMatrixRetired = NewError(http.StatusGone, "private_storage_matrix_retired",
+	"This app version copies your data to an encryption the apps no longer use. Update the app: your data stays on the server, unchanged.")
+
+// ErrPrivateStorageAdmissionClosed es la respuesta a una escritura de almacenamiento
+// privado mientras una fusión tiene cerrada la organización (la valla de admisión,
+// pg.IsPrivateStorageAdmissionClosed): soltar la fuente; registrar en la bóveda,
+// darle o vaciarle las claves, o su marca de copia; congelar el Drive o el correo para
+// la bóveda; y la cola de la entrada privada de Mail. (Los envíos privados de Mail
+// tienen su propio 503, `private_mail_submission_unavailable`.) No ha cambiado nada y,
+// cuando acabe la fusión, la misma petición sirve. 503 y no 409: no hay nada que la
+// persona tenga que mirar o decidir, solo esperar.
+//
+// Los clientes lo enseñan sin tono de error y sin repetir solos: en el núcleo es
+// api.ErrFusionEnCurso (falloDeSoltar al soltar, enFusion en lo demás) y la nativa lo
+// dice con vault.releaseMerging, en la puerta y en la app ya abierta (vacioDeFallo);
+// en la web, la puerta de la bóveda lo reconoce venga como `merging`, como el 503 del
+// cliente HTTP o dentro del rechazo del núcleo de cifrado (fusionEnCurso), y con la
+// app ya abierta Drive, Mail, Photos y Office lo dicen igual (avisoDeFallo de
+// @sytue/shell/vault, o el motivo `fusion` de su Drive de la bóveda), sin perder lo
+// que no se pudo guardar.
+var ErrPrivateStorageAdmissionClosed = NewError(http.StatusServiceUnavailable, "private_storage_admission_closed",
+	"The organisation is being merged; try again later.")
+
+// PrivateStorageMatrixRetired sustituye al comienzo de la copia a Matrix (ADR 0091).
+// Una versión antigua de una app nativa lo pedía al abrirse, con la fuente en
+// legacy: la congelaba, y desde ahí la web de esa persona ya no podía escribir.
+// Aquí no se lee el cuerpo ni se toca la base de datos, así que la fuente sigue
+// como estaba. Lo monta cada servicio en esa ruta; las de lectura y la de soltar
+// la fuente se quedan, para quien ya la había congelado.
+func PrivateStorageMatrixRetired(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	Fail(w, r, ErrPrivateStorageMatrixRetired)
 }
 
 type PrivateSourceHTTPConfig struct {
@@ -92,35 +135,6 @@ func (h *PrivateSourceHandlers) State(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state.Validate(scope) != nil {
-		privateSourceInvalidResponse(w, r)
-		return
-	}
-	JSON(w, r, http.StatusOK, state)
-}
-
-func (h *PrivateSourceHandlers) Begin(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.scope(w, r)
-	if !ok {
-		return
-	}
-	var request struct {
-		Epoch string `json:"epoch"`
-	}
-	if DecodeJSONLimit(w, r, &request, 128) != nil || !storage.MigrationEpoch(request.Epoch) {
-		Fail(w, r, ErrBadRequest)
-		return
-	}
-	epoch, err := uuid.Parse(request.Epoch)
-	if err != nil {
-		Fail(w, r, ErrBadRequest)
-		return
-	}
-	state, err := h.cfg.Port.Begin(r.Context(), scope, epoch)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if state.Validate(scope) != nil || (state.Mode != "frozen" && state.Mode != "private") || state.Epoch != request.Epoch {
 		privateSourceInvalidResponse(w, r)
 		return
 	}

@@ -472,7 +472,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
         <Input
           type="search"
           value={busqueda}
-          class="w-72 max-w-full"
+          class="w-full sm:w-72"
           leadingIcon={<Icon name="search" size={16} />}
           placeholder={t('forms.search')}
           aria-label={t('forms.search')}
@@ -516,7 +516,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
             {avisados.map((correo) => (
               <span
                 key={correo}
-                class="bg-surface-raised border-border text-text inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm"
+                class="bg-surface-raised border-border text-text inline-flex items-center gap-1.5 rounded-sm border px-3 py-1 text-sm"
               >
                 <span>{correo}</span>
                 <button
@@ -594,11 +594,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
         footer={
           abierta ? (
             <>
-              <Button
-                variant="ghost"
-                class="text-danger-text mr-auto"
-                onClick={() => setABorrar(abierta)}
-              >
+              <Button variant="danger-ghost" class="mr-auto" onClick={() => setABorrar(abierta)}>
                 {t('forms.delete')}
               </Button>
               <Button

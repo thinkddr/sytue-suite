@@ -41,7 +41,9 @@ func (s *Suite) SubirNotepads(ctx context.Context) int {
 // SubirNotepadsAutorizado retains the exact owner and HTTP witness captured by
 // the dialog. A state response cannot turn A's queued text into a request from B.
 func (s *Suite) SubirNotepadsAutorizado(ctx context.Context, captured AutorizacionSalida) int {
-	if captured.suite != s || captured.Vigente() != nil {
+	// La misma suite compartida: en un conjunto la autorización pudo capturarla la vista
+	// de otra sección (secciones.go), y la sesión es la misma.
+	if captured.suite == nil || s == nil || captured.suite.compartida != s.compartida || captured.Vigente() != nil {
 		return s.pendientesTrasSubir(ctx)
 	}
 	identity := captured.action.Identity

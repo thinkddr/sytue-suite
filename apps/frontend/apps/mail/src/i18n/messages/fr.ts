@@ -134,6 +134,7 @@ export const fr: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Délai d’annulation enregistré',
   'settings.readingSaved': 'Réglages de lecture enregistrés',
+  'settings.onThisDevice': 'Sur cet appareil',
   'settings.readingTitle': 'Lecture',
   'settings.autoAdvanceTitle': 'Après l’archivage ou la suppression',
   'settings.autoAdvanceDescription':
@@ -319,6 +320,15 @@ export const fr: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Aucun message dans {folder}',
   'list.emptyDescription':
     'Les messages que vous recevez apparaîtront ici. En attendant, écrivez le premier vous-même.',
+  'list.inboxEmptyTitle': 'Vous êtes à jour',
+  'list.inboxEmptyDescription':
+    'Il ne reste rien dans votre boîte de réception. Les nouveaux messages apparaîtront ici.',
+  'list.junkEmptyTitle': 'Aucun indésirable',
+  'list.junkEmptyDescription':
+    'Les messages qui ressemblent à du spam arrivent ici, loin de votre boîte de réception.',
+  'list.trashEmptyTitle': 'La corbeille est vide',
+  'list.trashEmptyDescription':
+    'Les messages que vous supprimez restent ici jusqu’à ce que vous vidiez la corbeille.',
   'list.selectConversation': 'Sélectionner la conversation : {subject}',
   'list.unreadPrefix': 'Non lu. ',
   'list.messagesInThread': {
@@ -450,6 +460,8 @@ export const fr: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Le {date}, {name} a écrit :',
   'reader.showQuoted': 'Afficher le texte cité',
   'reader.hideQuoted': 'Masquer le texte cité',
+  'reader.expandAll': 'Tout développer',
+  'reader.collapseAll': 'Tout réduire',
   'reader.unknownSender': 'Inconnu',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -524,6 +536,9 @@ export const fr: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Le message parle d’une pièce jointe, mais il n’y en a aucune. L’envoyer quand même ?',
   'compose.noAttachmentSend': 'Envoyer quand même',
+  'compose.noSubjectTitle': 'Envoyer sans objet',
+  'compose.noSubjectBody': 'Le message n’a pas d’objet. L’envoyer quand même ?',
+  'compose.noSubjectSend': 'Envoyer quand même',
   'compose.sendFailed': 'Impossible d’envoyer le message',
   'compose.sendForbidden':
     'Votre boîte ne peut pas envoyer depuis cette adresse. Vérifiez le champ De.',
@@ -534,7 +549,16 @@ export const fr: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Date et heure',
   'compose.scheduleFuture': 'Choisissez une date et une heure dans le futur',
   'compose.scheduled': 'Envoi programmé',
+  'compose.sendAfterMerge':
+    'L’organisation est en cours de fusion. L’envoi est demandé et le message partira une fois la fusion terminée. Cet appareil continuera d’essayer tant que votre messagerie est ouverte.',
+  'compose.scheduleAfterMerge':
+    'L’organisation est en cours de fusion. L’envoi est demandé pour cette heure et sera programmé une fois la fusion terminée. Cet appareil continuera d’essayer tant que votre messagerie est ouverte.',
   'compose.scheduleFailed': 'Impossible de programmer l’envoi',
+  'compose.sendUnconfirmed': 'L’envoi n’a pas pu être confirmé',
+  'compose.sendUnconfirmedBody':
+    'Le message est peut-être déjà parti. Si vous réessayez, il ne sera pas envoyé deux fois.',
+  'compose.scheduleUnconfirmedBody':
+    'L’envoi est peut-être déjà programmé. Si vous réessayez, il ne sera pas programmé deux fois.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Mise en forme du message',
@@ -644,6 +668,10 @@ export const fr: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ce dossier est vide.',
   'drive.loadMoreFailed': 'Impossible de charger d’autres fichiers.',
   'drive.footer': 'Choisissez un fichier pour le joindre en tant que lien vers Sytue Drive.',
+  'drive.footerVault': 'Choisissez un fichier à joindre. Il est déchiffré sur cet appareil.',
+  'drive.vaultSignIn': 'Reconnectez-vous à Sytue ID pour déverrouiller votre Drive chiffré.',
+  'drive.vaultPending':
+    'Votre Drive passe encore au chiffrement de bout en bout. Ouvrez-le dans Sytue Drive pour terminer.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Envois programmés',
@@ -659,6 +687,42 @@ export const fr: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Trop tard pour annuler : le message est déjà parti',
   'scheduled.timeUpdated': 'Heure mise à jour',
   'scheduled.rescheduleGone': 'Trop tard pour reprogrammer : le message est déjà parti',
+  'scheduled.skippedTitle': 'Ne partiront pas',
+  'scheduled.skippedTraspaso':
+    'Non envoyé : il a été annulé lors du passage de votre messagerie au coffre ou de son vidage. S’il est encore nécessaire, rédigez-le à nouveau.',
+  'scheduled.skippedDudoso':
+    'Il est peut-être parti. Vérifiez dans les messages envoyés avant de le rédiger à nouveau.',
+  'scheduled.skippedCancelando':
+    'Annulation en cours : il ne part pas d’ici, et il sera annulé dès que le serveur d’envoi répondra.',
+  'scheduled.skippedNoVale': 'Ne peut pas partir d’ici.',
+  'scheduled.skippedSalio':
+    'Il est parti avant de pouvoir être annulé. Inutile de le rédiger à nouveau.',
+  'scheduled.skippedDiscard': 'Retirer de la liste',
+  'scheduled.skippedDiscardError': 'Impossible de le retirer de la liste. Réessayez plus tard.',
+  'scheduled.skippedNotice': 'Des envois sont à vérifier dans Envois programmés.',
+  'scheduled.skippedView': 'Voir',
+  'scheduled.retainedTitle': 'Du serveur, non envoyés',
+  'scheduled.retainedBody':
+    'Ils étaient dans la file d’attente du serveur lors du passage de votre messagerie au coffre, et ils ne partent pas d’eux-mêmes.',
+  'scheduled.retainedSend': 'Envoyer',
+  'scheduled.retainedConfirmNow': 'Il partira maintenant.',
+  'scheduled.retainedConfirmAt': 'Il partira le {date}.',
+  'scheduled.retainedQueued': 'C’est fait : il partira à l’heure prévue.',
+  'scheduled.retainedAlready':
+    'Son envoi a déjà été demandé, d’ici ou depuis un autre appareil, et ne peut pas être demandé à nouveau.',
+  'scheduled.retainedError': 'Impossible de l’envoyer. Réessayez plus tard.',
+  'scheduled.retainedNoLlego':
+    'Il ne leur est pas parvenu, même s’il figure dans les messages envoyés, et il ne sera pas réessayé. S’il est encore nécessaire, rédigez-le à nouveau.',
+  'scheduled.retainedDudoso':
+    'On ne sait pas s’il leur est parvenu : sa présence dans les messages envoyés ne veut pas dire qu’il est parti. Au besoin, demandez-leur avant de le rédiger à nouveau.',
+  'scheduled.retainedDiscardStarted':
+    'Son envoi a déjà été demandé, il ne peut donc pas être retiré. S’il figure encore dans la liste ci-dessus, annulez-le là.',
+  'scheduled.retainedPending':
+    'Son envoi est demandé, mais n’a pas encore pu être confirmé. Cet appareil continuera d’essayer tant que votre messagerie est ouverte. Vous le verrez dans la liste ci-dessus, où vous pouvez l’annuler.',
+  'scheduled.retainedRemoved':
+    'Il a été retiré ou annulé sur un autre appareil et ne partira pas. S’il est encore nécessaire, écrivez-le à nouveau.',
+  'scheduled.retainedRemovedDraft':
+    'Il a été retiré ou annulé sur un autre appareil et ne partira pas. Il se trouve dans les Brouillons si vous en avez encore besoin.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Libellés',

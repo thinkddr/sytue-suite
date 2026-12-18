@@ -474,3 +474,35 @@ test('desde una caja (la celda activa con Mayús+F10), el panel cuelga de ella s
   expect(caja.top).toBe(300 + 24 + 6);
   expect(caja.left).toBe(100);
 });
+
+test('el disparador llena el desplegable solo cuando a este se le da un ancho', () => {
+  const capa = (cls?: string): string => {
+    const host = document.body.appendChild(document.createElement('div'));
+    render(
+      <Dropdown
+        label="Vista"
+        class={cls}
+        trigger={(props) => (
+          <button type="button" class="w-full" {...props}>
+            Vista
+          </button>
+        )}
+      >
+        <MenuItem onClick={() => {}}>Rejilla</MenuItem>
+      </Dropdown>,
+      host,
+    );
+    const clases = host.querySelector('button')?.parentElement?.className ?? '';
+    render(null, host);
+    host.remove();
+    return clases;
+  };
+  // Sin ancho pedido, la capa del disparador mide su contenido, como siempre: es el ancla
+  // del panel y no debe irse al canto de una columna que la estire.
+  expect(capa()).toBe('inline-flex min-w-0');
+  expect(capa('min-w-0 shrink')).toBe('inline-flex min-w-0');
+  // Con ancho, lo llena: el `w-full` del botón se resolvía contra una caja a la medida de
+  // su rótulo y no estiraba nada (el selector de vista de Bases).
+  expect(capa('min-w-0 flex-1 sm:max-w-72')).toBe('inline-flex min-w-0 grow');
+  expect(capa('w-56')).toBe('inline-flex min-w-0 grow');
+});

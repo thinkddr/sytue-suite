@@ -289,8 +289,8 @@ func (r *botonTituloRenderer) Layout(t fyne.Size) {
 	ui.Truncar(r.texto, r.b.Texto, e, peso, t.Width)
 	ui.ColocarTexto(r.texto, e, 0, (t.Height-e.Linea)/2)
 	// La raya a media altura de la x, del ancho de lo que se ve (como `tachar` del lateral).
-	base := (t.Height-e.Linea)/2 + (e.Linea-1.2*e.Tam)/2 + 0.95*e.Tam
-	r.raya.Move(fyne.NewPos(0, base-0.3*e.Tam))
+	base := (t.Height-e.Linea)/2 + ui.LineaBase(e, peso)
+	r.raya.Move(fyne.NewPos(0, base-ui.TachadoLetra*e.Tam))
 	r.raya.Resize(fyne.NewSize(min(ui.Medir(r.texto.Text, e, peso).Width, t.Width), tema.Borde))
 }
 

@@ -29,7 +29,7 @@ func TestElVacioV2EsElDeEmptyStateTsx(t *testing.T) {
 		{"? 'danger'", "el glifo de peligro por defecto del error"},
 		{"error && (compact || (!spot && !illustration))", "el error respeta la ilustración que se le pide, salvo en compacto"},
 		{"!compact && 'mb-2'", "el compacto no suma SeparacionExtra a la marca"},
-		{"mt-2 flex flex-wrap items-center justify-center gap-2", "las dos acciones con HuecoAccionesVacio, pasando de fila"},
+		{"mt-2 flex max-w-full flex-wrap items-center justify-center gap-2", "las dos acciones con HuecoAccionesVacio, pasando de fila y sin salirse de la columna"},
 	} {
 		if !strings.Contains(fuente, c.trozo) {
 			t.Errorf("EmptyState.tsx ya no dice %q (%s)", c.trozo, c.porque)

@@ -1182,6 +1182,14 @@ export function useDocument(
         case 'formato':
           toast.notify({ tone: 'warning', title: t('doc.msg.saveToDriveUnsupported') });
           return;
+        // La organización se está fusionando: la bóveda no admite escrituras hasta que
+        // acabe. No es un fallo del documento (sigue guardado en el servicio): se dice
+        // como la puerta de la bóveda, con su texto común y su tono (`avisoDeFusion` de
+        // `@sytue/shell/vault` pide el idioma, y aquí solo está la `t` del editor, que
+        // ya traduce las claves comunes).
+        case 'fusion':
+          toast.notify({ tone: 'info', title: t('vault.releaseMerging') });
+          return;
         default:
           toast.notify({
             tone: 'warning',

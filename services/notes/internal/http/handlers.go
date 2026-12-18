@@ -132,7 +132,19 @@ func (h *Handlers) CreateNotebook(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, traducir(err))
 		return
 	}
+	avisarALaOrganizacion(r, nb)
 	httpx.JSON(w, r, http.StatusCreated, nb)
+}
+
+// avisarALaOrganizacion suma a toda la organización a la señal de cambios cuando el
+// cuaderno, tal como queda, es de la organización: aparece en sus widgets. quienesVen
+// mira el cuaderno ANTES de escribir, así que un cuaderno nuevo, o uno que acaba de
+// pasar a la organización, no estaba en su lista. Dejar de serlo ya lo cubre quienesVen,
+// que lo vio cuando aún lo era.
+func avisarALaOrganizacion(r *http.Request, nb domain.Notebook) {
+	if nb.Visibility == domain.VisOrganization {
+		hubnotify.AvisarTambien(r.Context(), hubnotify.ATodaLaOrganizacion)
+	}
 }
 
 // GetNotebook devuelve un cuaderno.
@@ -174,6 +186,7 @@ func (h *Handlers) UpdateNotebook(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, traducir(err))
 		return
 	}
+	avisarALaOrganizacion(r, nb)
 	httpx.JSON(w, r, http.StatusOK, nb)
 }
 

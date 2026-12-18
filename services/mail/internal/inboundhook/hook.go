@@ -53,6 +53,12 @@ const (
 	CabeceraPara = "X-Sytue-Rcpt-To" // repetible, o separada por comas
 )
 
+// CabeceraAplazado va en la RESPUESTA, una por destinatario aplazado, con el 503
+// de una entrega aplazada: dice a quién hay que esperar. Es lo que en SMTP dice el
+// 450 de cada RCPT, y lo que permite al reenviador hacer lo mismo que un MTA:
+// volver a mandarlo ya a los demás y reintentar solo a esos (ver recibir).
+const CabeceraAplazado = "X-Sytue-Rcpt-Deferred"
+
 // Procesador es lo único que este paquete usa de `delivery.Inbound`. Se declara
 // como interfaz para poder doblarlo en las pruebas —el tipo concreto arrastra
 // PostgreSQL y S3— y de paso deja escrito, en dos líneas, todo lo que el webhook
@@ -143,21 +149,46 @@ func (h *handler) recibir(w http.ResponseWriter, r *http.Request) {
 		}
 		locales = append(locales, rcpt)
 	}
-	if len(locales) == 0 && len(aplazados) > 0 {
-		// Todos los de aquí esperan a pasar su correo a la bóveda: lo mismo que el
-		// 450 del MX. El reenviador reintenta y, si no se resuelve, se rinde.
+	if len(aplazados) > 0 {
+		// Alguno espera a pasar su correo a la bóveda. El MX lo resuelve en RCPT:
+		// 450 a ese destinatario y el mensaje a los demás, y el remitente reintenta
+		// solo a ese. Una respuesta HTTP es una para todo el mensaje, así que no se
+		// entrega a nadie: 503 con Retry-After y, en CabeceraAplazado, a quién hay
+		// que esperar. Un reenviador que la lee lo vuelve a mandar ya sin esos (los
+		// demás lo reciben ahora) y reintenta solo a esos: lo mismo que el MX.
+		//
+		// Uno que no la lee —hoy ninguno: la cabecera es nuestra y en el repo no hay
+		// adaptador— reintenta el mensaje entero, y los demás esperan con él. Nadie
+		// lo recibe dos veces, pero esperar puede ser no recibirlo: si la persona
+		// aplazada no pasa a la bóveda antes de que el reenviador se rinda (unos
+		// días), no le llega a nadie y quien escribió recibe el rebote del mensaje
+		// entero. Y con `sin_respuesta` (Rooms no contesta) se aplaza a todo el que
+		// tenga un plan de Matrix, así que mientras dure la caída no entra ningún
+		// mensaje que lleve a uno de ellos, aunque vaya también a otros. El MX no
+		// tiene ninguno de los dos problemas: aplaza destinatario a destinatario.
+		// Esperar a todos en vez de perder o duplicar a alguno es una elección, no
+		// una necesidad, y la tiene que confirmar el dueño (el webhook está apagado
+		// en producción).
+		//
+		// Lo que se descartó, y por qué. Entregar a los demás y contestar 503 se lo
+		// duplicaría a ellos en cada reintento, cada pocos minutos durante días.
+		// Contestar 2xx sin entregar al aplazado lo perdería sin aviso, y la campana
+		// le dice a esa persona que su correo la espera. Y entregárselo con los demás,
+		// como se hacía, no sirve: con `sin_plan` la admisión no tiene con qué cifrar,
+		// Deliver falla a mitad del lote y el reenviador reintenta todo (los de
+		// delante lo reciben otra vez, los de detrás nunca); con `retirada` o
+		// `traspaso` se cifra para un plan de Matrix que ya nadie reclama.
+		for _, a := range aplazados {
+			w.Header().Add(CabeceraAplazado, a)
+		}
+		if len(locales) > 0 && h.logger != nil {
+			h.logger.Info("webhook de entrada: mensaje aplazado por un destinatario que espera a la bóveda",
+				"aplazados", len(aplazados), "otros", len(locales))
+		}
 		w.Header().Set("Retry-After", reintentoAplazado)
 		http.Error(w, "entrega aplazada", http.StatusServiceUnavailable)
 		return
 	}
-	// Con otros destinatarios que sí reciben, una sola respuesta HTTP no puede
-	// aplazar a uno y entregar a los demás: aplazar a todos se lo retrasaría a
-	// ellos, y entregar y pedir el reintento se lo duplicaría. El aplazado entra
-	// entonces como antes (cifrado para su plan vigente), y queda en el registro.
-	if len(aplazados) > 0 && h.logger != nil {
-		h.logger.Warn("webhook de entrada: destinatario aplazado entregado con los demás", "aplazados", len(aplazados))
-	}
-	locales = append(locales, aplazados...)
 	if len(locales) == 0 {
 		// 200 y no error: el destinatario no existe aquí, y eso es una respuesta
 		// definitiva. Devolver 5xx haría que el reenviador lo intentara durante

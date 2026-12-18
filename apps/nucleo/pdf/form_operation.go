@@ -63,7 +63,7 @@ func UploadedDocumentName(name string) string {
 	return name
 }
 
-// ApplyFormOperation is the single dispatcher for the existing seven form
+// ApplyFormOperation is the single dispatcher for the existing eight form
 // operations. It calls the maintained PDF editor and XFDF codec directly.
 func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationResult, error) {
 	if doc == nil {
@@ -75,7 +75,7 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 	}
 	switch operation {
 	case "", "leer":
-		return formJSONResult(map[string]any{"campos": doc.CamposDelFormulario()})
+		return formJSONResult(map[string]any{"campos": doc.CamposDelFormulario(), "xfa": doc.FormularioXFA()})
 	case "detectar":
 		page, err := ParseOptionalInteger(input.Fields["pagina"], 1, doc.NumPaginas())
 		if err != nil {
@@ -87,6 +87,10 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		}
 		return formJSONResult(map[string]any{"propuestas": proposals})
 	case "exportar-datos":
+		if input.Fields["formato"] == "fdf" {
+			data, err := doc.ExportarFDF(UploadedDocumentName(input.Filename))
+			return FormOperationResult{Data: data, ContentType: "application/vnd.fdf"}, err
+		}
 		data, err := doc.ExportarXFDF(UploadedDocumentName(input.Filename))
 		return FormOperationResult{Data: data, ContentType: "application/vnd.adobe.xfdf"}, err
 	case "crear":
@@ -108,8 +112,19 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		return formPDFResult(data), err
 	case "importar-datos":
 		return importFormOperation(doc, input)
+	case "restablecer":
+		// Sin «restablecer» son todos los campos, como el menú de Acrobat; con él,
+		// lo que diga la acción ResetForm de un botón.
+		var reset Restablecimiento
+		if strings.TrimSpace(input.Fields["restablecer"]) != "" {
+			if err := DecodeOperationJSON(input.Fields["restablecer"], "restablecer", &reset); err != nil {
+				return FormOperationResult{}, err
+			}
+		}
+		data, err := RestablecerFormularioPDF(doc, reset)
+		return formPDFResult(data), err
 	default:
-		return FormOperationResult{}, inputError(fmt.Sprintf("%q is not a valid operation. Use leer, detectar, crear, rellenar, aplanar, exportar-datos or importar-datos.", operation))
+		return FormOperationResult{}, inputError(fmt.Sprintf("%q is not a valid operation. Use leer, detectar, crear, rellenar, aplanar, restablecer, exportar-datos or importar-datos.", operation))
 	}
 }
 
@@ -129,7 +144,11 @@ func importFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRe
 	if len(input.Data) > MaxOperationFileBytes {
 		return FormOperationResult{}, inputError(`The "datos" file is too large.`)
 	}
-	values, err := ImportarXFDF(input.Data)
+	importar := ImportarXFDF
+	if EsFDF(input.Data) {
+		importar = ImportarFDF
+	}
+	values, err := importar(input.Data)
 	if err != nil {
 		return FormOperationResult{}, err
 	}

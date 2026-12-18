@@ -13,7 +13,7 @@ import (
 
 // Uses the SAME actual SDK, isolated recovery vault and original operation
 // lease. A historical owner-only proof is valid metadata, never a live binding.
-func exerciseNativeOwnerOnlyBootstrapCaptureDenial(t testing.TB, ctx context.Context, c *Client, current resource.VerifiedSession, signed resource.SignedBootstrapPlan, roster resource.VerifiedRoster, source resource.OriginalBootstrapSource, vault *Client, lease offline.WorkLease, journal *offline.Store) {
+func exerciseNativeOwnerOnlyBootstrapCaptureDenial(ctx context.Context, t testing.TB, c *Client, current resource.VerifiedSession, signed resource.SignedBootstrapPlan, roster resource.VerifiedRoster, source resource.OriginalBootstrapSource, vault *Client, lease offline.WorkLease, journal *offline.Store) {
 	t.Helper()
 	ownerOnly, err := resource.VerifyBootstrapPlan(ctx, signed, roster, current, source)
 	if err != nil {

@@ -394,7 +394,7 @@ func (f *Fototeca) Recolocar(ctx context.Context, candidatas []string) (int, err
 		if err != nil || !info.Mode().IsRegular() || enUso[c] || len(porTamano[info.Size()]) == 0 {
 			continue
 		}
-		_, suma, _, err := photos.HuellaDeFichero(ctx, c)
+		_, suma, _, err := photos.HuellaDeFichero(ctx, c, photos.HuellaLeida{})
 		if err != nil {
 			continue
 		}
@@ -424,8 +424,9 @@ func (f *Fototeca) Recolocar(ctx context.Context, candidatas []string) (int, err
 // Purgar borra para siempre una foto de la papelera, o la papelera entera con id vacío,
 // y devuelve cuántas se han ido. Se va de la galería, de sus álbumes y de las repetidas,
 // y sus ficheros (el original copiado y las derivadas) del disco en el acto si nadie más
-// los cita; el de una enlazada no se toca. Queda su huella, para que lo borrado no se
-// vuelva a importar. Vaciar la papelera barre además lo que un corte dejó sin citar.
+// los cita; el de una enlazada no se toca. De su fila queda la lápida (lapidas.go): su
+// id y su huella, para que lo borrado no se vuelva a importar; lo demás se sobrescribe.
+// Vaciar la papelera barre además lo que un corte dejó sin citar.
 func (f *Fototeca) Purgar(ctx context.Context, id string) (int, error) {
 	hechas := 0
 	err := f.tx(ctx, func(tx *sql.Tx) error {
@@ -449,7 +450,10 @@ func (f *Fototeca) Purgar(ctx context.Context, id string) (int, error) {
 			if err := f.soltarFicheros(ctx, tx, x); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE fotos SET purgada = ?, editada = ? WHERE id = ?`, ahora, ahora, x.fila.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE fotos SET purgada = ? WHERE id = ?`, ahora, x.fila.ID); err != nil {
+				return err
+			}
+			if err := enterrarFoto(ctx, tx, x.fila.ID); err != nil {
 				return err
 			}
 			hechas++

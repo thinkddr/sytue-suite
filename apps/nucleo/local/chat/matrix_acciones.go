@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -299,6 +301,111 @@ func (m *Matrix) Unirse(ctx context.Context, canal string) (api.RoomsChannel, er
 	return m.canalDe(m.salaNueva(cmp.Or(r.ID, canal), "", "", "public")), nil
 }
 
+// ----- Cerrar una sala pública -----
+
+// poderesMx es lo que se usa de m.room.power_levels: el nivel de cada cual y el que
+// pide cada evento de estado, con los valores por defecto del estándar.
+type poderesMx struct {
+	Usuarios        map[string]int `json:"users"`
+	UsuariosDefecto int            `json:"users_default"`
+	Eventos         map[string]int `json:"events"`
+	EstadoDefecto   *int           `json:"state_default"`
+}
+
+func (p *poderesMx) nivel(mxid string) int {
+	if n, ok := p.Usuarios[mxid]; ok {
+		return n
+	}
+	return p.UsuariosDefecto
+}
+
+// pide es el nivel que hace falta para mandar ese evento de estado: el suyo, o
+// state_default, que si falta es 50.
+func (p *poderesMx) pide(evento string) int {
+	if n, ok := p.Eventos[evento]; ok {
+		return n
+	}
+	if p.EstadoDefecto != nil {
+		return *p.EstadoDefecto
+	}
+	return 50
+}
+
+// puedeCerrar dice si yo puede cambiar quién entra (m.room.join_rules) y, si cualquiera
+// lee la sala sin entrar, quién lee su historia: las dos cosas que hacen falta para
+// que «privada» sea verdad. Sin power_levels conocido, solo quien la creó, que es
+// quien manda en una sala sin ese evento.
+func (s *salaMx) puedeCerrar(yo string) bool {
+	if s.poderes == nil {
+		return s.creador != "" && s.creador == yo
+	}
+	n := s.poderes.nivel(yo)
+	if n < s.poderes.pide("m.room.join_rules") {
+		return false
+	}
+	return s.historia != "world_readable" || n >= s.poderes.pide("m.room.history_visibility")
+}
+
+// PuedeHacerPrivado dice si se ofrece cerrar la sala: pública, no un directo, y quien
+// mira tiene el nivel que piden los cambios. El servidor decide de verdad; esto es
+// para no enseñar un botón que contestaría M_FORBIDDEN.
+func (m *Matrix) PuedeHacerPrivado(canal string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.salas[canal]
+	return s != nil && !m.directos[canal] && s.reglas == "public" && s.puedeCerrar(m.Usuario)
+}
+
+// HacerPrivado cierra una sala pública, que es lo que Sytue Rooms llama pasar un canal
+// a privado: la entrada pasa a ser por invitación y la sala sale del directorio del
+// servidor. Quien ya está sigue dentro; quien no, ya no la encuentra ni puede entrar.
+// Si cualquiera podía leerla sin entrar (world_readable), la historia pasa a ser solo
+// de los miembros («shared»), y eso va PRIMERO: si lo segundo falla, la sala se queda
+// abierta pero no a la vista, en vez de cerrada y aún legible por cualquiera.
+//
+// Quitarla del directorio no hace fallar lo anterior: algunos servidores solo dejan a
+// sus administradores tocarlo, y con la entrada por invitación ya nadie puede unirse
+// aunque la vea listada. Sobre una sala que ya no era pública contesta sin hacer nada.
+func (m *Matrix) HacerPrivado(ctx context.Context, canal string) (api.RoomsChannel, error) {
+	if err := m.asegurar(ctx); err != nil {
+		return api.RoomsChannel{}, err
+	}
+	m.mu.Lock()
+	s, err := m.sala(canal)
+	if err != nil || m.directos[canal] {
+		m.mu.Unlock()
+		return api.RoomsChannel{}, cmp.Or(err, ErrNoDisponible)
+	}
+	if s.reglas != "public" {
+		defer m.mu.Unlock()
+		return m.canalDe(s), nil
+	}
+	abierta := s.historia == "world_readable"
+	m.mu.Unlock()
+
+	estado := ruta("/_matrix/client/v3/rooms/", canal, "/state/")
+	if abierta {
+		if err := m.pedir(ctx, http.MethodPut, estado+"m.room.history_visibility", nil,
+			map[string]string{"history_visibility": "shared"}, nil); err != nil {
+			return api.RoomsChannel{}, err
+		}
+	}
+	if err := m.pedir(ctx, http.MethodPut, estado+"m.room.join_rules", nil,
+		map[string]string{"join_rule": "invite"}, nil); err != nil {
+		return api.RoomsChannel{}, err
+	}
+	_ = m.pedir(ctx, http.MethodPut, ruta("/_matrix/client/v3/directory/list/room/", canal), nil,
+		map[string]string{"visibility": "private"}, nil)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.reglas = "invite"
+	if abierta {
+		s.historia = "shared"
+	}
+	return m.canalDe(s), nil
+}
+
 // ----- Adjuntos -----
 
 // crudo hace una petición sin JSON (subir o bajar medios). El que llama cierra el
@@ -449,22 +556,171 @@ func (m *Matrix) Bajar(ctx context.Context, _, fichero string, miniatura bool) (
 	return resp.Body, nil
 }
 
-// MisHilos son las raíces con respuestas de las salas cargadas.
-func (m *Matrix) MisHilos(context.Context) ([]api.RoomsThreadSummary, error) {
+// Lo que «Hilos» pide al servidor: a las maxSalasHilos salas de actividad más reciente,
+// hasta hilosPorSala hilos de cada una, con pedidosHilos peticiones a la vez. Una cuenta
+// con cientos de salas no hace cientos de peticiones cada vez que se abre el panel, y la
+// sala que lleva tiempo callada rara vez tiene un hilo vivo.
+const (
+	maxSalasHilos = 25
+	hilosPorSala  = 20
+	pedidosHilos  = 4
+)
+
+// MisHilos son las raíces con respuestas de las salas cargadas y, de las salas de más
+// actividad, las de los hilos en los que quien mira escribió aunque sean de antes de lo
+// cargado: esas las sabe el servidor (GET /threads con include=participated, Matrix 1.4)
+// y sin preguntarle «Hilos» solo veía lo ya cargado. Un servidor que no lo tiene, o una
+// sala que falla, deja las cargadas: el panel no se queda vacío por eso.
+func (m *Matrix) MisHilos(ctx context.Context) ([]api.RoomsThreadSummary, error) {
+	if err := m.asegurar(ctx); err != nil {
+		cargados, _ := m.hilosCargados()
+		return cargados, err
+	}
+	cargados, salas := m.hilosCargados()
+	var (
+		mu    sync.Mutex
+		wg    sync.WaitGroup
+		turno = make(chan struct{}, pedidosHilos)
+		del   = map[string][]raizMx{}
+	)
+	for _, sala := range salas {
+		wg.Go(func() {
+			turno <- struct{}{}
+			defer func() { <-turno }()
+			rs, err := m.hilosDeSala(ctx, sala)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			del[sala] = rs
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for sala, rs := range del {
+		s := m.salas[sala]
+		if s == nil {
+			continue // se salió mientras se preguntaba
+		}
+		for _, r := range rs {
+			if h, ok := m.hiloDe(s, r); ok {
+				cargados = unirHilo(cargados, h)
+			}
+		}
+	}
+	return cargados, nil
+}
+
+// hilosCargados son las raíces con respuestas de la caché y las salas a las que
+// preguntar, de la de actividad más reciente a la más vieja.
+func (m *Matrix) hilosCargados() ([]api.RoomsThreadSummary, []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []api.RoomsThreadSummary
+	type salaYHora struct {
+		id     string
+		ultima time.Time
+	}
+	salas := make([]salaYHora, 0, len(m.salas))
 	for _, s := range m.salas {
+		sh := salaYHora{id: s.id}
 		for _, e := range s.eventos {
+			if e.CreatedAt.After(sh.ultima) {
+				sh.ultima = e.CreatedAt
+			}
 			if e.ParentID != nil || e.ReplyCount == 0 {
 				continue
 			}
+			e.ThreadParticipants = slices.Clone(e.ThreadParticipants)
 			h := api.RoomsThreadSummary{Root: e, LastActivity: e.CreatedAt}
 			if e.LastReplyAt != nil {
 				h.LastActivity = *e.LastReplyAt
 			}
 			out = append(out, h)
 		}
+		salas = append(salas, sh)
 	}
-	return out, nil
+	slices.SortFunc(salas, func(a, b salaYHora) int { return cmp.Or(b.ultima.Compare(a.ultima), strings.Compare(a.id, b.id)) })
+	ids := make([]string, 0, min(len(salas), maxSalasHilos))
+	for _, s := range salas[:min(len(salas), maxSalasHilos)] {
+		ids = append(ids, s.id)
+	}
+	return out, ids
+}
+
+// hilosDeSala pide al servidor los hilos de una sala en los que quien mira escribió.
+func (m *Matrix) hilosDeSala(ctx context.Context, sala string) ([]raizMx, error) {
+	var r struct {
+		Raices []raizMx `json:"chunk"`
+	}
+	q := url.Values{"include": {"participated"}, "limit": {strconv.Itoa(hilosPorSala)}}
+	err := m.pedir(ctx, http.MethodGet, ruta("/_matrix/client/v1/rooms/", sala, "/threads"), q, nil, &r)
+	return r.Raices, err
+}
+
+// hiloDe es el resumen de un hilo que da el servidor, como los de la caché: la raíz con
+// cuántas respuestas tiene, cuándo fue la última, quién la escribió y, si escribió en
+// él, quien mira. Lo que no es un mensaje, o no es raíz de nada, no cuenta. Con m.mu
+// cogido.
+func (m *Matrix) hiloDe(s *salaMx, r raizMx) (api.RoomsThreadSummary, bool) {
+	hilo := r.Sin.Relaciones.Hilo
+	if hilo == nil || hilo.Cuenta <= 0 || r.ID == "" {
+		return api.RoomsThreadSummary{}, false
+	}
+	cuando := time.UnixMilli(r.Hora)
+	var raiz api.RoomsMessage
+	switch r.Tipo {
+	case "m.room.encrypted":
+		raiz = api.RoomsMessage{ID: r.ID, ChannelID: s.id, AuthorSub: m.autor(r.Remite), AuthorName: s.nombreDe(r.Remite), Body: TextoCifrado, CreatedAt: cuando, Type: "notice"}
+	case "m.room.message":
+		var c contenidoMx
+		if json.Unmarshal(r.Contenid, &c) != nil {
+			return api.RoomsThreadSummary{}, false
+		}
+		raiz = m.mensajeDe(s, r.eventoMx, c, cuando)
+	default:
+		return api.RoomsThreadSummary{}, false
+	}
+	raiz.ReplyCount = hilo.Cuenta
+	h := api.RoomsThreadSummary{Root: raiz, LastActivity: cuando}
+	if hilo.Ultimo.Hora > 0 {
+		ultima := time.UnixMilli(hilo.Ultimo.Hora)
+		h.Root.LastReplyAt, h.LastActivity = &ultima, ultima
+	}
+	if hilo.Ultimo.Remite != "" {
+		h.Root.ThreadParticipants = append(h.Root.ThreadParticipants, api.RoomsThreadParticipant{Sub: m.autor(hilo.Ultimo.Remite), Name: s.nombreDe(hilo.Ultimo.Remite)})
+	}
+	if hilo.Participo && !participa(h.Root.ThreadParticipants, Yo) {
+		h.Root.ThreadParticipants = append(h.Root.ThreadParticipants, api.RoomsThreadParticipant{Sub: Yo})
+	}
+	return h, true
+}
+
+// unirHilo añade h a hs o, si ya está su raíz, junta los dos: el servidor cuenta todas
+// las respuestas, y lo cargado puede traer una más reciente que su respuesta.
+func unirHilo(hs []api.RoomsThreadSummary, h api.RoomsThreadSummary) []api.RoomsThreadSummary {
+	i := slices.IndexFunc(hs, func(x api.RoomsThreadSummary) bool { return x.Root.ID == h.Root.ID })
+	if i < 0 {
+		return append(hs, h)
+	}
+	c := &hs[i]
+	c.Root.ReplyCount = max(c.Root.ReplyCount, h.Root.ReplyCount)
+	if h.LastActivity.After(c.LastActivity) {
+		c.LastActivity, c.Root.LastReplyAt = h.LastActivity, h.Root.LastReplyAt
+	}
+	for _, p := range h.Root.ThreadParticipants {
+		if !participa(c.Root.ThreadParticipants, p.Sub) {
+			c.Root.ThreadParticipants = append(c.Root.ThreadParticipants, p)
+		}
+	}
+	return hs
+}
+
+func participa(ps []api.RoomsThreadParticipant, sub string) bool {
+	return slices.ContainsFunc(ps, func(p api.RoomsThreadParticipant) bool { return p.Sub == sub })
 }

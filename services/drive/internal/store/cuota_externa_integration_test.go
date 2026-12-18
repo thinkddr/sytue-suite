@@ -53,7 +53,7 @@ func TestCuotaSumaLoDeclaradoPorOtrasApps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	seedFile(t, ctx, st, root.ID, "a.txt", 200)
+	seedFile(ctx, t, st, root.ID, "a.txt", 200)
 	q, _ = st.GetQuota(ctx)
 	if q.UsedBytes != 500 || q.DriveBytes() != 200 || q.ExternalBytes() != 300 {
 		t.Fatalf("Drive 200 + Cast 300: %+v", q)
@@ -76,7 +76,7 @@ func TestCuotaSumaLoDeclaradoPorOtrasApps(t *testing.T) {
 	if !errors.Is(err, domain.ErrQuotaExceeded) {
 		t.Fatalf("800 con 700 libres (contando Cast) => %v, quiero ErrQuotaExceeded", err)
 	}
-	seedFile(t, ctx, st, root.ID, "justo.bin", 700)
+	seedFile(ctx, t, st, root.ID, "justo.bin", 700)
 
 	// Los otros caminos que devuelven la cuota componen el mismo total.
 	if q, err = st.SetQuotaLimit(ctx, 5000); err != nil || q.LimitBytes != 5000 || q.UsedBytes != 1000 {

@@ -132,3 +132,54 @@ func TestComponerHojaDeSuiteQuitaElInterroganteDeLaApp(t *testing.T) {
 		t.Errorf("la hoja compuesta es %+v", hoja)
 	}
 }
+
+// TestRanuraDeRunasDejaElInterroganteALaSuite: la app que se queda la ranura de runas
+// DESPUÉS de montar la barra (lo normal: cuando ya hay sesión) con `RanuraDeRunas` sigue
+// recibiendo sus teclas, y «?» abre la hoja de la suite donde ella no abre la suya; si
+// la abre, no se pone otra encima. Con `f` nil (la bóveda cerrada), la de la suite.
+//
+// VISTO EN ROJO (2026-12-06): con `c.SetOnTypedRune(f)` en su lugar, «?» no abre
+// ninguna hoja («“?” con la ranura de la app abre 0 hojas»).
+func TestRanuraDeRunasDejaElInterroganteALaSuite(t *testing.T) {
+	_, c := ventanaConBarra(t, nil)
+	var propias []rune
+	propia := false
+	fyne.DoAndWait(func() {
+		RanuraDeRunas(c, func(r rune) {
+			propias = append(propias, r)
+			if r == '?' && propia {
+				MostrarHojaAtajos(c, "Mía", "Cerrar", nil)
+			}
+		})
+	})
+	cerrarHojas := func() {
+		fyne.DoAndWait(func() {
+			for _, d := range hojasAbiertas(c) {
+				d.Cerrar()
+			}
+		})
+	}
+	teclear(c, 'j')
+	teclear(c, '?')
+	if string(propias) != "j?" {
+		t.Errorf("la app recibe %q, no «j?»", string(propias))
+	}
+	hojas := hojasAbiertas(c)
+	if len(hojas) != 1 || hojas[0].Titulo != textoComun("shell.shortcuts.title") {
+		t.Fatalf("“?” con la ranura de la app abre %d hojas", len(hojas))
+	}
+	cerrarHojas()
+
+	propia = true
+	teclear(c, '?')
+	if hojas := hojasAbiertas(c); len(hojas) != 1 || hojas[0].Titulo != "Mía" {
+		t.Fatalf("con la hoja de la app abierta hay %d hojas", len(hojas))
+	}
+	cerrarHojas()
+
+	fyne.DoAndWait(func() { RanuraDeRunas(c, nil) })
+	teclear(c, '?')
+	if n := len(hojasAbiertas(c)); n != 1 {
+		t.Fatalf("sin ranura de la app «?» abre %d hojas", n)
+	}
+}

@@ -17,9 +17,9 @@ import (
 // TestEtiquetaMideLoQueTag: las cifras son las de Tag.tsx con el rem de 16, escritas a
 // mano. Sin texto, para que no dependan de la fuente:
 //
-//   - sin aspa: 1 + 10 (`px-2.5`) + 10 + 1 = 22 de ancho; 18 (línea de `text-sm`) + 2×2
+//   - sin aspa: 1 + 8 (`px-2`) + 8 + 1 = 18 de ancho; 18 (línea de `text-sm`) + 2×2
 //     (`py-0.5`) + 2×1 (borde) = 24 de alto.
-//   - con aspa: 1 + 10 + 4 (`gap-1`) + 24 (`IconButton sm`) + 4 (`pe-1`) + 1 = 44, y el
+//   - con aspa: 1 + 8 + 4 (`gap-1`) + 24 (`IconButton sm`) + 4 (`pe-1`) + 1 = 42, y el
 //     MISMO alto: el `-my-1` deja la diana en 24 − 8 = 16, menos que la línea.
 //   - con punto: 8 (`h-2 w-2`) + 4 (`gap-1`) más.
 //   - densa: línea de `text-xs` (16) y `gap-1.5` (6).
@@ -27,24 +27,24 @@ func TestEtiquetaMideLoQueTag(t *testing.T) {
 	defer TactilDePrueba(false)()
 
 	m := MedidaEtiqueta("", false, false, false, 0)
-	exacto(t, "ancho sin aspa", m.Width, 22)
+	exacto(t, "ancho sin aspa", m.Width, 18)
 	exacto(t, "alto sin aspa", m.Height, 24)
 
 	m = MedidaEtiqueta("", false, true, false, 0)
-	exacto(t, "ancho con aspa", m.Width, 44)
+	exacto(t, "ancho con aspa", m.Width, 42)
 	exacto(t, "alto con aspa (el chip no crece por el aspa)", m.Height, 24)
 
 	m = MedidaEtiqueta("", true, true, false, 0)
-	exacto(t, "ancho con punto y aspa", m.Width, 56)
+	exacto(t, "ancho con punto y aspa", m.Width, 54)
 
 	m = MedidaEtiqueta("", true, true, true, 0)
-	exacto(t, "ancho densa con punto y aspa", m.Width, 1+10+8+6+6+24+4+1)
+	exacto(t, "ancho densa con punto y aspa", m.Width, 1+8+8+6+6+24+4+1)
 	exacto(t, "alto densa", m.Height, 16+4+2)
 
 	// El texto se trunca en el `max-w-48` (192): un nombre larguísimo no estira el chip.
 	largo := strings.Repeat("Proveedores del proyecto ", 8)
 	m = MedidaEtiqueta(largo, false, false, false, 0)
-	exacto(t, "ancho con el texto en su tope", m.Width, 1+10+192+10+1)
+	exacto(t, "ancho con el texto en su tope", m.Width, 1+8+192+8+1)
 }
 
 // TestEtiquetaElAspaTieneDianaDe24Y44: la diana del aspa es la de WCAG 2.5.8 con ratón
@@ -115,8 +115,8 @@ func TestEtiquetaElAspaQuitaYSeNombra(t *testing.T) {
 func TestEtiquetaSigueLasClasesDeTag(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/ui/src/components/Tag.tsx")
 	for _, clase := range []string{
-		"rounded-pill inline-flex max-w-full items-center border py-0.5",
-		"'ps-2.5 pe-1' : 'px-2.5'",
+		"border-border-subtle bg-bg-subtle inline-flex max-w-full items-center rounded-sm border py-0.5",
+		"'ps-2 pe-1' : 'px-2'",
 		"sm: 'gap-1 text-sm'",
 		"xs: 'gap-1.5 text-xs'",
 		"maxWidth = 'max-w-48'",

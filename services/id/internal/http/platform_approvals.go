@@ -16,6 +16,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -165,6 +166,19 @@ func (s *Server) handlePlatformApprove(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
+	// D2: una fusión se vuelve a comprobar ANTES de gastar la firma. Entre pedirla y
+	// firmarla pasa hasta un día, y si ahora no se puede —o una base no ha
+	// contestado— la solicitud sigue pendiente: quien firma lo intenta otra vez
+	// cuando se pueda. Comprobarla después de cerrar la solicitud consumía la segunda
+	// firma por un fallo pasajero, y había que volver a pedirla entera.
+	// Una solicitud ilegible no se comprueba: ejecutarAprobada la deja escrita como tal.
+	var fusion payloadMerge
+	if a.Action == "org.merge" && json.Unmarshal(a.Payload, &fusion) == nil {
+		if err := s.fusionAprobable(r.Context(), fusion); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+	}
 	// Cerrar ANTES de ejecutar, y de forma atómica: si dos personas aprueban a la
 	// vez, la segunda encuentra cero filas y no vuelve a fusionar.
 	tomada, err := s.store.DecidePlatformApproval(r.Context(), nil, a.ID, "executed", actor, "", time.Now())
@@ -236,37 +250,30 @@ func (s *Server) solicitudDecidible(w http.ResponseWriter, r *http.Request) (sto
 // para algo que no se hizo.
 func (s *Server) ejecutarAprobada(w http.ResponseWriter, r *http.Request, a store.PlatformApproval) {
 	switch a.Action {
-	case "org.suspend":
+	case "org.suspend", "org.delete":
+		// Eliminar tiene el mismo cuerpo que suspender y a propósito: es poner el
+		// estado `deleted`, no borrar filas (el porqué está en
+		// handlePlatformSetOrgStatus). Se revalida contra el estado de AHORA como el
+		// resto: entre la petición y la firma la organización pudo fusionarse o
+		// dejar de existir.
+		st := domain.StatusSuspended
+		if a.Action == "org.delete" {
+			st = domain.StatusDeleted
+		}
 		var p payloadSuspend
 		if err := json.Unmarshal(a.Payload, &p); err != nil {
 			s.fallaAprobada(r, a, "solicitud ilegible")
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
 		}
-		org, err := s.aplicarEstadoOrg(r, p.OrgID, domain.StatusSuspended, p.Reason)
-		if err != nil {
-			s.fallaAprobada(r, a, err.Error())
-			httpx.Fail(w, r, mapDomainErr(err))
+		org, err := s.aplicarEstadoOrg(r, p.OrgID, st, p.Reason)
+		if errors.Is(err, store.ErrRoomsNoContesta) {
+			httpx.Fail(w, r, s.reabrirSinRooms(r, a, err))
 			return
 		}
-		httpx.JSON(w, r, http.StatusOK, map[string]any{
-			"id": org.ID, "slug": org.Slug, "status": string(org.Status),
-		})
-	case "org.delete":
-		// Mismo cuerpo que `org.suspend` y a propósito: eliminar es poner el estado
-		// `deleted`, no borrar filas (el porqué está en handlePlatformSetOrgStatus).
-		// Se revalida contra el estado de AHORA como el resto: entre la petición y
-		// la firma la organización pudo fusionarse o dejar de existir.
-		var p payloadSuspend
-		if err := json.Unmarshal(a.Payload, &p); err != nil {
-			s.fallaAprobada(r, a, "solicitud ilegible")
-			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
-			return
-		}
-		org, err := s.aplicarEstadoOrg(r, p.OrgID, domain.StatusDeleted, p.Reason)
 		if err != nil {
 			s.fallaAprobada(r, a, err.Error())
-			httpx.Fail(w, r, mapDomainErr(err))
+			httpx.Fail(w, r, errorDeEstadoOrg(err))
 			return
 		}
 		httpx.JSON(w, r, http.StatusOK, map[string]any{
@@ -279,6 +286,9 @@ func (s *Server) ejecutarAprobada(w http.ResponseWriter, r *http.Request, a stor
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
 		}
+		// Comprobada en handlePlatformApprove antes de gastar la firma; repetirlo
+		// aquí abriría otra vez las dieciséis bases. Lo que cambie desde entonces lo
+		// para el preflight de la admisión, que el runner corre antes de mover.
 		m, err := s.arrancarFusion(r, p.SourceOrgID, p.TargetOrgID)
 		if err != nil {
 			s.fallaAprobada(r, a, err.Error())
@@ -314,6 +324,85 @@ func (s *Server) ejecutarAprobada(w http.ResponseWriter, r *http.Request, a stor
 	default:
 		httpx.Fail(w, r, httpx.ErrInternal.WithMessage("Unknown action."))
 	}
+}
+
+// fusionAprobable devuelve nil si la fusión de la solicitud se puede intentar, o el
+// error que hay que contestar SIN tocar la solicitud. Lo que ya no procede por otro
+// motivo (una organización que ya no existe o ya se fusionó) se deja pasar:
+// ejecutarAprobada lo revalida y deja escrito el motivo, como en el resto de
+// acciones.
+func (s *Server) fusionAprobable(ctx context.Context, p payloadMerge) error {
+	source, err := s.store.GetPlatformOrg(ctx, p.SourceOrgID)
+	if err != nil {
+		return nilSiNoExiste(err)
+	}
+	target, err := s.store.GetPlatformOrg(ctx, p.TargetOrgID)
+	if err != nil {
+		return nilSiNoExiste(err)
+	}
+	if source.Status == domain.Status("merged") || target.Status == domain.Status("merged") {
+		return nil
+	}
+	informe, err := s.informeDeFusion(ctx, source.Slug, target.Slug)
+	if err != nil {
+		return httpx.ErrUnavailable.WithCode("merge_check_failed").WithMessage(
+			"This merge could not be checked right now. The request is still pending: nothing has been approved or moved.",
+		).Wrap(err)
+	}
+	if informe.OK {
+		return nil
+	}
+	return errFusionNoAprobable(informe)
+}
+
+func nilSiNoExiste(err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return httpx.ErrInternal.Wrap(err)
+}
+
+// errAprobacionSinRooms es el 503 matrix_revocation_unconfirmed de suspender o
+// eliminar una organización por aprobación, cuando la solicitud ha vuelto a
+// pendiente: lo que hay que hacer es aprobarla otra vez, no pedirla.
+//
+// Las dos salidas comparten el código —para quien no las distingue, las dos son
+// «Rooms no lo confirmó y no cambió nada»— y lo que cambia, qué ha sido de la
+// solicitud, va en params.approval («pending» o «closed»). Sin ese dato la consola
+// solo tenía el mensaje en inglés para saberlo: o lo enseñaba sin traducir, o
+// decía «sigue pendiente» también de una solicitud que se había cerrado.
+var errAprobacionSinRooms = errOrgSinConfirmar.WithMessage(
+	"Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. " +
+		"The request is still pending: approve it again when Rooms is back.").
+	WithParams(map[string]any{"approval": "pending"})
+
+// errAprobacionSinRoomsCerrada es lo mismo cuando la solicitud no se pudo
+// reabrir: queda cerrada con el motivo escrito y hay que pedirla de nuevo.
+var errAprobacionSinRoomsCerrada = errOrgSinConfirmar.WithMessage(
+	"Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. " +
+		"The request could not be kept open: ask for it again when Rooms is back.").
+	WithParams(map[string]any{"approval": "closed"})
+
+// reabrirSinRooms atiende una suspensión o eliminación aprobada que Rooms dejó
+// sin hacer. Siguen fallando cerradas (errorDeEstadoOrg) y no cambia nada, así que
+// la firma no se gasta: la solicitud vuelve a pendiente y quien la aprobó la
+// aprueba otra vez cuando Rooms vuelva, como una fusión que no se pudo comprobar
+// (fusionAprobable). Sin esto, el «inténtalo cuando vuelva Rooms» del 503 era
+// falso: repetirla respondía «ya decidida».
+//
+// Si no se puede reabrir, queda cerrada con el motivo escrito y la respuesta dice
+// que hay que pedirla de nuevo.
+func (s *Server) reabrirSinRooms(r *http.Request, a store.PlatformApproval, causa error) *httpx.Error {
+	reabierta, err := s.store.ReabrirPlatformApproval(r.Context(), nil, a.ID, platformActor(r))
+	if err != nil || !reabierta {
+		if err != nil {
+			s.log.Error("no se pudo reabrir la aprobación que Rooms dejó sin hacer", "id", a.ID, "error", err)
+		}
+		s.fallaAprobada(r, a, causa.Error())
+		return errAprobacionSinRoomsCerrada.Wrap(causa)
+	}
+	s.auditPlatform(r, "platform.approval.reopened", "", a.Action+": Rooms no confirmó la revocación de Matrix")
+	return errAprobacionSinRooms.Wrap(causa)
 }
 
 // fallaAprobada deja escrito por qué una solicitud aprobada no llegó a hacerse.

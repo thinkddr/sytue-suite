@@ -44,7 +44,9 @@ func TestLaPortadaDesplazaPlantillasYRecientesJuntos(t *testing.T) {
 				w.scroll.ScrollToTop()
 				fila := w.galeria.(*fyne.Container).Objects[0].(*fyne.Container).Objects[1].(*ui.DesplazaLado)
 				ultimo := w.cuerpo.(*fyne.Container).Objects[len(p.Docs)-1]
-				piezas := []fyne.CanvasObject{w.r.titulo, w.acceso, ultimo}
+				// «Papelera» es lo que la cabecera pinta a cualquier ancho: por debajo de
+				// 768 el título se pliega y no está en la página.
+				piezas := []fyne.CanvasObject{w.papelera, w.acceso, ultimo}
 				antes := make([]float32, len(piezas))
 				for i, pieza := range piezas {
 					antes[i] = abs(pieza).Y
@@ -65,12 +67,12 @@ func TestLaPortadaDesplazaPlantillasYRecientesJuntos(t *testing.T) {
 				if paso == 0 {
 					// Control negativo: congelar la cabecera reproduce el scroll aislado
 					// anterior y debe romper la misma comprobación, sin fallar el CI.
-					pos := w.r.titulo.Position()
-					w.r.titulo.Move(pos.Add(fyne.NewPos(0, 80)))
+					pos := w.papelera.Position()
+					w.papelera.Move(pos.Add(fyne.NewPos(0, 80)))
 					if seMuevenJuntos() {
 						t.Fatal("el guardián no detecta una cabecera que queda fija")
 					}
-					w.r.titulo.Move(pos)
+					w.papelera.Move(pos)
 				}
 				vertical := w.scroll.Offset.Y
 				test.Scroll(ventana.Canvas(), abs(fila).Add(fyne.NewPos(20, 10)), -60, 0)

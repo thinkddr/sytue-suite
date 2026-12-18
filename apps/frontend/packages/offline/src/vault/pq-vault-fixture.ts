@@ -8,6 +8,7 @@
 // Es el doble de las pruebas, sacado de pq-vault.test.ts tal cual: sus `async` sin
 // `await` y los cuerpos de `fetch` que lee como texto son lo que imita.
 // oxlint-disable typescript/require-await, typescript/no-base-to-string
+import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import type { PqcEnvelope, PqcRuntime } from '../pqc/runtime.js';
 import {
   pqVaultProfile,
@@ -142,6 +143,31 @@ export function createHarness(
   let version = 0;
   let copy: PqVaultCopyMarker | null = null;
   let beforeReset: (() => void) | null = null;
+  // La fuente privada de Drive, como `drive_private_storage_states`: `null` es que ya
+  // está en `legacy`. Vaciar con `release` la suelta en el mismo paso solo si sigue en
+  // la época que se vio (D17); las épocas soltadas así quedan en `releases`.
+  let sourceEpoch: string | null = null;
+  let releaseNeedsReauth = false;
+  // Un servicio anterior a D17: no conoce `release` y lo rechaza al leer el cuerpo.
+  let releaseUnknown = false;
+  // Una fusión tiene cerrada la organización: soltar no entra (503
+  // `private_storage_admission_closed`, soltarfuente.ErrorDeSoltar) y no se toca nada.
+  let releaseMerging = false;
+  // La organización en plena fusión, para todo: services/drive contesta el mismo 503 a
+  // cualquier escritura en la bóveda (un registro, las claves, la marca de copia), no
+  // solo al soltar. Leer sigue funcionando.
+  let admissionClosed = false;
+  const releases: string[] = [];
+  const merging = () =>
+    Response.json(
+      {
+        error: {
+          code: 'private_storage_admission_closed',
+          message: 'The organisation is being merged; try again later.',
+        },
+      },
+      { status: 503 },
+    );
   const conflict = (code: string) =>
     Response.json({ error: { code, message: code } }, { status: 409 });
   const wrappedSecrets = new Map<string, PqVaultSecret>();
@@ -224,6 +250,7 @@ export function createHarness(
     if (url.pathname === '/drive/api/pq-vault/copy' && method === 'DELETE') {
       const id = url.searchParams.get('id');
       if (copy && copy.id !== id) return conflict('pq_vault_changed');
+      if (admissionClosed) return merging();
       copy = null;
       return Response.json({ vault_id: vaultId, active_key_id: activeKeyId, keys: wrappers });
     }
@@ -233,7 +260,25 @@ export function createHarness(
         set_active?: boolean;
         reset?: boolean;
         expect?: { vault_id: string; version: number };
+        release?: { epoch: string; discard_private_writes?: boolean };
       };
+      if (body.release && releaseUnknown)
+        return Response.json(
+          { error: { code: 'bad_request', message: 'Invalid request.' } },
+          { status: 400 },
+        );
+      if (body.release && (!body.reset || !body.expect || !body.release.discard_private_writes))
+        return new Response(null, { status: 400 });
+      // Como el BFF: soltar va atado a la sesión comprobada.
+      if (body.release && !new Headers(init?.headers).has(sessionOwnerHeader))
+        return conflict('private_storage_session_required');
+      // Como `soltarfuente.Autorizar`: la identificación reciente se pide antes de abrir
+      // la transacción, así que un 401 no toca ni la bóveda ni la fuente.
+      if (body.release && releaseNeedsReauth)
+        return Response.json(
+          { error: { code: 'insufficient_user_authentication', message: 'reauth' } },
+          { status: 401 },
+        );
       if (body.reset) {
         if (!body.expect) return new Response(null, { status: 400 });
         const hook = beforeReset;
@@ -242,8 +287,15 @@ export function createHarness(
         if (body.expect.vault_id !== vaultId || body.expect.version !== version)
           return conflict('pq_vault_changed');
         if (copy?.active) return conflict('pq_vault_copy_in_progress');
+        if (admissionClosed) return merging();
+        if (body.release) {
+          if (releaseMerging) return merging();
+          if (body.release.epoch !== sourceEpoch) return conflict('private_storage_release_stale');
+          sourceEpoch = null;
+          releases.push(body.release.epoch);
+        }
         version++;
-      }
+      } else if (admissionClosed) return merging();
       if (!vaultId || body.reset) {
         vaultId = `!pq_${Math.random().toString(16).slice(2, 10)}`;
         wrappers = [];
@@ -260,6 +312,7 @@ export function createHarness(
         payload: Record<string, unknown>;
       };
       if (copy?.active) return conflict('pq_vault_copy_in_progress');
+      if (admissionClosed) return merging();
       const existing = records.find(
         (r) => r.vault_id === body.vault_id && r.tx === body.transaction_id,
       );
@@ -296,8 +349,24 @@ export function createHarness(
       const vid = url.searchParams.get('vault_id');
       // Con `transaction_id`, como el servicio: solo el registro de esa transacción.
       const tx = url.searchParams.get('transaction_id');
-      const entries = records
+      // Como `ListPQVaultRecords`: de más nuevo a más viejo, 50 por defecto y 100 como
+      // mucho, con el `seq` del último como cursor si queda más. Antes devolvía todo de
+      // una vez, y lo que cuesta recorrer una bóveda grande no se veía en las pruebas.
+      const cursor = url.searchParams.get('cursor');
+      const limitText = url.searchParams.get('limit');
+      const before = cursor === null ? Infinity : Number(cursor);
+      const limit = limitText === null ? 50 : Number(limitText);
+      if (
+        tx === null &&
+        ((cursor !== null && (!/^[0-9]+$/u.test(cursor) || before <= 0)) ||
+          !Number.isInteger(limit) ||
+          limit < 1 ||
+          limit > 100)
+      )
+        return Response.json({ error: { code: 'bad_request' } }, { status: 400 });
+      const found = records
         .filter((r) => r.vault_id === vid && (tx === null || r.tx === tx))
+        .filter((r) => tx !== null || r.seq < before)
         .reverse()
         .map((r) => ({
           event_id: r.event_id,
@@ -305,7 +374,12 @@ export function createHarness(
           seq: r.seq,
           payload: r.payload,
         }));
-      return Response.json({ entries });
+      if (tx !== null) return Response.json({ entries: found });
+      const entries = found.slice(0, limit);
+      return Response.json({
+        entries,
+        ...(found.length > limit ? { next_cursor: String(entries[entries.length - 1]!.seq) } : {}),
+      });
     }
     if (url.pathname.startsWith('/drive/api/pq-vault/records/') && method === 'GET') {
       // Como en producción: Astro descodifica la ruta con `decodeURI`, que no toca
@@ -350,5 +424,24 @@ export function createHarness(
       copy = value;
     },
     getCopy: () => copy,
+    // La fuente privada (D17): congelarla en una época, pedir identificarse para
+    // soltarla, y qué épocas se soltaron al vaciar.
+    setSourceEpoch: (epoch: string | null) => {
+      sourceEpoch = epoch;
+    },
+    getSourceEpoch: () => sourceEpoch,
+    setReleaseNeedsReauth: (value: boolean) => {
+      releaseNeedsReauth = value;
+    },
+    setReleaseUnknown: (value: boolean) => {
+      releaseUnknown = value;
+    },
+    setReleaseMerging: (value: boolean) => {
+      releaseMerging = value;
+    },
+    setAdmissionClosed: (value: boolean) => {
+      admissionClosed = value;
+    },
+    releases,
   };
 }

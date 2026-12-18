@@ -172,3 +172,29 @@ func TestElFalloPorRestosNombraTablaYRecuento(t *testing.T) {
 		}
 	}
 }
+
+// Lo vacío que renace no es un resto. Una fila de estado en `legacy` y sin historia
+// no lleva nada de nadie (pg.EstadoVacio), y el Hub la vuelve a crear en el origen
+// con cada aviso, Docs al abrir y Drive con cada escritura. Contarla como resto
+// dejaba un aviso `platform.merge.leftover` por ronda y, con alguien conectado, la
+// fusión se paraba tras el barrido por una fila que no tenía nada. Una fila de
+// estado con historia o fuera de `legacy`, y cualquier fila de otra tabla, sí
+// cuentan.
+//
+// VISTO EN ROJO (2026-12-14): con el recuento de antes (count(*) por tenant en toda
+// tabla), la consulta de la tabla de estado no dejaba fuera la fila vacía.
+func TestLoVacioQueRenaceNoEsUnResto(t *testing.T) {
+	estado := consultaDeRestos("hub_private_storage_states", true)
+	for _, quiero := range []string{
+		`FROM "hub_private_storage_states" r WHERE r.tenant = $1`,
+		`AND NOT ((r.mode = 'legacy') AND coalesce(to_jsonb(r)->'releases','[]'::jsonb)='[]'::jsonb)`,
+	} {
+		if !strings.Contains(estado, quiero) {
+			t.Errorf("la consulta de la tabla de estado no lleva %q:\n%s", quiero, estado)
+		}
+	}
+	otra := consultaDeRestos("presence", false)
+	if otra != `SELECT count(*) FROM "presence" r WHERE r.tenant = $1` {
+		t.Errorf("una tabla que no es de estado cuenta todas sus filas: %s", otra)
+	}
+}

@@ -15,6 +15,7 @@
  */
 import type { APIContext, APIRoute } from 'astro';
 import type { ServerSession } from './app-bff.js';
+import { respuestaSinSesion } from './bff.js';
 
 export interface OpcionesPeticiones {
   /** La sesión de la app (`getApiSession` de `crearBffDeApp`). */
@@ -43,7 +44,7 @@ export function rutasDePeticiones(o: OpcionesPeticiones): {
     sufijo: (q: URLSearchParams) => string | null,
   ) => {
     const sesion = await o.sesion(ctx);
-    if (!sesion) return json({ error: 'unauthenticated' }, 401);
+    if (!sesion) return respuestaSinSesion();
     const q = new URL(ctx.request.url).searchParams;
     const base = o.base(q);
     const resto = sufijo(q);

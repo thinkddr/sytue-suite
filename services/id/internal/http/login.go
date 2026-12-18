@@ -11,6 +11,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -294,7 +295,7 @@ var radioControl = tokens.MedidaEnForma("radius-control", false)
 
 // loginCSS conserva la estructura propia del IdP y toma los colores de la suite.
 // El bloque completo entra en la CSP por su hash, igual que las otras hojas del IdP.
-var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:%g%s}", radioControl.Valor, radioControl.Unidad) + `/* Figtree, SIL OFL 1.1: /fonts/OFL.txt */@font-face{font-family:Figtree;src:url(/fonts/Figtree-Regular.ttf) format("truetype");font-weight:400;font-display:swap}@font-face{font-family:Figtree;src:url(/fonts/Figtree-Medium.ttf) format("truetype");font-weight:500;font-display:swap}@font-face{font-family:Figtree;src:url(/fonts/Figtree-SemiBold.ttf) format("truetype");font-weight:600;font-display:swap}@font-face{font-family:Figtree;src:url(/fonts/Figtree-Bold.ttf) format("truetype");font-weight:700;font-display:swap}` + `:root{--brand:var(--sytue-primary);--brand-h:var(--sytue-primary-hover);--brand-a:var(--sytue-primary-active);--link:var(--sytue-primary-text);--ok:var(--sytue-success-text);--ok-bg:var(--sytue-success-bg);--danger:var(--sytue-danger-text);--danger-bg:var(--sytue-danger-bg);--bg:var(--sytue-bg);--surface:var(--sytue-surface);--text:var(--sytue-text);--muted:var(--sytue-text-muted);--border:var(--sytue-border);--border-2:var(--sytue-border-strong);--ring:var(--sytue-focus-ring);--r:16px}` +
+var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:%g%s}", radioControl.Valor, radioControl.Unidad) + `/* IBM Plex Sans, SIL OFL 1.1: /fonts/OFL-IBMPlexSans.txt */@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Regular.ttf) format("truetype");font-weight:400;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Medium.ttf) format("truetype");font-weight:500;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-SemiBold.ttf) format("truetype");font-weight:600;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Bold.ttf) format("truetype");font-weight:700;font-display:swap}` + `:root{--brand:var(--sytue-primary);--brand-h:var(--sytue-primary-hover);--brand-a:var(--sytue-primary-active);--link:var(--sytue-primary-text);--ok:var(--sytue-success-text);--ok-bg:var(--sytue-success-bg);--danger:var(--sytue-danger-text);--danger-bg:var(--sytue-danger-bg);--bg:var(--sytue-bg);--surface:var(--sytue-surface);--text:var(--sytue-text);--muted:var(--sytue-text-muted);--border:var(--sytue-border);--border-2:var(--sytue-border-strong);--ring:var(--sytue-focus-ring);--r:8px}` +
 	`*{box-sizing:border-box}::selection{background:color-mix(in srgb,var(--ring) 26%,transparent)}` +
 	// `dvh` y no `vh`: en Chrome Android `100vh` mide MÁS que la pantalla visible
 	// (es la altura con la barra de direcciones retraída), así que `place-items:
@@ -302,17 +303,17 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	// login abría desplazado. Regla 4 de apps/frontend/scripts/lint-design.sh: se
 	// aplicó a los cuatro shells del frontend y aquí no llegaba porque el gate
 	// solo recorría apps/frontend — ya no, ahora también mira services/**.go.
-	`body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 "Figtree", "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}` +
+	`body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}` +
 	`.card{width:min(100%,384px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:0 1px 2px rgba(var(--sytue-ink-rgb),.04),0 10px 30px rgba(var(--sytue-ink-rgb),.07);padding:32px 28px}` +
 	`.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.02em}.brand .logo{display:inline-flex;width:24px;height:24px}.brand .logo svg{width:24px;height:24px;border-radius:6px}` +
-	`.brand .tag{font-weight:600;font-size:11px;line-height:1;letter-spacing:.06em;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:3px 7px}` +
+	`.brand .tag{font-weight:600;font-size:11px;line-height:1;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:3px 6px}` +
 	`.aviso{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;line-height:1.5}` +
 	`h1{margin:24px 0 0;font-size:20px;line-height:1.3;letter-spacing:-.02em}.sub{margin:4px 0 0;color:var(--muted);font-size:14px}` +
-	`.alert{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:10px 12px;border-radius:10px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}.alert svg{flex:none;width:16px;height:16px;margin-top:2px}` +
+	`.alert{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:10px 12px;border-radius:6px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}.alert svg{flex:none;width:16px;height:16px;margin-top:2px}` +
 	`label{display:block;margin:16px 0 4px;font-size:13px;font-weight:500;color:var(--muted)}` +
 	// La casilla conserva su apariencia y foco nativos, sin el cromo de los campos.
 	// :where mantiene la especificidad de input para respetar .code y .handle input.
-	`input:where(:not([type=checkbox]):not([type=radio])){width:100%;padding:10px 12px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-2);border-radius:10px;outline:none;transition:border-color .15s,box-shadow .15s}` +
+	`input:where(:not([type=checkbox]):not([type=radio])){width:100%;padding:10px 12px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-2);border-radius:6px;outline:none;transition:border-color .15s,box-shadow .15s}` +
 	`input:where(:not([type=checkbox]):not([type=radio])):hover{border-color:var(--border-2)}input:where(:not([type=checkbox]):not([type=radio])):focus-visible{border-color:var(--brand);box-shadow:0 0 0 2px var(--ring)}` +
 	`input:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px var(--surface) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text)}` +
 	`input.code{font-size:22px;font-weight:600;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}` +
@@ -337,13 +338,13 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	`.alt{margin:20px 0 0;text-align:center;font-size:14px}.muted{color:var(--muted);font-weight:400}` +
 	`.fp{margin:10px 0 0;text-align:right;font-size:13px}` +
 	// El @usuario del alta con su dominio pegado: lo que se elige es una dirección.
-	`.handle{display:flex}.handle input{min-width:0;border-radius:10px 0 0 10px}` +
-	`.handle span{display:flex;align-items:center;padding:0 12px;border:1px solid var(--border);border-left:0;border-radius:0 10px 10px 0;background:var(--bg);color:var(--muted);font-size:14px;white-space:nowrap}` +
+	`.handle{display:flex}.handle input{min-width:0;border-radius:6px 0 0 6px}` +
+	`.handle span{display:flex;align-items:center;padding:0 12px;border:1px solid var(--border);border-left:0;border-radius:0 6px 6px 0;background:var(--bg);color:var(--muted);font-size:14px;white-space:nowrap}` +
 	`.fp.hint{text-align:left;color:var(--muted)}` +
 	// El recorrido del alta: barra de tres pasos, resumen de la cuenta y el botón
 	// final, que es un enlace (lleva a Sytue Hub o a la app que pidió entrar).
 	`.pasos{display:flex;gap:6px;margin:12px 0 14px}.pasos span{flex:1;height:4px;border-radius:2px;background:var(--border)}.pasos span.on{background:var(--brand)}` +
-	`.resumen{margin:20px 0 0;padding:2px 14px;border:1px solid var(--border);border-radius:10px}` +
+	`.resumen{margin:20px 0 0;padding:2px 14px;border:1px solid var(--border);border-radius:6px}` +
 	`.resumen div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px}.resumen div:last-child{border-bottom:0}` +
 	`.resumen dt{color:var(--muted)}.resumen dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}` +
 	`.cta{display:block;margin-top:24px;padding:12px 16px;text-align:center;font-weight:600;color:var(--sytue-on-primary);background:var(--brand);border-radius:var(--radius-control);text-decoration:none;transition:background .15s}` +
@@ -353,8 +354,8 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	`.pk-btn:hover{background:var(--bg);border-color:var(--brand)}.pk-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring)}.pk-btn svg{width:16px;height:16px;flex:none}` +
 	// La passkey como forma principal (ADR 0085): el aspecto del botón de enviar.
 	`.pk-btn.pk-first{margin-top:4px;color:var(--sytue-on-primary);background:var(--brand);border-color:var(--brand)}.pk-btn.pk-first:hover{background:var(--brand-h);border-color:var(--brand-h)}.pk-btn.pk-first:active{background:var(--brand-a)}` +
-	`.pk-err{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}` +
-	`.altcha-box{margin-top:16px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;user-select:none}` +
+	`.pk-err{margin:12px 0 0;padding:10px 12px;border-radius:6px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}` +
+	`.altcha-box{margin-top:16px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;user-select:none}` +
 	`.altcha-lbl{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text);margin:0}` +
 	// El texto puede ocupar dos líneas en móvil; la casilla sigue siendo cuadrada.
 	`.altcha-box input[type=checkbox]{flex:none;width:18px;height:18px;cursor:pointer;accent-color:var(--brand);margin:0;padding:0}` +
@@ -453,7 +454,9 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	// solo entonces se abre la sesión con amr elevado. La contraseña ya verificada NO
 	// abre sesión por sí sola.
 	if user.MFAEnabled || forceMFA {
-		if err := s.beginMFAStepUp(w, r, user.ID, orgID, returnTo); err != nil {
+		// Sin sesión de origen: el primer factor es la contraseña que acaba de dar, y
+		// la identificación será la del código (auth_time a cero).
+		if err := s.beginMFAStepUp(w, r, user.ID, orgID, returnTo, amr, time.Time{}); err != nil {
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
 		}
@@ -558,14 +561,14 @@ func (s *Server) accesoCondicional(w http.ResponseWriter, r *http.Request, user 
 	switch caDecision.Action {
 	case domain.AccessBlock:
 		s.auditAccessDecision(r.Context(), r, user.ID, orgID, "auth.ca.blocked", caDecision)
-		s.loginFail(w, r, msgAccessBlocked)
+		s.loginFail(w, r, "login.access_blocked")
 		return false, false
 	case domain.AccessRequireMFA:
 		if !user.MFAEnabled {
 			// No se puede enrolar un segundo factor antes de abrir sesión: se deniega
 			// (un admin excluido de la política entra igual: break-glass).
 			s.auditAccessDecision(r.Context(), r, user.ID, orgID, "auth.ca.mfa_unenrolled", caDecision)
-			s.loginFail(w, r, msgMFAEnrollRequired)
+			s.loginFail(w, r, "login.mfa_enroll_required")
 			return false, false
 		}
 		return true, true
@@ -604,7 +607,11 @@ func (s *Server) userByLogin(ctx context.Context, ident string) (domain.User, er
 // beginMFAStepUp emite y persiste un token de continuación MFA (paso 1→2): un
 // solo uso, corta vida (cfg.MFAContinuationTTL) y ligado a IP/UA. Lo entrega en
 // una cookie httpOnly acotada a /login. Solo se persiste el hash del token.
-func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, orgID, returnTo string) error {
+//
+// primerFactor y authTime son el origen (mig 0132): el `amr` y el `auth_time` de
+// la sesión sobre la que se pide el código, o `pwd` y cero en el login con
+// contraseña. La sesión que abre el código los conserva (sesionTrasElCodigo).
+func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, orgID, returnTo string, primerFactor []string, authTime time.Time) error {
 	token, err := domain.GenerateToken(32)
 	if err != nil {
 		return err
@@ -618,12 +625,28 @@ func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, 
 		IP:        clientIP(r),
 		UserAgent: r.UserAgent(),
 		ExpiresAt: exp,
+		AuthTime:  authTime,
+		AMR:       primerFactor,
 	}
 	if err := s.store.InsertMFAContinuation(r.Context(), nil, cont); err != nil {
 		return err
 	}
 	s.setMFACookie(w, token, exp)
 	return nil
+}
+
+// tomarContinuacion consume (un solo uso, atómico: anti-replay) la continuación de
+// la cookie del paso del segundo factor y borra la cookie. ok=false si no hay
+// cookie o el almacén ya no la tiene viva. La vigencia y el navegador los
+// comprueba quien llama (MFAContinuation.Valid), que decide qué hacer si no valen.
+func (s *Server) tomarContinuacion(w http.ResponseWriter, r *http.Request) (domain.MFAContinuation, bool) {
+	c, err := s.requestCookie(r, mfaCookieName)
+	if err != nil || c.Value == "" {
+		return domain.MFAContinuation{}, false
+	}
+	cont, err := s.store.ConsumeMFAContinuation(r.Context(), nil, domain.HashToken(c.Value), time.Now())
+	s.clearMFACookie(w)
+	return cont, err == nil
 }
 
 // handleMFAVerify verifica el segundo factor (TOTP) y eleva la sesión (amr mfa).
@@ -641,16 +664,9 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(r.Form.Get("code"))
 
-	c, err := s.requestCookie(r, mfaCookieName)
-	if err != nil || c.Value == "" {
-		s.loginFail(w, r, msgMFAFailed)
-		return
-	}
-
 	// Consumir la continuación de forma atómica (anti-replay) y validar binding.
-	cont, err := s.store.ConsumeMFAContinuation(r.Context(), nil, domain.HashToken(c.Value), time.Now())
-	s.clearMFACookie(w)
-	if err != nil {
+	cont, ok := s.tomarContinuacion(w, r)
+	if !ok {
 		s.loginFail(w, r, msgMFAFailed)
 		return
 	}
@@ -681,13 +697,36 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(cont.UserID, cont.OrgID, "auth.mfa.recovery_used", "", r))
 	}
 
-	// Segundo factor superado: crear sesión con amr elevado (pwd + mfa).
-	if err := s.createSession(w, r, cont.UserID, cont.OrgID, []string{"pwd", "mfa"}); err != nil {
+	// Segundo factor superado: la sesión dice cómo se identificó de verdad (el
+	// primer factor de su origen y `mfa`) y desde cuándo (sesionTrasElCodigo).
+	amr, authTime := sesionTrasElCodigo(cont)
+	if err := s.createSessionDesde(w, r, cont.UserID, cont.OrgID, amr, authTime); err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(cont.UserID, cont.OrgID, "auth.mfa.success", "", r))
 	redirectAfterLogin(w, r, cont.ReturnTo)
+}
+
+// sesionTrasElCodigo es cómo se identificó quien acaba de dar el código: el primer
+// factor de la continuación más `mfa`, y el `auth_time` de su origen (cero: el de
+// ahora, que createSessionDesde pone).
+//
+// Antes la sesión salía siempre con `pwd`+`mfa` y la hora del código. Sobre una
+// sesión SSO de hace días eso FABRICABA una identificación reciente con solo el
+// código —el `auth_time` es lo que miran soltar una fuente, vaciar la bóveda o
+// borrar la cuenta—, y el `amr` decía contraseña a quien había entrado por el SSO
+// de su organización. El código prueba el segundo factor ahora; el primero se dio
+// cuando se dio.
+//
+// Una continuación sin primer factor es de antes de la mig 0132 (vive cinco
+// minutos): su sesión dice solo `mfa`, que es lo único que se sabe.
+func sesionTrasElCodigo(cont domain.MFAContinuation) (amr []string, authTime time.Time) {
+	amr = slices.Clone(cont.AMR)
+	if !slices.Contains(amr, "mfa") {
+		amr = append(amr, "mfa")
+	}
+	return amr, cont.AuthTime
 }
 
 // Mensajes de fallo de autenticación (genéricos: no enumeran usuarios).

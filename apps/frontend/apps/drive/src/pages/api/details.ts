@@ -31,9 +31,9 @@ export const GET: APIRoute = async (ctx) => {
   if (!id) return json({ error: 'missing_id' }, 400);
   const kind = params.get('kind') === 'folder' ? 'folder' : 'file';
 
-  const { status, body } = await reunirDetalles(id, kind, {
+  const r = await reunirDetalles(id, kind, {
     pedir: (ruta) => driveFetch(ctx, ruta),
     resolver: (subs) => resolverPersonas(ctx, subs),
   });
-  return json(body, status);
+  return r instanceof Response ? r : json(r.body, r.status);
 };

@@ -21,12 +21,12 @@ var _ api.NotesViewsData = (*Repository)(nil)
 // eachLiveJSON reads authenticated current versions only. No auxiliary view
 // consults the retained plaintext source or materializes an on-disk index.
 func (r *Repository) eachLiveJSON(ctx context.Context, kind string, visit func([]byte) error) error {
-	versions, err := r.selected(kind)
+	versions, err := r.selected(ctx, kind)
 	if err != nil {
 		return err
 	}
 	for _, v := range versions {
-		if v.Commit.State != "live" {
+		if v.estado() != "live" {
 			continue
 		}
 		if err := ctx.Err(); err != nil {

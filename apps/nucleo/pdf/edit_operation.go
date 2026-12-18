@@ -19,6 +19,10 @@ type EditOperationResult struct {
 	Data         []byte
 	ContentType  string
 	Replacements *int
+	// SubstitutedLetters cuenta las letras visibles del texto nuevo que la fuente
+	// del documento no tenía y se escribieron con la de sustitución (0 = ninguna):
+	// la pantalla puede avisar de que esas letras salen con otra tipografía.
+	SubstitutedLetters int
 }
 
 func editJSONResult(value any) (EditOperationResult, error) {
@@ -55,7 +59,9 @@ func ApplyEditOperation(doc *PDFDoc, input EditOperationInput) (EditOperationRes
 		if err := DecodeOperationJSON(fields["cambios"], "cambios", &changes); err != nil {
 			return result, err
 		}
-		result.Data, err = EditarTextoPDF(doc, changes)
+		var informe informeEdicion
+		result.Data, informe, err = editarTexto(doc, changes)
+		result.SubstitutedLetters = informe.sustituidas
 	case "buscar-reemplazar":
 		return applyEditSearch(doc, fields)
 	case "imagen":
@@ -102,8 +108,11 @@ func applyEditSearch(doc *PDFDoc, fields map[string]string) (EditOperationResult
 			return result, err
 		}
 	}
-	data, count, err := ReemplazarEnDocumentoPDF(doc, search, selected)
-	return EditOperationResult{Data: data, ContentType: "application/pdf", Replacements: &count}, err
+	data, count, informe, err := reemplazarEnDocumento(doc, search, selected)
+	return EditOperationResult{
+		Data: data, ContentType: "application/pdf", Replacements: &count,
+		SubstitutedLetters: informe.sustituidas,
+	}, err
 }
 
 func applyEditImage(doc *PDFDoc, input EditOperationInput) (EditOperationResult, error) {
@@ -124,8 +133,15 @@ func applyEditImage(doc *PDFDoc, input EditOperationInput) (EditOperationResult,
 }
 
 func EditOperationHeaders(result EditOperationResult) map[string]string {
-	if result.Replacements == nil {
-		return nil
+	var headers map[string]string
+	if result.Replacements != nil {
+		headers = map[string]string{"X-Sytue-Reemplazos": strconv.Itoa(*result.Replacements)}
 	}
-	return map[string]string{"X-Sytue-Reemplazos": strconv.Itoa(*result.Replacements)}
+	if result.SubstitutedLetters > 0 {
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		headers["X-Sytue-Letras-Sustituidas"] = strconv.Itoa(result.SubstitutedLetters)
+	}
+	return headers
 }

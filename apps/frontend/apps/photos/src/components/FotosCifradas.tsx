@@ -5,9 +5,9 @@
  * La galería cifrada en la web (ADR 0086): las fotos que viven cifradas en «Fotos»
  * del Drive de la bóveda, con su índice cifrado (`client/galeriaCifrada.ts`).
  *
- * - `useDriveCifrado` abre el Drive de la bóveda (solo si la persona lo pide o al
- *   subir) y `useGaleriaCifrada` lee su índice, reconstruye las entradas que falten y
- *   descifra las miniaturas en memoria.
+ * - `useDriveCifrado` abre el Drive de la bóveda en cuanto sabe que el Drive está en
+ *   ella, sin que la persona pulse nada, y `useGaleriaCifrada` lee su índice,
+ *   reconstruye las entradas que falten y descifra las miniaturas en memoria.
  * - Las fotos cifradas entran en la línea de tiempo por fecha (`MiniaturaCifrada`),
  *   en favoritas, en la búsqueda (en el navegador) y en sus álbumes cifrados; se
  *   abren descifradas en memoria (`VisorCifrado`) y se editan guardando una versión
@@ -29,14 +29,17 @@ import {
   useToast,
   withBase,
 } from '@sytue/ui';
+import { rutaDeLogin } from '@sytue/auth/client';
 import { formatDateTime, translate, type Locale } from '@sytue/i18n';
 import { bridgeHandoffKey } from '@sytue/offline/vault';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import {
   abrirDriveCifrado,
   AperturaDriveCifrado,
   driveEnBoveda,
   MAXIMO_A_LA_VISTA,
   MiniaturasCifradas,
+  type DriveCifrado,
   type EstadoDriveCifrado,
   type MotivoDriveCifrado,
 } from '../client/driveCifrado.js';
@@ -52,6 +55,12 @@ import { recetaVacia, type Paso, type Receta } from '../editor/receta.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { useT } from '../i18n/index.js';
 
+const DEPS_DRIVE_CIFRADO = {
+  enBoveda: (actor: string, tenant: string | undefined, signal: AbortSignal) =>
+    driveEnBoveda(actor, tenant, undefined, signal),
+  abrir: (actor: string, tenant: string | undefined) => abrirDriveCifrado({ actor, tenant }),
+};
+
 /** Cuántas entradas que faltan se reconstruyen por apertura (cada una descifra el original). */
 const RECONSTRUIR_POR_VEZ = 30;
 /** Lado del lienzo de la vista previa del editor; guardar usa la foto entera. */
@@ -59,29 +68,47 @@ const LADO_PREVIA = 1600;
 
 /**
  * El Drive de la bóveda de la persona para la galería: si está en la bóveda (sin
- * claves) y, cuando se pide, abierto. Una sola apertura a la vez
- * (`AperturaDriveCifrado`), que se cierra al desmontar o al cambiar de cuenta.
+ * claves) y, si lo está, abierto. Una sola apertura a la vez (`AperturaDriveCifrado`),
+ * que se cierra al desmontar o al cambiar de cuenta.
+ *
+ * Se abre SOLO, en cuanto el estado de la fuente dice que el Drive está en la bóveda:
+ * la bóveda abre con la clave de Sytue ID (el puente), sin preguntar nada. Antes
+ * esperaba a que la persona pulsara «Mostrar» en «En tu Drive cifrado», y hasta
+ * entonces sus fotos cifradas no salían en la galería. Si no puede abrir (hay que
+ * volver a entrar, Drive aún no terminó de pasar a la bóveda), la tarjeta lo dice y
+ * ofrece reintentar.
  */
-export function useDriveCifrado(actor: string, tenant: string | undefined) {
+export function useDriveCifrado(
+  actor: string,
+  tenant: string | undefined,
+  /** Sustituibles en pruebas: el estado de la fuente y la apertura de verdad. */
+  deps: {
+    enBoveda: (actor: string, tenant: string | undefined, signal: AbortSignal) => Promise<boolean>;
+    abrir: (actor: string, tenant: string | undefined) => Promise<DriveCifrado>;
+  } = DEPS_DRIVE_CIFRADO,
+) {
   const [enBoveda, setEnBoveda] = useState(false);
   const [estado, setEstado] = useState<EstadoDriveCifrado>({ fase: 'cerrado' });
   const [version, setVersion] = useState(0);
   const apertura = useMemo(
-    () => new AperturaDriveCifrado(() => abrirDriveCifrado({ actor, tenant }), setEstado),
-    [actor, tenant],
+    () => new AperturaDriveCifrado(() => deps.abrir(actor, tenant), setEstado),
+    [actor, tenant, deps],
   );
 
   useEffect(() => {
     const vida = new AbortController();
     setEstado({ fase: 'cerrado' });
-    void driveEnBoveda(actor, tenant, undefined, vida.signal).then((si) => {
-      if (!vida.signal.aborted) setEnBoveda(si);
+    void deps.enBoveda(actor, tenant, vida.signal).then((si) => {
+      if (vida.signal.aborted) return;
+      setEnBoveda(si);
+      // Lo que cuenta un fallo es el estado (`fase: 'fallo'`), no esta promesa.
+      if (si) void apertura.abrir().catch(() => {});
     });
     return () => {
       vida.abort();
       void apertura.cerrar().catch(() => {});
     };
-  }, [actor, tenant, apertura]);
+  }, [actor, tenant, apertura, deps]);
 
   return {
     // Si se abrió es que está: también tras un 409 que llegó antes que el estado.
@@ -241,16 +268,18 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
 
 export type GaleriaCifradaViva = ReturnType<typeof useGaleriaCifrada>;
 
-/** Volver a entrar para desbloquear la bóveda, con la vuelta del puente si la hay. */
+/**
+ * Volver a entrar para desbloquear la bóveda, con la vuelta del puente si la hay. La
+ * ruta la escribe `rutaDeLogin`, como en la puerta de la bóveda: esta era una copia a
+ * mano de aquella que la guardia de @sytue/auth no veía. El prefijo sigue siendo el de
+ * `withBase`, que es el que ya tenía.
+ */
 function urlDeEntrar(): string {
-  const params = new URLSearchParams({
-    unlock: '1',
-    returnTo: window.location.pathname + window.location.search,
+  const ruta = rutaDeLogin(window.location.pathname + window.location.search, {
+    desbloquear: true,
+    clavePuente: bridgeHandoffKey(),
   });
-  const clave = bridgeHandoffKey();
-  if (clave) params.set('key', clave);
-  // `withBase(` junto a `/auth/login`, sin alias: lo busca el gate de packages/auth.
-  return withBase(import.meta.env.BASE_URL, `/auth/login?${params.toString()}`);
+  return withBase(import.meta.env.BASE_URL, ruta);
 }
 
 export function MotivoDeDriveCifrado({
@@ -263,14 +292,21 @@ export function MotivoDeDriveCifrado({
   alReintentar: () => void;
 }): JSX.Element {
   const t = useT(locale);
+  // Una fusión de la organización no es un fallo: se dice como la puerta, sin alerta,
+  // y «Reintentar» sirve cuando acabe.
   return (
-    <div class="flex flex-wrap items-center gap-2 text-sm" role="alert">
+    <div
+      class="flex flex-wrap items-center gap-2 text-sm"
+      role={motivo === 'fusion' ? 'status' : 'alert'}
+    >
       <span class="text-text-muted">
         {motivo === 'entrar'
           ? t('gallery.uploadVaultSignIn')
           : motivo === 'pendiente'
             ? t('gallery.uploadVaultNotReady')
-            : t('gallery.encrypted.failed')}
+            : motivo === 'fusion'
+              ? translate(locale, 'vault.releaseMerging')
+              : t('gallery.encrypted.failed')}
       </span>
       {motivo === 'entrar' ? (
         <Button size="sm" onClick={() => window.location.assign(urlDeEntrar())}>
@@ -286,7 +322,7 @@ export function MotivoDeDriveCifrado({
 }
 
 /**
- * La franja de la galería cifrada: dice que existe, la abre cuando se pide, cuenta
+ * La franja de la galería cifrada: dice que existe y que se está abriendo, cuenta
  * por qué no abre y avisa de lo que no la incluye. Las fotos van en la línea de
  * tiempo, no aquí.
  */
@@ -310,19 +346,13 @@ export function FotosCifradas({
       <header class="flex flex-wrap items-center gap-2">
         <Icon name="lock" size={16} />
         <h2 class="text-sm font-semibold">{t('gallery.encrypted.title')}</h2>
-        {estado.fase === 'cerrado' ? (
-          <Button
-            variant="ghost"
-            size="xs"
-            class="ml-auto"
-            onClick={() => void abrir().catch(() => {})}
-          >
-            {t('gallery.encrypted.show')}
-          </Button>
-        ) : null}
       </header>
       <p class="text-text-muted mt-1 text-xs">{t('gallery.encrypted.note')}</p>
-      {estado.fase === 'abriendo' || (viva.abierta && viva.indice === null && !viva.fallo) ? (
+      {/* `cerrado` con el Drive en la bóveda es el instante antes de que se abra solo
+          (`useDriveCifrado`): ya se está abriendo, no hay nada que pulsar. */}
+      {estado.fase === 'abriendo' ||
+      estado.fase === 'cerrado' ||
+      (viva.abierta && viva.indice === null && !viva.fallo) ? (
         <p class="mt-2 flex items-center gap-2 text-sm" role="status">
           <Spinner size={16} />
           {t('gallery.encrypted.opening')}
@@ -431,25 +461,33 @@ export function MiniaturaCifrada({
 export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
   const t = useT(locale);
   const toast = useToast();
+  // Favorita y álbumes escriben en la bóveda, y una fusión de la organización no lo
+  // deja hasta que acabe: eso se dice como la puerta, sin rojo (`avisoDeFallo`).
   const fallo = useCallback(
-    () => toast.notify({ tone: 'danger', title: t('gallery.encrypted.actionFailed') }),
-    [toast, t],
+    (error: unknown) =>
+      toast.notify(
+        avisoDeFallo(error, locale, {
+          tone: 'danger',
+          title: t('gallery.encrypted.actionFailed'),
+        }),
+      ),
+    [toast, t, locale],
   );
   return {
     favorita: async (foto: FotoDeGaleria, valor: boolean) => {
       if (!viva.galeria) return;
       try {
         viva.cambiar(foto, await viva.galeria.marcarFavorita(foto, valor));
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
       }
     },
     album: async (foto: FotoDeGaleria, album: string, dentro: boolean) => {
       if (!viva.galeria) return;
       try {
         viva.cambiar(foto, await viva.galeria.ponerEnAlbum(foto, album, dentro));
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
       }
     },
     crearAlbum: async (titulo: string): Promise<AlbumCifrado | null> => {
@@ -458,8 +496,8 @@ export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
         const album = await viva.galeria.crearAlbum(titulo);
         viva.anyadirAlbum(album);
         return album;
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
         return null;
       }
     },
@@ -535,8 +573,12 @@ export function VisorCifrado({
             setOriginal(null);
             setEditando(false);
             toast.notify({ tone: 'success', title: t('gallery.encrypted.saved') });
-          } catch {
-            toast.notify({ tone: 'danger', title: t('editor.saveFailed') });
+          } catch (error) {
+            // El editor sigue abierto con la edición: con una fusión en curso se
+            // guarda cuando acabe, y se dice como la puerta.
+            toast.notify(
+              avisoDeFallo(error, locale, { tone: 'danger', title: t('editor.saveFailed') }),
+            );
           }
         }}
       />

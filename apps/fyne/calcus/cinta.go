@@ -249,7 +249,7 @@ func (a anchoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) { a.col.Layout(
 // overline es `sytue-overline text-text-subtle`: el rótulo en versalitas de un bloque.
 func overline(texto string) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return ui.NuevoParrafo(ui.Versalitas(texto), tema.Texto2XS, ui.SemiNegrita, "text-subtle", v)
+	return ui.NuevoParrafo(texto, tema.Texto2XS, ui.SemiNegrita, "text-subtle", v)
 }
 
 // botonPop es POP_BTN (y los botones de los paneles de la hoja que llevan sus mismas

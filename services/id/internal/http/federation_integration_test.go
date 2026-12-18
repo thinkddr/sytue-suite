@@ -17,8 +17,6 @@ package http
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -30,10 +28,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jwt"
 
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 	"git.sytue.eu/sytue/one/platform/pkg/keycrypto"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/platform/pkg/ssrfhttp"
@@ -84,10 +81,11 @@ func relaxSSRF(t *testing.T) {
 
 // --- IdP upstream simulado (firma RS256 real) ---
 
+// fedIDP sirve token, jwks y userinfo. La clave es la de authntest; el JWKS se
+// sirve aquí, en la ruta que apunta el provider.
 type fedIDP struct {
 	srv      *httptest.Server
-	priv     jwk.Key
-	set      jwk.Set
+	clave    *authntest.Emisor
 	clientID string
 	idToken  string
 	userinfo map[string]any
@@ -95,21 +93,7 @@ type fedIDP struct {
 
 func newFedIDP(t *testing.T) *fedIDP {
 	t.Helper()
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa: %v", err)
-	}
-	priv, _ := jwk.FromRaw(raw)
-	_ = priv.Set(jwk.KeyIDKey, "kid-1")
-	_ = priv.Set(jwk.AlgorithmKey, jwa.RS256)
-	pub, _ := jwk.FromRaw(raw.Public())
-	_ = pub.Set(jwk.KeyIDKey, "kid-1")
-	_ = pub.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pub.Set(jwk.KeyUsageKey, "sig")
-	set := jwk.NewSet()
-	_ = set.AddKey(pub)
-
-	f := &fedIDP{priv: priv, set: set, clientID: "cli-1"}
+	f := &fedIDP{clave: authntest.NuevaClave(t), clientID: "cli-1"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -117,7 +101,7 @@ func newFedIDP(t *testing.T) *fedIDP {
 		})
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(f.set)
+		_ = json.NewEncoder(w).Encode(f.clave.JWKS())
 	})
 	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(f.userinfo)
@@ -137,11 +121,7 @@ func (f *fedIDP) sign(t *testing.T, aud, nonce, email string, verified bool) str
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	raw, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, f.priv))
-	if err != nil {
-		t.Fatalf("sign: %v", err)
-	}
-	return string(raw)
+	return f.clave.Firmar(t, tok)
 }
 
 // seedProvider crea una org y un provider apuntando al IdP simulado (endpoints ya

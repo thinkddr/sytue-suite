@@ -1,48 +1,50 @@
 {
   "name": "@sytue/mobile",
   "version": "0.1.0",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "private": true,
   "description": "Apps moviles de Sytue (Capacitor 8, MIT). UN proyecto, DIEZ apps: cada producto se publica por separado (appId, nombre, icono y esquema propios) y se elige con SYTUE_APP (tabla en products.ts). A proposito FUERA del workspace Bun del frontend: solo necesita la CLI de Capacitor.",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=26.12.1 <27",
-    "bun": ">=1.4.4"
+    "node": ">=26.15.1 <27",
+    "bun": ">=1.4.5"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "check": "bun run typecheck && node ../scripts/cap.mjs ls",
-    "sync": "node ../scripts/cap.mjs sync",
-    "ios": "node ../scripts/cap.mjs open ios",
-    "android": "node ../scripts/cap.mjs open android",
+    "check": "bun run typecheck && bun ../scripts/cap.mjs ls",
+    "sync": "bun ../scripts/cap.mjs sync",
+    "ios": "bun ../scripts/cap.mjs open ios",
+    "android": "bun ../scripts/cap.mjs open android",
     "assets": "capacitor-assets generate --iconBackgroundColor '#0A0A0A' --splashBackgroundColor '#faf9f6' --splashBackgroundColorDark '#0c0e10'",
-    "cap": "node ../scripts/cap.mjs",
+    "cap": "bun ../scripts/cap.mjs",
     "deeplinks": "bash scripts/setup-deeplinks.sh"
   },
   "dependencies": {
-    "@capacitor/android": "8.5.2",
+    "@capacitor/android": "8.7.1",
     "@capacitor/app": "8.1.1",
-    "@capacitor/core": "8.5.2",
-    "@capacitor/ios": "8.5.2",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
     "@capacitor/local-notifications": "8.3.1"
   },
   "devDependencies": {
     "@capacitor/assets": "3.0.5",
-    "@capacitor/cli": "8.5.2",
-    "@types/node": "26.6.5",
-    "typescript": "6.0.3"
+    "@capacitor/cli": "8.7.1",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
     "@capacitor/assets": {
-      "@capacitor/cli": "8.5.2",
+      "@capacitor/cli": "8.7.1",
       "@trapezedev/project": "7.1.10",
       "sharp": "0.35.5"
     },
     "@xmldom/xmldom": "0.9.12",
     "brace-expansion": "5.0.12",
-    "glob@13": "14.0.3",
-    "minimatch": "11.0.3",
-    "tar": "7.5.22",
+    "glob@13": "14.0.6",
+    "minimatch": "11.0.10",
+    "semver@7": "7.8.6",
     "uuid": "14.0.2"
   }
 }

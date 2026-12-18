@@ -26,12 +26,12 @@
     "@sytue/ui": "workspace:*",
     "@sytue/auth": "workspace:*",
     "@sytue/api-clients": "workspace:*",
-    "preact": "10.29.8",
-    "matrix-js-sdk": "45.0.0"
+    "preact": "catalog:",
+    "matrix-js-sdk": "catalog:"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "21.0.4",
+    "@happy-dom/global-registrator": "catalog:",
     "@types/node": "catalog:",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

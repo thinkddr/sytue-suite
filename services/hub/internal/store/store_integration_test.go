@@ -79,8 +79,9 @@ func TestNotificationsLifecycle(t *testing.T) {
 	ctx = domain.ConBuzonesPersonales(ctx, sub, nil, time.Now())
 
 	// Crear tres notificaciones para el mismo usuario.
-	var created []domain.Notification
-	for _, title := range []string{"n1", "n2", "n3"} {
+	titles := []string{"n1", "n2", "n3"}
+	created := make([]domain.Notification, 0, len(titles))
+	for _, title := range titles {
 		n, err := st.CreateNotification(ctx, sampleNotification(sub, title))
 		if err != nil {
 			t.Fatalf("CreateNotification(%q): %v", title, err)

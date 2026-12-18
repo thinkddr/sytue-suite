@@ -41,10 +41,13 @@ rules:
       - {{ include "sytue-cloud-api.fullname" . | quote }}
       - {{ printf "%s-tenant" (include "sytue-cloud-controller.fullname" .) | quote }}
     verbs: ["bind"]
-  # Namespaces de tenants (único recurso core de alcance clúster).
+  # Namespaces de tenants (único recurso core de alcance clúster). `delete` es para
+  # la purga de una organización que desaparece (ADR 0054): con el namespace se van
+  # sus apps, sus Postgres con sus volúmenes y sus secretos. RBAC no puede acotarlo
+  # a los `tenant-*`, así que lo acota la ValidatingAdmissionPolicy de abajo.
   - apiGroups: [""]
     resources: ["namespaces"]
-    verbs: ["get", "list", "watch", "create", "update", "patch"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   # Uso REAL de los pods de app (SampleResourceUsage, rightsizing.go): solo lectura.
   - apiGroups: ["metrics.k8s.io"]
     resources: ["pods"]
@@ -82,6 +85,78 @@ rules:
   - apiGroups: ["cert-manager.io"]
     resources: ["certificates"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+# El `delete` de namespaces del ClusterRole, acotado: esta cuenta solo puede borrar
+# un namespace que se llame `tenant-*` y que lleve la etiqueta de namespace de
+# tenant. El nombre no se puede cambiar, así que reetiquetar `kube-system` (el rol
+# sí deja `patch`) no basta para borrarlo. El código comprueba lo mismo antes de
+# pedir el borrado (KubePlatform.BorrarNamespaceDeTenant); esto es la cerradura del
+# clúster, por si el código se equivoca o la cuenta se usa fuera de él.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ printf "%s-borra-solo-tenants" (include "sytue-cloud-controller.fullname" .) }}
+  labels:
+    {{- include "sytue-cloud-controller.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: es-el-controlador-de-cloud
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:%s'" .Release.Namespace (.Values.serviceAccount.name | default (include "sytue-cloud-controller.fullname" .)) | quote }}
+  validations:
+    - expression: >-
+        oldObject.metadata.name.startsWith('tenant-') &&
+        has(oldObject.metadata.labels) &&
+        oldObject.metadata.labels[?'sytue.eu/namespace-kind'].orValue('') == 'tenant'
+      message: "El controlador de Sytue Cloud solo puede borrar los namespaces de tenant (tenant-*)."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ printf "%s-borra-solo-tenants" (include "sytue-cloud-controller.fullname" .) }}
+  labels:
+    {{- include "sytue-cloud-controller.labels" . | nindent 4 }}
+spec:
+  policyName: {{ printf "%s-borra-solo-tenants" (include "sytue-cloud-controller.fullname" .) }}
+  validationActions: ["Deny"]
+---
+# La caché de builds de un tenant purgado (ADR 0054): su credencial es un Secret del
+# namespace de builds (`build-cache-<slug>`, lo crea cloud-builder). Si sobreviviera,
+# quien registre después el mismo slug recibiría esa key ya muerta en vez de una
+# nueva. Solo `delete`: sin get ni list, la cuenta no lee ningún secreto de ahí.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-purga-cache" (include "sytue-cloud-controller.fullname" .) }}
+  namespace: {{ .Values.config.buildNamespace }}
+  labels:
+    {{- include "sytue-cloud-controller.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-purga-cache" (include "sytue-cloud-controller.fullname" .) }}
+  namespace: {{ .Values.config.buildNamespace }}
+  labels:
+    {{- include "sytue-cloud-controller.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-purga-cache" (include "sytue-cloud-controller.fullname" .) }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name | default (include "sytue-cloud-controller.fullname" .) }}
+    namespace: {{ .Release.Namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

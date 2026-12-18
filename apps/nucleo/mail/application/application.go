@@ -11,6 +11,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	contract "git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
@@ -36,6 +37,7 @@ type Source interface {
 	privateMail.Source
 	ProvisionAndBeginPrivateStorageMigration(context.Context, storage.Scope, string) (storage.LegacyMigrationState, error)
 	PrivateSubmissions(storage.Scope, string) (api.PrivateMailSubmissionTransport, error)
+	PrivateStorageUnfinishedOutbound(context.Context, storage.Scope, string) (model.EnviosSinTerminar, error)
 }
 type Rooms interface {
 	transfer.CutoverService
@@ -216,6 +218,11 @@ func (r *Application) Prepare(parent context.Context) error {
 	}
 	state := caps.LegacyMigrationState
 	if r.cfg.Vault {
+		// Antes de leer ninguna intención: lo que Matrix (o una bóveda vaciada)
+		// dejó a medias en el diario compartido la haría fallar cerrada.
+		if err := r.retirarTrabajoAjeno(ctx); err != nil {
+			return fallo.En("trabajo_ajeno", err)
+		}
 		if state, err = r.captureVault(ctx, caps); err != nil {
 			return fallo.En("origen_boveda", fmt.Errorf("mail vault source: %w", err))
 		}
@@ -234,8 +241,8 @@ func (r *Application) Prepare(parent context.Context) error {
 		return fallo.En("destino", fmt.Errorf("mail private destination: %w", err))
 	}
 	if r.cfg.Vault {
-		if err := r.core.ImportDirectSource(ctx, r.cfg.Source); err != nil {
-			return fallo.En("importar", fmt.Errorf("mail vault import: %w", err))
+		if err := r.prepareVaultTarget(ctx); err != nil {
+			return err
 		}
 	} else if err := r.cutover.Prepare(ctx); err != nil {
 		return fallo.En("traspaso_identidad", fmt.Errorf("mail identity cutover: %w", err))
@@ -252,13 +259,49 @@ func (r *Application) Prepare(parent context.Context) error {
 	return nil
 }
 
+// prepareVaultTarget termina de abrir la bóveda con el repositorio ya creado en su
+// época. Primero retira los envíos de otra época o de otro ámbito, que no
+// saldrán nunca de aquí y no deben contar como pendientes; luego importa el
+// correo retenido del servidor.
+func (r *Application) prepareVaultTarget(ctx context.Context) error {
+	if err := r.retirarEnviosAjenos(ctx); err != nil {
+		return fallo.En("envios_ajenos", err)
+	}
+	if err := r.core.ImportDirectSource(ctx, r.cfg.Source); err != nil {
+		return fallo.En("importar", fmt.Errorf("mail vault import: %w", err))
+	}
+	return nil
+}
+
 func (r *Application) configuration(caps storage.AppMigrationState, state storage.LegacyMigrationState, crypto privateMail.Crypto, files storage.BoundFiles) privateMail.Config {
 	submission, _ := r.cfg.Source.PrivateSubmissions(r.scope, state.Epoch)
 	publication := r.cfg.BindPublicationContext
 	if crypto.StorageIdentityVersion() != storage.IsolatedIdentity {
 		publication = nil
 	}
-	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate}
+	// Lo que la captura no tenía terminado se pregunta al mismo services/mail que la
+	// sirvió, con su época: el núcleo lee de la bóveda solo esos envíos.
+	source, scope, epoch := r.cfg.Source, r.scope, state.Epoch
+	sinTerminar := func(ctx context.Context) (model.EnviosSinTerminar, error) {
+		return source.PrivateStorageUnfinishedOutbound(ctx, scope, epoch)
+	}
+	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate, EnviosSinTerminar: sinTerminar, DestinoPropio: r.destinoPropio(crypto)}
+}
+
+// destinoPropio es el destino de publicación de la bóveda, solo para el repositorio
+// que escribe en ella y con su autoridad: con él, el núcleo marca sus envíos y
+// cancela en el relevo los de otro catálogo (lo que Matrix o una bóveda vaciada
+// dejaron programado). Con la autoridad de Matrix ese trabajo aún podría terminar
+// donde empezó, y no se toca. Si la bóveda no da su destino, no se cancela nada.
+func (r *Application) destinoPropio(crypto privateMail.Crypto) *storage.PublicationTarget {
+	if !r.conAutoridadDeBoveda() || crypto != privateMail.Crypto(r.cfg.Isolated) {
+		return nil
+	}
+	target, err := r.cfg.Isolated.StoragePublicationTarget()
+	if err != nil || !target.Valid() {
+		return nil
+	}
+	return &target
 }
 
 // captureVault fija la época del correo retenido con la bóveda como destino. Es

@@ -227,7 +227,7 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
             placeholder={t('audit.filter.actor')}
             aria-label={t('audit.filter.actorLabel')}
             leadingIcon={<Icon name="search" size={16} />}
-            class="w-56"
+            class="w-full sm:w-56"
             onInput={set('actor')}
           />
           {/* Sugerencias NATIVAS (datalist): guía las acciones conocidas sin impedir
@@ -238,7 +238,7 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
             list="audit-actions"
             placeholder={t('audit.filter.action')}
             aria-label={t('audit.filter.actionLabel')}
-            class="w-52"
+            class="w-full sm:w-52"
             onInput={set('action')}
           />
           <datalist id="audit-actions">
@@ -248,18 +248,21 @@ export default function AuditPanel({ events, nextCursor, live, error, locale }: 
               </option>
             ))}
           </datalist>
+          {/* En el teléfono las dos fechas comparten UNA fila: 8rem de base cada una —lo que
+              pide «dd/mm/aaaa» con su icono— y crecen hasta llenarla; con base 0 se quedaban
+              en la fila de los botones, a 60 px. Desde `sm`, sus 10rem de siempre. */}
           <Input
             type="date"
             value={filters.since}
             aria-label={t('audit.filter.since')}
-            class="w-40"
+            class="min-w-0 grow basis-32 sm:w-40 sm:flex-none"
             onInput={set('since')}
           />
           <Input
             type="date"
             value={filters.until}
             aria-label={t('audit.filter.until')}
-            class="w-40"
+            class="min-w-0 grow basis-32 sm:w-40 sm:flex-none"
             onInput={set('until')}
           />
           <Button type="submit" variant="secondary" loading={loading}>

@@ -98,6 +98,7 @@ export const lt: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '„{app}“ pranešimai pagal tipą',
   'inbox.prefsKindCritical': 'Visada įjungti: jiems reikia jūsų veiksmų',
   'inbox.prefsKind.messages': 'Nauji el. laiškai',
+  'inbox.prefsKind.heldMail': 'Paštas, laukiantis perkėlimo į saugyklą',
   'inbox.prefsKind.directMessages': 'Tiesioginės žinutės',
   'inbox.prefsKind.mentions': 'Paminėjimai',
   'inbox.prefsKind.invitations': 'Kvietimai',
@@ -246,6 +247,9 @@ export const lt: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Nepavyko sukurti programos slaptažodžio',
   'devices.oneClick.failBody':
     'Po akimirkos bandykite dar kartą. Jį taip pat galite sukurti skiltyje „Mano paskyra“.',
+  'devices.reauth.body':
+    'Taip sukuriamas naujas programos slaptažodis, o tai galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
+  'devices.reauth.action': 'Prisijungti iš naujo',
   'devices.oneClick.onceTitle': 'Nukopijuota. Rodoma tik šį kartą',
   'devices.oneClick.onceBody':
     'Įklijuokite jį ten, kur programa paprašys slaptažodžio. Jei jį pamesite, atšaukite jį skiltyje „Mano paskyra“ ir sukurkite naują.',
@@ -764,7 +768,7 @@ export const lt: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kodas ar saugos raktas be slaptažodžio neįleidžia kitų.',
   'firstSteps.recovery.title': 'Pridėkite paskyros atkūrimo būdą',
   'firstSteps.recovery.body':
-    'Kitas el. pašto adresas ar mobiliojo numeris, kad grįžtumėte pamiršę slaptažodį.',
+    'Prieigos raktas arba el. pašto adresas ne Sytue, kad grįžtumėte pamiršę slaptažodį.',
   'firstSteps.photo.title': 'Pridėkite profilio nuotrauką',
   'firstSteps.photo.body': 'Kad kolegos jus atpažintų laiškuose, pokalbiuose ir susitikimuose.',
   'firstSteps.install.title': 'Įdiekite Sytue One',
@@ -788,6 +792,8 @@ export const lt: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} neatsakė, todėl kai kurių rezultatų gali trūkti. Bandykite dar kartą po akimirkos.',
   'search.partialJoin': ' ir ',
+  'recent.onDevice':
+    'Čia nerodoma: {sources}. Veikla užšifruota jūsų įrenginiuose; ją matysite atitinkamoje programėlėje.',
   'search.showing': 'Rodoma {count} iš {total} rezultatų.',
   'search.loadMore': 'Įkelti daugiau rezultatų',
   'search.loadMoreFailed': 'Nepavyko įkelti daugiau rezultatų. Bandykite dar kartą.',

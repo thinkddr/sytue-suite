@@ -174,6 +174,13 @@ export const pl: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Usunąć „{name}” dla wszystkich? Jego wiadomości nie będą już dostępne. Tej operacji nie można cofnąć.',
   'channel.deleteFailed': 'Nie udało się usunąć kanału.',
+  'channel.makePrivate': 'Zmień na kanał prywatny',
+  'channel.confirmMakePrivate':
+    'Zmienić „{name}” na kanał prywatny? Od teraz będą go widzieć i znajdować w wyszukiwaniu tylko jego członkowie; reszta zespołu przestanie go widzieć i nie będzie mogła dołączyć. Wiadomości zostają. Kanału prywatnego nie można ponownie uczynić publicznym.',
+  'channel.makePrivateFailed': 'Nie udało się zmienić kanału na prywatny.',
+  'channel.makePrivateDefault':
+    'Domyślne kanały zespołu pozostają publiczne: każdy, kto dołącza do zespołu, jest do nich dodawany.',
+  'channel.nowPrivate': '„{name}” jest teraz prywatny: widzą go tylko jego członkowie.',
   'dm.delete': 'Usuń czat',
   'dm.confirmDelete':
     'Usunąć czat z {name}? Zostanie usunięty tylko dla ciebie: pozostali go zachowają. Jeśli ktoś znowu napisze, pojawi się ponownie tylko z nowymi wiadomościami.',

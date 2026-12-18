@@ -98,6 +98,10 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			e.Cerrar()
 			a.responder(o, estado)
 		},
+		Copiar: func() { a.copiarDetalles(o) },
+	}
+	if escribir := a.escribirInvitados(o); escribir != nil {
+		acciones.Escribir = func() { e.Cerrar(); escribir() }
 	}
 	if a.AbrirEnlace != nil {
 		acciones.Unirse = func() { a.AbrirEnlace(o.Event.ConferenceURL) }
@@ -620,6 +624,11 @@ func (a *App) Reloj() {
 					a.enUI(func() {
 						if c := a.P.cuerpoHorario; c != nil {
 							c.Ahora()
+						}
+						// Lo que acaba de terminar pasa a tenue (`apagados.go`): se
+						// repinta solo entonces, no cada minuto.
+						if cambianPasadas(a.fundidos, a.P.ahora(), a.P.zona()) {
+							a.pintar()
 						}
 					})
 				}

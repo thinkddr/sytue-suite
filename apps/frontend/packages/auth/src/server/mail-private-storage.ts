@@ -59,7 +59,9 @@ export function rutaMailPrivado(options: PrivateRouteOptions): APIRoute {
         parts[0] === 'migration' &&
         isMigrationEpoch(parts[1]) &&
         parts.length === 3 &&
-        parts[2] === 'rows'
+        // `unfinished-outbound` dice qué envíos de la captura no estaban terminados, para
+        // que la web no relea en cada sesión los metadatos de todo el historial de envíos.
+        (parts[2] === 'rows' || parts[2] === 'unfinished-outbound')
       ) {
         if (method !== 'GET') return fail(405, 'method_not_allowed');
       } else if (
@@ -79,12 +81,13 @@ export function rutaMailPrivado(options: PrivateRouteOptions): APIRoute {
       } else if (
         parts[0] === 'ingress' &&
         parts.length === 2 &&
-        ['challenge', 'apply', 'pending', 'revalidate', 'body', 'enrollment'].includes(
+        ['challenge', 'apply', 'pending', 'revalidate', 'body', 'enrollment', 'inspect'].includes(
           parts[1] ?? '',
         )
       ) {
         if (method !== 'POST') return fail(405, 'method_not_allowed');
-        postMaximum = parts[1] === 'pending' ? 4096 : 256 << 10;
+        // `pending` e `inspect` mandan un sobre mínimo (época y cursor, o época e id).
+        postMaximum = parts[1] === 'pending' || parts[1] === 'inspect' ? 4096 : 256 << 10;
         extra['accept-encoding'] = 'identity';
       } else if (parts[0] === 'submissions' && parts.length === 1) {
         if (method !== 'POST') return fail(405, 'method_not_allowed');

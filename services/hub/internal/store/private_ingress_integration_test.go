@@ -5,22 +5,16 @@
 package store_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
+	"strings"
 	"testing"
 	"time"
 
-	"filippo.io/age"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
-	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
-	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/agecipher"
-	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	hubdb "git.sytue.eu/sytue/one/services/hub/db"
@@ -29,26 +23,11 @@ import (
 	"git.sytue.eu/sytue/one/services/hub/internal/store"
 )
 
-// autoridadDePrueba es la autoridad de Rooms que la entrada exige: aquí acepta todo
-// recibo. Lo que se prueba es la cola y la copia del Hub, no la verificación de Rooms.
-type autoridadDePrueba struct{}
-
-func (autoridadDePrueba) ReadStorageAuthority(context.Context, storage.Scope) (matrixproof.Authority, error) {
-	return matrixproof.Authority{}, errors.New("sin autoridad en la prueba")
-}
-
-func (autoridadDePrueba) VerifyStorageAction(context.Context, matrixproof.Action, matrixproof.SignedAction) (matrixproof.Authorization, error) {
-	return matrixproof.Authorization{}, errors.New("sin autoridad en la prueba")
-}
-
-func (autoridadDePrueba) VerifyStorageReceipt(context.Context, storage.Scope, storage.PublicationTarget, storage.Reference) error {
-	return nil
-}
-
-// La entrada privada de avisos sobre el esquema real (0014 + 0015): con la fuente de
-// One de ana congelada, ningún aviso se pierde —ni sin clave, ni de seguridad, ni al
-// soltar la fuente—, la guarda cierra `notifications` y `notification_prefs`, y un
-// aparato reclama, descifra y confirma lo suyo.
+// Los avisos a una fuente de One congelada sobre el esquema real (0014 + 0015): con
+// la fuente de ana congelada, ningún aviso se pierde —ni de seguridad, ni al soltar
+// la fuente—, la guarda cierra `notifications` y `notification_prefs`, y desde el
+// corte de la entrada (ADR 0091) nada se sella para un aparato: todo espera en la
+// copia, la campana web lo ve y soltar lo devuelve, también lo que se selló antes.
 func TestEntradaPrivadaDeAvisos(t *testing.T) {
 	h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
 	st := store.New(h.Pool)
@@ -113,13 +92,9 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		t.Fatalf("congelar: %+v %v", state, err)
 	}
 	scope := storage.Scope{Tenant: "acme", Subject: "ana", Product: "hub"}
-	q := st.PrivateIngressQueue(autoridadDePrueba{})
-	enLaCola := func(kind string, fn func(pgx.Tx, pg.AuthorizedPrivateIngressConfig) error) error {
-		return q.Transaction(acme, scope, epoch.String(), kind, fn)
-	}
 
 	var deSeguridad domain.Notification
-	t.Run("sin clave, el aviso de seguridad se queda en la copia y no en la fuente", func(t *testing.T) {
+	t.Run("el aviso de seguridad se queda en la copia y no en la fuente", func(t *testing.T) {
 		n, err := svc.Create(acme, seguridad("soltaste la fuente en otro aparato"))
 		deSeguridad = n
 		if err != nil || n.ID == uuid.Nil {
@@ -129,7 +104,7 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 			t.Fatalf("ana tiene %d avisos en acme, quiero los 2 congelados", got)
 		}
 		if copias(false) != 1 {
-			t.Fatal("el aviso no quedó retenido a la espera de clave")
+			t.Fatal("el aviso no quedó en la copia")
 		}
 		if _, err := svc.Create(acme, sampleNotification("bea", "a bea sí")); err != nil {
 			t.Fatal(err)
@@ -164,91 +139,49 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		}
 	})
 
-	identity, err := age.GenerateX25519Identity()
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := ingress.KeyPlan{Version: 1, Scope: scope, Epoch: epoch.String(), Generation: 1, Profile: ingress.Profile, Recipient: identity.Recipient().String()}
-	plan.KeyID = ingress.PublicFingerprint(plan.Recipient)
-	target := storage.PublicationTarget{RoomID: "!hub:test", DeviceID: "DEVICE_A"}
-
-	t.Run("dar de alta una clave cifra lo que esperaba", func(t *testing.T) {
-		if err := enLaCola("key.enroll", func(tx pgx.Tx, cfg pg.AuthorizedPrivateIngressConfig) error {
-			return pg.EnrollPrivateIngress(acme, tx, cfg.PrivateIngressConfig, plan, target, "signing-key")
-		}); err != nil {
+	var nuevo domain.Notification
+	t.Run("nada se sella ni entra en la cola, y la campana recibe la señal sin datos", func(t *testing.T) {
+		escucha, err := pgx.Connect(acme, h.DSN)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if copias(false) != 0 || copias(true) != 1 {
-			t.Fatalf("tras el alta: %d sin cifrar, %d cifradas", copias(false), copias(true))
+		defer func() { _ = escucha.Close(acme) }()
+		if _, err := escucha.Exec(acme, `LISTEN sytue_hub_notifications`); err != nil {
+			t.Fatal(err)
 		}
-		if count(`SELECT count(*) FROM private_ingress_tasks WHERE product='hub' AND owner_sub='ana' AND kind='hub.receive' AND cipher_sha256 IS NOT NULL`) != 1 {
-			t.Fatal("no hay entrega cifrada en la cola")
-		}
-	})
-
-	var nuevo domain.Notification
-	t.Run("con clave, un aviso nuevo se cifra al llegar", func(t *testing.T) {
-		var err error
-		nuevo, err = svc.Create(acme, sampleNotification("ana", "con clave"))
+		nuevo, err = svc.Create(acme, sampleNotification("ana", "con la fuente congelada"))
 		if err != nil || nuevo.ID == uuid.Nil {
 			t.Fatalf("%+v %v", nuevo, err)
 		}
-		if copias(true) != 2 || avisosDeAna() != 2 {
-			t.Fatalf("%d cifradas, %d en la fuente", copias(true), avisosDeAna())
+		if copias(false) != 2 || copias(true) != 0 || avisosDeAna() != 2 {
+			t.Fatalf("%d copias sin sellar, %d selladas, %d en la fuente", copias(false), copias(true), avisosDeAna())
+		}
+		if count(`SELECT count(*) FROM private_ingress_tasks WHERE product='hub' AND owner_sub='ana'`) != 0 {
+			t.Fatal("el aviso entró en la cola de la entrada")
+		}
+		plazo, cancel := context.WithTimeout(acme, 5*time.Second)
+		defer cancel()
+		for {
+			senal, err := escucha.WaitForNotification(plazo)
+			if err != nil {
+				t.Fatalf("la campana web no recibió la señal: %v", err)
+			}
+			if !strings.Contains(senal.Payload, `"subject":"ana"`) || !strings.Contains(senal.Payload, `"event":"private_ingress"`) {
+				continue
+			}
+			if strings.Contains(senal.Payload, "con la fuente congelada") {
+				t.Fatalf("la señal lleva el aviso: %s", senal.Payload)
+			}
+			break
 		}
 	})
 
-	t.Run("el aparato descifra, reclama y confirma; la copia se va con el recibo", func(t *testing.T) {
-		var delivery pg.PrivateIngressDelivery
-		if err := enLaCola("task.claim", func(tx pgx.Tx, cfg pg.AuthorizedPrivateIngressConfig) error {
-			var err error
-			delivery, err = pg.ReadPrivateIngressDelivery(acme, tx, cfg.PrivateIngressConfig, nuevo.ID.String())
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		body, err := q.Body(acme, scope, delivery.BlobID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := io.ReadAll(body)
-		_ = body.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if bytes.Contains(raw, []byte("con clave")) {
-			t.Fatal("el cuerpo guardado lleva el aviso en claro")
-		}
-		metadata, _, err := agecipher.Open(acme, bytes.NewReader(raw), delivery.Task, identity)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var aviso store.AvisoCifrado
-		if err := json.Unmarshal(metadata, &aviso); err != nil || aviso.ID != nuevo.ID.String() || aviso.Title != "con clave" || aviso.Tenant != "acme" {
-			t.Fatalf("aviso descifrado: %+v %v", aviso, err)
-		}
-
-		var claim ingress.Claim
-		if err := enLaCola("task.claim", func(tx pgx.Tx, cfg pg.AuthorizedPrivateIngressConfig) error {
-			var err error
-			claim, err = pg.ClaimPrivateIngress(acme, tx, cfg.PrivateIngressConfig, nuevo.ID.String(), target, "token-1", time.Minute)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if copias(true) != 2 {
-			t.Fatal("reclamar no es confirmar: la copia debe seguir")
-		}
-		receipt := ingress.Receipt{Version: 1, Scope: scope, Epoch: epoch.String(), TaskID: claim.Task.ID, CipherSHA256: claim.Task.Cipher.SHA256, ClaimGeneration: claim.Generation, Commit: storage.Reference{RoomID: target.RoomID, EventID: "$commit"}}
-		if err := enLaCola("task.ack", func(tx pgx.Tx, cfg pg.AuthorizedPrivateIngressConfig) error {
-			return pg.AcknowledgePrivateIngress(acme, tx, cfg.PrivateIngressConfig, claim, receipt)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if count(`SELECT count(*) FROM hub_private_notices WHERE id=$1`, nuevo.ID) != 0 || copias(true) != 1 {
-			t.Fatalf("tras confirmar quedan %d copias cifradas, quiero 1", copias(true))
-		}
-	})
+	// Como si se hubiera sellado para un aparato antes del corte y nadie lo hubiera
+	// confirmado: con las rutas de aparato en 410 ya no lo confirma nadie, así que su
+	// copia se queda; la campana la enseña y soltar la devuelve (más abajo).
+	if _, err := admin.Exec(acme, `UPDATE hub_private_notices SET sealed_at = now() WHERE id = $1`, nuevo.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Run("la campana web ve lo que espera y lo marca leído en la copia", func(t *testing.T) {
 		ana := domain.ConBuzonesPersonales(acme, "ana", []string{"ana"}, time.Now())
@@ -265,10 +198,14 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		if vista == nil || !vista.Private || vista.Read || vista.Title != deSeguridad.Title {
 			t.Fatalf("la lista no enseña el aviso que espera: %+v", vista)
 		}
-		for _, n := range lista {
-			if n.ID == nuevo.ID {
-				t.Fatal("la lista enseña también un aviso ya confirmado por un aparato")
+		var sellado *domain.Notification
+		for i := range lista {
+			if lista[i].ID == nuevo.ID {
+				sellado = &lista[i]
 			}
+		}
+		if sellado == nil || !sellado.Private {
+			t.Fatal("la lista no enseña el aviso sellado antes del corte")
 		}
 		sinLeer, err := st.UnreadCount(ana, []string{"ana"})
 		if err != nil {
@@ -289,8 +226,8 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		// «Marcar todo», también desde otra organización: lo suyo y las copias sí, lo
 		// congelado no (no puede cambiar hasta soltar la fuente) y sin error.
 		enGlobex := domain.ConBuzonesPersonales(globex, "ana", []string{"ana"}, time.Now())
-		if n, err := st.MarkAllRead(enGlobex, []string{"ana"}, ""); err != nil || n != 2 {
-			t.Fatalf("desde globex marcó %d (%v), quiero los 2 suyos", n, err)
+		if n, err := st.MarkAllRead(enGlobex, []string{"ana"}, ""); err != nil || n != 3 {
+			t.Fatalf("desde globex marcó %d (%v), quiero los 2 suyos y la copia sin leer", n, err)
 		}
 		if n, err := st.MarkAllRead(ana, []string{"ana"}, ""); err != nil || n != 0 {
 			t.Fatalf("en acme marcó %d (%v), quiero 0: lo congelado no cambia", n, err)
@@ -343,20 +280,23 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		}
 	})
 
-	t.Run("soltar la fuente devuelve lo no confirmado y no tira nada", func(t *testing.T) {
+	t.Run("soltar la fuente devuelve todas las copias y no tira nada", func(t *testing.T) {
 		pendiente := count(`SELECT count(*) FROM hub_private_notices WHERE tenant='acme' AND subject='ana'`)
-		if pendiente != 1 {
-			t.Fatalf("antes de soltar: %d copias, quiero 1 (la de seguridad, sin confirmar)", pendiente)
+		if pendiente != 2 {
+			t.Fatalf("antes de soltar: %d copias, quiero 2 (la de seguridad y la sellada)", pendiente)
 		}
 		antes := avisosDeAna()
 		if err := st.ReleasePrivateStorage(acme, scope, pg.PrivateStorageRelease{Epoch: epoch, AuthTime: time.Now(), AMR: []string{"pwd"}}); err != nil {
 			t.Fatal(err)
 		}
-		if got := avisosDeAna(); got != antes+1 {
-			t.Fatalf("tras soltar ana tiene %d avisos, quiero %d", got, antes+1)
+		if got := avisosDeAna(); got != antes+2 {
+			t.Fatalf("tras soltar ana tiene %d avisos, quiero %d", got, antes+2)
 		}
 		if count(`SELECT count(*) FROM notifications WHERE id=$1 AND type='security.storage.released' AND read AND read_at IS NOT NULL`, deSeguridad.ID) != 1 {
 			t.Fatal("el aviso de seguridad retenido no volvió a la campana, con su id y su lectura")
+		}
+		if count(`SELECT count(*) FROM notifications WHERE id=$1`, nuevo.ID) != 1 {
+			t.Fatal("el aviso sellado antes del corte no volvió a la campana")
 		}
 		if count(`SELECT count(*) FROM hub_private_notices WHERE tenant='acme' AND subject='ana'`) != 0 {
 			t.Fatal("quedan copias tras soltar")
@@ -364,7 +304,7 @@ func TestEntradaPrivadaDeAvisos(t *testing.T) {
 		if _, err := svc.Create(acme, sampleNotification("ana", "otra vez legacy")); err != nil {
 			t.Fatal(err)
 		}
-		if got := avisosDeAna(); got != antes+2 {
+		if got := avisosDeAna(); got != antes+3 {
 			t.Fatalf("tras soltar, un aviso nuevo no fue a la fuente: %d", got)
 		}
 		if err := st.SetNotificationPref(acme, "ana", domain.NotificationPref{Source: domain.SourceCalendar, Muted: true}); err != nil {

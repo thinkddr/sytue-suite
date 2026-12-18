@@ -89,7 +89,7 @@ export function VersionList<V extends VersionListItem>({
               <span class="flex items-center gap-2">
                 <span class="text-text truncate font-medium">{versionLabel(v)}</span>
                 {v.isCurrent ? (
-                  <span class="bg-selected text-primary-text rounded-full px-2 py-0.5 text-xs font-semibold">
+                  <span class="bg-selected text-primary-text rounded-sm px-2 py-0.5 text-xs font-semibold">
                     {currentLabel}
                   </span>
                 ) : null}

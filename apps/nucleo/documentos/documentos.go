@@ -42,6 +42,11 @@ var _ Fuente = (*api.Drive)(nil)
 type Textos struct {
 	Titulo string // el de la raíz: el nombre de la app
 	SinApp string // qué hacer para ver los ficheros cuando no hay credencial
+	// Subcarpeta, en iOS sin File Provider, es dónde va la copia dentro de ~/Documents.
+	// Vacía, la carpeta entera, que es de Drive solo. Sytue One la comparte con sus
+	// demás secciones (lo que guardan Docus o Photos también va ahí): la copia va a
+	// su propia carpeta para no subir al Drive lo que nadie ha puesto en él.
+	Subcarpeta string
 }
 
 // ErrNoDisponible es que este sistema no tiene proveedor de documentos.

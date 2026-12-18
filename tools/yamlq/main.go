@@ -9,7 +9,7 @@
 // mete un intérprete y una librería de terceros en el camino crítico del CI, y
 // se notó: el runner compartido de git.gay no trae PyYAML, así que hubo que
 // añadirle un instalador propio a la acción de toolchain para que cuatro gates
-// dejaran de morir. Aquí ya hay un compilador de Go y `gopkg.in/yaml.v3` en el
+// dejaran de morir. Aquí ya hay un compilador de Go y `go.yaml.in/yaml/v3` en el
 // go.mod; una herramienta de sesenta líneas quita esa dependencia entera.
 //
 // Hace DOS cosas y ninguna más, porque para el resto ya está `jq`:
@@ -37,7 +37,7 @@ import (
 	"io"
 	"os"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 func main() {

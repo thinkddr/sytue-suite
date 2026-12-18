@@ -26,7 +26,7 @@ func TestLaVistaPreviaNoHeredaLosSecretosDeProduccion(t *testing.T) {
 	st := store.New(h.Pool)
 	const tenant = "acme"
 	ctx := tenantCtx(tenant)
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	poner := func(key string, scope domain.EnvScope, secreto bool, valor string) {
 		t.Helper()
@@ -84,7 +84,7 @@ func TestLaVistaPreviaNoHeredaLosSecretosDeProduccion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveEnvForDeploy(production): %v", err)
 	}
-	var clavesProd []string
+	clavesProd := make([]string, 0, len(prod))
 	for _, v := range prod {
 		if v.Scope == domain.ScopePreview {
 			t.Errorf("producción recibió %s de ámbito preview", v.Key)
@@ -111,7 +111,7 @@ func TestLasCredencialesDeUnServicioVanSoloASuDestino(t *testing.T) {
 	st := store.New(h.Pool)
 	const tenant = "acme"
 	ctx := tenantCtx(tenant)
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	crear := func(nombre string, target domain.DeployTarget, creds string) {
 		t.Helper()

@@ -13,7 +13,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Los cortes de Tailwind, en px.
@@ -295,18 +294,6 @@ func (t *TeselaTipo) Poner(extension string, esCarpeta bool, v tema.Variante) {
 	t.ext.Text = t.rotulo()
 	t.ext.Color = t.tinta(v)
 	t.carpeta.TenirCon(t.tinta(v))
-}
-
-// SobreTono repinta la tesela de CARPETA como va dentro de una tarjeta de recurso de
-// color pleno (`.sytue-card-tone` de appearance.css): `bg-selected` pasa a un velo del
-// 22 % de la tinta del relleno sobre lo que tenga detrás, `text-primary-text` a esa
-// tinta y el relleno del glifo a su 30 %. Va después de Poner, que la deja como siempre.
-func (t *TeselaTipo) SobreTono(detras, tinta color.NRGBA) {
-	caja := tokens.Aplanar(tinta, 0.22, detras)
-	t.caja.Pintar(caja, color.NRGBA{})
-	t.ext.Color = tinta
-	t.carpeta.TenirCon(tinta)
-	t.carpeta.Acento(tokens.Aplanar(tinta, 0.30, caja))
 }
 
 // Colocar pone la tesela con su esquina en (x, y).

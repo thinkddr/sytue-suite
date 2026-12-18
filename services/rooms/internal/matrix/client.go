@@ -34,6 +34,8 @@ type Client struct {
 	http         *http.Client
 	users        sync.Map
 	identityGate IdentityGate
+	// Lo que BorrarSala espera a que Synapse termine; cero = lo de purga.go.
+	esperaBorrado, cadaBorrado time.Duration
 }
 
 func New(cfg Config) *Client {
@@ -134,7 +136,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, subject, status string) e
 	if status != "active" && status != "suspended" && status != "deleted" {
 		return domain.ErrInvalidInput
 	}
-	if err := c.setUserAccess(ctx, mxid, status != "active"); err != nil {
+	if err := c.setUserAccess(ctx, mxid, status != "active", true); err != nil {
 		return err
 	}
 	// A global reactivation does not reopen storage in removed organizations.

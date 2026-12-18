@@ -14,7 +14,7 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 FYNE="$AQUI/.."
 FUENTE="$FYNE/../nucleo/fuentes/Figtree-Bold.ttf"
-PAPEL='#f8f5f3' TINTA='#1a3541' # --sytue-neutral-50 y --sytue-ink (branding/tokens/colors.css)
+PAPEL='#f5f7f8' TINTA='#1a3541' # --sytue-neutral-50 y --sytue-ink (branding/tokens/colors.css)
 
 # Las capturas de cada app, por el número que les pone el recorrido (NNN-lo_pulsado.png),
 # en el orden de la ficha. Se eligen mirando lo que deja el recorrido: la pantalla

@@ -234,6 +234,9 @@ export const de: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 ausgewählt', other: '{count} ausgewählt' },
   'files.selection.move': 'Verschieben',
   'files.selection.download': 'Herunterladen',
+  'files.zip.tooLarge':
+    'Die Auswahl ist größer als 512 MB und passt nicht in ein im Browser erstelltes ZIP. Sie kann in Teilen heruntergeladen werden.',
+  'files.zip.failed': 'Das ZIP konnte nicht erstellt werden.',
   'files.selection.trash': 'Papierkorb',
   'files.selection.clear': 'Auswahl aufheben',
   'shortcuts.title': 'Tastenkürzel',
@@ -274,6 +277,8 @@ export const de: AppCatalog<typeof en> = {
   'files.loadMore': 'Mehr laden',
   'files.loadMoreFailed': 'Es konnten keine weiteren Dateien geladen werden.',
   'files.retry': 'Erneut versuchen',
+  'files.waiting.hide': 'Ausblenden',
+  'files.refresh': 'Aktualisieren',
   'files.cancel': 'Abbrechen',
   'files.create': 'Anlegen',
 
@@ -791,4 +796,21 @@ export const de: AppCatalog<typeof en> = {
   'files.type.empty': 'Nichts dieses Typs in diesem Ordner',
   'preview.prev': 'Zurück',
   'preview.next': 'Weiter',
+  'preview.position': '{current} von {total}',
+  'preview.unsupported': 'Für diesen Dateityp gibt es keine Vorschau.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Noch auf dem Server',
+  'servidor.subtitle':
+    'Der Server bewahrt das weiterhin auf und stellt es bereit: was du freigibst, was nach der Verschlüsselung deiner Daten dazugekommen ist und was sich seitdem geändert hat.',
+  'servidor.shared': 'Freigegeben',
+  'servidor.changed': 'Seit der Verschlüsselung geändert',
+  'servidor.inVault':
+    'Deine verschlüsselten Daten enthalten eine Kopie vom Zeitpunkt der Verschlüsselung; diese hier sehen die Personen, für die du es freigibst.',
+  'servidor.link': 'Öffentlicher Link',
+  'servidor.stopSharing': 'Freigabe beenden',
+  'servidor.stopped': 'Es ist nicht mehr freigegeben.',
+  'servidor.stopFailed': 'Die Freigabe konnte nicht beendet werden. Versuche es erneut.',
+  'servidor.loadFailed': 'Was noch auf dem Server liegt, konnte nicht geladen werden.',
+  'servidor.back': 'Zurück',
 };

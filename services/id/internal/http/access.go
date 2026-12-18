@@ -118,10 +118,22 @@ func clientIDFromReturnTo(returnTo string) string {
 	return u.Query().Get("client_id")
 }
 
-// Mensajes de denegación por Acceso Condicional (sobrios, accionables).
-const (
-	msgAccessBlocked = "Tu organización no permite el acceso en estas condiciones. Contacta con un administrador."
-	// require_mfa sobre un usuario SIN segundo factor: no se puede enrolar antes de la
-	// sesión, así que se deniega con indicación clara (un admin excluido hace break-glass).
-	msgMFAEnrollRequired = "Tu organización exige verificación en dos pasos. Pide a un administrador que la habilite en tu cuenta."
-)
+// msgAccessBlocked es el error_description del access_denied de /authorize cuando el
+// Acceso Condicional bloquea. Viaja en la redirección a la aplicación que pidió el
+// login, y lo que haga con él es cosa de ella: las apps nativas (apps/nucleo/auth)
+// solo miran el código `error`, pero el BFF de la web (authErrorResponse en
+// packages/auth/src/server/bff.ts) se lo pinta a la persona tal cual, dentro de su
+// página «No se pudo completar el inicio de sesión». Así que una persona SÍ lo lee,
+// en castellano y con «un administrador», sea cual sea su idioma.
+//
+// No pasa por el catálogo porque el arreglo no es solo de aquí y está pendiente de
+// decidir (docs/roadmap.md, D25): RFC 6749 §4.1.2.1 quiere el error_description en
+// ASCII y para quien desarrolla el cliente, y la página del BFF, que es la que ve la
+// persona, debería sacar su propio texto del código access_denied en vez de añadir
+// «es un problema de configuración», que para un bloqueo del Acceso Condicional
+// tampoco es verdad. Ningún cliente compara este texto (solo el código), así que
+// cambiarlo no rompe ninguna app publicada.
+//
+// En la página de inicio de sesión, el mismo aviso y el de require_mfa sin segundo
+// factor sí salen del catálogo (login.access_blocked, login.mfa_enroll_required).
+const msgAccessBlocked = "Tu organización no permite el acceso en estas condiciones. Contacta con un administrador."

@@ -15,7 +15,7 @@
  * explorador. El token NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
-import { consulta } from '@sytue/auth/server';
+import { consulta, respuestaSinSesion } from '@sytue/auth/server';
 import type { DriveResource } from '@sytue/api-clients';
 import { driveFetch } from '../../lib/auth';
 import { toResource, type RawNode } from '../../lib/nodes';
@@ -41,7 +41,7 @@ const buscar: APIRoute = async (ctx) => {
   if (limit) qs.set('limit', limit);
 
   const res = await driveFetch(ctx, `/api/v1/search?${qs}`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'search_failed' }, res.status >= 500 ? 502 : res.status);
   // La envoltura es "files" (la comparte con el conector del Hub), pero los elementos son
   // la MISMA vista plana con ruta que «Recientes»/«Favoritos».

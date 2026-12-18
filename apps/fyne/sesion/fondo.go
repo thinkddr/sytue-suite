@@ -8,6 +8,8 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -332,9 +334,9 @@ const (
 )
 
 // iniciarRefrescoEnFondo le da a la plataforma la tarea de refresco: solo si esta app
-// tiene widget que publicar.
+// tiene widget que publicar (en un conjunto, el de cualquiera de sus productos).
 func (s *Suite) iniciarRefrescoEnFondo() {
-	if s.publicadorWidget() == nil {
+	if !s.hayPublicadorWidget() {
 		return
 	}
 	s.conductor().OnBackgroundRefresh(CadaRefrescoEnFondo, s.refrescoDelSistema)
@@ -366,9 +368,12 @@ func (s *Suite) refrescoDelSistema(ctx context.Context) (ok bool, reintento time
 // el plazo de una ronda (widgets.PlazoWidget), y nada más: ni presencia, ni SSE, ni
 // esperar al hilo de la interfaz. No lee nada sin widget, sin sesión, con el bloqueo de
 // la suite ni con los datos protegidos fuera de alcance.
+//
+// En un conjunto refresca a la vez el widget de cada producto del binario (el principal y
+// el de cada sección, secciones.go), cada uno en su snapshot y con el mismo plazo.
 func (s *Suite) RefrescarWidgetEnFondo(ctx context.Context) Resultado {
-	pub := s.publicadorWidget()
-	if pub == nil || s.app == nil || !widgets.Disponible() {
+	ws := s.widgetsDelBinario()
+	if len(ws) == 0 || s.app == nil || !widgets.Disponible() {
 		return SinCambios
 	}
 	// Antes que nada: con el dispositivo bloqueado ni siquiera se puede leer si la suite
@@ -391,17 +396,44 @@ func (s *Suite) RefrescarWidgetEnFondo(ctx context.Context) Resultado {
 		return SinCambios
 	}
 	bundle := s.app.Metadata().ID
-	antes, _ := widgets.Read(bundle)
 	ctx, parar := context.WithTimeout(ctx, widgets.PlazoWidget)
 	defer parar()
-	// Lanzada en frío, la ronda del arranque (Reanudar) ya está apuntada: se publica esa
-	// y no se lee dos veces.
-	return resultadoDeRonda(bundle, antes, pub.RefrescarEnFondo(ctx))
+	resultados := make([]Resultado, len(ws))
+	var wg sync.WaitGroup
+	for i, w := range ws {
+		wg.Go(func() {
+			antes, _ := widgets.ReadSeccion(bundle, w.seccion)
+			// Lanzada en frío, la ronda del arranque (Reanudar) ya está apuntada: se
+			// publica esa y no se lee dos veces.
+			resultados[i] = resultadoDeRondaDe(bundle, w.seccion, antes, w.pub.RefrescarEnFondo(ctx))
+		})
+	}
+	wg.Wait()
+	return juntarResultados(resultados)
+}
+
+// juntarResultados es lo que se le dice al sistema de las rondas de varios widgets: hay
+// datos nuevos si alguno los publicó; si no, falló si alguno falló.
+func juntarResultados(rs []Resultado) Resultado {
+	switch {
+	case slices.Contains(rs, Nuevos):
+		return Nuevos
+	case slices.Contains(rs, Fallo):
+		return Fallo
+	default:
+		return SinCambios
+	}
 }
 
 // resultadoDeRonda traduce lo que devolvió la ronda de un despertar a lo que se le dice
 // al sistema, comparando el snapshot de `bundle` con el de antes de la ronda.
 func resultadoDeRonda(bundle string, antes widgets.Snapshot, err error) Resultado {
+	return resultadoDeRondaDe(bundle, "", antes, err)
+}
+
+// resultadoDeRondaDe es resultadoDeRonda con el snapshot de la sección `seccion` del
+// binario (widgets.FicheroSnapshot; vacía, el del producto principal).
+func resultadoDeRondaDe(bundle, seccion string, antes widgets.Snapshot, err error) Resultado {
 	switch {
 	case widgets.AutenticacionRechazada(err):
 		return Nuevos // la ronda ha borrado el snapshot de esta app
@@ -417,7 +449,7 @@ func resultadoDeRonda(bundle string, antes widgets.Snapshot, err error) Resultad
 	case err != nil:
 		return Fallo
 	}
-	despues, err := widgets.Read(bundle)
+	despues, err := widgets.ReadSeccion(bundle, seccion)
 	// Todo el snapshot y no solo su hora: dos rondas en el mismo segundo con datos
 	// distintos llevan el mismo updated_at.
 	if err != nil || reflect.DeepEqual(despues, antes) {

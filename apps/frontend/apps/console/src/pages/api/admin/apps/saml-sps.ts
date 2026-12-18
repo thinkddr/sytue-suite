@@ -20,6 +20,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession, type GuardOptions } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { createSamlSp, loadSamlSps, proxyError, proxyStatus } from '../../../../lib/admin.js';
 import { altaDesdeCuerpo } from '../../../../lib/saml-sp.js';
 
@@ -36,22 +37,14 @@ const GUARDA: GuardOptions = { roles: ['admin', 'owner'], perms: ['apps.manage']
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), GUARDA);
-  if (guard instanceof Response)
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const { data } = await loadSamlSps(guard.session);
   return json({ items: data });
 };
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), GUARDA);
-  if (guard instanceof Response)
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const alta = altaDesdeCuerpo(await ctx.request.json().catch(() => null));
   if (!alta.ok) return json({ error: 'bad_request', code: alta.fallo }, 400);
   try {

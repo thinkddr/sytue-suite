@@ -75,8 +75,6 @@ const (
 	// ImprimirPX y ImprimirPY son el `px-2 py-1.5` del enlace de imprimir.
 	ImprimirPX float32 = 2 * 0.25 * tema.Rem
 	ImprimirPY float32 = 1.5 * 0.25 * tema.Rem
-	// TrackingEtapa es el `tracking-wider` de «Etapa:».
-	TrackingEtapa float32 = 0.05
 )
 
 // Ficha es el estado del panel de un registro. Como la lista, es ESTADO y no vista: la
@@ -173,6 +171,11 @@ type Ficha struct {
 	// ofrece, que es lo de siempre. VIES es lo que contestó la última comprobación.
 	ComprobarVIES func()
 	VIES          *EstadoVIES
+	// ComprobarWebCorreo es «Comprobar la web y el correo» debajo de la web de un contacto
+	// (webcorreo.go), si la pantalla tiene con qué (Pantalla.ComprobarWebCorreo); nil, no
+	// se ofrece. WebCorreo es lo que contestó la última comprobación.
+	ComprobarWebCorreo func()
+	WebCorreo          *EstadoWebCorreo
 
 	// Los controles y los campos que se teclean fuera de ellos viven lo que la ficha:
 	// ver `Control`.
@@ -343,6 +346,11 @@ func (f *Ficha) Objeto(v tema.Variante, ancho float32) fyne.CanvasObject {
 		if k.Campo.Clave == "nif" && f.ComprobarVIES != nil {
 			pr := propuestoDe(f.tr, f.Modelo, func(c string) string { return f.Valores[c] }, "enFicha")
 			o, alto := bloqueVIES(f.tr, v, f.VIES, pr, f.ComprobarVIES, f.anchoCampos())
+			add(o, alto, HuecoDos, false)
+		}
+		if k.Campo.Clave == "web" && f.ComprobarWebCorreo != nil {
+			web, correos := webCorreoDe(func(c string) string { return f.Valores[c] })
+			o, alto := bloqueWebCorreo(f.tr, v, f.WebCorreo, web, correos, f.ComprobarWebCorreo, f.anchoCampos())
 			add(o, alto, HuecoDos, false)
 		}
 	}
@@ -679,7 +687,7 @@ func (f *Ficha) barraEstado(v tema.Variante) (fyne.CanvasObject, float32) {
 		}
 	}
 	rot := f.t("form.pipeline") + ":"
-	etapa := ui.NuevoVersalCon(rot, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v), TrackingEtapa)
+	etapa := ui.NuevoVersal(rot, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	b.etapa = etapa
 	b.etapas = append(b.etapas, pieza{nil, etapa.Ancho() + MargenRotuloFil, tema.TextoXS.Linea, false})
 	objs = append(objs, etapa.Objetos()...)

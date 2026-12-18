@@ -115,6 +115,33 @@ func TestLaSenalSoloLlevaProductosDeLaLista(t *testing.T) {
 	nada.AvisarCambio(ctx, "acme", "drive", "ana") // sin Hub, no-op
 }
 
+// Un colectivo vacío no es de nadie y no sale; uno con nombre sale como cualquier otro.
+// Y la sesión se suscribe a su organización y a cada grupo y rol una vez.
+//
+// VISTO EN ROJO (2026-12-05) sin `AlGrupo("")` ni `AlRol("")` en el filtro de
+// AvisarCambio: salieron `grupo:` y `rol:`.
+func TestLosColectivosDeLaSenal(t *testing.T) {
+	c := New("http://hub.invalid", "s")
+	f := conRelojFalso(c)
+	c.AvisarCambio(context.Background(), "acme", "bases", AlGrupo(" "), AlRol(""), AlGrupo("ventas"), ATodaLaOrganizacion)
+	quiero := []claveCambio{{"acme", "grupo:ventas", "bases"}, {"acme", "organizacion:*", "bases"}}
+	if got := f.vaciar(); !slices.Equal(got, quiero) {
+		t.Fatalf("salen %v, quiero %v", got, quiero)
+	}
+	col := Colectivos([]string{"ventas", " ventas ", ""}, []string{"admin", "admin"})
+	if !slices.Equal(col, []string{"organizacion:*", "grupo:ventas", "rol:admin"}) {
+		t.Fatalf("la sesión se suscribe a %v", col)
+	}
+	for _, s := range col {
+		if !EsColectivo(s) || !SoloParaLaSenal(s) {
+			t.Errorf("%s no cuenta como colectivo", s)
+		}
+	}
+	if EsColectivo("ana") || EsColectivo(PorCorreo("ana@x.es")) || !SoloParaLaSenal(ALaPersona("ana")) {
+		t.Error("un sujeto o un correo cuentan como colectivo, o la persona no es solo para la señal")
+	}
+}
+
 // TrasEscribir avisa a quien escribe, y a quienes añade el handler, solo tras un 2xx de
 // una escritura que no se salta. Visto en rojo quitando la comprobación del código (un
 // 400 avisaba) y la del método (un GET avisaba).

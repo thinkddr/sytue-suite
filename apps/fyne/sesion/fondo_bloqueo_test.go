@@ -231,7 +231,7 @@ func TestLanzadaBloqueadaRefrescaAlDesbloquear(t *testing.T) {
 		lecturas.Add(1)
 		return conDocumentos(7), nil
 	})
-	s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, s)
 	if r := s.RefrescarWidgetEnFondo(t.Context()); r != Aplazado || lecturas.Load() != 0 {
 		t.Fatalf("bloqueado: %v y %d lecturas", r, lecturas.Load())
 	}
@@ -344,7 +344,7 @@ func TestLanzadaEnFrioBloqueadaNoBorraLosWidgets(t *testing.T) {
 			s.PublicadorWidget(func(context.Context) (widgets.Detail, error) { return conDocumentos(7), nil })
 			ctx, parar := context.WithCancel(t.Context())
 			defer parar()
-			s.Arrancar(ctx)
+			arrancarEnPrueba(ctx, t, s)
 			fyne.DoAndWait(func() {})
 			time.Sleep(300 * time.Millisecond) // lo que tardaría la rutina del ClearIf
 			if r := s.RefrescarWidgetEnFondo(ctx); r != Aplazado {

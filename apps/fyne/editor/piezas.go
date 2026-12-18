@@ -579,6 +579,8 @@ const ascenso = 0.95
 func RotuloEnBase(r figuras.Rotulo, pos fyne.Position, k float32, tinta color.NRGBA, peso ui.Peso) *canvas.Text {
 	tam := float32(r.Tam) * k
 	e := tema.Escalon{Tam: tam, Linea: tam * 1.2}
+	// Un rótulo de figura es contenido del documento: va con su letra.
+	peso = peso.Documento()
 	t := ui.Texto(r.Texto, e, peso, tinta)
 	x := pos.X + float32(r.X)*k
 	switch r.Ancla {
@@ -626,13 +628,13 @@ func TextoNodoSmart(nd figuras.NodoSmart, texto string, vineta bool, pos fyne.Po
 		// La viñeta va delante con `opacity: 0.55` y `gap: 0.4em`.
 		b := tinta
 		b.A = uint8(float32(b.A) * 0.55)
-		punto := ui.Texto("•", e, ui.Medio, b)
-		anchoPunto := ui.Medir("•", e, ui.Medio).Width + 0.4*fs
+		punto := ui.Texto("•", e, ui.Medio.Documento(), b)
+		anchoPunto := ui.Medir("•", e, ui.Medio.Documento()).Width + 0.4*fs
 		ui.ColocarTexto(punto, e, izq, y0+(h-e.Linea)/2)
 		fuera = append(fuera, punto)
 		izq, cabe = izq+anchoPunto, cabe-anchoPunto
 	}
-	lineas := ui.Lineas(texto, e, ui.Medio, cabe)
+	lineas := ui.Lineas(texto, e, ui.Medio.Documento(), cabe)
 	alto := h - 2*float32(py)*k
 	if caben := int(alto / e.Linea); len(lineas) > max(caben, 1) {
 		lineas = lineas[:max(caben, 1)]
@@ -641,9 +643,9 @@ func TextoNodoSmart(nd figuras.NodoSmart, texto string, vineta bool, pos fyne.Po
 	for _, ln := range lineas {
 		x := izq
 		if !vineta {
-			x += (cabe - ui.Medir(ln, e, ui.Medio).Width) / 2
+			x += (cabe - ui.Medir(ln, e, ui.Medio.Documento()).Width) / 2
 		}
-		t := ui.Texto(ln, e, ui.Medio, tinta)
+		t := ui.Texto(ln, e, ui.Medio.Documento(), tinta)
 		ui.ColocarTexto(t, e, x, y)
 		fuera = append(fuera, t)
 		y += e.Linea

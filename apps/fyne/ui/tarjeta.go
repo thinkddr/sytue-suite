@@ -144,19 +144,17 @@ func (t *Tarjeta) tono() TonoTarjeta {
 
 func (t *Tarjeta) rolFondo() string {
 	tono := t.tono()
-	if t.Solida || t.dePleno() {
+	if t.Solida {
 		if tono == TarjetaNeutra {
 			tono = TarjetaPizarra
 		}
 		return "card-solid-" + string(tono)
 	}
+	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás, en las
+	// dos formas: el color del recurso va solo en su icono (`CardIcon`, TonoSolido). Fue
+	// de color pleno en Marco hasta el ADR 0092 (`.sytue-card-tone` de appearance.css).
 	return "surface"
 }
-
-// dePleno dice si la tarjeta es una TARJETA DE RECURSO de color pleno: en la forma
-// Marco lo es toda la que diga su tono (`.sytue-card-tone` de appearance.css, que
-// Card.tsx pone cuando recibe `tone`). Sin tono es un panel, blanco en las dos formas.
-func (t *Tarjeta) dePleno() bool { return t.Tono != "" && !t.Solida && tema.EsMarco() }
 
 // rolBorde es la línea de la tarjeta: sobre el blanco con sombra, la suave —la sombra
 // ya dibuja el canto—; la sólida conserva `border-border`.
@@ -167,22 +165,18 @@ func (t *Tarjeta) rolBorde() string {
 	return "border-subtle"
 }
 
-// borde es la línea ya compuesta. La tarjeta de color pleno no la lleva
-// (`border-color: transparent`).
+// borde es la línea ya compuesta sobre el relleno de la tarjeta.
 func (t *Tarjeta) borde(v tema.Variante) color.NRGBA {
-	if t.dePleno() {
-		return color.NRGBA{}
-	}
 	return BordeSobre(t.rolBorde(), t.rolFondo(), v)
 }
 
-// radioTarjeta es `rounded-card`: de la forma (16 en Marco, 14 en Carril).
+// radioTarjeta es `rounded-card`: 8 en las dos formas; se lee del token de la forma.
 func radioTarjeta() float32 { return tema.Forma("radius-card") }
 
 // ColorTexto devuelve la tinta del título y de los cuerpos que quieran seguir el
 // acabado de la tarjeta. Fyne no hereda el color de texto de su contenedor.
 func (t *Tarjeta) ColorTexto(v tema.Variante) color.NRGBA {
-	if t.Solida || t.dePleno() {
+	if t.Solida {
 		tono := t.tono()
 		if tono == TarjetaNeutra {
 			tono = TarjetaPizarra
@@ -211,10 +205,11 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 		caja: NuevaCaja(tema.Color(fondo, v), t.borde(v), radioTarjeta()).ConTrazo(),
 	}
 	if !t.Plana {
-		// `shadow-[var(--shadow-sm)]` con el radio de `rounded-lg`. Va de HERMANA y la
+		// `shadow-[var(--shadow-xs)]` con el radio de `rounded-lg`: el filete hace la
+		// tarjeta y la sombra solo la asienta (ADR 0092). Va de HERMANA y la
 		// primera de la lista, como el diálogo y el menú: dentro de la caja la
 		// recortaría el propio panel.
-		r.sombra = NuevaSombra(tema.SombraSM, radioTarjeta()).SinInterior()
+		r.sombra = NuevaSombra(tema.SombraXS, radioTarjeta()).SinInterior()
 		r.objetos = append(r.objetos, r.sombra.Objeto())
 	}
 	r.objetos = append(r.objetos, r.caja.Objetos()...)

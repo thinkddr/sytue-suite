@@ -54,7 +54,7 @@ func guardar(t *testing.T, sujeto, refresh string) {
 func suiteConSesion(t *testing.T, a fyne.App, sujeto string) *Suite {
 	t.Helper()
 	guardar(t, sujeto, "r1")
-	s := &Suite{app: a, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}
+	s := &Suite{compartida: &compartida{app: a, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}}
 	guardados, marcas, err := s.leerSesion(context.Background())
 	if err != nil || guardados.Subject != sujeto {
 		t.Fatalf("la sesión guardada no se deja leer: %+v %v", guardados, err)

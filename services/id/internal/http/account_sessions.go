@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/logsafe"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
+	"git.sytue.eu/sytue/one/platform/pkg/validation"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 	"git.sytue.eu/sytue/one/services/id/internal/sesscrypto"
@@ -351,8 +352,9 @@ func deviceES(loc, ua string) string {
 	case ua == "":
 		return i18n.T(loc, "sessions.unknown_device")
 	}
-	if len(ua) > 48 {
-		return ua[:48] + "…"
+	// En 48 letras, no en 48 bytes, que partían una letra de dos.
+	if corto := validation.TruncateRunes(ua, 48); corto != ua {
+		return corto + "…"
 	}
 	return ua
 }

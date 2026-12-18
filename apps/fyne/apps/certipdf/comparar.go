@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -32,7 +31,7 @@ type dialogoComparar struct {
 }
 
 // modosDeComparar son las pestañas, en su orden.
-var modosDeComparar = []struct{ id, clave string }{
+var modosDeComparar = []modoDeDialogo{
 	{"texto", "pdf.dialog.comparar.modo.texto"},
 	{"visual", "pdf.dialog.comparar.modo.visual"},
 }
@@ -46,24 +45,13 @@ func (d *dialogoComparar) vista(ancho float32) fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, d.pestanas(ancho), cuerpo(ancho))
 }
 
-// pestanas es la tira `flex gap-1 border-b pb-2` de los dos modos, la misma que la de
-// Firmar.
+// pestanas es la tira de los dos modos («Texto» si aún no se eligió ninguno).
 func (d *dialogoComparar) pestanas(ancho float32) fyne.CanvasObject {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	botones := make([]*Accion, len(modosDeComparar))
-	for i, m := range modosDeComparar {
-		id := m.id
-		b := NuevaAccion(d.a.t(m.clave), func() { d.modo = id; d.a.rehacer() })
-		b.PX, b.PY = tema.Espacio(2.5), tema.Espacio(1)
-		if m.id == d.modo || (m.id == "texto" && d.modo == "") {
-			b.Fondo, b.Tinta, b.FondoEncima = "selected", "primary-text", ""
-		} else {
-			b.Tinta, b.TintaEncima = "text-muted", "text"
-		}
-		botones[i] = b
+	activo := d.modo
+	if activo == "" {
+		activo = "texto"
 	}
-	return container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, repartirFila(botones, -1, ancho, tema.Espacio(1))))
+	return d.a.pestanasDeModo(modosDeComparar, activo, func(id string) { d.modo = id }, ancho)
 }
 
 // vistaTexto es la pestaña «Texto»: la ruta del otro documento y lo que cambió en el texto.

@@ -7,6 +7,8 @@
  * pide y cómo se combina lo que contesta. El directorio se sustituye entero.
  */
 import { afterEach, expect, test } from 'bun:test';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { SIN_SESION } from '@sytue/auth';
 import { contarAcceso, reunirDetalles, type DependenciasDetalles } from './detalles';
 
 const original = globalThis.fetch;
@@ -159,8 +161,13 @@ test('los fallos del servicio se traducen; sin sesión, 401', async () => {
   });
   servicio({});
   expect((await reunirDetalles('f1', 'file', deps())).status).toBe(404);
+  // Sin sesión, la respuesta ya hecha: el 401 de la suite, con el código en el sobre.
+  // VISTO EN ROJO (2026-12-14): con el `{ status: 401, body: { error: 'unauthenticated' } }`
+  // de antes, lo que sale no es una `Response`.
   const sinSesion = await reunirDetalles('f1', 'file', deps({ pedir: async () => null }));
-  expect(sinSesion).toEqual({ status: 401, body: { error: 'unauthenticated' } });
+  expect(sinSesion).toBeInstanceOf(Response);
+  expect((sinSesion as Response).status).toBe(401);
+  expect(codigoDeError(await (sinSesion as Response).json())).toBe(SIN_SESION);
 });
 
 test('el id viaja escapado: no puede colarse otra ruta del servicio', async () => {

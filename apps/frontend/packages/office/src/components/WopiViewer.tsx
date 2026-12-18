@@ -161,7 +161,7 @@ export function WopiViewer({ locale }: Props) {
         <h1 class="text-text truncate text-sm font-medium">{doc.title}</h1>
         {/* Siempre visible mientras el guardado no exista: quien abre un fichero
             tiene que saber ANTES de escribir que lo que escriba no se guarda. */}
-        <span class="border-border text-text-subtle rounded-full border px-2 py-0.5 text-xs">
+        <span class="border-border text-text-subtle rounded-sm border px-2 py-0.5 text-xs">
           {t('wopi.readonly')}
         </span>
         <div class="ml-auto flex items-center gap-2">

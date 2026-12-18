@@ -80,11 +80,24 @@ export const nb: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Fristen forlenget',
   'privacidad.evento.erasureStarted': 'Sletting startet',
   'privacidad.evento.erasureCompleted': 'Sletting fullført',
+  'privacidad.copia.titulo': 'Kopi av dataene',
+  'privacidad.copia.explica':
+    'Personen lager kopien selv under «Dine data», med sin egen pålogging: Slik kommer også det ende-til-ende-krypterte med, som bare åpnes på personens enheter, og ingen i organisasjonen ser den. Personen får en e-post med lenken, og historikken noterer når kopien lages.',
+  'privacidad.copia.pedir': 'Be om kopien',
+  'privacidad.copia.pedida': 'E-post sendt: Personen kan nå lage kopien sin.',
+  'privacidad.copia.sinCuenta':
+    'Denne personen har ingen konto i organisasjonen din: Lag kopien manuelt, og skriv i avgjørelsen hva personen fikk utlevert.',
+  'privacidad.evento.copyRequested': 'Bedt om å lage kopien sin',
+  'privacidad.evento.copyExported': 'Har laget kopien sin',
   'privacidad.supresion.titulo': 'Slett kontoen',
   'privacidad.supresion.explica':
     'Kontoen stenges umiddelbart og ugjenkallelig, og påloggingsmetodene slettes. I løpet av få minutter anonymiseres profilen, og det andre tjenester lagrer om personen, slettes. Det personen har laget for organisasjonen (postkasse, filer, hendelser), blir værende i organisasjonen.',
   'privacidad.supresion.confirmar': 'Skriv {correo} for å bekrefte',
   'privacidad.supresion.iniciada': 'Slettingen er startet. Den er ferdig om noen minutter.',
+  'privacidad.supresion.roomsPendiente':
+    'Slettingen er startet. Rooms har ikke bekreftet den ennå.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personens økter i Rooms forblir åpne til Rooms er tilbake; da lukkes de, og slettingen fullføres. Når tilgangen må stenges med en gang, suspender kontoen før du sletter den.',
   'privacidad.supresion.enCurso': 'Slettingen pågår.',
   'privacidad.supresion.hecha': 'Kontoen er slettet.',
   'privacidad.supresion.sinCuenta':

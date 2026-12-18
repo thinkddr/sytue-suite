@@ -9,20 +9,42 @@
  *   ofrece pasarlo a la bóveda (vaciándolo) o seguir por Matrix;
  * - Matrix retirada (`storage_matrix_retired`, entrega 5: Rooms ya no honra la
  *   autoridad de Matrix del correo) → `retirada`: solo queda pasar a la bóveda;
- * - ninguna todavía (`storage_root_enrollment_required`) → cuenta nueva → bóveda.
+ * - ninguna todavía (`storage_root_enrollment_required`) → `nueva`: cuenta nueva,
+ *   que con el conmutador va a la bóveda;
+ * - sin acceso (el 403 `storage_access_denied`: Sytue ID no da la cuenta por
+ *   activa en la organización) → `sinAcceso`: se explica, sin abrir nada.
  *
  * Ante cualquier otra respuesta, `dudoso`: se va por Matrix, el camino de siempre,
  * sin ofrecer vaciar nada. Elegir la bóveda (o proponer vaciar) sin saber qué hay
  * podría dejar a alguien sin el correo que ya tiene. Si este navegador ya oyó a
  * Rooms decir `retirada`, la duda tampoco abre Matrix (ver `destinoCorreo`).
+ *
+ * La misma regla que el cliente nativo (`ElegirAlmacenCorreo` y
+ * `elegirDestinoCorreo` en `apps/fyne/cifrado/correo_boveda.go`).
  */
 import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matrix';
 
-export type AlmacenCorreo = 'boveda' | 'matrix' | 'retirada' | 'dudoso';
+export type AlmacenCorreo = 'boveda' | 'nueva' | 'matrix' | 'retirada' | 'dudoso' | 'sinAcceso';
 
-/** El conmutador de despliegue (variable del BFF de Mail, apagada por defecto). */
+/**
+ * El conmutador de despliegue (variable del BFF de Mail, apagada por defecto).
+ * Decide quién ENTRA en la bóveda (las altas y el traspaso), no quién la abre:
+ * ver `destinoSinConmutador`.
+ */
 export function correoSobreBoveda(valor: string | undefined): boolean {
   return valor === 'activado';
+}
+
+/**
+ * Adónde va el correo con el conmutador apagado: solo la autoridad de la bóveda
+ * confirmada abre la bóveda; todo lo demás, por Matrix como antes del conmutador,
+ * sin traspaso. Apagarlo es la vuelta atrás del guion de prueba
+ * (`deploy/production/prueba-mail-boveda.md`), y una cuenta que ya tiene el correo
+ * en la bóveda (un alta o un traspaso) no tiene nada en Matrix: mandarla allí la
+ * dejaba sin correo hasta volver a encenderlo.
+ */
+export function destinoSinConmutador(elegido: AlmacenCorreo): DestinoCorreo {
+  return elegido === 'boveda' ? 'boveda' : 'matrix';
 }
 
 export async function elegirAlmacenCorreo(options: {
@@ -64,8 +86,9 @@ export async function elegirAlmacenCorreo(options: {
     return body.user_id.endsWith(':sytue-vault') ? 'boveda' : 'matrix';
   }
   const code = body?.code ?? body?.error?.code;
-  if (res.status === 409 && code === 'storage_root_enrollment_required') return 'boveda';
+  if (res.status === 409 && code === 'storage_root_enrollment_required') return 'nueva';
   if (res.status === 409 && code === 'storage_matrix_retired') return 'retirada';
+  if (res.status === 403 && code === 'storage_access_denied') return 'sinAcceso';
   return 'dudoso';
 }
 
@@ -74,7 +97,15 @@ export async function elegirAlmacenCorreo(options: {
  * bóveda», con confirmación, tanto si el correo de Matrix abre como si no.
  *
  * - `boveda` gana SIEMPRE: con el traspaso hecho (o sin Matrix) se abre la bóveda
- *   que hay, nunca se vacía otra vez, y la marca se olvida.
+ *   que hay, nunca se vacía otra vez, y la marca se olvida. `nueva` (sin autoridad
+ *   todavía) también abre la bóveda: es el alta.
+ * - `sinAcceso` → `sinAcceso`: la explicación, con «Reintentar».
+ * - Una respuesta dudosa NUNCA lleva a vaciar: puede ocultar una bóveda que ya es
+ *   la autoridad y tiene correo (un traspaso ya registrado que un fallo de red no
+ *   dejó leer). `dudoso` → `dudoso`: Matrix SIN la salida de vaciar; y si Matrix no
+ *   abriría (`matrixRetirada`, lo que recuerda `aprenderRetirada`) o hay un
+ *   traspaso pedido a medias, `reintentar`: un aviso con «Reintentar», que vuelve a
+ *   preguntar en vez de vaciar a ciegas.
  * - Con un traspaso pedido en esta pestaña → `traspaso`: se abre una bóveda NUEVA
  *   (`PqVault.reset`) y su clave se registra con la marca de traspaso, que Sytue
  *   ID solo acepta con identificación reciente. Si pide volver a entrar, la marca
@@ -82,13 +113,11 @@ export async function elegirAlmacenCorreo(options: {
  * - `retirada` (Rooms ya no honra Matrix) → `pasar`: la misma pantalla pero SIN
  *   «seguir con el anterior», que ya no existe; el texto dice lo que se pierde.
  * - `matrix` (autoridad de Matrix confirmada) → `elegir`: la pantalla que ofrece
- *   pasar el correo a la bóveda o seguir por ahora con el anterior (`seguir`).
- * - `dudoso` → `matrix`: el camino de siempre, sin proponer vaciar. Salvo que
- *   Rooms ya dijera que Matrix está retirada (`matrixRetirada`, lo que recuerda
- *   `aprenderRetirada`): entonces `reintentar`, un aviso con «Reintentar», porque
- *   Matrix ya no abriría.
+ *   pasar el correo a la bóveda o seguir por ahora con el anterior; con `seguir`,
+ *   `matrix`: el correo de Matrix con la salida de vaciar debajo mientras no abre.
  */
-export type DestinoCorreo = 'boveda' | 'matrix' | 'traspaso' | 'elegir' | 'pasar' | 'reintentar';
+export type DestinoCorreo =
+  'boveda' | 'matrix' | 'dudoso' | 'traspaso' | 'elegir' | 'pasar' | 'reintentar' | 'sinAcceso';
 
 export function destinoCorreo(
   elegido: AlmacenCorreo,
@@ -96,11 +125,12 @@ export function destinoCorreo(
   seguirConMatrix = false,
   matrixRetirada = false,
 ): DestinoCorreo {
-  if (elegido === 'boveda') return 'boveda';
+  if (elegido === 'boveda' || elegido === 'nueva') return 'boveda';
+  if (elegido === 'sinAcceso') return 'sinAcceso';
+  if (elegido === 'dudoso') return matrixRetirada || traspasoPedido ? 'reintentar' : 'dudoso';
   if (traspasoPedido) return 'traspaso';
   if (elegido === 'retirada') return 'pasar';
-  if (elegido === 'dudoso' && matrixRetirada) return 'reintentar';
-  return elegido === 'matrix' && !seguirConMatrix ? 'elegir' : 'matrix';
+  return seguirConMatrix ? 'matrix' : 'elegir';
 }
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

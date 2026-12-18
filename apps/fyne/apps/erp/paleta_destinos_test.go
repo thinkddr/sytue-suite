@@ -56,7 +56,7 @@ func TestElERPPoneSusTresCapasEnLaPaletaDeLaSuite(t *testing.T) {
 	t.Cleanup(barra.Parar)
 	w := test.NewWindow(container.NewStack())
 	defer w.Close()
-	p.Atajos(w.Canvas(), barra)
+	p.Atajos(w.Canvas(), barra.Paleta())
 	if p.paleta != barra.Paleta() {
 		t.Fatal("el ERP no usa la paleta de la barra")
 	}
@@ -69,6 +69,39 @@ func TestElERPPoneSusTresCapasEnLaPaletaDeLaSuite(t *testing.T) {
 	// Las áreas llevan su tope de doce y la pista con el NOMBRE del área.
 	if o := opcionDe(t, p, "modelo:factura_venta"); o.Pista != "Ventas" || o.Grupo != "Áreas" {
 		t.Errorf("Facturas de cliente se ofrece con %+v", o)
+	}
+}
+
+// TestElERPSueltaLaPaletaDeLaSuiteAlIrse: dentro de un conjunto (`apps/fyne/conjunto`) la
+// barra, y con ella su paleta, es de todas las secciones. Con otra al frente
+// (SoltarPaleta), ⌘K no ofrece nada del ERP; al volver (UsarPaleta) recupera sus tres
+// capas. Sin paleta que darle, UsarPaleta no la cambia.
+func TestElERPSueltaLaPaletaDeLaSuiteAlIrse(t *testing.T) {
+	p := pantallaDePrueba(t)
+	p.Objeto()
+	barra := ui.NuevaBarraSuite(p.tr, nil, iconos.ERP)
+	t.Cleanup(barra.Parar)
+	w := test.NewWindow(container.NewStack())
+	defer w.Close()
+	p.Atajos(w.Canvas(), barra.Paleta())
+
+	p.SoltarPaleta()
+	if p.paleta == barra.Paleta() {
+		t.Fatal("el ERP sigue con la paleta de la suite")
+	}
+	if n := len(barra.Paleta().Capas()); n != 0 {
+		t.Errorf("la paleta de la suite se queda con %d capas del ERP", n)
+	}
+	p.UsarPaleta(nil)
+	if p.paleta == nil || p.paleta == barra.Paleta() {
+		t.Fatal("UsarPaleta(nil) ha cambiado la paleta")
+	}
+	p.UsarPaleta(barra.Paleta())
+	if p.paleta != barra.Paleta() {
+		t.Fatal("al volver, el ERP no usa la paleta de la suite")
+	}
+	if n := len(barra.Paleta().Capas()); n != 3 {
+		t.Errorf("al volver, la paleta de la suite tiene %d capas del ERP; son tres", n)
 	}
 }
 
@@ -104,9 +137,9 @@ func TestLaPaletaLlevaALasPantallas(t *testing.T) {
 	if !slices.Equal(grupos, []string{"Ir a", "Áreas"}) {
 		t.Errorf("grupos = %q", grupos)
 	}
-	// Y se pintan: el rótulo del grupo en versalitas (`sytue-overline`), letra a letra.
+	// Y se pintan: el rótulo del grupo (`sytue-overline`), escrito como se escribe.
 	letras := strings.Join(textosDe(w.Canvas().Overlays().Top()), "")
-	if !strings.Contains(letras, "IR A") || !strings.Contains(letras, "ÁREAS") {
+	if !strings.Contains(letras, "Ir a") || !strings.Contains(letras, "Áreas") {
 		t.Errorf("no se leen los rótulos de grupo: %q", letras)
 	}
 }

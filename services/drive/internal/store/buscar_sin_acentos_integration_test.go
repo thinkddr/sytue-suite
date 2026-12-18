@@ -58,9 +58,9 @@ func TestSearchFilesSinAcentos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	acta := seedFile(t, ctx, st, root.ID, "Acta de la reunión.pdf", 1)
-	seedFile(t, ctx, st, root.ID, "Informe Müller.docx", 1)
-	seedFile(t, ctx, st, root.ID, "cafe pequeno.txt", 1)
+	acta := seedFile(ctx, t, st, root.ID, "Acta de la reunión.pdf", 1)
+	seedFile(ctx, t, st, root.ID, "Informe Müller.docx", 1)
+	seedFile(ctx, t, st, root.ID, "cafe pequeno.txt", 1)
 	for q, quiero := range map[string]string{
 		"reunion":      "Acta de la reunión.pdf",
 		"REUNIÓN":      "Acta de la reunión.pdf",

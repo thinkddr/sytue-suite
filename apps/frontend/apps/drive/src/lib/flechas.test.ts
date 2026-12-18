@@ -13,8 +13,10 @@ import { readFileSync } from 'node:fs';
 const explorador = readFileSync(new URL('../components/FileBrowser.tsx', import.meta.url), 'utf8');
 
 test('la lista lleva la fila a la vista con scrollToIndex y la enfoca al pintarse', () => {
+  // Con los rótulos de los días de «Recientes» (2026-12-05) la fila de un elemento ya no
+  // es su índice: `filaDe` la traduce, y sin rótulos es la misma.
   expect(explorador).toMatch(
-    /moverFocoEnListaVirtual\(\s*e,\s*index,\s*items\.length,\s*\(i\) => handle\.current\?\.scrollToIndex\(i, \{ align: 'auto' \}\),\s*\(i\) => lista\?\.querySelector<HTMLElement>\(`\[data-drive-fila="\$\{i\}"\]`\) \?\? null,/,
+    /moverFocoEnListaVirtual\(\s*e,\s*index,\s*items\.length,\s*\(i\) => handle\.current\?\.scrollToIndex\(filaDe\[i\] \?\? i, \{ align: 'auto' \}\),\s*\(i\) => lista\?\.querySelector<HTMLElement>\(`\[data-drive-fila="\$\{i\}"\]`\) \?\? null,/,
   );
   expect(explorador).toContain('data-drive-fila={index}');
   expect(explorador).toContain('handleRef={handle}');

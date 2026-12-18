@@ -48,6 +48,12 @@ func newHTTPClient(baseURL string, timeout time.Duration) *httpClient {
 // getJSON hace GET path?query con el Bearer token del usuario y deserializa la
 // respuesta JSON en dst. Propaga errores HTTP no-2xx como error.
 func (c *httpClient) getJSON(ctx context.Context, token, path string, query url.Values, dst any) error {
+	return c.getJSONCon(ctx, token, path, query, nil, dst)
+}
+
+// getJSONCon es getJSON con cabeceras de más (la del ámbito del almacenamiento privado,
+// fuente.go).
+func (c *httpClient) getJSONCon(ctx context.Context, token, path string, query url.Values, header http.Header, dst any) error {
 	u := c.baseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -55,6 +61,9 @@ func (c *httpClient) getJSON(ctx context.Context, token, path string, query url.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, http.NoBody)
 	if err != nil {
 		return fmt.Errorf("conector: construir petición: %w", err)
+	}
+	for clave, valores := range header {
+		req.Header[clave] = valores
 	}
 	req.Header.Set("Accept", "application/json")
 	if token != "" {

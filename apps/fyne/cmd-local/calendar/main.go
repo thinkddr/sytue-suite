@@ -6,8 +6,9 @@
 // servidor (apps/fyne/PLAN-EDICION-LOCAL.md §6.7).
 //
 // Comparado con `cmd/calendar`: no hay `sesion.Abrir` ni `cifrado.NewPrivateApplication`.
-// El repositorio de dominio es el MISMO (`apps/nucleo/calendar`), abierto sobre el almacén
-// en claro de `local/almacen`, y la fachada `api.Calendars` va enchufada a él.
+// El repositorio de dominio es el MISMO (`apps/nucleo/calendar`), abierto sobre el
+// almanaque en claro de `local/almanaque` (SQLite; antes, el almacén de `local/almacen`,
+// que se pasa a él la primera vez), y la fachada `api.Calendars` va enchufada a él.
 //
 // No se montan: compartir calendarios, recursos y salas, salas de Rooms, notas de evento
 // en la nube, «Trae tus calendarios» ni los servicios vinculados: la pantalla los oculta
@@ -50,10 +51,13 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
 )
 
@@ -71,19 +75,60 @@ func main() {
 		panic(err)
 	}
 
-	ctx := context.Background()
-	repo, rec, err := abrirRepositorio(ctx, l)
+	w := a.NewWindow(t.T("page.title", nil))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1280, 800))
+
+	// La primera vez con los calendarios del almacén de antes, se pasan al almanaque
+	// (§5.6, plan B) enseñando cómo va, como Contacts y Photos: con 20.000 eventos son
+	// unos segundos (nucleo/local/almanaque/migrar.go).
+	if almanaque.HayQueMigrar(l.Espacio.Rutas.Producto("calendar")) {
+		avance := l.PantallaDeMigrar(w, iconos.Calendar, texto(l, "migrar"), texto(l, "migrar.texto"), nil)
+		go func() {
+			repo, err := abrirRepositorio(context.Background(), l, avance)
+			fyne.Do(func() {
+				if err != nil {
+					fallaElAlmanaque(l, w, err)
+					return
+				}
+				if err := montar(a, l, w, t, repo); err != nil {
+					slog.Error("calendar", "error", err)
+					os.Exit(1)
+				}
+			})
+		}()
+		w.ShowAndRun()
+		return
+	}
+	repo, err := abrirRepositorio(context.Background(), l, nil)
 	if err != nil {
-		slog.Error("calendar: no se pudo abrir el almacén local", "error", err)
+		slog.Error("calendar: no se pudo abrir el almanaque", "error", err)
 		os.Exit(1)
 	}
+	if err := montar(a, l, w, t, repo); err != nil {
+		slog.Error("calendar", "error", err)
+		os.Exit(1)
+	}
+	w.ShowAndRun()
+}
+
+// fallaElAlmanaque dice en la ventana que los calendarios no se pudieron pasar al
+// almanaque, y por qué: siguen en el almacén de antes y se vuelve a intentar al abrir.
+func fallaElAlmanaque(l *local.App, w fyne.Window, err error) {
+	slog.Error("calendar: no se pudo abrir el almanaque", "error", err)
+	w.SetContent(l.Montar(w, iconos.Calendar, ui.NuevoVacio(texto(l, "migrar.fallo"), err.Error())))
+}
+
+// montar pone los calendarios abiertos en la ventana: la pantalla compartida de Calendar
+// con lo que esta edición le añade.
+func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *privateCalendar.Repository) error {
+	ctx := context.Background()
 	// Contestar invitaciones con el correo del perfil; suscribirse con la red que pide
 	// la persona.
 	repo.Correo = l.Espacio.Perfil.Correo
 	repo.Descargar = descargadorICS(l)
 	cuentas := nuevaSincronia(l, repo)
 	datos := &conCumpleanos{
-		rec:        rec,
 		cuentas:    cuentas,
 		Repository: repo,
 		lector:     lector.Nuevo(l.Espacio.Rutas.Producto("contacts"), l.Espacio.ID),
@@ -97,15 +142,10 @@ func main() {
 	}
 	facade, err := api.NewCalendars("", nil, nil).WithPrivateData(datos)
 	if err != nil {
-		slog.Error("calendar", "error", err)
-		os.Exit(1)
+		return err
 	}
 
 	dev := a.Driver().Device()
-	w := a.NewWindow(t.T("page.title", nil))
-	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
-
 	p := &calendario.Pantalla{
 		T: t, Cursor: time.Now(), Vista: calendario.VistaMes,
 		Ventana:     calendario.VentanaInicial(dev.IsMobile(), fyne.IsVertical(dev.Orientation())),
@@ -167,30 +207,30 @@ func main() {
 	c.Reloj()
 	// Las cuentas de calendario (CalDAV, Google, Microsoft): ya, y luego solas (A-10).
 	cuentas.arrancar(ctx, a, p, c, w)
-	w.ShowAndRun()
+	return nil
 }
 
 // abrirRepositorio abre el repositorio de Calendar de la edición conectada, sin tocarlo,
-// sobre el almacén en claro de este equipo. La primera vez crea un calendario personal:
-// la pantalla sin ninguno no deja crear eventos.
-func abrirRepositorio(ctx context.Context, l *local.App) (*privateCalendar.Repository, *almacen.Recursos, error) {
-	rec, err := l.Almacen(ctx, "calendar")
+// sobre el almanaque de este equipo (nucleo/local/almanaque, la base SQLite que sustituyó
+// al almacén en claro: §5.6, plan B), con lo que solo pide la edición local
+// (almanaque.Repositorio). La primera vez pasa a él lo del almacén de antes, contándolo
+// en avance, y crea un calendario personal: la pantalla sin ninguno no deja crear
+// eventos.
+func abrirRepositorio(ctx context.Context, l *local.App, avance func(almacen.Avance)) (*privateCalendar.Repository, error) {
+	x, err := almanaque.AbrirCon(ctx, l.Espacio.Rutas.Producto("calendar"), l.Espacio.ID, almanaque.Opciones{Avance: avance})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	repo, err := nuevoRepositorio(rec)
+	repo, err := nuevoRepositorio(x)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	l.AlCerrar(repo.Close) // antes que el almacén: AlCerrar va del último al primero
-	// Y antes, se espera a la compactación en el acto, que lo refresca.
-	l.AlCerrar(rec.PararCompactar)
-	if err := almacen.Preparar(ctx, repo); err != nil {
-		return nil, nil, err
-	}
+	l.AlCerrar(repo.Close)
+	// La copia de seguridad la copia abierta, sin cerrarla (copia.BaseAbierta).
+	l.AlCerrar(l.Copia.BaseAbierta(x.Ruta(), x.CopiarEnCaliente))
 	cals, err := repo.List(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if len(cals) == 0 {
 		zona := time.Local.String()
@@ -201,27 +241,12 @@ func abrirRepositorio(ctx context.Context, l *local.App) (*privateCalendar.Repos
 			slog.Warn("calendar: no se pudo crear el calendario personal", "error", err)
 		}
 	}
-	return repo, rec, nil
-}
-
-// nuevoRepositorio es el repositorio de Calendar de la edición conectada sobre el almacén
-// de este equipo, con lo que solo pide la edición local: guardar un evento —o partir su
-// serie con «solo este» o «este y los siguientes»— no pisa lo que contestaron los
-// invitados mientras el formulario estaba abierto (la respuesta que llega por correo,
-// `respuestas.go`, o la que baja de la cuenta), ni sube su SEQUENCE si no cambia lo que
-// ellos ven (`calendar.Repository.ConservarRespuestas`); lo que no cambió se queda
-// escrito como vino de la cuenta (`ConservarForma`), y lo que la persona cambia en la
-// serie llega a sus excepciones (`SerieALasExcepciones`).
-func nuevoRepositorio(rec *almacen.Recursos) (*privateCalendar.Repository, error) {
-	repo, err := privateCalendar.New(rec.Config)
-	if err != nil {
-		return nil, err
-	}
-	repo.ConservarRespuestas = true
-	repo.ConservarForma = true
-	repo.SerieALasExcepciones = true
 	return repo, nil
 }
+
+// nuevoRepositorio es el repositorio de Calendar sobre el almanaque x como lo usa esta
+// edición (almanaque.Repositorio); las pruebas lo comparan con el de la conectada.
+var nuevoRepositorio = (*almanaque.Almanaque).Repositorio
 
 // conParticipantes copia los participantes del enlace a la descripción: sin personas
 // (§6.7) el formulario no enseña invitados, y así no se pierde a quién iba el correo.
@@ -307,7 +332,17 @@ func nombreDe(c api.Calendar) string {
 // Textos propios de esta edición, que no tienen clave en el catálogo de la web (§5.14):
 // español e inglés aquí, los otros veinticuatro idiomas en textos_idiomas.go.
 var textos = map[string][2]string{ // clave: {es, en}
-	"personal":              {"Personal", "Personal"},
+	"personal": {"Personal", "Personal"},
+	// La primera vez sobre el almanaque (§5.6, plan B): lo del almacén de antes pasa a él.
+	"migrar": {"Poniendo al día tus calendarios", "Updating your calendars"},
+	"migrar.texto": {
+		"Sytue Calendar está pasando tus calendarios a su almacenamiento nuevo, más rápido. Solo se hace una vez, y el de antes se guarda.",
+		"Sytue Calendar is moving your calendars to its new, faster storage. This happens only once, and the old one is kept.",
+	},
+	"migrar.fallo": {
+		"No se han podido pasar tus calendarios al almacenamiento nuevo. Siguen como estaban; se volverá a intentar al abrir Sytue Calendar.",
+		"Your calendars could not be moved to the new storage. They are as they were; it will be tried again when you open Sytue Calendar.",
+	},
 	"ics.titulo":            {"Importar calendario", "Import calendar"},
 	"ics.hecho":             {"%d eventos importados en «%s».", "%d events imported into “%s”."},
 	"ics.fuera":             {"%d ya estaban o no se pudieron leer.", "%d were already there or could not be read."},

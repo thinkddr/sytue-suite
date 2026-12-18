@@ -170,14 +170,11 @@ func (h *Handler) pdfAdjunto(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	nombre := strings.TrimSpace(r.FormValue("nombre"))
-	if nombre == "" {
-		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Say which attachment to extract."))
-		return
-	}
-	datos, err := doc.ExtraerAdjunto(nombre)
+	datos, nombre, err := domain.ExtractAttachment(doc, map[string]string{
+		"nombre": r.FormValue("nombre"), "cual": r.FormValue("cual"),
+	})
 	if err != nil {
-		httpx.Fail(w, r, httpx.ErrNotFound.WithMessage("This document has no such attachment."))
+		httpx.Fail(w, r, errorDeDominio(err))
 		return
 	}
 	responderAdjunto(w, datos, nombre)
@@ -273,7 +270,7 @@ func (h *Handler) pdfAnotar(w http.ResponseWriter, r *http.Request) {
 // pdfFormulario atiende POST /api/v1/pdf/form.
 //
 //	op       leer | detectar | crear | rellenar | aplanar
-//	         | exportar-datos | importar-datos   (XFDF, ISO 19444-1)
+//	         | exportar-datos | importar-datos   (XFDF, ISO 19444-1, o FDF con formato=fdf)
 //	valores  JSON {"nombre del campo": "valor"} (op=rellenar)
 //	campos   JSON [{tipo,nombre,pagina,rect,…}] (op=crear)
 func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
@@ -287,7 +284,7 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := domain.FormOperationInput{Fields: map[string]string{}, Filename: nombreDelFicheroSubido(r)}
-	for _, field := range []string{"op", "pagina", "campos", "valores"} {
+	for _, field := range []string{"op", "pagina", "campos", "valores", "restablecer"} {
 		input.Fields[field] = r.FormValue(field)
 	}
 	if strings.TrimSpace(input.Fields["op"]) == "importar-datos" {
@@ -313,8 +310,11 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", result.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(result.Data)))
 	w.Header().Set("Cache-Control", "no-store")
-	if result.ContentType == "application/vnd.adobe.xfdf" {
+	switch result.ContentType {
+	case "application/vnd.adobe.xfdf":
 		w.Header().Set("Content-Disposition", `attachment; filename="datos.xfdf"`)
+	case "application/vnd.fdf":
+		w.Header().Set("Content-Disposition", `attachment; filename="datos.fdf"`)
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.Data)
@@ -328,7 +328,11 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 //	usuario     contraseña de apertura (op=proteger)
 //	dueno       contraseña de permisos (op=proteger)
 //	permisos    lista separada por comas: imprimir,copiar,modificar,anotar,…
+//	certificados  PEM con los certificados de los destinatarios (op=proteger, en vez
+//	            de las contraseñas): solo ellos lo abren, cada uno con su .p12
 //	areas       JSON con las zonas a censurar (op=redactar)
+//	imagenes_ilegibles  «quitar» confirma quitar enteras las imágenes de la zona que no
+//	            se pueden censurar píxel a píxel (tras un pdf_redaction_unreadable_image)
 func (h *Handler) pdfProteger(w http.ResponseWriter, r *http.Request) {
 	if !h.prepararFormularioPDF(w, r) {
 		return
@@ -343,14 +347,16 @@ func (h *Handler) pdfProteger(w http.ResponseWriter, r *http.Request) {
 
 	result, err := domain.ApplyProtectionOperation(doc, map[string]string{
 		"op": r.FormValue("op"), "usuario": r.FormValue("usuario"), "dueno": r.FormValue("dueno"),
-		"permisos": r.FormValue("permisos"), "metadatos": r.FormValue("metadatos"), "areas": r.FormValue("areas"),
+		"permisos": r.FormValue("permisos"), "certificados": r.FormValue("certificados"),
+		"metadatos": r.FormValue("metadatos"), "areas": r.FormValue("areas"),
+		"imagenes_ilegibles": r.FormValue("imagenes_ilegibles"),
 	})
 	if err != nil {
 		httpx.Fail(w, r, errorDeDominio(err))
 		return
 	}
-	if result.UnchangedXMP {
-		w.Header().Set("X-Sytue-Metadatos-Xmp", "1")
+	for name, value := range domain.ProtectionOperationHeaders(result) {
+		w.Header().Set(name, value)
 	}
 	responderPDF(w, doc, result.Data, "documento.pdf")
 }
@@ -925,5 +931,13 @@ func leerFicheroDelFormulario(r *http.Request, campo string) ([]byte, error) {
 // devolverlos como 500 escondería la causa a quien puede arreglarla.
 func errorDeDominio(err error) error {
 	failure := domain.DescribeOperationError(err)
-	return httpx.NewError(failure.Status, failure.Code, failure.Message)
+	out := httpx.NewError(failure.Status, failure.Code, failure.Message)
+	if len(failure.Params) == 0 {
+		return out
+	}
+	params := make(map[string]any, len(failure.Params))
+	for k, v := range failure.Params {
+		params[k] = v
+	}
+	return out.WithParams(params)
 }

@@ -20,6 +20,12 @@
  * - `rejilla` reparte las opciones en N columnas iguales a todo el ancho y cada botón
  *   trunca antes que desbordar: el cajón del teléfono del calendario (2×2), donde en
  *   una fila el finés llegaba a 294 px en un cajón de 260.
+ * - En una fila tampoco desborda: el grupo no es más ancho que su caja (`max-w-full`) y,
+ *   si las opciones no caben, encogen a la vez y cada rótulo acaba en «…». Cuatro vistas
+ *   en alemán medían 441 px en un teléfono de 375 y la última quedaba fuera de la
+ *   pantalla, sin desplazamiento con que alcanzarla.
+ * - Con el DEDO cada opción mide 44 px de alto (y de ancho, si es solo icono), como un
+ *   `Button`: a 24 y 28 eran el blanco más pequeño de la cabecera en la que van.
  *
  * Con modificadores (Alt, Ctrl, Meta) las flechas son del navegador o del sistema y no
  * se roban. En Fyne es `ui.Segmentado` (`Talla`, `Iconos`, `Rejilla`).
@@ -151,8 +157,8 @@ export function SegmentedControl<T extends string>({
         columnas
           ? 'grid w-full gap-0.5'
           : size === 'sm'
-            ? 'flex flex-wrap'
-            : 'inline-flex items-center gap-0.5',
+            ? 'flex max-w-full flex-wrap'
+            : 'inline-flex max-w-full items-center gap-0.5',
         cls,
       )}
       style={columnas ? { gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` } : undefined}
@@ -175,6 +181,9 @@ export function SegmentedControl<T extends string>({
             }}
             class={cx(
               'sytue-focus-ring whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none',
+              // 44 px con el dedo, como `Button` (y por lo mismo, por el PUNTERO y no por
+              // el ancho de la ventana). En escritorio manda el alto de la talla.
+              'pointer-coarse:min-h-[max(44px,2.75rem)]',
               talla.boton,
               talla.texto,
               // En la rejilla el ancho lo pone la columna y el botón trunca antes que
@@ -184,7 +193,12 @@ export function SegmentedControl<T extends string>({
                 ? 'block min-w-0 truncate px-1.5 text-center'
                 : cx(
                     'flex items-center justify-center gap-1.5',
-                    soloIcono ? talla.lado : talla.margen,
+                    // En una fila, la opción de TEXTO encoge (`min-w-0`) y su rótulo se
+                    // recorta en el `<span>` de abajo; la de solo icono es un cuadrado
+                    // que no cede, y con el dedo sube también el ancho.
+                    soloIcono
+                      ? cx(talla.lado, 'shrink-0 pointer-coarse:min-w-[max(44px,2.75rem)]')
+                      : cx(talla.margen, 'min-w-0'),
                   ),
               marcada ? talla.activa : talla.resto,
             )}
@@ -203,7 +217,11 @@ export function SegmentedControl<T extends string>({
                 class={cx(columnas && !soloIcono && 'mr-1.5 inline-block align-[-0.125em]')}
               />
             )}
-            {!soloIcono && o.rotulo}
+            {soloIcono ? null : columnas ? (
+              o.rotulo
+            ) : (
+              <span class="min-w-0 truncate">{o.rotulo}</span>
+            )}
           </button>
         );
       })}

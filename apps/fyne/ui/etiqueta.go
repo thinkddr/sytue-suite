@@ -18,7 +18,7 @@ import (
 // Etiqueta es `Tag.tsx`: el chip de un recurso —el grupo de un contacto, la etiqueta de
 // un hilo, un invitado— con punto de color y aspa opcionales.
 //
-//	chip   `rounded-pill border bg-bg-subtle py-0.5 text-sm`, `px-2.5` / `ps-2.5 pe-1`
+//	chip   `rounded-sm border border-border-subtle bg-bg-subtle py-0.5 text-sm`, `px-2` / `ps-2 pe-1`
 //	punto  `h-2 w-2 rounded-full`
 //	texto  `min-w-0 truncate max-w-48`, `text-text` o `text-text-muted`
 //	aspa   `IconButton sm tone=subtle -my-1` con `<Icon close size={12}>`
@@ -55,7 +55,7 @@ const (
 	// GlifoAspaEtiqueta es el `<Icon size={12}>` del aspa.
 	GlifoAspaEtiqueta float32 = 12
 
-	izqEtiqueta    = 2.5 * 0.25 * tema.Rem // `ps-2.5`
+	izqEtiqueta    = 2 * 0.25 * tema.Rem   // `ps-2`
 	derAspa        = 0.25 * tema.Rem       // `pe-1` cuando hay aspa
 	vertEtiqueta   = 0.5 * 0.25 * tema.Rem // `py-0.5`
 	huecoEtiqueta  = 0.25 * tema.Rem       // `gap-1`
@@ -157,7 +157,7 @@ func (e *Etiqueta) CreateRenderer() fyne.WidgetRenderer {
 	escalon, _ := e.escalon()
 	r := &etiquetaRenderer{
 		e:     e,
-		caja:  NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), 999),
+		caja:  NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border-subtle", v), tema.RadioSM),
 		punto: canvas.NewCircle(color.NRGBA{}),
 		texto: Texto(e.Texto, escalon, Normal, tema.Color("text", v)),
 	}
@@ -232,7 +232,7 @@ func (r *etiquetaRenderer) Layout(t fyne.Size) {
 func (r *etiquetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	escalon, _ := r.e.escalon()
-	r.caja.Pintar(tema.Color("bg-subtle", v), tema.Color("border", v))
+	r.caja.Pintar(tema.Color("bg-subtle", v), tema.Color("border-subtle", v))
 	tinta := "text"
 	if r.e.Apagada {
 		tinta = "text-muted"

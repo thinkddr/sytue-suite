@@ -5,6 +5,7 @@ package casthttp
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cast/db"
@@ -56,6 +58,50 @@ func TestPrivateCastSourcePGHTTPNativeClientExactBodyAndCorruption(t *testing.T)
 			}
 			next.ServeHTTP(w, r.WithContext(authn.Into(tenancy.Into(r.Context(), tenancy.Tenant{Slug: scope.Tenant}), claims)))
 		})
+	})
+	// La ruta pública del comienzo contesta 410 y la fuente de PostgreSQL sigue en
+	// legacy (ADR 0091).
+	public := chi.NewRouter()
+	mountCastPrivateSource(public, source)
+	owner := authn.Into(ctx, authn.Claims{Tenant: scope.Tenant, Subject: scope.Subject})
+	retired := httptest.NewRequest(http.MethodPost, "/private-storage/migration", bytes.NewReader([]byte(`{"epoch":"`+uuid.NewString()+`"}`))).WithContext(owner)
+	read := httptest.NewRequest(http.MethodGet, "/private-storage/migration", http.NoBody).WithContext(owner)
+	for _, r := range []*http.Request{retired, read} {
+		header, err := storage.EncodeScopeHeader(scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set(storage.ScopeHeader, header)
+	}
+	w := httptest.NewRecorder()
+	public.ServeHTTP(w, retired)
+	if w.Code != http.StatusGone || !bytes.Contains(w.Body.Bytes(), []byte(`"private_storage_matrix_retired"`)) {
+		t.Fatal("public HTTP began a migration to Matrix", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	public.ServeHTTP(w, read)
+	var state storage.AppMigrationState
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil || state.Mode != "legacy" || state.Epoch != "" {
+		t.Fatal("the retired Begin changed the source", w.Code, w.Body.String())
+	}
+	// El fixture nativo de apps/nucleo todavía congela por esa ruta antes de leer.
+	// Aquí se congela por el almacén, como hacía la ruta: lo que se prueba es lo de
+	// después (filas, binario exacto y corrupción), que sigue sirviéndose a quien ya
+	// había congelado.
+	router.Post("/api/v1/private-storage/migration", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Epoch uuid.UUID `json:"epoch"`
+		}
+		if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || input.Epoch == uuid.Nil {
+			httpx.Fail(w, r, httpx.ErrBadRequest)
+			return
+		}
+		frozen, err := source.Begin(r.Context(), scope, input.Epoch)
+		if err != nil {
+			httpx.Fail(w, r, castSourceError(err))
+			return
+		}
+		httpx.JSON(w, r, http.StatusOK, frozen)
 	})
 	router.Route("/api/v1", func(r chi.Router) { mountCastPrivateSource(r, source) })
 	router.Post("/fixture/corrupt", func(w http.ResponseWriter, _ *http.Request) {

@@ -43,6 +43,18 @@ func (c Comunes) t(clave string) string {
 	return c.T(clave)
 }
 
+// traducido es la clave traducida o, si el catálogo no la tiene (o no hay catálogo),
+// nada: en un widget, «status.processing» en crudo es peor que no decir nada.
+func (c Comunes) traducido(clave string) string {
+	if c.T == nil {
+		return ""
+	}
+	if v := c.T(clave); v != clave {
+		return v
+	}
+	return ""
+}
+
 func (c Comunes) zona() *time.Location {
 	if c.Zona == nil {
 		return time.Local

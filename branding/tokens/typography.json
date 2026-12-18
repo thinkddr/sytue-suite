@@ -2,9 +2,10 @@
   "$description": "Sytue — tokens de tipografía. Familia única para toda la suite (diseño 100% Sytue-native). La consume @sytue/ui.",
   "meta": { "brand": "Sytue", "version": "1.0.0" },
   "fontFamily": {
-    "sans": "\"Figtree Variable\", \"Inter Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Helvetica Neue\", Arial, sans-serif",
-    "mono": "\"JetBrains Mono\", \"SFMono-Regular\", ui-monospace, \"Cascadia Code\", \"Roboto Mono\", Menlo, Consolas, monospace",
-    "$note": "Figtree es la cara de la suite (SIL OFL — libre) para los 24 idiomas de alfabeto latino; Inter (OFL) pinta griego y cirílico y pasa delante en las páginas en griego y búlgaro. Las dos autoalojadas desde @fontsource-variable. JetBrains Mono (OFL) para código, logs del PaaS y editor SQL del DB Studio."
+    "sans": "\"IBM Plex Sans Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Helvetica Neue\", Arial, sans-serif",
+    "mono": "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"SFMono-Regular\", ui-monospace, \"Cascadia Code\", \"Roboto Mono\", Menlo, Consolas, monospace",
+    "document": "\"Figtree Variable\", \"Inter Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Helvetica Neue\", Arial, sans-serif",
+    "$note": "IBM Plex Sans (SIL OFL — libre) es la letra de la INTERFAZ desde el ADR 0092: cubre latín, griego y cirílico, así que los 26 idiomas van con una sola familia. Figtree (OFL) se queda como letra por defecto del CONTENIDO de los documentos —Docus, Diapos, Calcus y sus PDF—, con Inter (OFL) delante en griego y búlgaro, para que lo ya escrito no se recomponga. JetBrains Mono (OFL) para código, logs del PaaS y editor SQL del DB Studio. Todas autoalojadas desde @fontsource-variable."
   },
   "fontWeight": {
     "regular": 400,
@@ -33,15 +34,15 @@
   "roles": {
     "$note": "Roles tipográficos canónicos usados por los componentes de @sytue/ui.",
     "display":   { "size": "4xl", "weight": "bold",     "letterSpacing": "tight" },
-    "h1":        { "size": "3xl", "weight": "bold",     "letterSpacing": "tight" },
-    "h2":        { "size": "2xl", "weight": "bold",     "letterSpacing": "tight" },
+    "h1":        { "size": "3xl", "weight": "semibold", "letterSpacing": "tight" },
+    "h2":        { "size": "2xl", "weight": "semibold", "letterSpacing": "normal" },
     "h3":        { "size": "xl",  "weight": "semibold", "letterSpacing": "normal" },
     "h4":        { "size": "lg",  "weight": "semibold", "letterSpacing": "normal" },
     "body":      { "size": "base","weight": "regular",  "letterSpacing": "normal" },
     "body-md":   { "size": "md",  "weight": "regular",  "letterSpacing": "normal" },
     "label":     { "size": "sm",  "weight": "semibold", "letterSpacing": "normal" },
     "caption":   { "size": "xs",  "weight": "regular",  "letterSpacing": "normal" },
-    "overline":  { "size": "xs",  "weight": "semibold", "letterSpacing": "caps", "transform": "uppercase" },
+    "overline":  { "size": "xs",  "weight": "semibold", "letterSpacing": "normal" },
     "button":    { "size": "base","weight": "semibold", "letterSpacing": "normal" },
     "code":      { "size": "sm",  "weight": "regular",  "family": "mono" }
   }

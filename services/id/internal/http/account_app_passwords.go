@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"strings"
+	"time"
 
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
@@ -77,14 +78,17 @@ func (s *Server) handleAccountAppPasswordCreate(w http.ResponseWriter, r *http.R
 		httpFailHTML(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "common.bad_origin"))
 		return
 	}
+	// La regla de la API (verjaContrasenasDeAplicacion); la tarjeta dice cómo
+	// volver a entrar.
+	if verjaContrasenasDeAplicacion(sess.AuthTime, time.Now()) != nil {
+		http.Redirect(w, r, "/account?sec="+secContrasenaAppVolverAEntrar+"#app-passwords", http.StatusSeeOther)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		httpFailHTML(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "common.bad_form"))
 		return
 	}
-	etiqueta := strings.TrimSpace(r.Form.Get("label"))
-	if len(etiqueta) > 60 {
-		etiqueta = etiqueta[:60]
-	}
+	etiqueta := acotarEtiqueta(r.Form.Get("label"))
 
 	claro, err := generarAppPassword()
 	if err != nil {
@@ -130,6 +134,16 @@ func (s *Server) handleAccountAppPasswordRevoke(w http.ResponseWriter, r *http.R
 		_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "app_password.revoked", "", r))
 	}
 	accountRedirect(w, r, "ap_revocada")
+}
+
+// secContrasenaAppVolverAEntrar es el ?sec= de un alta rechazada por falta de
+// identificación reciente: la tarjeta lo convierte en el aviso con la salida.
+const secContrasenaAppVolverAEntrar = "ap_reauth"
+
+// avisoVolverAEntrarContrasenasApp es lo que dice la tarjeta ante
+// app_password_reauth: el motivo y el formulario de entrada, de vuelta aquí.
+func avisoVolverAEntrarContrasenasApp(loc string) string {
+	return avisoVolverAEntrar(loc, "app_passwords.reauth", "/account#app-passwords")
 }
 
 // fila pinta una entrada de la lista de definición. El `row` de /account es una
@@ -180,6 +194,10 @@ func (s *Server) appPasswordsSectionHTML(r *http.Request, userID string) string 
 		b.WriteString(okMsgHTML(i18n.T(loc, "app_passwords.revoked")))
 	case "ap_error":
 		b.WriteString(alertHTML(i18n.T(loc, "app_passwords.revoke_failed")))
+	case secContrasenaAppVolverAEntrar:
+		// Crear sin identificación reciente (app_password_reauth): el motivo y la
+		// salida, de vuelta a esta tarjeta.
+		b.WriteString(avisoVolverAEntrarContrasenasApp(loc))
 	}
 
 	lista, err := s.store.ListAppPasswords(r.Context(), userID)

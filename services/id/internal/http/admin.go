@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/validation"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
@@ -51,12 +52,43 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	// El slug de la organización ACTIVA (el claim `tenant` de este token), para
 	// que el selector sepa cuál marcar sin adivinarlo por el orden.
 	out["active_org"] = c.Tenant
+	// Si el @usuario es su dirección, cambiarlo la cambia: «Mi cuenta» lo avisa ANTES.
+	out["username_is_address"] = s.esSuDireccion(r.Context(), user)
+	// Si «olvidé mi contraseña» le devolvería el acceso sin haber entrado (ADR 0041,
+	// ver recuperableSinEntrar). Solo lo sabe Sytue ID: el cliente no puede decir si
+	// un dominio propio está alojado en Sytue Mail. Si la consulta falla se omite el
+	// campo y el cliente cae al criterio de siempre sin el móvil: como mucho sale un
+	// aviso de más, y por eso su texto (`checkup.recuperacion`) no afirma a dónde
+	// llega el enlace. No va en meProfileWire: el PATCH no lo usa.
+	if ok, err := s.recuperableSinEntrarDe(r.Context(), user); err == nil {
+		out["recoverable_without_signin"] = ok
+	}
 	// Los requisitos de contraseña que se le van a exigir al cambiarla, para que
 	// «Mi cuenta» los enseñe ANTES de enviar y no tras un 400. Solo lectura; si
 	// la consulta falla se omite el campo (la pantalla calla y el servidor sigue
 	// validando) en vez de tumbar todo el perfil.
 	if p, err := s.store.EffectivePasswordPolicyForUser(r.Context(), user.ID); err == nil {
 		out["password_policy"] = mePasswordPolicyJSON(p)
+	}
+	// Si la aplicación de autenticación (TOTP) está activa, aparte de `mfa_enabled`:
+	// registrar una passkey también enciende el segundo paso (webauthn.go), y con él
+	// solo por passkey no hay TOTP que desactivar ni códigos de recuperación que pedir
+	// (los dos contestan 409). «Mi cuenta» lo necesita para no ofrecer lo que el
+	// servicio rechaza y para dejar configurar la aplicación. Si la consulta falla se
+	// omite, y la pantalla cae a lo de antes.
+	if totp, ok := s.totpActivo(r, user); ok {
+		out["totp_enabled"] = totp
+	}
+	// Si la cuenta tiene contraseña (nunca el hash, solo si lo hay). Con el segundo
+	// paso solo por passkey, quitar la última lo apaga y vuelve a bastar la contraseña;
+	// sin contraseña no se puede (quitarPasskey), y «Mi cuenta» dice lo que toca.
+	out["has_password"] = user.PasswordHash != ""
+	// Si alguna organización de la persona le exige el segundo paso al entrar: entonces
+	// Sytue ID no deja apagarlo (mfa_required_by_org), y «Mi cuenta» no ofrece ni
+	// explica cómo hacerlo. Si la consulta falla se omite: la tarjeta no promete nada y
+	// el servidor sigue negándose.
+	if exigido, err := s.segundoPasoExigido(r.Context(), user.ID); err == nil {
+		out["mfa_required_by_org"] = exigido
 	}
 	setAvatarFields(r.Context(), s, user.ID, out)
 	httpx.JSON(w, r, http.StatusOK, out)
@@ -182,13 +214,8 @@ func (s *Server) responderUsuariosDeOrg(w http.ResponseWriter, r *http.Request, 
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Invalid cursor."))
 		return
 	}
-	// `q` busca por subcadena de correo o nombre. Se acota la longitud: un
-	// término más largo que un correo no encuentra nada que uno corto no
-	// encuentre, y sí hace trabajar al índice de trigramas de balde.
-	q := strings.TrimSpace(params.Get("q"))
-	if len(q) > 128 {
-		q = q[:128]
-	}
+	// `q` busca por subcadena de correo o nombre, con la longitud acotada.
+	q := acotarBusqueda(params.Get("q"))
 	// Un filtro desconocido es un 400 y no la lista entera: quien pide «los que no
 	// tienen segundo factor» y recibe a todo el mundo cree que son todos.
 	filtro := store.FiltroUsuarios(strings.TrimSpace(params.Get("filter")))
@@ -298,4 +325,13 @@ func mapDomainErr(err error) error {
 	default:
 		return httpx.ErrInternal.Wrap(err)
 	}
+}
+
+// acotarBusqueda deja el término de búsqueda de la consola y de la agenda sin
+// espacios en los bordes y en 128 letras como mucho: más largo que un correo no
+// encuentra nada que uno corto no encuentre, y sí hace trabajar al índice de
+// trigramas de balde. Se cortaba en 128 BYTES, y con una letra de dos bytes en el
+// corte quedaba media letra, que Postgres rechaza: la búsqueda acababa en un 500.
+func acotarBusqueda(q string) string {
+	return validation.TruncateRunes(strings.TrimSpace(q), 128)
 }

@@ -30,6 +30,9 @@ import type { Locale } from '@sytue/i18n';
 import { docsT } from '../i18n';
 import { r } from '../lib/rutas';
 import './editor.css';
+// El acabado de las superficies va SIEMPRE detrás del cromo: es la única fuente del lienzo y
+// de la sombra del papel, y sin esta línea solo llegaba con el trozo perezoso de cada lienzo.
+import './canvas/superficies.css';
 import { EMPTY_FORMAT } from './types';
 import type { EditorContext, EditorStats, EditorUi, FormatState, PageSetup } from './types';
 import { EditorCtx, EditorI18nCtx } from './context';

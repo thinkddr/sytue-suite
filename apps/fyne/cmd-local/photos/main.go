@@ -44,8 +44,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
@@ -100,7 +98,8 @@ func main() {
 	// La primera vez con la fototeca del almacén de antes, se pasa a SQLite (§5.6, plan B)
 	// enseñando cómo va: con muchas fotos tarda (nucleo/local/fototeca/migrar.go).
 	if fototeca.HayQueMigrar(l.Espacio.Rutas.Producto("photos")) {
-		avance := pantallaDeMigrar(l, w)
+		avance := l.PantallaDeMigrar(w, iconos.Photos, texto(l, "migrar"), texto(l, "migrar.texto"),
+			func(hechas, total int) string { return fmt.Sprintf(texto(l, "exportar.avance"), hechas, total) })
 		go func() {
 			repo, cli, copias, err := abrirFototeca(l, avance)
 			fyne.Do(func() {
@@ -132,30 +131,6 @@ func fallaLaFototeca(l *local.App, w fyne.Window, tr *i18n.Translator, err error
 		detalle = texto(l, "migrar.enUso")
 	}
 	w.SetContent(l.Montar(w, iconos.Photos, ui.NuevoVacioError(tr.T("matrix.failed", nil), detalle)))
-}
-
-// pantallaDeMigrar pone en la ventana que se está poniendo al día la fototeca, con una
-// barra, y da cómo moverla.
-func pantallaDeMigrar(l *local.App, w fyne.Window) func(fototeca.Avance) {
-	barra := widget.NewProgressBarInfinite()
-	medida := widget.NewProgressBar()
-	medida.Hide()
-	cuerpo := container.NewVBox(ui.NuevoVacio(texto(l, "migrar"), texto(l, "migrar.texto")), container.NewStack(barra, medida))
-	w.SetContent(l.Montar(w, iconos.Photos, container.NewCenter(container.NewGridWrap(fyne.NewSize(520, cuerpo.MinSize().Height), cuerpo))))
-	return func(a fototeca.Avance) {
-		if a.Fase != fototeca.FaseCopiar || a.Total == 0 {
-			return
-		}
-		fyne.Do(func() {
-			if barra.Visible() {
-				barra.Stop()
-				barra.Hide()
-				medida.Show()
-			}
-			medida.TextFormatter = func() string { return fmt.Sprintf(texto(l, "exportar.avance"), a.Hechas, a.Total) }
-			medida.SetValue(float64(a.Hechas) / float64(a.Total))
-		})
-	}
 }
 
 // montar pone la fototeca abierta en la ventana: la pantalla compartida de Photos con lo

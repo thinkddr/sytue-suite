@@ -2,6 +2,7 @@
  * Helpers del BFF (/api/*) para islas Preact. Centraliza POST JSON y la señal
  * live=false (modo demostración sin backend vivo).
  */
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 
 export interface BffOk {
   ok: boolean;
@@ -37,15 +38,28 @@ export async function postBff<T extends BffOk>(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    // El BFF responde {"error":"<código>"} con el código REAL del control-plane; si
-    // el cuerpo no es eso (proxy caído, HTML de error), queda el status.
+    // Si el cuerpo no es JSON (proxy caído, HTML de error), queda el status.
     const code = await res
       .json()
-      .then((b) => (b as { error?: unknown }).error)
-      .catch(() => undefined);
-    throw new BffError(res.status, typeof code === 'string' && code ? code : 'backend_error');
+      .then(codigoDelBff)
+      .catch(() => 'backend_error');
+    throw new BffError(res.status, code);
   }
   return (await res.json()) as T;
+}
+
+/**
+ * El código de un fallo del BFF en un cuerpo ya leído, o `backend_error` si no trae.
+ *
+ * El BFF contesta con el código REAL del control-plane como texto
+ * (`{"error":"conflict"}`) y la sesión caída con `respuestaSinSesion()`, el sobre de
+ * httpx (`{"error":{"code":"unauthenticated"}}`). Se lee con `codigoDeError`, la pieza
+ * de toda la web: leyendo `error` solo como texto, sin sesión salía `backend_error`.
+ * Lo usan `postBff` y las dos islas que hablan con el BFF por `fetch` directo (la
+ * terminal y los logs en vivo).
+ */
+export function codigoDelBff(cuerpo: unknown): string {
+  return codigoDeError(cuerpo) || 'backend_error';
 }
 
 import type { T } from '../i18n/index.js';

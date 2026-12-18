@@ -90,6 +90,7 @@ export const hu: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app}-értesítések típus szerint',
   'inbox.prefsKindCritical': 'Mindig bekapcsolva: teendőt jelentenek Önnek',
   'inbox.prefsKind.messages': 'Új e-mailek',
+  'inbox.prefsKind.heldMail': 'A széfbe költözésig visszatartott levelek',
   'inbox.prefsKind.directMessages': 'Közvetlen üzenetek',
   'inbox.prefsKind.mentions': 'Említések',
   'inbox.prefsKind.invitations': 'Meghívások',
@@ -234,6 +235,9 @@ export const hu: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Nem sikerült létrehozni az alkalmazásjelszót',
   'devices.oneClick.failBody':
     'Próbálja újra egy kis idő múlva. A Fiókom oldalon is létrehozhat egyet.',
+  'devices.reauth.body':
+    'Ez új alkalmazásjelszót hoz létre, ami csak a bejelentkezést követő öt percen belül lehetséges. Jelentkezzen be újra, és próbálja meg még egyszer.',
+  'devices.reauth.action': 'Bejelentkezés újra',
   'devices.oneClick.onceTitle': 'Kimásolva. Csak most jelenik meg',
   'devices.oneClick.onceBody':
     'Illessze be oda, ahol a program a jelszót kéri. Ha elveszíti, vonja vissza a Fiókom oldalon, és hozzon létre újat.',
@@ -735,7 +739,7 @@ export const hu: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Egy kód vagy biztonsági kulcs a jelszó mellett kint tartja a többieket.',
   'firstSteps.recovery.title': 'Adj meg egy módot a fiók visszaállítására',
   'firstSteps.recovery.body':
-    'Egy másik e-mail-cím vagy mobilszám, hogy visszajuss, ha elfelejted a jelszót.',
+    'Egy hozzáférési kulcs vagy egy Sytue-n kívüli e-mail-cím, hogy visszajuss, ha elfelejted a jelszót.',
   'firstSteps.photo.title': 'Adj hozzá profilképet',
   'firstSteps.photo.body':
     'Hogy a kollégáid felismerjenek a levelekben, csevegésekben és értekezleteken.',
@@ -760,6 +764,8 @@ export const hu: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} nem válaszolt, ezért egyes találatok hiányozhatnak. Próbálja újra egy kis idő múlva.',
   'search.partialJoin': ' és ',
+  'recent.onDevice':
+    'Itt nem jelenik meg: {sources}. A tevékenység titkosítva van az eszközein; az adott alkalmazásban láthatja.',
   'search.showing': '{total} találatból {count} látható.',
   'search.loadMore': 'További találatok betöltése',
   'search.loadMoreFailed': 'Nem sikerült további találatokat betölteni. Próbáld újra.',

@@ -12,7 +12,7 @@
  * props apagadas sería más código, no menos.
  */
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Locale } from '@sytue/i18n';
 import { Button, Icon } from '@sytue/ui';
 import type { Note, Notebook } from '@sytue/api-clients';
@@ -21,6 +21,8 @@ import { conAnclas, enlacesAAnclas } from '../client/enlaces.js';
 import { textoDeNota } from '../client/extracto.js';
 import { abrirContenidoNota } from '../client/notesEncrypted.js';
 import { PassphraseDialog } from './PassphraseDialog.js';
+import { adjuntosDe, pintarAdjuntos } from './adjuntos-texto.js';
+import type { NoteAttachment } from './NoteCard.js';
 
 interface Props {
   locale: Locale;
@@ -171,12 +173,9 @@ export function NotasSoloLectura({ t, notes }: { t: T; notes: Note[] }): JSX.Ele
                 <Icon name="lock" size={14} /> {t('crypto.locked')}
               </p>
             ) : n.kind === 'text' || n.kind === 'todo' ? (
-              <div
-                class="sytue-prose text-text text-base leading-relaxed break-words"
-                // eslint-disable-next-line react/no-danger
-                dangerouslySetInnerHTML={{
-                  __html: enlacesAAnclas(conAnclas(n.content ?? ''), enPagina),
-                }}
+              <CuerpoLeido
+                html={enlacesAAnclas(conAnclas(n.content ?? ''), enPagina)}
+                adjuntos={adjuntosDe(n)}
               />
             ) : textoCuerpo ? (
               <p class="text-text-muted text-base break-words">{textoCuerpo}</p>
@@ -185,5 +184,29 @@ export function NotasSoloLectura({ t, notes }: { t: T; notes: Note[] }): JSX.Ele
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * El texto de una nota con sus imágenes y ficheros (`adjunto:ID`) pintados con los datos
+ * que la nota trae en `data.attachments`, como en la app (adjuntos-texto.ts): sin esto,
+ * quien abría el enlace veía la imagen rota.
+ */
+function CuerpoLeido({
+  html,
+  adjuntos,
+}: {
+  html: string;
+  adjuntos: readonly NoteAttachment[];
+}): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => pintarAdjuntos(ref.current, adjuntos, true), [html, adjuntos]);
+  return (
+    <div
+      ref={ref}
+      class="sytue-prose text-text text-base leading-relaxed break-words"
+      // eslint-disable-next-line react/no-danger
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   );
 }

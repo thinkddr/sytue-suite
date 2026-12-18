@@ -147,12 +147,12 @@ func TestObligacionesMideLoDeLaWeb(t *testing.T) {
 	_, altoCab := o.cabecera(tema.Claro, 854)
 	cerca(t, "la cabecera", altoCab, 65)
 	_, anio := o.pasoAnio(tema.Claro)
-	cerca(t, "el año", anio.Width, 102.5625)
+	cerca(t, "el año", anio.Width, 101.2)
 	cerca(t, "el año (alto)", anio.Height, 24)
 	todas, fiscal := NuevaPildora("Todas", true, nil), NuevaPildora("Fiscal", false, nil)
 	todas.Ligera, fiscal.Ligera = true, true
-	cerca(t, "«Todas»", MedidaPildora(todas).Width, 52.046875)
-	cerca(t, "«Fiscal»", MedidaPildora(fiscal).Width, 50.15625)
+	cerca(t, "«Todas»", MedidaPildora(todas).Width, 52.83)
+	cerca(t, "«Fiscal»", MedidaPildora(fiscal).Width, 51.25)
 	proximos, vencidos := o.Meses()
 	if len(proximos) != 2 || len(vencidos) != 1 || len(proximos[1].filas) != 2 {
 		t.Fatalf("meses: %d próximos y %d vencidos", len(proximos), len(vencidos))
@@ -229,8 +229,8 @@ func TestObligacionesSePinta(t *testing.T) {
 func TestLoDesplegadoDeUnaObligacionMideLoDeLaWeb(t *testing.T) {
 	o := obligacionesDePrueba(t, 1280)
 	d := obligacionesArnes().Obligaciones
-	cerca(t, "el ancho de los documentos", ProsaDocumentos, 666.640625)
-	cerca(t, "el ancho de la letra pequeña", ProsaNota, 499.96875)
+	cerca(t, "el ancho de los documentos", ProsaDocumentos, 624)
+	cerca(t, "el ancho de la letra pequeña", ProsaNota, 468)
 	frase := DescribirSancion(d[0].Sancion, "EUR", "es", o.tr)
 	o.Abiertos["nota|"+IDObligacion(d[0])] = true
 	_, alto := o.sancion(tema.Claro, d[0], frase, 626.89)

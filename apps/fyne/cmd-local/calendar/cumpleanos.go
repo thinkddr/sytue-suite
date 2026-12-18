@@ -15,7 +15,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 )
 
 // El calendario de cumpleaños (A-07): un calendario VIRTUAL y de solo lectura con los
@@ -44,8 +43,6 @@ type conCumpleanos struct {
 	// cuentas, si no es nil, sincroniza los calendarios de una cuenta externa: su
 	// «Actualizar ahora» (el de los de solo lectura) sincroniza la cuenta.
 	cuentas *sincronia
-	// rec es el almacén: borrar un evento o un calendario pide compactarlo en el acto.
-	rec *almacen.Recursos
 
 	mu      sync.Mutex
 	leidos  time.Time
@@ -176,6 +173,24 @@ func (c *conCumpleanos) UpdateEvent(ctx context.Context, id string, in api.Event
 		c.cuentas.trasEscribir(cmpOr(ev.CalendarID, cal))
 	}
 	return ev, err
+}
+
+// DeleteEvent borra el evento; en un calendario de una cuenta, se sincroniza ya: la
+// cancelación a los invitados sale con la subida (invitar.go). Lo que había escrito antes
+// se va del disco poco después, sin cerrar la app: lo hace el almanaque al vaciar su
+// diario (era la compactación en el acto del almacén).
+func (c *conCumpleanos) DeleteEvent(ctx context.Context, id string) error {
+	cal := ""
+	if c.cuentas != nil {
+		if ev, err := c.Repository.GetEvent(ctx, id); err == nil {
+			cal = ev.CalendarID
+		}
+	}
+	err := c.Repository.DeleteEvent(ctx, id)
+	if err == nil {
+		c.cuentas.trasEscribir(cal)
+	}
+	return err
 }
 
 // RefreshSubscription de un calendario de una cuenta lo sincroniza (en segundo plano);

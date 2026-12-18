@@ -196,6 +196,13 @@ export const de: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     '„{name}“ für alle löschen? Seine Nachrichten sind dann nicht mehr verfügbar. Das lässt sich nicht rückgängig machen.',
   'channel.deleteFailed': 'Der Kanal konnte nicht gelöscht werden.',
+  'channel.makePrivate': 'In privaten Kanal umwandeln',
+  'channel.confirmMakePrivate':
+    '„{name}“ in einen privaten Kanal umwandeln? Ab jetzt sehen und finden ihn nur noch seine Mitglieder; der Rest des Teams sieht ihn nicht mehr und kann nicht mehr beitreten. Die Nachrichten bleiben erhalten. Ein privater Kanal kann nicht wieder öffentlich werden.',
+  'channel.makePrivateFailed': 'Der Kanal konnte nicht in einen privaten umgewandelt werden.',
+  'channel.makePrivateDefault':
+    'Die Standardkanäle des Teams bleiben öffentlich: Wer dem Team beitritt, wird automatisch hinzugefügt.',
+  'channel.nowPrivate': '„{name}“ ist jetzt privat: Nur seine Mitglieder sehen ihn.',
   'dm.delete': 'Chat löschen',
   'dm.confirmDelete':
     'Chat mit {name} löschen? Er wird nur für dich gelöscht: Die anderen behalten ihn. Schreibt jemand erneut, erscheint er wieder, nur mit den neuen Nachrichten.',

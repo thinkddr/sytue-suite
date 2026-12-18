@@ -1,0 +1,12 @@
+hebreo.pdf and arabe.pdf were produced for these tests with LibreOffice
+(soffice --headless --convert-to pdf) from hebreo.html and arabe.html, which
+are next to them. LibreOffice shapes the text with HarfBuzz and embeds a subset
+of the font with its /ToUnicode, as an office suite does: the producer is not
+ours, which is the point.
+
+Fonts embedded (subsets):
+- hebreo.pdf: Liberation Sans, SIL Open Font License 1.1 (the same font that
+  apps/nucleo/pdffuente bundles; see OFL-Liberation.txt there).
+- arabe.pdf: DejaVu Sans, Bitstream Vera Fonts license with the DejaVu changes
+  in the public domain (https://dejavu-fonts.github.io/License.html), which
+  allows embedding and redistribution.

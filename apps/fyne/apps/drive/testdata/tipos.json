@@ -1,0 +1,131 @@
+{
+  "nota": "Los mismos casos para «Filtrar por tipo» en la web (lib/tipos.test.ts) y en Fyne (tipos_test.go): el mismo fichero cae en el mismo filtro en las dos.",
+  "casos": [
+    {
+      "name": "Facturas",
+      "isDirectory": true,
+      "contentType": "",
+      "tipo": "carpetas"
+    },
+    {
+      "name": "informe.pdf",
+      "isDirectory": true,
+      "contentType": "",
+      "tipo": "carpetas"
+    },
+    {
+      "name": "acta",
+      "isDirectory": false,
+      "contentType": "application/pdf",
+      "tipo": "pdf"
+    },
+    {
+      "name": "ACTA.PDF",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "pdf"
+    },
+    {
+      "name": "escaneo.pdf",
+      "isDirectory": false,
+      "contentType": "application/octet-stream",
+      "tipo": "pdf"
+    },
+    {
+      "name": "foto.heic",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "imagenes"
+    },
+    {
+      "name": "x",
+      "isDirectory": false,
+      "contentType": "image/png",
+      "tipo": "imagenes"
+    },
+    {
+      "name": "Plano.TIF",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "imagenes"
+    },
+    {
+      "name": "logo.svg",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "imagenes"
+    },
+    {
+      "name": "reunion.webm",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "media"
+    },
+    {
+      "name": "nota",
+      "isDirectory": false,
+      "contentType": "audio/ogg",
+      "tipo": "media"
+    },
+    {
+      "name": "clip",
+      "isDirectory": false,
+      "contentType": "video/mp4",
+      "tipo": "media"
+    },
+    {
+      "name": "informe.docx",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "documentos"
+    },
+    {
+      "name": "cuentas.ods",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "documentos"
+    },
+    {
+      "name": "x",
+      "isDirectory": false,
+      "contentType": "text/plain",
+      "tipo": "documentos"
+    },
+    {
+      "name": "hoja",
+      "isDirectory": false,
+      "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "tipo": "documentos"
+    },
+    {
+      "name": "Acta.sytue-doc",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "documentos"
+    },
+    {
+      "name": "Léeme.MD",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "documentos"
+    },
+    {
+      "name": "copia.zip",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "otros"
+    },
+    {
+      "name": "instalar",
+      "isDirectory": false,
+      "contentType": "application/octet-stream",
+      "tipo": "otros"
+    },
+    {
+      "name": "sin-extension.",
+      "isDirectory": false,
+      "contentType": "",
+      "tipo": "otros"
+    }
+  ]
+}

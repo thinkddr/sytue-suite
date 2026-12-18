@@ -370,10 +370,10 @@ func (p *PanelRoster) fila(m Miembro) fyne.CanvasObject {
 }
 
 // nuevoEsqueletoMiembros son las tres filas de «cargando»: `flex items-center gap-3
-// px-4 py-2`, el cuadro de `2rem` y una barra de `0.75rem` al 55, 42 y 60 %, con el
-// `py-2` y el `gap-3` de la columna encima. Es `ui.FilasEsqueleto` con esa receta.
+// px-4 py-2`, el avatar redondo de `2rem` y una barra de `0.75rem` al 55, 42 y 60 %, con
+// el `py-2` y el `gap-3` de la columna encima. Es `ui.FilasEsqueleto` con esa receta.
 func nuevoEsqueletoMiembros(nombre string) *ui.FilasEsqueleto {
-	return ui.NuevasFilasEsqueleto(3, ui.DelanteroTesela, 1).ConReceta(ui.RecetaEsqueleto{
+	return ui.NuevasFilasEsqueleto(3, ui.DelanteroAvatar, 1).ConReceta(ui.RecetaEsqueleto{
 		Alto:           LadoEsqueletoAvatar,
 		Hueco:          tema.Espacio(3),
 		Encima:         tema.Espacio(2) + tema.Espacio(3),

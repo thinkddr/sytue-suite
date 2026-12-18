@@ -28,3 +28,18 @@ func TestProtectionOperationPreservesXMPWarningAndRejectsMalformedRequests(t *te
 		t.Fatal("permission allow-list changed", permissions)
 	}
 }
+
+// Lo que una censura quita entero se cuenta en una cabecera: quien confirmó
+// quitar una imagen tiene que ver cuántas se fueron. Sin nada quitado, no sale.
+func TestCabecerasDeProteccion(t *testing.T) {
+	if h := ProtectionOperationHeaders(ProtectionOperationResult{}); len(h) != 0 {
+		t.Fatalf("sin nada que contar salieron cabeceras: %v", h)
+	}
+	h := ProtectionOperationHeaders(ProtectionOperationResult{
+		UnchangedXMP: true,
+		Redaction:    InformeRedaccion{ImagenesQuitadas: make([]ObjetoCensurado, 2)},
+	})
+	if h["X-Sytue-Imagenes-Quitadas"] != "2" || h["X-Sytue-Metadatos-Xmp"] != "1" {
+		t.Fatalf("cabeceras: %v", h)
+	}
+}

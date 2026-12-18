@@ -17,7 +17,7 @@ import (
 //	rótulo    `text-sm font-semibold text-text`                      hoja
 //	asterisco `text-danger-text ml-0.5`, en la letra del rótulo       hoja
 //	ayuda     `text-xs text-text-muted`                              hoja
-//	error     `flex items-center gap-1 text-xs text-danger-text`,    hoja
+//	error     `flex items-start gap-1 text-xs text-danger-text`,     hoja
 //	          con el `<Icon name="danger" size={14}>` delante
 var (
 	// HuecoGrupoCampo es el `gap-1.5` entre el rótulo, el control y la ayuda.
@@ -63,8 +63,8 @@ func LineaError(texto string) *fyne.Container {
 }
 
 // LineaErrorA es LineaError en un hueco de `ancho`: si el texto no cabe en una línea se
-// parte en las de debajo, como el `<p>` de la web, y el icono queda centrado en el bloque
-// (`items-center`). Con un ancho que no se sabe (0), o si cabe, es LineaError. El aviso
+// parte en las de debajo, como el `<p>` de la web, y el icono queda con la primera línea
+// (`items-start`). Con un ancho que no se sabe (0), o si cabe, es LineaError. El aviso
 // de una pregunta («Ya hay una hoja llamada…») no cabía en el diálogo de 390.
 func LineaErrorA(texto string, ancho float32) *fyne.Container {
 	sangria := LadoIconoError + HuecoLineaError
@@ -77,8 +77,10 @@ func LineaErrorA(texto string, ancho float32) *fyne.Container {
 	return container.New(&errorPartido{texto: p}, icono, p)
 }
 
-// errorPartido coloca el icono de un error a la izquierda, centrado en vertical en el
-// párrafo partido que va a su derecha.
+// errorPartido coloca el icono de un error a la izquierda, con la PRIMERA línea del
+// párrafo partido que va a su derecha: el `items-start` y el `mt-[calc((1lh-14px)/2)]`
+// del icono en FieldGroup (Form.tsx). Centrado en el bloque, con un error de tres líneas
+// flotaba frente a la segunda.
 type errorPartido struct{ texto *Parrafo }
 
 func (e *errorPartido) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -86,9 +88,8 @@ func (e *errorPartido) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (e *errorPartido) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
-	alto := AltoParrafo(e.texto, e.texto.Ancho)
 	m := objs[0].MinSize()
-	objs[0].Move(fyne.NewPos(0, (alto-m.Height)/2))
+	objs[0].Move(fyne.NewPos(0, max((tema.TextoXS.Linea-m.Height)/2, 0)))
 	objs[0].Resize(m)
 	objs[1].Move(fyne.NewPos(LadoIconoError+HuecoLineaError, 0))
 	objs[1].Resize(MedidaParrafo(e.texto, e.texto.Ancho))

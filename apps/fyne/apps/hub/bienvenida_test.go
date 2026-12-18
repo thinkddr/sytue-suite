@@ -276,11 +276,11 @@ func TestElAltaMideLoQueMideLaWeb(t *testing.T) {
 	}{
 		{
 			ventana: 1280,
-			titulo:  caja{280, 48, 720, 36}, entrada: caja{280, 88, 720, 22},
-			pasos: caja{280, 142, 720, 28}, encabezado: caja{280, 194, 720, 30},
-			descripcion: caja{280, 230, 672, 22},
-			persona:     caja{280, 276, 672, 93.75}, organizacion: caja{280, 381.75, 672, 75.875},
-			pieY: 498.625, derecha: 1000.0,
+			titulo:  caja{280, 48, 720, 36}, entrada: caja{280, 88, 720, 44},
+			pasos: caja{280, 164, 720, 28}, encabezado: caja{280, 216, 720, 30},
+			descripcion: caja{280, 252, 672, 22},
+			persona:     caja{280, 298, 672, 93.75}, organizacion: caja{280, 403.75, 672, 75.875},
+			pieY: 520.625, derecha: 1000.0,
 		},
 		{
 			ventana: 360,

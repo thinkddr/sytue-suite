@@ -34,7 +34,7 @@ import (
 
 // seedReadyDeployment crea un deployment y lo deja 'ready' (que es el estado que
 // mira el recolector de logs).
-func seedReadyDeployment(t *testing.T, ctx context.Context, st *store.Store, tenant string, projectID uuid.UUID) domain.Deployment {
+func seedReadyDeployment(ctx context.Context, t *testing.T, st *store.Store, tenant string, projectID uuid.UUID) domain.Deployment {
 	t.Helper()
 	d, err := st.CreateDeployment(ctx, store.NewDeploymentRecord{
 		ProjectID: projectID, Target: domain.TargetProduction, GitRef: "main",
@@ -65,8 +65,8 @@ func TestSearchRuntimeLogsKeyset(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	d := seedReadyDeployment(t, ctx, st, "acme", p.ID)
+	p := seedProject(ctx, t, st, "web")
+	d := seedReadyDeployment(ctx, t, st, "acme", p.ID)
 
 	base := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	const total = 15
@@ -124,8 +124,8 @@ func TestSearchRuntimeLogsFilters(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	d := seedReadyDeployment(t, ctx, st, "acme", p.ID)
+	p := seedProject(ctx, t, st, "web")
+	d := seedReadyDeployment(ctx, t, st, "acme", p.ID)
 
 	base := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	batch := lines(base,
@@ -183,10 +183,10 @@ func TestRuntimeLogsTenantIsolation(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA, ctxB := tenantCtx("acme"), tenantCtx("globex")
-	pA := seedProject(t, ctxA, st, "web-a")
-	dA := seedReadyDeployment(t, ctxA, st, "acme", pA.ID)
-	pB := seedProject(t, ctxB, st, "web-b")
-	dB := seedReadyDeployment(t, ctxB, st, "globex", pB.ID)
+	pA := seedProject(ctxA, t, st, "web-a")
+	dA := seedReadyDeployment(ctxA, t, st, "acme", pA.ID)
+	pB := seedProject(ctxB, t, st, "web-b")
+	dB := seedReadyDeployment(ctxB, t, st, "globex", pB.ID)
 
 	base := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	if _, err := st.AppendRuntimeLogs(context.Background(), "acme", pA.ID, dA.ID,
@@ -237,8 +237,8 @@ func TestAppendRuntimeLogsSanitiza(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	d := seedReadyDeployment(t, ctx, st, "acme", p.ID)
+	p := seedProject(ctx, t, st, "web")
+	d := seedReadyDeployment(ctx, t, st, "acme", p.ID)
 
 	base := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	batch := lines(base,
@@ -270,8 +270,8 @@ func TestClaimLogCollectionLease(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	ready := seedReadyDeployment(t, ctx, st, "acme", p.ID)
+	p := seedProject(ctx, t, st, "web")
+	ready := seedReadyDeployment(ctx, t, st, "acme", p.ID)
 	// Uno que sigue construyéndose: no tiene pod del que leer.
 	queued, err := st.CreateDeployment(ctx, store.NewDeploymentRecord{
 		ProjectID: p.ID, Target: domain.TargetProduction, GitRef: "main", URL: "https://x",
@@ -328,8 +328,8 @@ func TestPurgeRuntimeLogsRetention(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	d := seedReadyDeployment(t, ctx, st, "acme", p.ID)
+	p := seedProject(ctx, t, st, "web")
+	d := seedReadyDeployment(ctx, t, st, "acme", p.ID)
 
 	now := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	old := now.Add(-store.RuntimeLogRetention - time.Hour)

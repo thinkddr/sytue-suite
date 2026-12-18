@@ -108,7 +108,6 @@ misconfigurations:
       - "**/upstream-reconstruidas/managed-postgres/Dockerfile"
       - "**/upstream-reconstruidas/dragonfly/Dockerfile"
       - "**/upstream-reconstruidas/synapse/Dockerfile"
-      - "**/upstream-reconstruidas/livekit/Dockerfile"
       - "**/upstream-reconstruidas/cert-manager-webhook-scaleway/Dockerfile"
     statement: "Imágenes de terceros que upstream publica sin USER; la reconstrucción no puede cambiar el usuario con el que arrancan, y el pod fija el suyo"
     expired_at: 2027-02-01

@@ -138,6 +138,9 @@ func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, 
 	t.Cleanup(w.Close)
 	w.Resize(fyne.NewSize(1280, 800))
 	p := NuevaPantalla(traductor(t), svc, nil, w)
+	// La pantalla se cierra antes que su ventana, como en la app: lo que un traslado
+	// deje para después de acabar no puede tocar ya nada (ni la ventana de otra prueba).
+	t.Cleanup(p.Cerrar)
 	p.EnEquipo = (&equipoDoble{}).enEquipo()
 	p.EnEquipo.EsRemoto = archivos.EsRemoto
 	p.EnEquipo.UnidadDe = archivos.UnidadDe

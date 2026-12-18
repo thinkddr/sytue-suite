@@ -13,16 +13,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
+	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/tablas"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/traer"
 	notesModel "git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
@@ -103,15 +106,9 @@ func rellenar(t *testing.T, datos string) {
 	}
 
 	rutas := espacio.Rutas{Datos: datos}
-	rec, err := almacen.Abrir(t.Context(), rutas.Producto("bases"), "bases", sujeto)
+	// Bases, en su base SQLite, como la deja la app (`local/tablas`).
+	repo, err := tablas.AbrirRepositorio(t.Context(), rutas.Producto("bases"), sujeto, tablas.Opciones{})
 	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := privateBases.New(rec.Config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := almacen.Preparar(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
 	fachada, err := api.NewBases("https://sin-red.invalid", nil, nil).WithPrivateData(repo)
@@ -126,9 +123,8 @@ func rellenar(t *testing.T, datos string) {
 		t.Fatal(err)
 	}
 	repo.Close()
-	rec.Cerrar()
 
-	rec, err = almacen.Abrir(t.Context(), rutas.Producto("photos"), "photos", sujeto)
+	rec, err := almacen.Abrir(t.Context(), rutas.Producto("photos"), "photos", sujeto)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,5 +252,48 @@ func TestContactosExportaMasDeUnaPagina(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(dir, "Contactos.vcf"))
 	if err != nil || strings.Count(string(raw), "BEGIN:VCARD") != n {
 		t.Fatalf("el .vcf lleva %d de %d (%v)", strings.Count(string(raw), "BEGIN:VCARD"), n, err)
+	}
+}
+
+// Mientras Calendar no haya estrenado su almanaque, exportar todo lleva los calendarios
+// de su almacén de antes, sin crear el almanaque (eso es de Calendar al abrirse).
+// VISTO EN ROJO (2026-12-06): sin la vuelta al almacén, «partes: [{Producto:calendar …
+// Err:almanaque: todavía no hay almanaque SQLite en esta carpeta}]»; y sin el caso del
+// almanaque, TestTodoExportaCadaAppEnSuCarpeta da «partes: [contacts docs notes photos
+// bases]» (Calendar, ya en el almanaque, no se exportaba).
+func TestTodoExportaLosCalendariosDelAlmacenDeAntes(t *testing.T) {
+	datos := t.TempDir()
+	rutas := espacio.Rutas{Datos: datos}
+	rec, err := almacen.Abrir(t.Context(), rutas.Producto("calendar"), "calendar", sujeto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := privateCalendar.New(rec.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := almacen.Preparar(t.Context(), k); err != nil {
+		t.Fatal(err)
+	}
+	cal, err := k.CreateCalendar(t.Context(), api.CalendarInput{Name: "casa", DisplayName: "Casa", Timezone: "Europe/Madrid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inicio := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+	if _, err := k.CreateEvent(t.Context(), cal.ID, api.EventInput{Summary: "Visita del arquitecto", Start: inicio, End: inicio.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+	rec.Cerrar()
+	destino := t.TempDir()
+	partes, err := exportar.Todo(t.Context(), exportar.Origen{Datos: datos, Sujeto: sujeto}, destino, func(p string) string { return strings.ToUpper(p[:1]) + p[1:] })
+	if err != nil || len(partes) != 1 || partes[0].Producto != "calendar" || partes[0].Ficheros != 1 {
+		t.Fatalf("partes: %+v (%v)", partes, err)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(destino, "Calendar", "Casa.ics")); !strings.Contains(string(raw), "Visita del arquitecto") {
+		t.Fatalf("el .ics no lleva el evento: %s", raw)
+	}
+	if _, err := os.Stat(filepath.Join(rutas.Producto("calendar"), almanaque.Fichero)); !os.IsNotExist(err) {
+		t.Fatalf("exportar ha creado el almanaque: %v", err)
 	}
 }

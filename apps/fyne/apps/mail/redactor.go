@@ -337,7 +337,7 @@ func (f *fichaAdjunto) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &fichaAdjuntoRenderer{
 		f:      f,
-		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioPill),
+		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioMD),
 		nombre: ui.Texto(f.nombre, tema.TextoSM, ui.Normal, tema.Color("text", v)),
 		tamano: ui.Texto(f.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
 	}
@@ -539,6 +539,7 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 		html = HTMLDeTexto(b.Cuerpo)
 	}
 	r.rico = notes.NuevoEditorNota(t, notes.Leer(html), t.T("compose.bodyPlaceholder", nil))
+	r.rico.SinAsa = true
 	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
 	r.rico.AlCambiar = func(h string) {
 		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())
@@ -551,6 +552,13 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.rico.AlEnlazar = func(fyne.CanvasObject) { r.abrirEnlace() }
 	r.rico.Imagenes = r.imagen
 	r.rico.AlMoverCursor = r.alMoverCursor
+	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo.
+	r.rico.Pagina = func() fyne.Scrollable {
+		if r.cuerpo == nil {
+			return nil
+		}
+		return r.cuerpo
+	}
 	zona, ok := r.rico.Zona().(fyne.CanvasObject)
 	if !ok {
 		panic("mail: la zona del editor no es un CanvasObject")

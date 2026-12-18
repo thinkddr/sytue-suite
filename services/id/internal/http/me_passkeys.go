@@ -8,6 +8,8 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -18,34 +20,85 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 )
 
-// ultimaPasskeyBloquea dice si quitar una credencial dejaría la cuenta con el
-// segundo factor exigido y ningún factor con el que cumplirlo.
+var (
+	// errUnicaFormaDeEntrar: quitar esta passkey dejaría la cuenta sin contraseña, sin
+	// SSO y sin passkey (store.FactoresDeEntrada.SinFormaDeEntrar). La salida es añadir
+	// otra antes; si se perdió, administración tiene ResetUserMFA.
+	errUnicaFormaDeEntrar = httpx.ErrConflict.WithCode("passkey_only_way_in").
+				WithMessage("Your account has no password, so this passkey is your only way to sign in. Add another passkey before removing this one.")
+	// errNombrePasskey: el nombre vacío o de más de topeNombrePasskey runas.
+	errNombrePasskey = httpx.ErrBadRequest.WithCode("passkey_name_invalid").
+				WithMessage("The name must have between 1 and 60 characters.")
+)
+
+// errSinFormaDeEntrar deshace la transacción de quitarPasskey: la regla se mira
+// después de borrar, con la fila de la cuenta bloqueada, para que dos bajas a la vez
+// no vean cada una la passkey que la otra está quitando.
+var errSinFormaDeEntrar = errors.New("id: la cuenta se quedaría sin forma de entrar")
+
+// quitarPasskey borra la passkey `credID` de `userID` y deja el segundo paso en lo
+// que queda (store.RecalcularSegundoPaso), en una sola transacción. Es la regla de
+// los dos llamantes, la API y el formulario de /account.
 //
-// Es la MISMA regla que aplica el formulario de /account, aquí para los dos
-// llamantes: si queda una passkey y no hay TOTP confirmado, quitarla deja
-// `mfa_enabled=true` sin nada detrás, y la siguiente aplicación que exija MFA da
-// un paso imposible en vez de un acceso. Bloquear es lo contrario de un capricho:
-// el estado que evita no se puede deshacer desde una cuenta a la que ya no se
-// entra.
-func (s *Server) ultimaPasskeyBloquea(r *http.Request, userID string) bool {
-	creds, err := s.store.ListCredentialsForUser(r.Context(), userID)
-	if err != nil || len(creds) > 1 {
-		return false
+// Quitar la última passkey de una cuenta sin TOTP APAGA el segundo paso, en vez de
+// negarse como antes (D25): la negativa dejaba sin forma de apagarlo a quien lo tenía
+// solo por passkey, porque desactivar contesta que no hay TOTP. Lo que se niega es
+// quedarse sin nada con lo que entrar —sin contraseña, sin SSO y sin passkey
+// (errSinFormaDeEntrar)— y apagarlo a quien su organización se lo exige
+// (errSegundoPasoObligatorio, apagarSeNiega).
+//
+// Devuelve si se borró (un id ajeno o inexistente no borra nada) y si con ello se
+// apagó el segundo paso, para avisar a la persona.
+func (s *Server) quitarPasskey(ctx context.Context, userID, credID string) (borrada, apagado bool, err error) {
+	err = s.store.InTx(ctx, func(q pg.Querier) error {
+		antes, e := s.store.BloquearFactores(ctx, q, userID)
+		if e != nil {
+			return e
+		}
+		borrada, e = s.store.DeleteCredentialForUser(ctx, q, userID, credID)
+		if e != nil || !borrada {
+			return e
+		}
+		f, e := s.store.RecalcularSegundoPaso(ctx, q, userID)
+		if e != nil {
+			return e
+		}
+		if f.SinFormaDeEntrar() {
+			return errSinFormaDeEntrar
+		}
+		if e := apagarSeNiega(antes, f, func() (bool, error) { return s.segundoPasoExigido(ctx, userID) }); e != nil {
+			return e
+		}
+		apagado = antes && !f.SegundoPaso()
+		return nil
+	})
+	if err != nil {
+		return false, false, err
 	}
-	if s.totpConfirmed(r, userID) {
-		return false
+	return borrada, apagado, nil
+}
+
+// avisarPasskeyQuitada audita la baja y avisa a la persona; si con ella se apagó el
+// segundo paso, también de eso, con el mismo aviso que desactivar el TOTP.
+func (s *Server) avisarPasskeyQuitada(r *http.Request, org, userID, credID string, apagado bool) {
+	_ = s.store.Audit(r.Context(), nil, auditEntry(userID, org, "webauthn.credential.removed", credID, r))
+	s.avisarSeguridad(r.Context(), org, userID, "security.passkey.removed", nil)
+	if apagado {
+		s.avisarSeguridad(r.Context(), org, userID, "security.mfa.disabled", nil)
 	}
-	user, err := s.store.GetUserByID(r.Context(), userID)
-	return err == nil && user.MFAEnabled
 }
 
 // handleMePasskeyDelete — DELETE /api/v1/webauthn/credentials/{id} — retira una
 // passkey propia. El `{id}` es el de `GET /webauthn/credentials`, y el store acota
 // por usuario, así que un identificador ajeno no borra nada.
+//
+// Pide identificación reciente, como el alta (webauthnUserReciente): quitar una
+// passkey retira también sus sobres de la clave de desbloqueo, y con la sesión sola
+// una robada podía forzar a la persona a empezar de cero.
 func (s *Server) handleMePasskeyDelete(w http.ResponseWriter, r *http.Request) {
-	subject, ok := s.webauthnUser(r)
-	if !ok {
-		httpx.Fail(w, r, httpx.ErrUnauthorized)
+	subject, err := s.webauthnUserReciente(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -53,19 +106,15 @@ func (s *Server) handleMePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}
-	if s.ultimaPasskeyBloquea(r, subject) {
-		httpx.Fail(w, r, httpx.ErrConflict.WithMessage(
-			"This is your only way to complete two-step verification. Set up an authenticator app first, or turn two-step verification off."))
+	borrada, apagado, err := s.quitarPasskey(r.Context(), subject, id)
+	if errors.Is(err, errSinFormaDeEntrar) {
+		httpx.Fail(w, r, errUnicaFormaDeEntrar)
 		return
 	}
-
-	var borrada bool
-	ctx := r.Context()
-	err := s.store.InTx(ctx, func(q pg.Querier) error {
-		var e error
-		borrada, e = s.store.DeleteCredentialForUser(ctx, q, subject, id)
-		return e
-	})
+	if errors.Is(err, errSegundoPasoObligatorio) {
+		httpx.Fail(w, r, errExigidoPorLaOrganizacion)
+		return
+	}
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
@@ -78,8 +127,7 @@ func (s *Server) handleMePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := claimsFrom(r.Context())
-	_ = s.store.Audit(r.Context(), nil, auditEntry(subject, c.Tenant, "webauthn.credential.removed", id, r))
-	s.avisarSeguridad(r.Context(), c.Tenant, subject, "security.passkey.removed", nil)
+	s.avisarPasskeyQuitada(r, c.Tenant, subject, id, apagado)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -124,7 +172,7 @@ func (s *Server) handleMePasskeyRename(w http.ResponseWriter, r *http.Request) {
 	}
 	nombre, valido := nombrePasskeyValido(cuerpo.Name)
 	if !valido {
-		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("The name must have between 1 and 60 characters."))
+		httpx.Fail(w, r, errNombrePasskey)
 		return
 	}
 	cambiada, err := s.store.RenameCredentialForUser(r.Context(), nil, subject, id, nombre)

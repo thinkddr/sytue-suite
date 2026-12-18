@@ -24,22 +24,26 @@ type matrixAuthorization struct {
 // MatrixBrowserReturn is the mobile Matrix PKCE broker return. It reuses the
 // system browser and Suite's registered incoming-URL owner. Call off the UI thread.
 // No Matrix login token or E2EE secret appears in the incoming URL.
+//
+// The return comes back by THIS view's scheme (esquemaPropio): inside a bundle
+// (secciones.go) a section's Suite waits for `sytue-<section>`, one flow per product.
 func (s *Suite) MatrixBrowserReturn(ctx context.Context, start api.MatrixNativeAuthorization) (api.MatrixNativeCallback, error) {
-	if s.app == nil || s.app.Metadata().Custom["esquema"] != start.ReturnScheme() || !start.ForProduct(s.apex, start.Product()) {
+	if s.app == nil || s.esquemaPropio() != start.ReturnScheme() || !start.ForProduct(s.apex, start.Product()) {
 		return api.MatrixNativeCallback{}, api.ErrMatrixSSO
 	}
 	flow := &matrixAuthorization{start: start, arrived: make(chan api.MatrixNativeCallback, 1)}
 	s.mu.Lock()
-	if s.matrixConsent != nil {
+	r := s.receptoresLocked()
+	if r.matrixConsent != nil {
 		s.mu.Unlock()
 		return api.MatrixNativeCallback{}, api.ErrMatrixSSO
 	}
-	s.matrixConsent = flow
+	r.matrixConsent = flow
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		if s.matrixConsent == flow {
-			s.matrixConsent = nil
+		if r.matrixConsent == flow {
+			r.matrixConsent = nil
 		}
 		s.mu.Unlock()
 	}()
@@ -62,14 +66,19 @@ func (s *Suite) MatrixBrowserReturn(ctx context.Context, start api.MatrixNativeA
 }
 
 func (s *Suite) recibirMatrix(u *url.URL) bool {
-	if u == nil || s.app == nil || u.Scheme != s.app.Metadata().Custom["esquema"] || u.Host != "matrix" || u.Path != "/callback" {
+	if u == nil || s.app == nil || u.Host != "matrix" || u.Path != "/callback" {
+		return false
+	}
+	// The binary's own scheme or a declared section's: each waits for its own return.
+	producto, ok := s.ranuraDeEsquema(u.Scheme)
+	if !ok {
 		return false
 	}
 	// Consume even invalid/unsolicited callback routes. They must never be queued
 	// as screen navigation or retained in Suite's deferred URL inventory.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	flow := s.matrixConsent
+	flow := s.ranuraLocked(producto).matrixConsent
 	if flow == nil {
 		return true
 	}

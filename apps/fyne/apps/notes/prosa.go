@@ -161,7 +161,13 @@ type LineaProsa struct {
 	// ZonaX0 y ZonaX1 son la caja de la celda de tabla en la que va la línea: el clic y
 	// las flechas buscan la línea por ella. Las dos a cero: la línea es de lado a lado.
 	ZonaX0, ZonaX1 float32
+	// ZonaY0 y ZonaY1 son el alto completo de la celda de tabla: un clic en su relleno
+	// vertical cae siempre en esta celda y no salta a la fila de encima o de debajo.
+	ZonaY0, ZonaY1 float32
 	escalon        tema.Escalon
+	// lado es el bloque de código que se desplaza de lado en el que va la línea: su
+	// índice en Maquetado.Lados más uno; 0, ninguno (codigo.go).
+	lado int
 }
 
 // Adorno es lo que la prosa pinta además del texto: viñetas, números, casillas, el filo
@@ -225,6 +231,14 @@ type Maquetado struct {
 	// Bloques es dónde empieza y acaba cada bloque (para el editor: ir al principio de
 	// uno vacío y saber qué línea es la suya).
 	Bloques []CajaBloque
+	// Lados son los bloques de código sin ajuste que no caben y se desplazan de lado
+	// (codigo.go).
+	Lados []LadoCodigo
+	// alternadas conserva qué desplegables se han alternado al leer para las columnas
+	// anidadas (columnas.go).
+	alternadas map[*Caja]bool
+	// doc apunta al documento fuente para reutilizar la caché de columnas opacas.
+	doc *Documento
 }
 
 // CajaBloque es la caja de un bloque y la X donde empieza su texto.
@@ -241,12 +255,16 @@ type estiloBloque struct {
 	tinta   string
 	mt, mb  float32
 	x, der  float32 // relleno a izquierda y derecha dentro del cuerpo
+	xBase   float32 // origen izquierdo del contenedor actual (p. ej. panel o desplegable)
 	mono    bool
 	mayus   bool
 	alinear string
 	pyFondo float32
 	// tachado es lo hecho de una tarea marcada: se apaga y se tacha.
 	tachado bool
+	// sinPartir es el código sin ajuste: la línea solo se parte donde hay un salto
+	// (`whitespace-pre`); lo que no cabe se desplaza de lado (codigo.go).
+	sinPartir bool
 }
 
 func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
@@ -285,6 +303,9 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Regla:
 		e.mt, e.mb = margenRegla, margenRegla
 	case BloqueOpaco:
+		if b.Etiqueta == opacoColumnas {
+			e.mt, e.mb = margenColumnas, margenColumnas // `my-3`, como las de fuera
+		}
 	}
 	return e
 }
@@ -303,7 +324,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 	if d == nil {
 		return m
 	}
-	m.imagenes, m.desplegado, m.rotulo, m.letra = d.Imagenes, d.desplegado, d.rotuloExpandir, l
+	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas, m.doc = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas, d
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -348,7 +369,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 				if i > 0 {
 					y += max(margenPrevio, margenColumnas)
 				}
-				alto, cajas := m.columnas(d.Bloques[i:j], indice, y, ancho, v)
+				alto, cajas := m.columnas(d.Bloques[i:j], indice, 0, y, ancho, v)
 				m.Bloques = append(m.Bloques, cajas...)
 				y += alto
 				margenPrevio = margenColumnas
@@ -365,7 +386,8 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 		}
 		e := estiloBloqueDe(b, i == 0 || cj.primero, l)
 		if b.Caja != nil {
-			e.x += cj.x(b.Caja)
+			e.xBase = cj.x(b.Caja)
+			e.x += e.xBase
 			e.der += pxCaja
 		}
 		mt := e.mt
@@ -426,11 +448,15 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, numero int, v tema.Variante) float32 {
 	switch b.Tipo {
 	case Regla:
-		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoRegla, Bloque: i, X: 0, Y: y, An: ancho, Al: tema.Borde})
+		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoRegla, Bloque: i, X: e.xBase, Y: y, An: max(ancho-e.xBase-e.der, 1), Al: tema.Borde})
 		return tema.Borde
 	case BloqueOpaco:
-		if b.Etiqueta == "table" {
+		switch b.Etiqueta {
+		case "table":
 			return m.tablaOpaca(i, b, y, ancho, v)
+		case opacoColumnas:
+			// En un panel, con su sangría y su relleno, como el texto de al lado.
+			return m.columnasOpacas(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
 		}
 	case Codigo:
 		// El fondo va detrás del texto, con su relleno. Con lenguaje, su nombre va en una
@@ -446,18 +472,23 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		if b.Lineas {
 			e.x = borde + sangriaCodigoLineas // `pl-13`: el código, detrás de los números
 		}
+		e.sinPartir = !b.Ajuste
 		alto := m.lineas(i, b, e, y+arriba, ancho, v) + arriba + e.pyFondo
 		if b.Lineas {
 			m.numerarCodigo(i, b, primera, borde+anchoNumerosCodigo, e)
 		}
-		m.Adornos[inicio].An, m.Adornos[inicio].Al = ancho-borde-(e.der-pxCodigo), alto
+		an := ancho - borde - (e.der - pxCodigo)
+		m.Adornos[inicio].An, m.Adornos[inicio].Al = an, alto
+		if e.sinPartir {
+			m.ponerLado(i, primera, b.Lineas, borde, y, an, alto)
+		}
 		return alto
 	default:
 	}
 	alto := m.lineas(i, b, e, y, ancho, v)
 	switch b.Tipo {
 	case Cita:
-		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoFilo, Bloque: i, X: 0, Y: y, An: filoCita, Al: alto})
+		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoFilo, Bloque: i, X: e.xBase, Y: y, An: filoCita, Al: alto})
 	case Vineta, Numerada:
 		primera := m.primeraLinea(i)
 		a := Adorno{Tipo: adornoVineta, Bloque: i, X: e.x, Y: primera.Y, Al: primera.Alto, escalon: e.escalon}
@@ -471,7 +502,7 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 	case Tarea:
 		primera := m.primeraLinea(i)
 		m.Adornos = append(m.Adornos, Adorno{
-			Tipo: adornoCasilla, Bloque: i, X: 0, Y: y + (alto-LadoCasillaNativa)/2,
+			Tipo: adornoCasilla, Bloque: i, X: e.xBase, Y: y + (alto-LadoCasillaNativa)/2,
 			An: LadoCasillaNativa, Al: LadoCasillaNativa, Marcada: b.Marcada, escalon: primera.escalon,
 		})
 	case Parrafo, Titulo, Codigo, Regla, BloqueOpaco:
@@ -558,10 +589,10 @@ func (m *Maquetado) lineas(i int, b Bloque, e estiloBloque, y, ancho float32, v 
 			}
 		}
 		palabra := pedazos[k:fin]
-		if len(fila) > 0 && x+anchoSinBlanco > cabe {
+		if len(fila) > 0 && x+anchoSinBlanco > cabe && !e.sinPartir {
 			cerrar(palabra[0].desde)
 		}
-		if x == 0 && anchoSinBlanco > cabe {
+		if x == 0 && anchoSinBlanco > cabe && !e.sinPartir {
 			// Una palabra más larga que la línea se parte por letras (`break-words`).
 			for _, p := range partirPalabra(palabra, cabe-x) {
 				if len(fila) > 0 && x+p.ancho() > cabe && !p.blanco {
@@ -667,22 +698,25 @@ func (m *Maquetado) componer(i int, fila []pedazo, e estiloBloque, y, cabe float
 // metrica es lo que una letra de ese tamaño y esa interlínea ocupa por encima y por
 // debajo de su línea base.
 func metrica(tam, linea float32) (arriba, abajo float32) {
-	arriba = (linea-altoFuenteDe(tam))/2 + ascensoFigtree*tam
+	arriba = (linea-altoFuenteDe(tam))/2 + ascensoLetra*tam
 	return arriba, linea - arriba
 }
 
-// Figtree: 950 de ascenso y 250 de descenso sobre 1000 (tabla hhea del .ttf de
-// apps/nucleo/fuentes). La caja de la fuente es 1,2 em.
+// IBM Plex Sans, la letra de la interfaz y la de las notas (ADR 0092): 1025 de ascenso y
+// 275 de descenso sobre 1000 (tabla hhea del .ttf de apps/nucleo/fuentes). La caja de la
+// fuente es 1,3 em. Eran las de Figtree —0,95 y 1,2— y con ellas el texto, que el pintor
+// cuelga de su ascenso REAL, caía 0,075 em por debajo de la línea base con la que se
+// colocan el cursor, la selección, la viñeta y las rayas: un píxel a 14.
 const (
-	ascensoFigtree = 0.95
-	cajaFigtree    = 1.2
-	// tachadoFigtree y subrayadoFigtree son la posición de la raya (OS/2 y post): 0,3 em
-	// por encima de la base y 0,1 em por debajo, de 0,05 em de grueso.
-	tachadoFigtree   = 0.3
-	subrayadoFigtree = 0.1
+	ascensoLetra = 1.025
+	cajaLetra    = 1.3
+	// La posición de las rayas (OS/2 y post) es la de `ui`: 0,31 em por encima de la base
+	// y 0,095 por debajo.
+	tachadoLetra   = ui.TachadoLetra
+	subrayadoLetra = ui.SubrayadoLetra
 )
 
-func altoFuenteDe(tam float32) float32 { return tam * cajaFigtree }
+func altoFuenteDe(tam float32) float32 { return tam * cajaLetra }
 
 // pedazosDe convierte los tramos de un bloque en pedazos: cada tramo se parte en
 // palabras y blancos, cada `<br>` es un pedazo de salto y cada imagen, uno a su medida
@@ -789,35 +823,20 @@ func partirPalabra(palabra []pedazo, cabe float32) []pedazo {
 // estiloTramo resuelve las marcas de un tramo sobre el estilo de su bloque.
 func estiloTramo(t Tramo, e estiloBloque, v tema.Variante) estiloTrozo {
 	s := estiloTrozo{escalon: e.escalon, peso: e.peso, mono: e.mono, tinta: tema.Color(e.tinta, v), mayus: e.mayus}
-	for _, marca := range t.Marcas {
-		switch marca {
-		case "b", "strong":
-			s.peso = ui.Negrita
-		case "i", "em":
-			s.cursiva = true
-		case "u":
-			s.subrayado = true
-		case "s", "strike", "del":
-			s.tachado = true
-		case "mark":
-			s.fondo, s.pxFondo = resaltadoClaro, pxResaltado
-			if v == tema.Oscuro {
-				s.fondo = resaltadoOscuro
-			}
-		case "sub", "sup":
-			subirBajar(&s, marca == "sub")
-		case "code":
-			if !e.mono { // dentro de `pre` el código no lleva su fondo
-				s.mono, s.codigoLn = true, true
-				s.fondo, s.pxFondo = tema.Color("bg-subtle", v), pxCodigoLinea
-				s.escalon = tema.Escalon{Tam: e.escalon.Tam * 0.92, Linea: e.escalon.Linea}
-			}
-		}
+	aplicarMarcasTramo(&s, t, e, v)
+	s.tachado = s.tachado || e.tachado || t.TachadoCSS
+	if t.NegritaCSS {
+		s.peso = ui.Negrita
 	}
-	s.tachado = s.tachado || e.tachado
+	if t.CursivaCSS {
+		s.cursiva = true
+	}
+	if t.SubrayadoCSS {
+		s.subrayado = true
+	}
 	estiloEspecial(&s, t, e, v)
 	if t.Enlace != "" {
-		s.enlace, s.subrayado, s.href = true, true, t.Enlace
+		s.enlace, s.subrayado, s.href = true, !t.SinSubrayarCSS, t.Enlace
 		s.tinta = tema.Color("primary-text", v)
 		if _, es := hashtagDe(t.Enlace); es {
 			// Un #hashtag se lee como etiqueta, no como enlace (`a.notes-hashtag`):
@@ -844,6 +863,34 @@ func estiloTramo(t Tramo, e estiloBloque, v tema.Variante) estiloTrozo {
 		s.mono = true
 	}
 	return s
+}
+
+func aplicarMarcasTramo(s *estiloTrozo, t Tramo, e estiloBloque, v tema.Variante) {
+	for _, marca := range t.Marcas {
+		switch marca {
+		case "b", "strong":
+			s.peso = ui.Negrita
+		case "i", "em":
+			s.cursiva = true
+		case "u":
+			s.subrayado = true
+		case "s", "strike", "del":
+			s.tachado = true
+		case "mark":
+			s.fondo, s.pxFondo = resaltadoClaro, pxResaltado
+			if v == tema.Oscuro {
+				s.fondo = resaltadoOscuro
+			}
+		case "sub", "sup":
+			subirBajar(s, marca == "sub")
+		case "code":
+			if !e.mono { // dentro de `pre` el código no lleva su fondo
+				s.mono, s.codigoLn = true, true
+				s.fondo, s.pxFondo = tema.Color("bg-subtle", v), pxCodigoLinea
+				s.escalon = tema.Escalon{Tam: e.escalon.Tam * 0.92, Linea: e.escalon.Linea}
+			}
+		}
+	}
 }
 
 // subirBajar es el `<sub>` (abajo) o el `<sup>`: lo de Chromium, `font-size: smaller`
@@ -888,7 +935,7 @@ func tamanoCSS(v string, base float32) (float32, bool) {
 // monoespaciada dice si un `font-family` pide letra de ancho fijo.
 //
 // ponytail: de las seis de la barra de Mail solo se distingue la monoespaciada (Courier
-// New); Arial, Georgia, Times, Verdana y Tahoma se pintan con la Figtree, porque la app no
+// New); Arial, Georgia, Times, Verdana y Tahoma se pintan con la letra de la interfaz, porque la app no
 // lleva fuentes con remates. Se escriben tal cual y el destinatario las ve bien; embeber
 // una con remates (una OFL) si alguien echa en falta verlas aquí.
 func monoespaciada(familia string) bool {
@@ -903,7 +950,16 @@ const ladoImagenRota = 16
 // medirImagen da la caja de un `<img>`: sus `width`/`height` si los trae, o los de la
 // imagen; y si es más ancha que la línea, a lo ancho y en proporción.
 func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLinea {
-	im := &imagenLinea{an: px(attr(attrs, "width")), al: px(attr(attrs, "height"))}
+	st := attr(attrs, "style")
+	an := px(attr(attrs, "width"))
+	if an == 0 {
+		an = px(propiedad(st, "width"))
+	}
+	al := px(attr(attrs, "height"))
+	if al == 0 {
+		al = px(propiedad(st, "height"))
+	}
+	im := &imagenLinea{an: an, al: al}
 	if m.imagenes != nil {
 		im.img = m.imagenes(attr(attrs, "src"))
 	}
@@ -928,7 +984,7 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	return im
 }
 
-// caraDe es la fuente de un estilo: las cinco Figtree y, para el código, la monoespaciada
+// caraDe es la fuente de un estilo: las caras de la interfaz y, para el código, la monoespaciada
 // del tema.
 func caraDe(s estiloTrozo) (fyne.Resource, fyne.TextStyle) {
 	switch {
@@ -1034,6 +1090,11 @@ type Prosa struct {
 	// AlPlegar pliega o despliega el elemento de lista i: pulsar su viñeta (plegar.go).
 	// Sin él, la viñeta es texto.
 	AlPlegar func(i int)
+	// AlMarcarTarea marca o desmarca la casilla de una tarea del cuerpo en lectura.
+	AlMarcarTarea func(bloque int, marcada bool)
+	// AlCambiarAlto avisa a quien aloja la prosa cuando cambia su altura al leer
+	// (p. ej. al abrir o cerrar un desplegable) para invalidar medidas y recolocar.
+	AlCambiarAlto func()
 	// Previa da la ficha de un enlace a otra nota (previa.go): la vista previa y si ya
 	// está; si no, llama a `listo` cuando llegue. tr traduce sus textos.
 	Previa func(href string, listo func()) (VistaPrevia, bool)
@@ -1054,6 +1115,11 @@ type Prosa struct {
 	ficha       *flotante
 	// portal es donde va la ficha para que no la tape la tarjeta de debajo (flotante.go).
 	portal *portal
+	// Pagina es el desplazador de la página, que se lleva la rueda vertical sobre los
+	// bloques de código que se desplazan de lado (lados, codigo.go); sin él, esa rueda
+	// desplaza el bloque.
+	Pagina func() fyne.Scrollable
+	lados  ladosCodigo
 }
 
 var (
@@ -1065,6 +1131,12 @@ var (
 func NuevaProsa(d *Documento) *Prosa {
 	p := &Prosa{Doc: d}
 	p.ExtendBaseWidget(p)
+	p.lados = ladosCodigo{repintar: p.Refresh, pagina: func() fyne.Scrollable {
+		if p.Pagina == nil {
+			return nil
+		}
+		return p.Pagina()
+	}}
 	return p
 }
 
@@ -1138,7 +1210,20 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 		p.Doc.alternarAlLeer(c)
 		p.memo = [2]maqMemo{}
 		p.Refresh()
+		llamar0(p.AlCambiarAlto)
 		return
+	}
+	if p.AlMarcarTarea != nil && p.maq != nil {
+		slop := float32(4)
+		if ui.EsTactil() {
+			slop = 10
+		}
+		for _, a := range p.maq.Adornos {
+			if a.Tipo == adornoCasilla && e.Position.X >= a.X-slop && e.Position.X <= a.X+a.An+min(slop, 6) && e.Position.Y >= a.Y-slop && e.Position.Y <= a.Y+a.Al+slop {
+				p.AlMarcarTarea(a.Bloque, !a.Marcada)
+				return
+			}
+		}
 	}
 	if p.AlPlegar != nil && p.maq != nil {
 		if i := p.maq.viñetaEn(e.Position.X, e.Position.Y); i >= 0 && p.Doc.tieneSublista(i) {
@@ -1153,13 +1238,24 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 	llamar0(p.AlPulsar)
 }
 
-// cabeceraEn es el desplegable cuyo título está bajo el punto, si lo hay.
+// cabeceraEn es el desplegable cuyo título está bajo el punto, si lo hay. Incluye el
+// relleno propio de la caja (`pxCaja`, `pyCaja`) y, en táctil cuando está plegado, un
+// margen vertical de 44 px para que un toque en el borde despliegue en vez de abrir edición.
 func (p *Prosa) cabeceraEn(pos fyne.Position) *Caja {
 	if p.maq == nil || p.Doc == nil {
 		return nil
 	}
 	for _, a := range p.maq.Adornos {
-		if a.Tipo == adornoCabecera && a.caja != nil && pos.X >= a.X && pos.X <= a.X+a.An && pos.Y >= a.Y && pos.Y <= a.Y+a.Al {
+		if a.Tipo != adornoCabecera || a.caja == nil {
+			continue
+		}
+		y0, y1 := a.Y-pyCaja, a.Y+a.Al+pyCaja
+		if ui.EsTactil() && !p.Doc.abiertaAlLeer(a.caja) && y1-y0 < ui.SueloTactilBarra {
+			extra := (ui.SueloTactilBarra - (y1 - y0)) / 2
+			y0 -= extra
+			y1 += extra
+		}
+		if pos.X >= a.X-pxCaja && pos.X <= a.X+a.An+pxCaja && pos.Y >= y0 && pos.Y <= y1 {
 			return a.caja
 		}
 	}
@@ -1182,6 +1278,9 @@ func (p *Prosa) enlaceEn(pos fyne.Position) string {
 	for _, l := range p.maq.Lineas {
 		if pos.Y < l.Y || pos.Y > l.Y+l.Alto {
 			continue
+		}
+		if p.maq.xEnLinea(l, pos.X) != pos.X {
+			continue // fuera de la caja de su bloque de código: no se ve
 		}
 		for _, t := range l.Trozos {
 			if t.estilo.href != "" && pos.X >= t.X && pos.X <= t.X+t.Ancho {
@@ -1218,8 +1317,11 @@ func (r *prosaRenderer) Destroy() {}
 func (r *prosaRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.p.ancho = t.Width
-	r.p.maq = r.p.maquetar(t.Width, v)
-	r.objetos = PintarProsa(r.p.maq, v)
+	m := r.p.maquetar(t.Width, v)
+	xs := r.p.lados.colocar(m, fyne.Position{})
+	r.p.maq = m.corrido(xs)
+	objs, de := pintarProsa(r.p.maq, v, deLado{})
+	r.objetos = r.p.lados.repartir(objs, de, xs)
 	if r.p.Doc.Vacio() && r.p.Marca != "" {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
@@ -1266,23 +1368,31 @@ func (r *prosaRenderer) Refresh() {
 
 // PintarProsa convierte un maquetado en objetos de lienzo, ya colocados.
 func PintarProsa(m *Maquetado, v tema.Variante) []fyne.CanvasObject {
+	out, _ := pintarProsa(m, v, nil)
+	return out
+}
+
+// pintarProsa es PintarProsa que apunta en deLado (si no es nil) lo que pinta cada línea
+// de un bloque de código que se desplaza de lado (codigo.go).
+func pintarProsa(m *Maquetado, v tema.Variante, deLado deLado) ([]fyne.CanvasObject, deLado) {
 	var out []fyne.CanvasObject
 	for _, a := range m.Adornos {
 		out = append(out, pintarAdorno(a, v)...)
 	}
 	for _, l := range m.Lineas {
 		for _, t := range l.Trozos {
-			out = append(out, pintarTrozo(l, t, v)...)
+			out = append(out, deLado.de(l, pintarTrozo(l, t, v)...)...)
 		}
 	}
-	return out
+	return out, deLado
 }
 
 // pintarProsaEnCapas es PintarProsa partida en dos: los fondos (el de un bloque de
 // código, el de una celda, el del `<code>` o el `<mark>` en línea) y lo que va delante.
 // El editor mete entre las dos los velos de «Buscar en la nota» y la selección, que en
-// la web se pintan por encima de los fondos y por debajo del texto.
-func pintarProsaEnCapas(m *Maquetado, v tema.Variante) (fondos, delante []fyne.CanvasObject) {
+// la web se pintan por encima de los fondos y por debajo del texto. Lo de las líneas de
+// un bloque que se desplaza de lado queda apuntado en deLado.
+func pintarProsaEnCapas(m *Maquetado, v tema.Variante, deLado deLado) (fondos, delante []fyne.CanvasObject) {
 	for _, a := range m.Adornos {
 		if a.Tipo == adornoFondo || a.Tipo == adornoCaja || a.Tipo == adornoPanel {
 			fondos = append(fondos, pintarAdorno(a, v)...)
@@ -1292,7 +1402,7 @@ func pintarProsaEnCapas(m *Maquetado, v tema.Variante) (fondos, delante []fyne.C
 	}
 	for _, l := range m.Lineas {
 		for _, t := range l.Trozos {
-			objs := pintarTrozo(l, t, v)
+			objs := deLado.de(l, pintarTrozo(l, t, v)...)
 			if t.img == nil && t.estilo.fondo.A > 0 {
 				fondos, objs = append(fondos, objs[0]), objs[1:]
 			}
@@ -1323,7 +1433,7 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		// en la altura de la x.
 		d := a.escalon.Tam * 0.4
 		cx := a.X - a.escalon.Tam*0.75
-		cy := a.Y + (a.Al-altoFuenteDe(a.escalon.Tam))/2 + ascensoFigtree*a.escalon.Tam - 0.26*a.escalon.Tam
+		cy := a.Y + (a.Al-altoFuenteDe(a.escalon.Tam))/2 + ascensoLetra*a.escalon.Tam - 0.26*a.escalon.Tam
 		return []fyne.CanvasObject{rect(tema.Color(tintaVineta(a), v), cx-d/2, cy-d/2, d, d, d/2)}
 	case adornoNumero:
 		// «1. » acaba donde empieza el texto: el número y su espacio van por fuera.
@@ -1376,7 +1486,7 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	if s.fondo.A > 0 {
 		// El fondo en línea cubre la caja de la FUENTE (no la de línea) con su relleno.
 		alto := altoFuenteDe(s.escalon.Tam)
-		arriba := l.Base - ascensoFigtree*s.escalon.Tam
+		arriba := l.Base - ascensoLetra*s.escalon.Tam
 		radio := float32(0.25 * tema.Rem)
 		if !s.codigoLn {
 			radio = tema.RadioSM
@@ -1388,20 +1498,20 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	x.TextSize, x.TextStyle, x.FontSource = s.escalon.Tam, estilo, cara
 	caja := x.MinSize()
 	// La base de la fuente cae en la base de la línea.
-	x.Move(fyne.NewPos(t.X, l.Base-ascensoFigtree*s.escalon.Tam))
+	x.Move(fyne.NewPos(t.X, l.Base-ascensoLetra*s.escalon.Tam))
 	x.Resize(caja)
 	out = append(out, x)
 	grueso := max(float32(1), 0.05*s.escalon.Tam)
 	visible := medirTrozo(strings.TrimRightFunc(t.Texto, unicode.IsSpace), s)
 	if s.subrayado {
-		y := l.Base + subrayadoFigtree*s.escalon.Tam
+		y := l.Base + subrayadoLetra*s.escalon.Tam
 		if s.enlace {
 			y = l.Base + 2 // `underline-offset-2`
 		}
 		out = append(out, rect(s.tinta, t.X, y, visible, grueso, 0))
 	}
 	if s.tachado {
-		out = append(out, rect(s.tinta, t.X, l.Base-tachadoFigtree*s.escalon.Tam, visible, grueso, 0))
+		out = append(out, rect(s.tinta, t.X, l.Base-tachadoLetra*s.escalon.Tam, visible, grueso, 0))
 	}
 	return out
 }
@@ -1410,7 +1520,7 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 // con `ui.ColocarTexto` en (x, y) de su caja de línea: 0,3 em por encima de la base y un
 // píxel de grueso (0,05 em redondeado, como hace el navegador), a lo ancho del texto.
 func colocarTachado(r *canvas.Rectangle, e tema.Escalon, x, y, ancho float32) {
-	base := y + (e.Linea-altoFuenteDe(e.Tam))/2 + ascensoFigtree*e.Tam
-	r.Move(fyne.NewPos(x, base-tachadoFigtree*e.Tam))
+	base := y + (e.Linea-altoFuenteDe(e.Tam))/2 + ascensoLetra*e.Tam
+	r.Move(fyne.NewPos(x, base-tachadoLetra*e.Tam))
 	r.Resize(fyne.NewSize(ancho, max(float32(1), 0.05*e.Tam)))
 }

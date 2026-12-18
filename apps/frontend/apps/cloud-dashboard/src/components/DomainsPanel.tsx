@@ -407,8 +407,8 @@ function DomainsInner({ project, domains, live, locale, error }: Props) {
                               </Button>
                             ) : null}
                             <Button
-                              variant="ghost"
-                              class="text-danger-text text-sm"
+                              variant="danger-ghost"
+                              class="text-sm"
                               disabled={busy || deleting}
                               onClick={() => setPendingDelete(d)}
                             >

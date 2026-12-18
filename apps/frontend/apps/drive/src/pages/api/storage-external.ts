@@ -16,6 +16,7 @@
  * compatibilidad).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -30,7 +31,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 async function reenviar(res: Response | null): Promise<Response> {
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (res.status === 204) return new Response(null, { status: 204 });
   const cuerpo = await res.text();
   return new Response(cuerpo, {

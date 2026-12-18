@@ -118,7 +118,7 @@ func TestMatrixDraftRoomsOnlyProvisionForActorAndStopAfterDenial(t *testing.T) {
 	if err != nil || len(rooms) != 1 {
 		t.Fatalf("rooms=%v err=%v", rooms, err)
 	}
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 99, func(context.Context) error { return nil }); !errors.Is(err, domain.ErrMatrixUnavailable) {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 99, store.OrdenDecidida, func(context.Context) error { return nil }); !errors.Is(err, domain.ErrMatrixUnavailable) {
 		t.Fatalf("missing remote revoker acknowledged access removal: %v", err)
 	}
 	if _, err := st.EnsureMatrixDraftRooms(ctx, "alice", provision); !errors.Is(err, domain.ErrForbidden) {

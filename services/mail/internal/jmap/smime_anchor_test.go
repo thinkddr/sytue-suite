@@ -5,9 +5,11 @@ package jmap
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
+	"git.sytue.eu/sytue/one/services/mail/internal/domain"
 	"git.sytue.eu/sytue/one/services/mail/internal/smime"
 )
 
@@ -36,13 +39,54 @@ type anclaFalsa struct {
 
 func (a anclaFalsa) AnchorPEM(context.Context, string) (string, error) { return a.pem, a.err }
 
-// Import no lo ejercita ningún test de esta tanda: lo que hay que probar de él
-// —qué material se acepta y cuál no— se prueba en el paquete smime, contra
-// openssl, que es donde vive la decisión.
+// Import de esta falsa no se ejercita: lo que hay que probar de él —qué material
+// se acepta y cuál no— se prueba en el paquete smime, contra openssl, que es donde
+// vive la decisión. Con qué direcciones se le llama, en importadorFalso.
 func (a anclaFalsa) Import(
-	context.Context, string, uuid.UUID, string, string, string,
-) (*smime.Identity, error) {
+	context.Context, string, uuid.UUID, []string, string, string,
+) ([]*smime.Identity, error) {
 	return nil, a.err
+}
+
+// importadorFalso apunta con qué direcciones se pidió instalar el certificado y
+// contesta que es de la última.
+type importadorFalso struct {
+	anclaFalsa
+	direcciones []string
+}
+
+func (f *importadorFalso) Import(
+	_ context.Context, _ string, _ uuid.UUID, direcciones []string, _, _ string,
+) ([]*smime.Identity, error) {
+	f.direcciones = direcciones
+	return []*smime.Identity{{Address: direcciones[len(direcciones)-1], Certificate: &x509.Certificate{}}}, nil
+}
+
+// TestSMIMEIdentity_seOfreceATodasLasDireccionesDeLaCuenta: cada dirección firma
+// con su certificado, así que uno de una CA pública puede ser de la principal o de
+// un alias. Se le ofrecen todas las de la cuenta, y solo ellas: la cuenta sale del
+// token, y no hay forma de instalarle uno a otra.
+//
+// VISTO EN ROJO pasando solo la principal, como antes: «direcciones ofrecidas:
+// [ada@sytue.eu]».
+func TestSMIMEIdentity_seOfreceATodasLasDireccionesDeLaCuenta(t *testing.T) {
+	acc := domain.Account{ID: uuid.New(), Address: "ada@sytue.eu"}
+	st := &fakeStore{acc: acc, bySubject: acc, aliases: []domain.Alias{{Address: "ventas@sytue.eu"}, {Address: "ada.l@sytue.eu"}}}
+	imp := &importadorFalso{}
+	a := &API{store: st, smime: imp}
+	const material = "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n" +
+		"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	rec := httptest.NewRecorder()
+	a.putSMIMEIdentity(rec, req(http.MethodPut, "/api/v1/smime/identity", material, true, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d %s", rec.Code, rec.Body.String())
+	}
+	if want := []string{"ada@sytue.eu", "ventas@sytue.eu", "ada.l@sytue.eu"}; !slices.Equal(imp.direcciones, want) {
+		t.Fatalf("direcciones ofrecidas: %v", imp.direcciones)
+	}
+	if !strings.Contains(rec.Body.String(), `"addresses":["ada.l@sytue.eu"]`) {
+		t.Fatalf("respuesta: %s", rec.Body.String())
+	}
 }
 
 // Sin S/MIME configurado la ruta EXISTE y dice que no está disponible: un

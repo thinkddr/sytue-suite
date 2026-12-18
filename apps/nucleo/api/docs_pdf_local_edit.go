@@ -43,8 +43,8 @@ func (p *PDF) localProtection(ctx context.Context, fields map[string]string, doc
 	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
 		result, err := localpdf.ApplyProtectionOperation(doc, fields)
 		response := localPDFResponse("application/pdf", result.Data)
-		if result.UnchangedXMP {
-			response.Cabecera.Set("X-Sytue-Metadatos-Xmp", "1")
+		for name, value := range localpdf.ProtectionOperationHeaders(result) {
+			response.Cabecera.Set(name, value)
 		}
 		return response, err
 	}, docs...)

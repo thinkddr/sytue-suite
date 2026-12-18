@@ -63,7 +63,7 @@ function forma(el: Element): string {
 /** La barra tal como la pintaba AppShell antes de las tres props (5e75e82f8). */
 const ANTES =
   '<div class="sytue-mobilebar border-border bg-surface flex h-11 shrink-0 items-center gap-1.5 border-b px-4 md:hidden">' +
-  '<button aria-controls="sytue-app-nav-X" aria-expanded="false" aria-label="Abrir navegación" class="inline-flex items-center justify-center whitespace-nowrap rounded-control font-semibold transition-colors duration-150 ease-[var(--ease-standard)] select-none focus-visible:outline-none sytue-focus-ring-inset bg-transparent text-primary-text hover:bg-selected active:bg-selected h-8 w-8 p-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] disabled:pointer-events-none disabled:opacity-50" id="sytue-app-menu-X" type="button">' +
+  '<button aria-controls="sytue-app-nav-X" aria-expanded="false" aria-label="Abrir navegación" class="inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-control font-semibold transition-colors duration-150 ease-[var(--ease-standard)] select-none focus-visible:outline-none sytue-focus-ring-inset bg-transparent text-primary-text hover:bg-selected active:bg-selected h-8 w-8 p-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] disabled:pointer-events-none disabled:opacity-50" id="sytue-app-menu-X" type="button">' +
   'ICONO</button><span class="truncate text-sm font-semibold">Calendario</span></div>';
 
 test('sin las props nuevas la barra móvil sale exactamente como antes', () => {

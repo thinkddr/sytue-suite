@@ -41,8 +41,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/contactos"
@@ -81,7 +79,7 @@ func main() {
 	// enseñando cómo va, como Photos: con 20.000 contactos son unos segundos
 	// (nucleo/local/libreta/migrar.go).
 	if libreta.HayQueMigrar(l.Espacio.Rutas.Producto("contacts")) {
-		avance := pantallaDeMigrar(l, w)
+		avance := l.PantallaDeMigrar(w, iconos.Contacts, texto(l, "migrar"), texto(l, "migrar.texto"), nil)
 		go func() {
 			repo, err := abrirLibreta(context.Background(), l, avance)
 			fyne.Do(func() {
@@ -108,30 +106,6 @@ func main() {
 		os.Exit(1)
 	}
 	w.ShowAndRun()
-}
-
-// pantallaDeMigrar pone en la ventana que se están poniendo al día los contactos, con una
-// barra (sin medida mientras se lee la libreta de antes; con ella, al pasarla), y da cómo
-// moverla. Es la de Photos (cmd-local/photos/main.go).
-func pantallaDeMigrar(l *local.App, w fyne.Window) func(libreta.Avance) {
-	barra := widget.NewProgressBarInfinite()
-	medida := widget.NewProgressBar()
-	medida.Hide()
-	cuerpo := container.NewVBox(ui.NuevoVacio(texto(l, "migrar"), texto(l, "migrar.texto")), container.NewStack(barra, medida))
-	w.SetContent(l.Montar(w, iconos.Contacts, container.NewCenter(container.NewGridWrap(fyne.NewSize(520, cuerpo.MinSize().Height), cuerpo))))
-	return func(a libreta.Avance) {
-		if a.Fase != libreta.FaseCopiar || a.Total == 0 {
-			return
-		}
-		fyne.Do(func() {
-			if barra.Visible() {
-				barra.Stop()
-				barra.Hide()
-				medida.Show()
-			}
-			medida.SetValue(float64(a.Hechas) / float64(a.Total))
-		})
-	}
 }
 
 // fallaLaLibreta dice en la ventana que los contactos no se pudieron pasar a la libreta

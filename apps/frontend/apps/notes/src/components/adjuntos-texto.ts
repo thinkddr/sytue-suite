@@ -61,6 +61,17 @@ function urlDe(a: NoteAttachment): string {
   return url;
 }
 
+const SIN_ADJUNTOS: readonly NoteAttachment[] = [];
+
+/** Los adjuntos de una nota (`data.attachments`), o ninguno. El mismo array vacío siempre:
+ *  quien lo pone en las dependencias de un efecto no lo vuelve a correr por nada. */
+export function adjuntosDe(nota: {
+  data?: Record<string, unknown> | null;
+}): readonly NoteAttachment[] {
+  const lista = nota.data?.['attachments'];
+  return Array.isArray(lista) ? (lista as NoteAttachment[]) : SIN_ADJUNTOS;
+}
+
 export function esImagenEnLinea(a: Pick<NoteAttachment, 'type'>): boolean {
   return TIPOS_DE_IMAGEN.includes(a.type);
 }

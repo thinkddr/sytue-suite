@@ -14,8 +14,9 @@
  * alto de siempre (`py-0.5 text-sm`): la diana sobresale por arriba y por abajo en vez
  * de engordar la fila de etiquetas.
  *
- * La forma es la píldora de las tres copias y no la esquina `md` que dibuja la spec: así
- * adoptar el componente no cambia el aspecto de ninguna pantalla.
+ * La forma es un rectángulo de esquina corta (`sm`), la de cualquier otro control. Nació
+ * como la píldora de las tres copias para que adoptarlo no moviera ninguna pantalla; el
+ * ADR 0092 la cambió en un solo sitio, que es para lo que sirve tenerlo aquí.
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
@@ -104,10 +105,10 @@ export function Tag({
   return (
     <span
       class={cx(
-        'border-border bg-bg-subtle rounded-pill inline-flex max-w-full items-center border py-0.5',
+        'border-border-subtle bg-bg-subtle inline-flex max-w-full items-center rounded-sm border py-0.5',
         // Con aspa el lado derecho se estrecha: el propio botón ya trae su aire alrededor
-        // del glifo, y con `pl-2.5` a los dos lados el aspa quedaría despegada del borde.
-        removable ? 'ps-2.5 pe-1' : 'px-2.5',
+        // del glifo, y con `px-2` a los dos lados el aspa quedaría despegada del borde.
+        removable ? 'ps-2 pe-1' : 'px-2',
         SIZE[size],
         TONE[tone],
         className,

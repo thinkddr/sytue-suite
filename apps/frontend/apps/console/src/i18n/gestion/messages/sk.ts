@@ -46,6 +46,40 @@ export const sk: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': 'Účet {name} obnovený',
   'gestion.bajas.reactivar': 'Je pozastavený: prístup vrátite jeho aktiváciou v adresári.',
   'gestion.bajas.fallo': 'Účet sa nepodarilo obnoviť',
+  'gestion.retenidas.titulo': 'Zadržané aplikácie ľudí, ktorí odišli',
+  'gestion.retenidas.ayuda':
+    'Keď niekto presunul aplikáciu do svojho súkromného trezoru, serverová kópia jeho údajov v nej sa zmrazila. Ak tu už nie je, aby ju uvoľnil, môžete ju vrátiť k údajom na serveri. Mail sa odtiaľto nikdy neuvoľňuje.',
+  'gestion.retenidas.personales':
+    '{drive} a {hub} patria danej osobe: uvoľniť ich tu možno až vtedy, keď sa účet už nemôže vrátiť.',
+  'gestion.retenidas.situacion.former_member': 'Už nie je členom',
+  'gestion.retenidas.situacion.deleted': 'Účet odstránený',
+  'gestion.retenidas.situacion.erasing': 'Účet sa odstraňuje',
+  'gestion.retenidas.situacion.closed': 'Účet zatvorený',
+  'gestion.retenidas.situacion.restorable': 'Zatvorený, ešte sa dá obnoviť',
+  'gestion.retenidas.situacion.unknown': 'Neznámy účet',
+  'gestion.retenidas.desde': 'zmrazené od {when}',
+  'gestion.retenidas.noSoltable': 'odtiaľto sa nedá uvoľniť',
+  'gestion.retenidas.salio': 'Odchod z organizácie: {when}.',
+  'gestion.retenidas.salioAntes': 'Odchod z organizácie: pred {date}.',
+  'gestion.retenidas.gracia':
+    'Ak sa táto osoba vráti pred {date}, nájde svoje aplikácie bez zmeny. Uvoľnenie teraz na ten deň nečaká a nedá sa vrátiť späť.',
+  'gestion.retenidas.soltar': 'Uvoľniť',
+  'gestion.retenidas.confirmarTitulo': 'Vrátiť aplikácie používateľa {name} k údajom na serveri?',
+  'gestion.retenidas.confirmar':
+    'Vrátia sa k údajom na serveri v stave z času zmrazenia: {products}. Osoba dostane upozornenie, ak je jej účet stále otvorený a patrí do inej organizácie.',
+  'gestion.retenidas.entiendo':
+    'Rozumiem, že sa stratí to, čo sa po zmrazení zapísalo len do trezoru',
+  'gestion.retenidas.resultado.released': 'Späť pri údajoch na serveri: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Od načítania zoznamu sa to zmenilo; nič sa neurobilo: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Pre tento účet sa nedá uvoľniť: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizácia sa zlučuje; nič sa neuvoľnilo. Skúste to znova, keď sa zlučovanie skončí: {products}',
+  'gestion.retenidas.resultado.error': 'Nepodarilo sa uvoľniť; skúste to znova: {products}',
+  'gestion.retenidas.nada': 'Táto osoba tu už nemá nič zadržané',
+  'gestion.retenidas.esMiembro': 'Je opäť členom: svoje aplikácie môže uvoľniť len táto osoba',
+  'gestion.retenidas.fallo':
+    'Uvoľnenie sa nedokončilo: v zozname skontrolujte, čo je stále zadržané.',
   'gestion.directorio.exportar': 'Exportovať CSV',
   'gestion.dispositivos.buscar': 'Hľadať osobu, zariadenie alebo IP',
   'gestion.dispositivos.confianza': 'Filtrovať podľa dôvery',
@@ -79,6 +113,8 @@ export const sk: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'účet je uzavretý',
   'gestion.lote.codigo.last_owner': 'posledný vlastník organizácie',
   'gestion.lote.codigo.last_admin': 'posledný správca organizácie',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms to nepotvrdil; nič sa nezmenilo, skúste to znova, keď bude Rooms späť',
   'gestion.lote.codigo.error': 'neočakávaná chyba; skúste to znova',
   'gestion.lote.seleccionarVisibles': 'Vybrať všetky viditeľné ({count})',
   'gestion.lote.recortado':

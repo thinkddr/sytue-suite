@@ -12,30 +12,30 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 )
 
-// SytueMail es el destino del buzón. Habla el JMAP público de Sytue Mail —no su
+// SytueMail es el destino del buzón. Habla la API pública de Sytue Mail —no su
 // base de datos—, así que la migración hereda sus cuotas, el indexado de hilos y
 // su auditoría, y un correo importado se comporta exactamente igual que uno
 // recibido.
 //
-// Dos llamadas por mensaje: subir el .eml como blob y `Email/import`, que es el
-// método del estándar (RFC 8621 §2.7) para meter correo que NO llega por SMTP,
-// preservando su fecha y su estado.
+// UNA llamada por mensaje: POST /api/v1/messages/import con el .eml en el cuerpo y
+// la carpeta, la fecha original y el estado en la cabecera X-Sytue-Import. Antes
+// eran dos (subir el blob y Email/import), y la subida dejaba el MIME en claro en
+// el servidor antes de saber adónde iba: con el buzón de la persona en la bóveda
+// (cifrado de extremo a extremo) eso no puede pasar, y la importación fallaba
+// siempre.
+//
+// La pasarela NO sabe si el buzón está en la bóveda ni le hace falta: la petición
+// es la misma. Sytue Mail lo decide bajo el mismo cerrojo que el correo que llega
+// por SMTP: lo guarda como siempre, o lo sella para la clave de la persona y lo
+// deja en su cola de entrada, de la que lo recoge un dispositivo suyo. La única
+// diferencia que se ve desde aquí es 201 o 202, y las dos son «hecho».
 type SytueMail struct {
 	base  string
 	token TokenSource
 	hc    *http.Client
-
-	// La cuenta y las carpetas se resuelven UNA vez por trabajo: son las mismas
-	// para los miles de mensajes que vienen detrás.
-	once       sync.Once
-	accountID  string
-	accountErr error
-	mu         sync.Mutex
-	folders    map[string]string // nombre normalizado → id
 }
 
 // NewSytueMail construye el cliente de Sytue Mail. hc es opcional.
@@ -43,263 +43,92 @@ func NewSytueMail(baseURL string, token TokenSource, hc *http.Client) *SytueMail
 	if hc == nil {
 		hc = &http.Client{Timeout: 2 * time.Minute}
 	}
-	return &SytueMail{base: strings.TrimRight(baseURL, "/"), token: token, hc: hc, folders: map[string]string{}}
+	return &SytueMail{base: strings.TrimRight(baseURL, "/"), token: token, hc: hc}
 }
 
-// jmapCall es una llamada JMAP con un solo método (el lote no aporta nada aquí:
-// cada mensaje necesita su blob subido antes).
-func (s *SytueMail) jmapCall(ctx context.Context, method string, args map[string]any, out any) error {
-	body := map[string]any{
-		"using":       []string{"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"},
-		"methodCalls": [][]any{{method, args, "c0"}},
-	}
-	//nolint:tagliatelle // los tags son el CONTRATO de JMAP (RFC 8620, camelCase).
-	var resp struct {
-		MethodResponses []json.RawMessage `json:"methodResponses"`
-	}
-	if err := s.call(ctx, http.MethodPost, "/jmap", body, &resp); err != nil {
-		return err
-	}
-	if len(resp.MethodResponses) == 0 {
-		return fmt.Errorf("migrate: Sytue Mail no respondió a %s", method)
-	}
-	// La respuesta es ["Método", {…}, "callId"]: el error viaja en la posición del
-	// método ("error"), así que se mira ANTES de decodificar el resultado.
-	var triple []json.RawMessage
-	if err := json.Unmarshal(resp.MethodResponses[0], &triple); err != nil || len(triple) < 2 {
-		return fmt.Errorf("migrate: respuesta JMAP ilegible de Sytue Mail")
-	}
-	var name string
-	_ = json.Unmarshal(triple[0], &name)
-	if name == "error" {
-		return fmt.Errorf("%w: Sytue Mail rechazó %s: %s", ErrUnimportable, method, string(triple[1]))
-	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(triple[1], out)
-}
-
-// account resuelve el id de la cuenta de correo de la persona destino.
-func (s *SytueMail) account(ctx context.Context) (string, error) {
-	s.once.Do(func() {
-		//nolint:tagliatelle // contrato de la sesión JMAP (RFC 8620 §2).
-		var session struct {
-			PrimaryAccounts map[string]string `json:"primaryAccounts"`
-			Accounts        map[string]any    `json:"accounts"`
-		}
-		if err := s.call(ctx, http.MethodGet, "/jmap/session", nil, &session); err != nil {
-			s.accountErr = err
-			return
-		}
-		if id := session.PrimaryAccounts["urn:ietf:params:jmap:mail"]; id != "" {
-			s.accountID = id
-			return
-		}
-		for id := range session.Accounts {
-			s.accountID = id
-			return
-		}
-		s.accountErr = fmt.Errorf("migrate: Sytue Mail no declara ninguna cuenta para esa persona")
-	})
-	return s.accountID, s.accountErr
-}
-
-// EnsureFolder devuelve el id de la carpeta destino, creándola si no existe.
+// EnsureFolder ya no crea nada en el destino: devuelve la descripción de la
+// carpeta (su papel y su nombre) que ImportMessage manda con cada mensaje, y Sytue
+// Mail elige o crea la carpeta al importar. Tiene que ser así para la bóveda, donde
+// el servidor ni ve las carpetas ni puede crearlas: las crea el dispositivo que
+// recibe. Las carpetas con papel (bandeja, enviados…) se siguen reconociendo por el
+// papel y no por el nombre, para que «Recibidos» no acabe al lado de la Entrada.
 //
-// Las carpetas con papel conocido (bandeja, enviados, papelera…) se reutilizan
-// por su ROL, no por su nombre: el buzón de destino ya tiene su «Inbox» y crear
-// otra carpeta llamada «Recibidos» dejaría el correo importado fuera de la vista
-// principal.
-func (s *SytueMail) EnsureFolder(ctx context.Context, f MailFolder) (string, error) {
-	accountID, err := s.account(ctx)
-	if err != nil {
-		return "", err
-	}
-	if err := s.loadFolders(ctx, accountID); err != nil {
-		return "", err
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// Consecuencia: una carpeta VACÍA del origen ya no aparece en el destino; aparece
+// con su primer mensaje.
+func (s *SytueMail) EnsureFolder(_ context.Context, f MailFolder) (string, error) {
+	folder := url.Values{}
 	if f.Role != "" {
-		if id, ok := s.folders["role:"+f.Role]; ok {
-			return id, nil
-		}
+		folder.Set("mailboxRole", strings.ToLower(f.Role))
 	}
-	if id, ok := s.folders[strings.ToLower(f.Name)]; ok {
-		return id, nil
+	if f.Name != "" {
+		folder.Set("mailboxName", f.Name)
 	}
-
-	//nolint:tagliatelle // contrato de /set de JMAP.
-	var created struct {
-		Created map[string]struct {
-			ID string `json:"id"`
-		} `json:"created"`
-		NotCreated map[string]any `json:"notCreated"`
+	if len(folder) == 0 {
+		return "", fmt.Errorf("%w: la carpeta %q no tiene nombre ni papel", ErrUnimportable, f.ID)
 	}
-	err = s.jmapCall(ctx, "Mailbox/set", map[string]any{
-		"accountId": accountID,
-		"create":    map[string]any{"new": map[string]any{"name": f.Name}},
-	}, &created)
-	if err != nil {
-		return "", err
-	}
-	if c, ok := created.Created["new"]; ok && c.ID != "" {
-		s.folders[strings.ToLower(f.Name)] = c.ID
-		return c.ID, nil
-	}
-	return "", fmt.Errorf("%w: Sytue Mail no pudo crear la carpeta %q: %v", ErrUnimportable, f.Name, created.NotCreated)
+	return folder.Encode(), nil
 }
 
-// loadFolders trae el mapa de carpetas del destino (una vez por trabajo).
-func (s *SytueMail) loadFolders(ctx context.Context, accountID string) error {
-	s.mu.Lock()
-	loaded := len(s.folders) > 0
-	s.mu.Unlock()
-	if loaded {
-		return nil
-	}
-	var got struct {
-		List []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-			Role string `json:"role"`
-		} `json:"list"`
-	}
-	if err := s.jmapCall(ctx, "Mailbox/get", map[string]any{"accountId": accountID}, &got); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, mb := range got.List {
-		s.folders[strings.ToLower(mb.Name)] = mb.ID
-		if mb.Role != "" {
-			s.folders["role:"+strings.ToLower(mb.Role)] = mb.ID
-		}
-	}
-	return nil
-}
-
-// ImportMessage sube el .eml y lo importa en la carpeta indicada, conservando la
-// fecha y el estado que traía del origen.
+// ImportMessage importa el .eml en la carpeta indicada, conservando la fecha y el
+// estado que traía del origen.
 func (s *SytueMail) ImportMessage(ctx context.Context, folderID string, raw []byte, m MailMessage) (string, error) {
-	accountID, err := s.account(ctx)
+	params, err := url.ParseQuery(folderID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: carpeta de destino ilegible", ErrUnimportable)
 	}
-	blobID, err := s.upload(ctx, accountID, raw)
-	if err != nil {
-		return "", err
-	}
-
-	keywords := map[string]bool{}
-	if m.Seen {
-		keywords["$seen"] = true
-	}
-	if m.Flagged {
-		keywords["$flagged"] = true
-	}
-	if m.Draft {
-		keywords["$draft"] = true
-	}
-	email := map[string]any{
-		"blobId":     blobID,
-		"mailboxIds": map[string]bool{folderID: true},
-		"keywords":   keywords,
+	// En orden fijo (no un mapa): la misma petición para el mismo mensaje.
+	for _, keyword := range []struct {
+		name string
+		on   bool
+	}{{"$seen", m.Seen}, {"$flagged", m.Flagged}, {"$draft", m.Draft}} {
+		if keyword.on {
+			params.Add("keyword", keyword.name)
+		}
 	}
 	if !m.ReceivedAt.IsZero() {
-		email["receivedAt"] = m.ReceivedAt.UTC().Format(time.RFC3339)
+		params.Set("receivedAt", m.ReceivedAt.UTC().Format(time.RFC3339))
 	}
-
-	//nolint:tagliatelle // contrato de Email/import (RFC 8621 §2.7).
+	hdr := http.Header{"Content-Type": {"message/rfc822"}, "X-Sytue-Import": {params.Encode()}}
 	var out struct {
-		Created map[string]struct {
-			ID string `json:"id"`
-		} `json:"created"`
-		NotCreated map[string]any `json:"notCreated"`
+		ID string `json:"id"`
 	}
-	if err := s.jmapCall(ctx, "Email/import", map[string]any{
-		"accountId": accountID,
-		"emails":    map[string]any{"m": email},
-	}, &out); err != nil {
+	err = s.call(ctx, http.MethodPost, "/api/v1/messages/import", bytes.NewReader(raw), hdr, &out)
+	var se *suiteError
+	if asSuiteError(err, &se) && definitiveImport(se.status) {
+		// Que el destino lo rechace por el propio mensaje (no es un correo, es
+		// demasiado grande, no cabe en la cuota) es definitivo: reintentarlo daría
+		// lo mismo. Lo demás (503 porque ningún dispositivo de la bóveda puede
+		// recibir todavía, 5xx) se reintenta en otra pasada.
+		return "", fmt.Errorf("%w: Sytue Mail no acepta este mensaje: %s", ErrUnimportable, se.msg)
+	}
+	if err != nil {
 		return "", err
 	}
-	if c, ok := out.Created["m"]; ok && c.ID != "" {
-		return c.ID, nil
+	if out.ID == "" {
+		return "", fmt.Errorf("migrate: Sytue Mail no devolvió el identificador del mensaje importado")
 	}
-	// Que el destino lo rechace es definitivo: reintentarlo daría lo mismo.
-	return "", fmt.Errorf("%w: Sytue Mail no importó el mensaje: %v", ErrUnimportable, out.NotCreated)
+	return out.ID, nil
 }
 
-// upload sube el .eml crudo y devuelve su blobId.
-func (s *SytueMail) upload(ctx context.Context, accountID string, raw []byte) (string, error) {
-	token, err := s.token(ctx)
-	if err != nil {
-		return "", err
-	}
-	u := s.base + "/jmap/upload/" + url.PathEscape(accountID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(raw))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "message/rfc822")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.hc.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("migrate: subir el mensaje a Sytue Mail: %w", err)
-	}
-	defer func() {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-	}()
-	if resp.StatusCode == http.StatusBadRequest {
-		// Mensaje por encima del tamaño máximo del buzón: definitivo.
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", fmt.Errorf("%w: Sytue Mail no acepta este mensaje: %s", ErrUnimportable, strings.TrimSpace(string(msg)))
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", &suiteError{status: resp.StatusCode, msg: strings.TrimSpace(string(msg)), service: "Sytue Mail"}
-	}
-	//nolint:tagliatelle // contrato de subida de blobs (RFC 8620 §6.1).
-	var out struct {
-		BlobID string `json:"blobId"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxJSONBytes)).Decode(&out); err != nil {
-		return "", fmt.Errorf("migrate: respuesta de subida ilegible: %w", err)
-	}
-	if out.BlobID == "" {
-		return "", fmt.Errorf("migrate: Sytue Mail no devolvió el identificador del mensaje subido")
-	}
-	return out.BlobID, nil
+func definitiveImport(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusInsufficientStorage
 }
 
-// call emite una petición JSON autenticada a Sytue Mail.
-func (s *SytueMail) call(ctx context.Context, method, path string, body, dst any) error {
-	var payload io.Reader = http.NoBody
-	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		payload = bytes.NewReader(raw)
-	}
+// call emite una petición autenticada a Sytue Mail y decodifica su JSON.
+func (s *SytueMail) call(ctx context.Context, method, path string, body io.Reader, hdr http.Header, dst any) error {
 	token, err := s.token(ctx)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, s.base+path, payload)
+	req, err := http.NewRequestWithContext(ctx, method, s.base+path, body)
 	if err != nil {
 		return err
 	}
+	for k, vs := range hdr {
+		req.Header[k] = vs
+	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 
 	resp, err := s.hc.Do(req)
 	if err != nil {

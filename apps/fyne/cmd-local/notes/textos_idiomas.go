@@ -18,6 +18,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Добавяне на изображение от това устройство…",
 		"imagen.elegir":   "Изберете изображение за бележката",
 		"imagen.noLeible": "Това не може да се прочете като изображение или е твърде голямо за бележка. Използвайте PNG, JPEG, GIF, WebP, AVIF, TIFF или HEIC.",
+		"migrar":          "Обновяване на бележките",
+		"migrar.texto":    "Sytue Notepads премества бележките ви в новото си, по-бързо хранилище. Това става само веднъж и старото хранилище се запазва.",
+		"migrar.fallo":    "Бележките ви не можаха да бъдат преместени в новото хранилище. Те са такива, каквито бяха; ще се опита отново, когато отворите Sytue Notepads.",
 	},
 	"cs": {
 		"sin.calendar":    "Sytue Calendar ze Sytue Office není v tomto zařízení nainstalován.",
@@ -25,6 +28,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Přidat obrázek z tohoto zařízení…",
 		"imagen.elegir":   "Vyberte obrázek pro poznámku",
 		"imagen.noLeible": "Nelze to přečíst jako obrázek, nebo je to na poznámku příliš velké. Použijte PNG, JPEG, GIF, WebP, AVIF, TIFF nebo HEIC.",
+		"migrar":          "Aktualizace poznámek",
+		"migrar.texto":    "Sytue Notepads přesouvá vaše poznámky do nového, rychlejšího úložiště. Stane se to jen jednou a staré úložiště se zachová.",
+		"migrar.fallo":    "Vaše poznámky se nepodařilo přesunout do nového úložiště. Zůstaly, jak byly; zkusí se to znovu při dalším otevření Sytue Notepads.",
 	},
 	"da": {
 		"sin.calendar":    "Sytue Calendar fra Sytue Office er ikke installeret på denne enhed.",
@@ -32,6 +38,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Tilføj et billede fra denne enhed…",
 		"imagen.elegir":   "Vælg et billede til noten",
 		"imagen.noLeible": "Det kan ikke læses som et billede, eller det er for stort til en note. Brug PNG, JPEG, GIF, WebP, AVIF, TIFF eller HEIC.",
+		"migrar":          "Opdaterer dine noter",
+		"migrar.texto":    "Sytue Notepads flytter dine noter til sit nye, hurtigere lager. Det sker kun én gang, og det gamle lager gemmes.",
+		"migrar.fallo":    "Dine noter kunne ikke flyttes til det nye lager. De er, som de var; det forsøges igen, når du åbner Sytue Notepads.",
 	},
 	"de": {
 		"sin.calendar":    "Sytue Calendar von Sytue Office ist auf diesem Gerät nicht installiert.",
@@ -39,6 +48,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Bild von diesem Gerät hinzufügen…",
 		"imagen.elegir":   "Wählen Sie ein Bild für die Notiz",
 		"imagen.noLeible": "Das lässt sich nicht als Bild lesen oder ist für eine Notiz zu groß. Verwenden Sie PNG, JPEG, GIF, WebP, AVIF, TIFF oder HEIC.",
+		"migrar":          "Notizen werden aktualisiert",
+		"migrar.texto":    "Sytue Notepads verschiebt Ihre Notizen in den neuen, schnelleren Speicher. Das passiert nur einmal, und der alte Speicher bleibt erhalten.",
+		"migrar.fallo":    "Ihre Notizen konnten nicht in den neuen Speicher verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Notepads wird es erneut versucht.",
 	},
 	"el": {
 		"sin.calendar":    "Το Sytue Calendar του Sytue Office δεν είναι εγκατεστημένο σε αυτή τη συσκευή.",
@@ -46,6 +58,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Προσθήκη εικόνας από αυτή τη συσκευή…",
 		"imagen.elegir":   "Επιλέξτε μια εικόνα για τη σημείωση",
 		"imagen.noLeible": "Δεν μπορεί να διαβαστεί ως εικόνα ή είναι πολύ μεγάλο για σημείωση. Χρησιμοποιήστε PNG, JPEG, GIF, WebP, AVIF, TIFF ή HEIC.",
+		"migrar":          "Ενημέρωση των σημειώσεων",
+		"migrar.texto":    "Το Sytue Notepads μεταφέρει τις σημειώσεις σας στον νέο, ταχύτερο χώρο αποθήκευσής του. Αυτό γίνεται μόνο μία φορά και ο παλιός χώρος αποθήκευσης διατηρείται.",
+		"migrar.fallo":    "Δεν ήταν δυνατή η μεταφορά των σημειώσεών σας στον νέο χώρο αποθήκευσης. Παραμένουν όπως ήταν· θα γίνει νέα προσπάθεια όταν ανοίξετε το Sytue Notepads.",
 	},
 	"et": {
 		"sin.calendar":    "Sytue Office'i rakendus Sytue Calendar pole selles seadmes installitud.",
@@ -53,6 +68,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Lisa pilt sellest seadmest…",
 		"imagen.elegir":   "Valige märkme jaoks pilt",
 		"imagen.noLeible": "Seda ei saa pildina lugeda või on see märkme jaoks liiga suur. Kasutage PNG-, JPEG-, GIF-, WebP-, AVIF-, TIFF- või HEIC-vormingut.",
+		"migrar":          "Märkmete uuendamine",
+		"migrar.texto":    "Sytue Notepads tõstab teie märkmed uude, kiiremasse hoidlasse. See juhtub ainult üks kord ja vana hoidla jääb alles.",
+		"migrar.fallo":    "Teie märkmeid ei õnnestunud uude hoidlasse tõsta. Need on endised; Sytue Notepadsi järgmisel avamisel proovitakse uuesti.",
 	},
 	"fi": {
 		"sin.calendar":    "Sytue Officen Sytue Calendar -sovellusta ei ole asennettu tälle laitteelle.",
@@ -60,6 +78,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Lisää kuva tältä laitteelta…",
 		"imagen.elegir":   "Valitse kuva muistiinpanoon",
 		"imagen.noLeible": "Tätä ei voi lukea kuvana, tai se on liian suuri muistiinpanoon. Käytä PNG-, JPEG-, GIF-, WebP-, AVIF-, TIFF- tai HEIC-muotoa.",
+		"migrar":          "Muistiinpanoja päivitetään",
+		"migrar.texto":    "Sytue Notepads siirtää muistiinpanosi uuteen, nopeampaan tallennustilaan. Tämä tehdään vain kerran, ja vanha tallennustila säilytetään.",
+		"migrar.fallo":    "Muistiinpanojasi ei voitu siirtää uuteen tallennustilaan. Ne ovat ennallaan; siirtoa yritetään uudelleen, kun avaat Sytue Notepadsin.",
 	},
 	"fr": {
 		"sin.calendar":    "Sytue Calendar de Sytue Office n’est pas installée sur cet appareil.",
@@ -67,6 +88,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Ajouter une image de cet appareil…",
 		"imagen.elegir":   "Choisissez une image pour la note",
 		"imagen.noLeible": "Impossible de le lire comme une image, ou il est trop volumineux pour une note. Utilisez PNG, JPEG, GIF, WebP, AVIF, TIFF ou HEIC.",
+		"migrar":          "Mise à jour de vos notes",
+		"migrar.texto":    "Sytue Notepads transfère vos notes vers son nouvel espace de stockage, plus rapide. Cela ne se fait qu’une fois, et l’ancien est conservé.",
+		"migrar.fallo":    "Vos notes n’ont pas pu être transférées vers le nouvel espace de stockage. Elles sont restées telles quelles ; une nouvelle tentative aura lieu à la prochaine ouverture de Sytue Notepads.",
 	},
 	"ga": {
 		"sin.calendar":    "Níl Sytue Calendar de chuid Sytue Office suiteáilte ar an ngléas seo.",
@@ -74,6 +98,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Cuir íomhá ón ngléas seo leis…",
 		"imagen.elegir":   "Roghnaigh íomhá don nóta",
 		"imagen.noLeible": "Ní féidir é a léamh mar íomhá, nó tá sé rómhór do nóta. Úsáid PNG, JPEG, GIF, WebP, AVIF, TIFF nó HEIC.",
+		"migrar":          "Do nótaí á nuashonrú",
+		"migrar.texto":    "Tá Sytue Notepads ag aistriú do nótaí chuig a stóras nua, níos tapúla. Ní dhéantar é seo ach uair amháin, agus coinnítear an seanstóras.",
+		"migrar.fallo":    "Níorbh fhéidir do nótaí a aistriú chuig an stóras nua. Tá siad mar a bhí; déanfar iarracht arís nuair a osclóidh tú Sytue Notepads.",
 	},
 	"hr": {
 		"sin.calendar":    "Aplikacija Sytue Calendar iz paketa Sytue Office nije instalirana na ovom uređaju.",
@@ -81,6 +108,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Dodaj sliku s ovog uređaja…",
 		"imagen.elegir":   "Odaberite sliku za bilješku",
 		"imagen.noLeible": "Ne može se pročitati kao slika ili je preveliko za bilješku. Upotrijebite PNG, JPEG, GIF, WebP, AVIF, TIFF ili HEIC.",
+		"migrar":          "Ažuriranje bilješki",
+		"migrar.texto":    "Sytue Notepads premješta vaše bilješke u novu, bržu pohranu. To se radi samo jednom, a stara pohrana se čuva.",
+		"migrar.fallo":    "Vaše bilješke nisu se mogle premjestiti u novu pohranu. Ostale su kakve su bile; ponovno će se pokušati kad otvorite Sytue Notepads.",
 	},
 	"hu": {
 		"sin.calendar":    "A Sytue Office Sytue Calendar alkalmazása nincs telepítve ezen az eszközön.",
@@ -88,6 +118,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Kép hozzáadása erről az eszközről…",
 		"imagen.elegir":   "Válasszon képet a jegyzethez",
 		"imagen.noLeible": "Nem olvasható képként, vagy túl nagy egy jegyzethez. Használjon PNG, JPEG, GIF, WebP, AVIF, TIFF vagy HEIC formátumot.",
+		"migrar":          "A jegyzetek frissítése",
+		"migrar.texto":    "A Sytue Notepads áthelyezi a jegyzeteit az új, gyorsabb tárhelyére. Ez csak egyszer történik meg, és a régi tárhely megmarad.",
+		"migrar.fallo":    "A jegyzeteit nem sikerült áthelyezni az új tárhelyre. Úgy maradtak, ahogy voltak; a Sytue Notepads következő megnyitásakor újra megpróbálja.",
 	},
 	"is": {
 		"sin.calendar":    "Sytue Calendar úr Sytue Office er ekki uppsett á þessu tæki.",
@@ -95,6 +128,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Bæta við mynd úr þessu tæki…",
 		"imagen.elegir":   "Veldu mynd fyrir minnispunktinn",
 		"imagen.noLeible": "Ekki er hægt að lesa þetta sem mynd, eða það er of stórt fyrir minnispunkt. Notaðu PNG, JPEG, GIF, WebP, AVIF, TIFF eða HEIC.",
+		"migrar":          "Uppfærir minnispunktana",
+		"migrar.texto":    "Sytue Notepads er að færa minnispunktana þína í nýju og hraðvirkari geymsluna sína. Þetta er aðeins gert einu sinni og gamla geymslan er varðveitt.",
+		"migrar.fallo":    "Ekki tókst að færa minnispunktana þína í nýju geymsluna. Þeir eru eins og þeir voru; reynt verður aftur þegar þú opnar Sytue Notepads.",
 	},
 	"it": {
 		"sin.calendar":    "Sytue Calendar di Sytue Office non è installata su questo dispositivo.",
@@ -102,6 +138,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Aggiungi un’immagine da questo dispositivo…",
 		"imagen.elegir":   "Scegli un’immagine per la nota",
 		"imagen.noLeible": "Non si può leggere come immagine, oppure è troppo grande per una nota. Usa PNG, JPEG, GIF, WebP, AVIF, TIFF o HEIC.",
+		"migrar":          "Aggiornamento delle note",
+		"migrar.texto":    "Sytue Notepads sta spostando le tue note nel suo nuovo archivio, più veloce. Succede una sola volta e il vecchio archivio viene conservato.",
+		"migrar.fallo":    "Non è stato possibile spostare le tue note nel nuovo archivio. Sono rimaste come erano; si riproverà alla prossima apertura di Sytue Notepads.",
 	},
 	"lt": {
 		"sin.calendar":    "Sytue Office programa Sytue Calendar šiame įrenginyje neįdiegta.",
@@ -109,6 +148,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Pridėti paveikslėlį iš šio įrenginio…",
 		"imagen.elegir":   "Pasirinkite paveikslėlį užrašui",
 		"imagen.noLeible": "Jo negalima perskaityti kaip paveikslėlio arba jis per didelis užrašui. Naudokite PNG, JPEG, GIF, WebP, AVIF, TIFF arba HEIC.",
+		"migrar":          "Atnaujinami užrašai",
+		"migrar.texto":    "Sytue Notepads perkelia jūsų užrašus į naują, greitesnę saugyklą. Tai daroma tik kartą, o senoji saugykla išsaugoma.",
+		"migrar.fallo":    "Nepavyko perkelti jūsų užrašų į naują saugyklą. Jie liko tokie, kokie buvo; bus bandoma dar kartą, kai atidarysite Sytue Notepads.",
 	},
 	"lv": {
 		"sin.calendar":    "Sytue Office lietotne Sytue Calendar šajā ierīcē nav instalēta.",
@@ -116,6 +158,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Pievienot attēlu no šīs ierīces…",
 		"imagen.elegir":   "Izvēlieties attēlu piezīmei",
 		"imagen.noLeible": "To nevar nolasīt kā attēlu, vai tas ir pārāk liels piezīmei. Izmantojiet PNG, JPEG, GIF, WebP, AVIF, TIFF vai HEIC.",
+		"migrar":          "Piezīmju atjaunināšana",
+		"migrar.texto":    "Sytue Notepads pārvieto jūsu piezīmes uz jauno, ātrāko krātuvi. Tas notiek tikai vienreiz, un vecā krātuve tiek saglabāta.",
+		"migrar.fallo":    "Jūsu piezīmes neizdevās pārvietot uz jauno krātuvi. Tās ir tādas pašas kā iepriekš; tiks mēģināts vēlreiz, kad atvērsiet Sytue Notepads.",
 	},
 	"mt": {
 		"sin.calendar":    "Sytue Calendar ta’ Sytue Office mhix installata fuq dan it-tagħmir.",
@@ -123,6 +168,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Żid immaġni minn dan it-tagħmir…",
 		"imagen.elegir":   "Agħżel immaġni għan-nota",
 		"imagen.noLeible": "Ma jistax jinqara bħala immaġni, jew huwa kbir wisq għal nota. Uża PNG, JPEG, GIF, WebP, AVIF, TIFF jew HEIC.",
+		"migrar":          "In-noti qed jiġu aġġornati",
+		"migrar.texto":    "Sytue Notepads qed iċċaqlaq in-noti tiegħek għall-ħażna l-ġdida u aktar mgħaġġla tiegħu. Dan isir darba biss, u l-ħażna l-qadima tinżamm.",
+		"migrar.fallo":    "In-noti tiegħek ma setgħux jiċċaqilqu għall-ħażna l-ġdida. Baqgħu kif kienu; se jerġa' jiġi ppruvat meta tiftaħ Sytue Notepads.",
 	},
 	"nb": {
 		"sin.calendar":    "Sytue Calendar fra Sytue Office er ikke installert på denne enheten.",
@@ -130,6 +178,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Legg til et bilde fra denne enheten…",
 		"imagen.elegir":   "Velg et bilde til notatet",
 		"imagen.noLeible": "Dette kan ikke leses som et bilde, eller det er for stort for et notat. Bruk PNG, JPEG, GIF, WebP, AVIF, TIFF eller HEIC.",
+		"migrar":          "Oppdaterer notatene",
+		"migrar.texto":    "Sytue Notepads flytter notatene dine til den nye, raskere lagringen. Dette skjer bare én gang, og den gamle lagringen blir tatt vare på.",
+		"migrar.fallo":    "Notatene dine kunne ikke flyttes til den nye lagringen. De er som før; det prøves igjen når du åpner Sytue Notepads.",
 	},
 	"nl": {
 		"sin.calendar":    "Sytue Calendar van Sytue Office is niet op dit apparaat geïnstalleerd.",
@@ -137,6 +188,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Afbeelding van dit apparaat toevoegen…",
 		"imagen.elegir":   "Kies een afbeelding voor de notitie",
 		"imagen.noLeible": "Dit kan niet als afbeelding worden gelezen, of het is te groot voor een notitie. Gebruik PNG, JPEG, GIF, WebP, AVIF, TIFF of HEIC.",
+		"migrar":          "Notities bijwerken",
+		"migrar.texto":    "Sytue Notepads zet je notities over naar de nieuwe, snellere opslag. Dit gebeurt maar één keer en de oude opslag blijft bewaard.",
+		"migrar.fallo":    "Je notities konden niet naar de nieuwe opslag worden overgezet. Ze zijn zoals ze waren; het wordt opnieuw geprobeerd wanneer je Sytue Notepads opent.",
 	},
 	"pl": {
 		"sin.calendar":    "Sytue Calendar z Sytue Office nie jest zainstalowany na tym urządzeniu.",
@@ -144,6 +198,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Dodaj obraz z tego urządzenia…",
 		"imagen.elegir":   "Wybierz obraz do notatki",
 		"imagen.noLeible": "Nie można tego odczytać jako obrazu albo jest za duże na notatkę. Użyj formatu PNG, JPEG, GIF, WebP, AVIF, TIFF lub HEIC.",
+		"migrar":          "Aktualizowanie notatek",
+		"migrar.texto":    "Sytue Notepads przenosi Twoje notatki do nowego, szybszego magazynu. Dzieje się to tylko raz, a stary magazyn zostaje zachowany.",
+		"migrar.fallo":    "Nie udało się przenieść Twoich notatek do nowego magazynu. Zostały bez zmian; ponowna próba nastąpi przy następnym otwarciu Sytue Notepads.",
 	},
 	"pt": {
 		"sin.calendar":    "O Sytue Calendar do Sytue Office não está instalado neste dispositivo.",
@@ -151,6 +208,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Adicionar uma imagem deste dispositivo…",
 		"imagen.elegir":   "Escolha uma imagem para a nota",
 		"imagen.noLeible": "Não é possível lê-lo como imagem, ou é demasiado grande para uma nota. Use PNG, JPEG, GIF, WebP, AVIF, TIFF ou HEIC.",
+		"migrar":          "A atualizar as notas",
+		"migrar.texto":    "O Sytue Notepads está a passar as suas notas para o novo armazenamento, mais rápido. Só acontece uma vez, e o armazenamento antigo é guardado.",
+		"migrar.fallo":    "Não foi possível passar as suas notas para o novo armazenamento. Continuam como estavam; será tentado de novo quando abrir o Sytue Notepads.",
 	},
 	"ro": {
 		"sin.calendar":    "Sytue Calendar din Sytue Office nu este instalat pe acest dispozitiv.",
@@ -158,6 +218,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Adăugați o imagine de pe acest dispozitiv…",
 		"imagen.elegir":   "Alegeți o imagine pentru notiță",
 		"imagen.noLeible": "Nu poate fi citit ca imagine sau este prea mare pentru o notiță. Folosiți PNG, JPEG, GIF, WebP, AVIF, TIFF sau HEIC.",
+		"migrar":          "Se actualizează notițele",
+		"migrar.texto":    "Sytue Notepads vă mută notițele în noul său spațiu de stocare, mai rapid. Se întâmplă o singură dată, iar spațiul vechi se păstrează.",
+		"migrar.fallo":    "Notițele dumneavoastră nu au putut fi mutate în noul spațiu de stocare. Au rămas cum erau; se va încerca din nou când deschideți Sytue Notepads.",
 	},
 	"sk": {
 		"sin.calendar":    "Sytue Calendar zo Sytue Office nie je v tomto zariadení nainštalovaný.",
@@ -165,6 +228,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Pridať obrázok z tohto zariadenia…",
 		"imagen.elegir":   "Vyberte obrázok pre poznámku",
 		"imagen.noLeible": "Nedá sa prečítať ako obrázok alebo je na poznámku príliš veľký. Použite PNG, JPEG, GIF, WebP, AVIF, TIFF alebo HEIC.",
+		"migrar":          "Aktualizácia poznámok",
+		"migrar.texto":    "Sytue Notepads presúva vaše poznámky do nového, rýchlejšieho úložiska. Stane sa to len raz a staré úložisko sa zachová.",
+		"migrar.fallo":    "Vaše poznámky sa nepodarilo presunúť do nového úložiska. Zostali tak, ako boli; skúsi sa to znova pri ďalšom otvorení Sytue Notepads.",
 	},
 	"sl": {
 		"sin.calendar":    "Aplikacija Sytue Calendar iz paketa Sytue Office v tej napravi ni nameščena.",
@@ -172,6 +238,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Dodaj sliko iz te naprave…",
 		"imagen.elegir":   "Izberite sliko za zapisek",
 		"imagen.noLeible": "Tega ni mogoče prebrati kot sliko ali pa je preveliko za zapisek. Uporabite PNG, JPEG, GIF, WebP, AVIF, TIFF ali HEIC.",
+		"migrar":          "Posodabljanje zapiskov",
+		"migrar.texto":    "Sytue Notepads premika vaše zapiske v novo, hitrejšo shrambo. To se zgodi samo enkrat, stara shramba pa se ohrani.",
+		"migrar.fallo":    "Vaših zapiskov ni bilo mogoče premakniti v novo shrambo. Ostali so takšni, kot so bili; poskus se bo ponovil, ko boste odprli Sytue Notepads.",
 	},
 	"sv": {
 		"sin.calendar":    "Sytue Calendar från Sytue Office är inte installerad på den här enheten.",
@@ -179,5 +248,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 		"imagen.anadir":   "Lägg till en bild från den här enheten…",
 		"imagen.elegir":   "Välj en bild till anteckningen",
 		"imagen.noLeible": "Det går inte att läsa som en bild, eller så är den för stor för en anteckning. Använd PNG, JPEG, GIF, WebP, AVIF, TIFF eller HEIC.",
+		"migrar":          "Uppdaterar anteckningarna",
+		"migrar.texto":    "Sytue Notepads flyttar dina anteckningar till sin nya, snabbare lagring. Det sker bara en gång, och den gamla lagringen sparas.",
+		"migrar.fallo":    "Dina anteckningar kunde inte flyttas till den nya lagringen. De är som de var; det görs ett nytt försök när du öppnar Sytue Notepads.",
 	},
 }

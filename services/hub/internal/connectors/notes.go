@@ -59,7 +59,13 @@ func (c *NotesConnector) Search(ctx context.Context, token, query string, limit 
 // Recent reusa el MISMO endpoint sin término: Notes devuelve entonces las notas
 // recientes de quien pregunta. Un endpoint y no dos porque es la misma pregunta
 // con y sin filtro, y dos se habrían separado en permisos con el tiempo.
+//
+// Con la fuente de la cuenta fuera de `legacy`, nada: lo del servidor está congelado
+// (fuente.go).
 func (c *NotesConnector) Recent(ctx context.Context, token string, limit int) ([]domain.SearchHit, error) {
+	if enServidor, err := c.client.fuenteEnServidor(ctx, token, "notes"); !enServidor {
+		return nil, err
+	}
 	return c.consultar(ctx, token, "", limit)
 }
 

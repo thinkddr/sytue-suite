@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueSecurity } from '@sytue/config/astro-security';
+import { sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 
 /**
  * Mi cuenta — Astro 7 + Preact 10 (islands), SSR para el BFF.
@@ -41,6 +41,7 @@ export default defineConfig({
     ...sytueSecurity,
     csp: { styleDirective: { resources: ["'self'", "'unsafe-inline'"] } },
   },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

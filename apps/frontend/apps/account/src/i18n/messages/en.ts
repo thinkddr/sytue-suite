@@ -15,7 +15,8 @@ export const en = {
   'checkup.title': 'Security checkup',
   'checkup.all_good': 'All good: your account is well protected.',
   'checkup.dos_pasos': 'Two-step verification is off: your password alone opens the account.',
-  'checkup.recuperacion': 'No recovery email or phone: if you lose access there is no way back in.',
+  'checkup.recuperacion':
+    'Without a passkey or a recovery email outside Sytue, forgetting your password can lock you out: a Sytue mailbox doesn’t open until you sign in. Add either one; a passkey signs you in without a password.',
   'checkup.sesiones': 'Sessions open on other devices: {count}',
   'checkup.contrasenas_app': 'App passwords unused for 90 days: {count}',
   'checkup.dispositivos': 'Trusted devices not seen for 90 days: {count}',
@@ -89,6 +90,29 @@ export const en = {
   // --- Seguridad ---
   'security.title': 'Security',
   'security.failed': 'Something went wrong. Try again.',
+  'security.too_many': 'Too many attempts. Wait a few minutes and try again.',
+  'security.password.not_valid':
+    'The new password doesn’t meet the requirements. Check the list and try again.',
+  'security.mfa.not_verified': 'The code or the password isn’t correct.',
+  'security.mfa.already_on':
+    'The authenticator app is already on. Turn it off before setting it up again.',
+  'security.mfa.code_wrong': 'That code isn’t correct. Check your device’s clock and try again.',
+  'security.mfa.no_setup': 'There’s no setup in progress. Start again.',
+  'security.mfa.not_on': 'The authenticator app isn’t on.',
+  'security.session_expired': 'Your session has ended. Sign in again to continue.',
+  'security.passkeys.only_way_in':
+    'Your account has no password, so this passkey is your only way to sign in. Add another passkey before removing this one.',
+  'security.mfa.required_by_org':
+    'Your organization requires two-step verification, so you must always keep a way to complete it: an authenticator app or a passkey.',
+  'security.passkeys.last_unlocks':
+    'If this passkey is what opens your encrypted data, that data will stop opening on devices where it isn’t open already.',
+  'security.passkeys.remove_last_confirm':
+    'You will no longer be able to sign in with {name}. It’s your last passkey and you don’t use an authenticator app, so two-step verification will be turned off and your password alone will open the account again.',
+  'security.mfa.passkeys_off_hint':
+    'To turn it off, remove your passkeys below. With none left, your password alone will open the account again.',
+  'security.mfa.disable_app_title': 'Remove the authenticator app?',
+  'security.mfa.disable_warning_passkeys':
+    'Your recovery codes will stop working. Two-step verification stays on with your passkeys. For actions that ask you to confirm it’s you, such as deleting the account, you’ll need a passkey that asks for a PIN, fingerprint or face.',
   'security.password.title': 'Password',
   'security.password.warning': 'Changing it signs you out everywhere, including here.',
   'security.password.current': 'Current password',
@@ -110,6 +134,7 @@ export const en = {
   'security.mfa.required':
     'This action requires two-step verification. Set it up below, then sign in again.',
   'security.mfa.on': 'On. You are asked for a code when you sign in.',
+  'security.mfa.on_passkeys': 'On with your passkeys. You can also set up an authenticator app.',
   'security.mfa.enable': 'Set up',
   'security.mfa.scan': 'Scan this with your authenticator app.',
   'security.mfa.qr_alt': 'QR code for two-step verification setup',
@@ -120,11 +145,17 @@ export const en = {
   'security.mfa.disable_hint': 'To turn it off, give a current code or your password.',
   'security.mfa.code_or_password': 'Code from the app',
   'security.mfa.new_codes': 'New recovery codes',
+  'security.mfa.reautenticar':
+    'Turning on two-step verification or getting new recovery codes is only possible shortly after signing in. Sign in again and try once more.',
   'security.codes.title': 'Recovery codes',
   'security.codes.once': 'Shown once. Save them somewhere safe: each one works a single time.',
   'security.codes.saved': 'I have saved them',
   'security.codes.regenerate_confirm':
     'Your current recovery codes will stop working straight away, including any you have printed or saved.',
+  // D4: el TOTP activado después de la primera passkey de una cuenta SSO sustituye
+  // sus códigos; el asistente lo dice (DosPasosWizard, replaced_recovery_codes).
+  'security.codes.replaced':
+    'These replace the recovery codes you already had: the previous ones no longer work, including any you have printed or saved.',
   'security.mfa.step.need': 'Before you start',
   'security.mfa.step.need.heading': 'What you need',
   'security.mfa.step.need.desc':
@@ -198,6 +229,8 @@ export const en = {
   'app_passwords.saved': 'I have copied it',
   'app_passwords.never_used': 'Never used',
   'app_passwords.last_used': 'Last used {date}',
+  'app_passwords.reautenticar':
+    'Creating an app password is only possible within five minutes of signing in. Sign in again and try once more.',
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Set up Mail and Calendar on Apple devices',
@@ -213,6 +246,16 @@ export const en = {
   'security.passkeys.duplicada': 'That key is already registered on this account.',
   'security.passkeys.no_soportado': 'This browser does not support passkeys.',
   'security.passkeys.error': 'The passkey could not be added. Try again.',
+  'security.passkeys.reautenticar':
+    'Adding or removing a passkey is only possible within five minutes of signing in. Sign in again and try once more.',
+  // D4: la passkey se añadió, pero su autenticador no da PRF: sirve para entrar y
+  // no abrirá los datos cifrados. Se dice en vez de dar el alta por buena sin más.
+  'security.passkeys.sin_prf':
+    'Passkey added. It works for signing in, but it cannot open your encrypted data: this authenticator or this browser does not support it. Add another one; the one on this device usually works.',
+  // D4: los códigos de la primera passkey de una cuenta SSO (SeguridadCard).
+  'security.passkeys.codes':
+    'Your first passkey comes with recovery codes. If you lose your passkeys, enter one of them when Sytue ID asks you to confirm it’s you. They don’t unlock your encrypted data.',
+  'security.passkeys.codes.continue': 'Continue',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan and storage',
@@ -259,7 +302,11 @@ export const en = {
   'recovery.username.taken': 'That username is not available.',
   'recovery.username.recent': 'You changed your username less than 30 days ago.',
   'recovery.username.is_address':
-    'In a personal account your username is your Sytue address, so it cannot be changed here.',
+    'Your username is your Sytue address and its mailbox could not be moved, so nothing has changed.',
+  'recovery.username.address_hint':
+    'Your username is your Sytue address, so changing it changes your address. The old one keeps receiving your mail and nobody else can take it. You can change it once every 30 days.',
+  'recovery.username.address_changed':
+    'Your address is now {address}. Mail sent to the old one still reaches you.',
   'recovery.phone.none': 'No mobile number yet: add one to sign in with it.',
   'recovery.phone.new': 'New mobile number',
   'recovery.phone.format': 'With the country code, for example +34 600 000 000.',

@@ -204,6 +204,9 @@ export const fi: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valittu', other: '{count} valittu' },
   'files.selection.move': 'Siirrä',
   'files.selection.download': 'Lataa',
+  'files.zip.tooLarge':
+    'Valinta on yli 512 Mt eikä mahdu selaimessa tehtyyn ZIP-tiedostoon. Sen voi ladata osissa.',
+  'files.zip.failed': 'ZIP-tiedostoa ei voitu valmistella.',
   'files.selection.trash': 'Roskakori',
   'files.selection.clear': 'Tyhjennä valinta',
   'shortcuts.title': 'Pikanäppäimet',
@@ -242,6 +245,8 @@ export const fi: AppCatalog<typeof en> = {
   'files.loadMore': 'Lataa lisää',
   'files.loadMoreFailed': 'Enempää tiedostoja ei voitu ladata.',
   'files.retry': 'Yritä uudelleen',
+  'files.waiting.hide': 'Piilota',
+  'files.refresh': 'Päivitä',
   'files.cancel': 'Peruuta',
   'files.create': 'Luo',
   'files.error.sessionTitle': 'Istuntosi on vanhentunut',
@@ -712,4 +717,21 @@ export const fi: AppCatalog<typeof en> = {
   'files.type.empty': 'Tässä kansiossa ei ole tämän tyyppisiä',
   'preview.prev': 'Edellinen',
   'preview.next': 'Seuraava',
+  'preview.position': '{current} / {total}',
+  'preview.unsupported': 'Tälle tiedostotyypille ei ole esikatselua.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Yhä palvelimella',
+  'servidor.subtitle':
+    'Palvelin säilyttää ja tarjoaa yhä nämä: mitä jaat, mitä tuli lisää tietojesi salaamisen jälkeen ja mikä on muuttunut sen jälkeen.',
+  'servidor.shared': 'Jaettu',
+  'servidor.changed': 'Muuttunut salaamisen jälkeen',
+  'servidor.inVault':
+    'Salatuissa tiedoissasi on kopio salaamishetkeltä; tämän täällä näkevät ne, joiden kanssa jaat sen.',
+  'servidor.link': 'Julkinen linkki',
+  'servidor.stopSharing': 'Lopeta jakaminen',
+  'servidor.stopped': 'Sitä ei enää jaeta.',
+  'servidor.stopFailed': 'Jakamista ei voitu lopettaa. Yritä uudelleen.',
+  'servidor.loadFailed': 'Palvelimelle jäänyttä ei voitu ladata.',
+  'servidor.back': 'Takaisin',
 };

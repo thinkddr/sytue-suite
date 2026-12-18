@@ -290,11 +290,6 @@ func (r *barraMovilRenderer) Layout(t fyne.Size) {
 	ColocarTexto(r.titulo, talla, pos, (linea-talla.Linea)/2)
 }
 
-// conBoton dice si la barra lleva ☰ o «volver» (el mismo reparto que Refresh).
-func (b *BarraMovil) conBoton() bool {
-	return (b.EnDetalle && !b.listaVisible) || b.AlMenu != nil
-}
-
 func (r *barraMovilRenderer) tituloVisible() string {
 	t := ""
 	if r.b.EnDetalle || !r.b.ConLista {
@@ -302,7 +297,7 @@ func (r *barraMovilRenderer) tituloVisible() string {
 	}
 	// En la barra única nunca se queda vacía: sin título, el nombre del producto (o el
 	// traducido que dé la app, Respaldo).
-	if t == "" && r.b.enSuite {
+	if t == "" && (r.b.enSuite || r.b.Respaldo != "") {
 		if r.b.Respaldo != "" {
 			return r.b.Respaldo
 		}

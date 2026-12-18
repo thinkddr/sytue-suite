@@ -140,6 +140,24 @@ func TestEnlaceRegistroDeBase(t *testing.T) {
 	}
 }
 
+// El enlace que solo abre Mail lleva la organización tras el prefijo, ni consulta ni
+// fragmento, y la web tiene página para esa raíz. Fuera de testdata/enlaces.json porque
+// no abre ningún elemento.
+//
+// VISTO EN ROJO (2026-12-06): EnlaceMail sin org = "https://mail.sytue.eu/mail", quiero
+// "https://mail.sytue.eu/mail/"
+func TestEnlaceMail(t *testing.T) {
+	if got, quiero := EnlaceMail(pub, org), "https://mail.sytue.eu/mail/acme/"; got != quiero {
+		t.Fatalf("EnlaceMail = %q, quiero %q", got, quiero)
+	}
+	if got, quiero := EnlaceMail(pub, ""), "https://mail.sytue.eu/mail/"; got != quiero {
+		t.Fatalf("EnlaceMail sin org = %q, quiero %q", got, quiero)
+	}
+	if !paginaExiste(filepath.Join("..", "..", "..", "apps", "frontend", "apps", "mail", "src", "pages"), "") {
+		t.Error("la web de Mail no tiene página para su raíz")
+	}
+}
+
 // Sin organización el enlace sale en la forma transicional, sin segmento: el middleware
 // de la web le añade la de la sesión.
 func TestSinOrganizacionElEnlaceVaSinSegmento(t *testing.T) {

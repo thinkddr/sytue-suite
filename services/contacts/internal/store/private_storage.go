@@ -91,6 +91,13 @@ func (s *Store) BeginPrivateStorageMigration(ctx context.Context, owner string, 
 			result = sourceState(scope, state)
 			return nil
 		}
+		// Una época ya soltada no se vuelve a usar (pg.PrivateStorageEpochReleased).
+		if released, err := pg.PrivateStorageEpochReleased(ctx, tx, "contacts_private_storage_states", scope.Tenant, owner, epoch); err != nil || released {
+			if err == nil {
+				err = ErrPrivateStorageEpoch
+			}
+			return err
+		}
 		if _, err = tx.Exec(ctx, `UPDATE contacts_private_storage_states SET mode='building',epoch=$3,started_at=clock_timestamp() WHERE tenant=$1 AND owner_sub=$2`, scope.Tenant, owner, epoch); err != nil {
 			return err
 		}

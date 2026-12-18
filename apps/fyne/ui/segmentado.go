@@ -73,18 +73,23 @@ type medidaSegmento struct {
 	activa, fondoEncima string
 }
 
+// El alto lleva el suelo del dedo (SueloTactil): es el
+// `pointer-coarse:min-h-[max(44px,2.75rem)]` de SegmentedControl.tsx, el mismo de un
+// botón. A 24 y 28 las opciones eran el blanco más pequeño de la cabecera en la que van
+// —las vistas del calendario, lista o cuadrícula en Drive—, al lado de botones de 44. Con
+// SoloIcono el ancho sube con él, porque la opción es un cuadrado del alto.
 func (t TallaSegmento) medida() medidaSegmento {
 	if t == SegmentoMD {
 		// `primary-text` y no `primary`: el relleno no se reasigna en oscuro y sobre
 		// `surface` oscuro daba 2,96:1; el rol de texto sí invierte.
 		return medidaSegmento{
-			alto: 7 * 0.25 * tema.Rem, margen: 2.5 * 0.25 * tema.Rem, hueco: HuecoRejillaSegmento,
+			alto: SueloTactil(7 * 0.25 * tema.Rem), margen: 2.5 * 0.25 * tema.Rem, hueco: HuecoRejillaSegmento,
 			icono: 16, escalon: tema.TextoSM, peso: SemiNegrita, radio: tema.RadioSM,
 			activa: "primary-text", fondoEncima: "surface",
 		}
 	}
 	return medidaSegmento{
-		alto: AltoSegmento, margen: MargenSegmento, icono: 14, escalon: EscalonSegmento,
+		alto: SueloTactil(AltoSegmento), margen: MargenSegmento, icono: 14, escalon: EscalonSegmento,
 		peso: Medio, radio: RadioSegmento, activa: "text",
 	}
 }
@@ -282,7 +287,41 @@ func (s *Segmentado) reparto() (cajas []fyne.Position, tams []fyne.Size, total f
 	if y > 0 {
 		ancho = s.Ancho // un flex que envuelve ocupa su línea entera
 	}
-	return cajas, tams, fyne.NewSize(ancho, y+m.alto+2*RellenoSegmentado)
+	total = fyne.NewSize(ancho, y+m.alto+2*RellenoSegmentado)
+	s.encoger(cajas, tams, ancho, y == 0)
+	return cajas, tams, total
+}
+
+// encoger es el `max-w-full` del grupo con el `min-w-0` de sus opciones
+// (SegmentedControl.tsx): en UNA fila, si la caja que le dan es más estrecha que el grupo,
+// las opciones de texto ceden a la vez y Layout recorta sus rótulos con «…». Sin esto las
+// opciones se pintaban a su ancho y la última quedaba fuera: cuatro vistas en alemán
+// medían 441 en un teléfono de 375.
+//
+// Cede el CONTENIDO de cada opción en proporción a lo que mide, y su `px-*` no: es lo que
+// hace `flex-shrink`, que reparte según la base interior. La medida que el grupo PIDE
+// sigue siendo la natural —quien pueda darle sitio se lo da—; lo que cambia es dónde cae
+// cada opción cuando no lo hay. Las de solo icono son cuadrados y no ceden.
+func (s *Segmentado) encoger(cajas []fyne.Position, tams []fyne.Size, natural float32, unaFila bool) {
+	tiene := s.Size().Width
+	if !unaFila || s.SoloIcono || tiene <= 0 || natural <= tiene+HolguraRotulo {
+		return
+	}
+	m := s.Talla.medida()
+	var contenido float32
+	for i := range tams {
+		contenido += s.contenido(i)
+	}
+	if contenido <= 0 {
+		return
+	}
+	factor := max(contenido-(natural-tiene), 0) / contenido
+	x := RellenoSegmentado
+	for i := range tams {
+		tams[i].Width = 2*m.margen + s.contenido(i)*factor
+		cajas[i].X = x
+		x += tams[i].Width + m.hueco
+	}
 }
 
 // CabeRotulo dice si el rótulo de la opción i entra entero tal como está colocada: en
@@ -306,7 +345,7 @@ func MedidaSegmentado(opciones []string) fyne.Size {
 	for _, o := range opciones {
 		ancho += AnchoSegmento(o)
 	}
-	return fyne.NewSize(ancho+2*RellenoSegmentado, AltoSegmento+2*RellenoSegmentado)
+	return fyne.NewSize(ancho+2*RellenoSegmentado, SueloTactil(AltoSegmento)+2*RellenoSegmentado)
 }
 
 // Elegir cambia la opción activa y avisa. No hace nada si ya era esa: un radio que ya

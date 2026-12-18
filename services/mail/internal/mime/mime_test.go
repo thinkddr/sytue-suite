@@ -235,3 +235,55 @@ func TestLaFirmaSMIMENoEsUnAdjunto(t *testing.T) {
 		t.Errorf("Snippet = %q, se perdió el texto de la parte firmada", p.Envelope.Snippet)
 	}
 }
+
+// informeDeEntrega es un aviso de entrega (RFC 3464) con o sin el original detrás.
+func informeDeEntrega(conOriginal bool) string {
+	s := "From: Mail Delivery System <mailer-daemon@example.com>\r\n" +
+		"To: ada@sytue.eu\r\n" +
+		"Subject: Undelivered Mail Returned to Sender\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/report; report-type=delivery-status; boundary=\"dsn\"\r\n" +
+		"\r\n" +
+		"--dsn\r\n" +
+		"Content-Type: text/plain; charset=us-ascii\r\n" +
+		"\r\n" +
+		"Your message could not be delivered.\r\n" +
+		"--dsn\r\n" +
+		"Content-Type: message/delivery-status\r\n" +
+		"\r\n" +
+		"Reporting-MTA: dns; mx.example.com\r\n" +
+		"\r\n" +
+		"Final-Recipient: rfc822; bob@example.com\r\n" +
+		"Action: failed\r\n" +
+		"Status: 5.1.1\r\n"
+	if conOriginal {
+		s += "--dsn\r\n" +
+			"Content-Type: message/rfc822\r\n" +
+			"\r\n" +
+			"From: ada@sytue.eu\r\nSubject: Hola\r\n\r\nEl original.\r\n"
+	}
+	return s + "--dsn--\r\n"
+}
+
+// La parte de un aviso de entrega que leen los programas (message/delivery-status)
+// no es un fichero: los avisos de no entrega y de retraso de la propia cola salen
+// así, y llevarían todos el clip de un adjunto que no hay. El original que adjunta
+// un servidor de fuera sí lo es, y lo sigue siendo.
+//
+// VISTO EN ROJO (2026-12-07), sin esInformeDeEntrega: un aviso de entrega sin el
+// original se marca como con adjunto.
+func TestElInformeDeEntregaNoEsUnAdjunto(t *testing.T) {
+	p, err := Parse(strings.NewReader(informeDeEntrega(false)))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if p.Envelope.HasAttach {
+		t.Error("un aviso de entrega sin el original se marca como con adjunto")
+	}
+	if !strings.Contains(p.Envelope.Snippet, "could not be delivered") {
+		t.Errorf("Snippet = %q, se perdió el texto del aviso", p.Envelope.Snippet)
+	}
+	if p, err := Parse(strings.NewReader(informeDeEntrega(true))); err != nil || !p.Envelope.HasAttach {
+		t.Errorf("un aviso de entrega con el original adjunto no lleva el clip (%v)", err)
+	}
+}

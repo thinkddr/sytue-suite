@@ -47,6 +47,15 @@ func (s *Servicio) Limpiar(ctx context.Context) (int64, error) {
 // PurgarDenuncias borra, de todas las organizaciones, las denuncias resueltas o
 // descartadas hace más de RetencionDenuncias (política de mantenimiento,
 // migración 0010).
+//
+// Se salta lo que la guarda de la fuente retenida rechazaría, para que un PST01 no
+// pare el lote entero: las denuncias sobre un vídeo de alguien congelado y las que
+// quien denuncia tiene retenidas en su bóveda. Desde cast 0018 (D8) quien está en
+// la bóveda puede denunciar, y lo nuevo no está retenido: saltarse a esa persona
+// entera, como antes, dejaba sus denuncias nuevas sin purgar nunca. Por eso se
+// pregunta por la fila (cast_private_contribucion_retenida, la misma que usa la
+// guarda) y solo si esa persona tiene algún estado fuera de legacy: el CASE fija
+// el orden, y quien no tiene bóveda no paga los cerrojos de la función.
 func (s *Servicio) PurgarDenuncias(ctx context.Context) (int64, error) {
 	n, err := s.porLotes(ctx, `
 		DELETE FROM reports
@@ -54,7 +63,11 @@ func (s *Servicio) PurgarDenuncias(ctx context.Context) (int64, error) {
 		               WHERE status <> 'open' AND resolved_at < now() - $1::interval
                          AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.tenant=reports.tenant AND v.id=reports.video_id
                           AND public.sytue_private_storage_frozen('public.cast_private_storage_states'::regclass,v.tenant,v.owner_sub))
-                         AND NOT EXISTS(SELECT 1 FROM cast_private_storage_states s WHERE s.owner_sub=reports.reporter_sub AND s.mode<>'legacy')
+                         AND CASE WHEN EXISTS(SELECT 1 FROM cast_private_storage_states s
+                                               WHERE s.owner_sub=reports.reporter_sub AND s.mode<>'legacy')
+                             THEN public.cast_private_contribucion_retenida(reports.reporter_sub,
+                                      ARRAY['report','external_report'], reports.id::text) IS NULL
+                             ELSE true END
 		               ORDER BY resolved_at LIMIT 5000)`, RetencionDenuncias)
 	if err != nil {
 		return n, fmt.Errorf("social: purgar denuncias: %w", err)

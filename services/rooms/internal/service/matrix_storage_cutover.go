@@ -12,8 +12,11 @@ import (
 )
 
 func (s *Service) cutoverActor(ctx context.Context, actor, product string) error {
-	if !storage.Product(product) {
-		return domain.ErrInvalidInput
+	// El corte v1→v2 solo existe donde sigue Matrix. Una app antigua de un producto
+	// retirado que lo dejó a medias no lo termina: su fuente del servidor se suelta
+	// igual (soltar acepta frozen y private).
+	if err := productoConMatrix(ctx, product, "corte_identidad"); err != nil {
+		return err
 	}
 	if s.matrix == nil || s.pstore == nil {
 		return domain.ErrMatrixUnavailable

@@ -19,6 +19,7 @@
  * que los de las apps nativas.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
 import {
   contextoAgrupar,
@@ -65,7 +66,7 @@ function fotosDelCuerpo(cuerpo: unknown): FotoParaAgrupar[] | null {
 
 export const POST: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const base = urlDeIA();
   if (!base) return json({ error: 'ai_not_configured' }, 503);

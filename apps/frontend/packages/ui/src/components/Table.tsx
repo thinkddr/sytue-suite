@@ -70,15 +70,17 @@ export function Table<Row>({
   return (
     <div
       class={cx(
-        'border-border bg-surface overflow-x-auto rounded-lg border shadow-[var(--shadow-sm)]',
+        // Plana: un filete fino y la esquina de tarjeta, sin sombra. La tabla es un
+        // listado dentro de la hoja, no una tarjeta flotando sobre ella (ADR 0092).
+        'border-border-subtle bg-surface overflow-x-auto rounded-lg border',
         cls,
       )}
     >
       <table class="w-full border-collapse text-base">
         {caption ? <caption class="sr-only">{caption}</caption> : null}
         <thead>
-          {/* Cabecera BLANCA con rótulos en tinta y negrita, la de un listado de
-              oficina. */}
+          {/* Cabecera blanca con rótulos atenuados en seminegrita, escritos como se
+              escriben: la de un listado de oficina. */}
           <tr class="border-border bg-surface border-b">
             {selectable ? <th scope="col" class="w-10 px-3 py-2.5" /> : null}
             {columns.map((col) => {
@@ -98,7 +100,7 @@ export function Table<Row>({
                       : undefined
                   }
                   class={cx(
-                    'sytue-overline text-text px-3 py-2.5 font-bold',
+                    'sytue-overline text-text-muted px-3 py-2.5',
                     alignClass[col.align ?? 'start'],
                   )}
                 >

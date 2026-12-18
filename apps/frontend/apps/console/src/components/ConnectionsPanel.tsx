@@ -31,6 +31,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  Select,
   Switch,
   Table,
   ToastProvider,
@@ -165,9 +166,7 @@ function Inner({
         <CardBody>
           <p class="text-text-muted mb-4 text-sm">{t('conn.intro')}</p>
           <div class="border-border bg-surface-raised mb-4 rounded-lg border p-3">
-            <span class="text-text-muted text-xs font-semibold uppercase">
-              {t('conn.redirectUri')}
-            </span>
+            <span class="text-text-muted text-xs font-semibold">{t('conn.redirectUri')}</span>
             <code class="mt-1 block text-sm break-all">{redirectUri(publicUrl)}</code>
             <p class="text-text-muted mt-1 text-xs">{t('conn.redirectUriHelp')}</p>
           </div>
@@ -443,17 +442,13 @@ function EditorCredencial({
         ) : (
           <label class="flex flex-col gap-1 text-sm">
             {t('conn.field.provider')}
-            <select
-              class="border-border bg-surface rounded-md border px-3 py-2"
-              value={key}
-              onChange={(e) => setKey((e.target as HTMLSelectElement).value)}
-            >
+            <Select value={key} onChange={(e) => setKey((e.target as HTMLSelectElement).value)}>
               {disponibles.map((tp) => (
                 <option key={tp.key} value={tp.key}>
                   {tp.name ?? tp.key}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         <Pasos t={t} proveedor={key} nombre={nombre} publicUrl={publicUrl} />

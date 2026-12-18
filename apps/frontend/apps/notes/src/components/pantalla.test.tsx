@@ -531,3 +531,64 @@ test('«Reintentar» repite la búsqueda que falló, con su texto y su casilla',
   expect(buscadas[2]).toContain('q=plan');
   expect(buscadas[2]).toContain('archived=1');
 });
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): mejora de funciones. «?» abría la hoja de la suite con solo
+// ⌘K, «?» y Esc: Notepads no declaraba sus atajos (`n`, «Ir a», Alt+flechas, los del
+// diario…) ni las teclas de los estados de etiqueta, y no había dónde aprenderlos. Ahora
+// salen todos, y el «…» del cuaderno la abre también, para quien no sabe lo de «?».
+// VISTO EN ROJO (2026-12-05): sin `useAtajosDeApp` la hoja solo trae «Whole suite», y el
+// «…» del cuaderno no tiene «Keyboard shortcuts».
+test('«?» y el «…» del cuaderno abren la hoja con los atajos de Notepads', async () => {
+  montar((_method, path) =>
+    path.includes('/api/tags')
+      ? Response.json({
+          tags: [
+            {
+              id: 'tg',
+              name: 'Priority',
+              position: 0,
+              states: [{ id: 'st', name: 'High', shortcut: '1' }],
+            },
+          ],
+        })
+      : undefined,
+  );
+  await until(() => Boolean(host?.textContent?.includes('Shopping list')));
+  const hoja = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((d) =>
+      d.textContent?.includes('Keyboard shortcuts'),
+    );
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+  await until(() => Boolean(hoja()?.textContent?.includes('Whole suite')));
+  for (const texto of [
+    'New note',
+    'Go to',
+    'Move the selected note',
+    'Deselect the note',
+    'Previous day',
+    'Quick capture',
+    'Priority: High',
+  ]) {
+    expect(hoja()!.textContent).toContain(texto);
+  }
+  [...hoja()!.querySelectorAll<HTMLButtonElement>('button')]
+    .find((b) => b.textContent?.trim() === 'Close')!
+    .click();
+  await until(() => !hoja());
+
+  const mas = document.querySelector<HTMLButtonElement>(
+    '[data-notes-editor-tools] button[aria-label="More actions"]',
+  );
+  expect(mas).not.toBeNull();
+  mas!.click();
+  await until(() =>
+    [...document.querySelectorAll('[role="menuitem"]')].some(
+      (e) => e.textContent === 'Keyboard shortcuts',
+    ),
+  );
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    .find((e) => e.textContent === 'Keyboard shortcuts')!
+    .click();
+  await until(() => Boolean(hoja()?.textContent?.includes('New note')));
+});

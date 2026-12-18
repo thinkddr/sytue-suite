@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"math"
@@ -42,7 +43,7 @@ sigue explicando, como en la web, cómo firmarlo con la aplicación de tu país.
 const anchoLienzo, altoLienzo = 480.0, 148.0
 
 // modosDeFirma son las pestañas, en su orden.
-var modosDeFirma = []struct{ id, clave string }{
+var modosDeFirma = []modoDeDialogo{
 	{"mano", "pdf.dialog.firmar.modo.mano"},
 	{"imagen", "pdf.dialog.firmar.modo.imagen"},
 	{"certificado", "pdf.dialog.firmar.modo.certificado"},
@@ -78,6 +79,18 @@ type dialogoFirmar struct {
 	lanzada, errorOficial, subiendo bool
 	// sistema es la firma con el certificado del sistema (firmasistema.go).
 	sistema firmaSistema
+	// recordar es la casilla «Recordar mi firma»; guardada, que la cuenta ya tenía una al
+	// abrir el diálogo (desmarcar la casilla y firmar la olvida).
+	recordar, guardada bool
+}
+
+// RubricaGuardada es la rúbrica de la cuenta de Sytue ID (`*api.Account`), la misma que
+// usa la web (`/api/pdf-rubrica`). Antes el nativo no la leía: quien la había guardado
+// firmando en la web tenía que dibujarla otra vez, y lo dibujado aquí no se recordaba.
+type RubricaGuardada interface {
+	Rubrica(ctx context.Context) (api.Trazos, error)
+	GuardarRubrica(ctx context.Context, trazos api.Trazos) error
+	OlvidarRubrica(ctx context.Context) error
 }
 
 func nuevoDialogoFirmar(a *dialogoAbierto) *dialogoFirmar {
@@ -89,6 +102,9 @@ func nuevoDialogoFirmar(a *dialogoAbierto) *dialogoFirmar {
 	d.pagina = ui.NuevaEntrada("").ConPropia(ui.CampoPropio{MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border"})
 	d.pagina.Radio, d.pagina.Ancho = tema.RadioMD, tema.Espacio(16)
 	d.pagina.PonerTexto("1")
+	if r := a.p.Rubrica; r != nil {
+		d.leerRubrica(r)
+	}
 	// Otra página puede tener otro tamaño: la miniatura y su recuadro la siguen, como en
 	// la web. Solo se rehace si cambia lo pintado, no a cada tecla.
 	d.pagina.AlCambiar(func(string) {
@@ -99,6 +115,55 @@ func nuevoDialogoFirmar(a *dialogoAbierto) *dialogoFirmar {
 		}
 	})
 	return d
+}
+
+// leerRubrica trae la guardada, como `rubrica.leer` de la web: si la hay, la casilla
+// sale marcada y la rúbrica se pone en el lienzo, salvo que ya se haya empezado a
+// dibujar, que no se pisa. Si no se puede leer, se firma igual: es una comodidad.
+func (d *dialogoFirmar) leerRubrica(r RubricaGuardada) {
+	ctx := d.a.p.ctx
+	go func() {
+		ctx, parar := context.WithTimeout(ctx, plazo)
+		defer parar()
+		trazos, err := r.Rubrica(ctx)
+		if err != nil || len(trazos) == 0 {
+			return
+		}
+		fyne.Do(func() {
+			if d.a.p.dialogo != d.a {
+				return // el diálogo ya se cerró
+			}
+			d.guardada, d.recordar = true, true
+			if len(d.lienzo.trazos) == 0 && !d.lienzo.dibujando {
+				d.lienzo.trazos = trazos
+				d.lienzo.Refresh()
+			}
+			d.a.rehacer()
+		})
+	}()
+}
+
+// recordarRubrica guarda la dibujada con la casilla marcada, u olvida la guardada si
+// se desmarcó; sin la casilla nunca se guarda. Como en la web, de mejor esfuerzo y sin
+// esperar: recordarla no puede retrasar ni impedir que se firme este documento. Solo a
+// mano, que es lo único con trazos.
+func (d *dialogoFirmar) recordarRubrica() {
+	r := d.a.p.Rubrica
+	if r == nil || d.modo != "mano" || (!d.recordar && !d.guardada) {
+		return
+	}
+	// La copia se hace aquí, en el hilo de la interfaz: el lienzo es suyo.
+	trazos, guardar := api.RedondearRubrica(d.lienzo.trazos), d.recordar
+	ctx := d.a.p.ctx
+	go func() {
+		ctx, parar := context.WithTimeout(ctx, plazo)
+		defer parar()
+		if guardar {
+			_ = r.GuardarRubrica(ctx, trazos)
+			return
+		}
+		_ = r.OlvidarRubrica(ctx)
+	}()
 }
 
 // listo es si hay algo que firmar: la oficial nunca, porque se firma fuera.
@@ -154,24 +219,9 @@ func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
 }
 
-// pestanas es la tira `flex gap-1 border-b pb-2` de los cuatro modos. Si no caben
-// (medido a 360: en 288), encogen como en CSS y su rótulo se parte en dos renglones.
+// pestanas es la tira de los cuatro modos.
 func (d *dialogoFirmar) pestanas(ancho float32) fyne.CanvasObject {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	botones := make([]*Accion, len(modosDeFirma))
-	for i, m := range modosDeFirma {
-		id := m.id
-		b := NuevaAccion(d.a.t(m.clave), func() { d.modo = id; d.a.rehacer() })
-		b.PX, b.PY = tema.Espacio(2.5), tema.Espacio(1)
-		if m.id == d.modo {
-			b.Fondo, b.Tinta, b.FondoEncima = "selected", "primary-text", ""
-		} else {
-			b.Tinta, b.TintaEncima = "text-muted", "text"
-		}
-		botones[i] = b
-	}
-	return container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, repartirFila(botones, -1, ancho, tema.Espacio(1))))
+	return d.a.pestanasDeModo(modosDeFirma, d.modo, func(id string) { d.modo = id }, ancho)
 }
 
 func (d *dialogoFirmar) aMano(ancho float32) fyne.CanvasObject {
@@ -184,9 +234,28 @@ func (d *dialogoFirmar) aMano(ancho float32) fyne.CanvasObject {
 	limpiar.Peso, limpiar.PX, limpiar.PY, limpiar.Subrayado = ui.Normal, 0, 0, true
 	limpiar.Tinta, limpiar.TintaEncima, limpiar.FondoEncima, limpiar.Radio = "text-muted", "text", "", tema.RadioSM
 	d.lienzo.ancho = ancho
-	return container.New(ui.Columna{Hueco: tema.Espacio(2)},
+	partes := []fyne.CanvasObject{
 		ui.NuevoParrafo(d.a.t("pdf.dialog.firmar.dibuja"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
-		d.lienzo, container.New(alPrincipio{}, limpiar))
+		d.lienzo, container.New(alPrincipio{}, limpiar),
+	}
+	if d.a.p.Rubrica != nil {
+		partes = append(partes, d.casillaRecordar(ancho))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
+}
+
+// casillaRecordar es «Recordar mi firma» con su ayuda debajo (`ml-5 text-2xs`), que
+// cambia si la cuenta ya tiene una guardada.
+func (d *dialogoFirmar) casillaRecordar(ancho float32) fyne.CanvasObject {
+	a := d.a
+	ayuda := "pdf.dialog.firmar.recordar.help"
+	if d.guardada {
+		ayuda = "pdf.dialog.firmar.recordar.guardada"
+	}
+	sangria := tema.Espacio(5)
+	return container.New(ui.Columna{Hueco: tema.Espacio(0.5)},
+		container.New(alPrincipio{}, casillaDeFirma(a.t("pdf.dialog.firmar.recordar"), d.recordar, func(v bool) { d.recordar = v })),
+		container.New(ui.Margen{Izq: sangria}, notaDialogo(a.t(ayuda), ancho-sangria)))
 }
 
 // campoFichero es el `<input type="file" class="text-xs">`, que con el preflight de
@@ -698,6 +767,7 @@ func (d *dialogoFirmar) cambio() api.PDFCambio {
 
 func (d *dialogoFirmar) firmar() {
 	if d.listo() {
+		d.recordarRubrica()
 		d.a.aplicar(d.cambio())
 	}
 }

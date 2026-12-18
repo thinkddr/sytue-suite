@@ -32,6 +32,7 @@ import { usePrivateMailApi } from '../client/privateMailApi.js';
 import type { Locale } from '@sytue/i18n';
 import { useT, type MailMessageKey, type T } from '../i18n/index.js';
 import { Glyph } from './glyphs.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -84,9 +85,12 @@ export function FoldersModal({
     return false;
   }
 
-  /** Avería (red, servicio caído): no hay motivo que explicar, solo el fallo. */
-  function fallo(title: string): void {
-    toast.notify({ tone: 'danger', title });
+  /**
+   * Avería (red, servicio caído): no hay motivo que explicar, solo el fallo. Con la
+   * bóveda, una fusión en curso no deja escribir y se dice como la puerta.
+   */
+  function fallo(title: string, error?: unknown): void {
+    toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title }));
   }
 
   const trimmed = newName.trim();
@@ -99,8 +103,8 @@ export function FoldersModal({
     try {
       const res = await createMailbox(trimmed);
       if (reportar(res, t('folderNew.created', { name: trimmed }))) setNewName('');
-    } catch {
-      toast.notify({ tone: 'danger', title: t('folderNew.failed') });
+    } catch (error) {
+      fallo(t('folderNew.failed'), error);
     } finally {
       setSaving(false);
     }
@@ -212,7 +216,7 @@ function FolderRow({
   t: T;
   folder: Mailbox;
   onReport: (res: FolderResult, okTitle: string) => boolean;
-  onFail: (title: string) => void;
+  onFail: (title: string, error?: unknown) => void;
 }): JSX.Element {
   const { renameMailbox, deleteMailbox } = usePrivateMailApi();
   const [name, setName] = useState(folder.name);
@@ -238,9 +242,9 @@ function FolderRow({
       if (!onReport(await renameMailbox(folder.id, nuevo), t('folders.renamed'))) {
         setName(folder.name);
       }
-    } catch {
+    } catch (error) {
       setName(folder.name);
-      onFail(t('folders.renameFailed'));
+      onFail(t('folders.renameFailed'), error);
     } finally {
       setBusy(false);
     }
@@ -251,8 +255,8 @@ function FolderRow({
     setBusy(true);
     try {
       onReport(await deleteMailbox(folder.id), t('folders.deleted'));
-    } catch {
-      onFail(t('folders.deleteFailed'));
+    } catch (error) {
+      onFail(t('folders.deleteFailed'), error);
     } finally {
       setBusy(false);
       setConfirming(false);

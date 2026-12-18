@@ -46,10 +46,12 @@ const (
 var ErrDeviceDocument = errors.New("pdf: the document is not open on this device")
 
 // DeviceFailure es el error que el estudio sabe enseñar: el código estable del motor
-// (`pdf_password_required`, `pdf_invalidates_signatures`…) y su mensaje.
+// (`pdf_password_required`, `pdf_invalidates_signatures`…), su mensaje y los datos
+// con que la pantalla señala la causa (el campo que el formulario no admite).
 type DeviceFailure struct {
-	Code    string `json:"codigo"`
-	Message string `json:"mensaje"`
+	Code    string            `json:"codigo"`
+	Message string            `json:"mensaje"`
+	Params  map[string]string `json:"params,omitempty"`
 }
 
 // DescribeDeviceError da el código de un error de lectura o de operación.
@@ -57,11 +59,13 @@ func DescribeDeviceError(err error) DeviceFailure {
 	switch {
 	case errors.Is(err, ErrDeviceDocument):
 		return DeviceFailure{Code: "pdf_not_open", Message: err.Error()}
-	case errors.Is(err, ErrPDFClaveIncorrecta), errors.Is(err, ErrPDFCifrado), errors.Is(err, ErrPDFNoEsPDF), errors.Is(err, ErrPDFNoSoportado):
-		return DeviceFailure(DescribeReadError(err, "PDF"))
+	case errors.Is(err, ErrPDFClaveIncorrecta), errors.Is(err, ErrPDFCertificadoNecesario), errors.Is(err, ErrPDFCifrado),
+		errors.Is(err, ErrPDFNoEsPDF), errors.Is(err, ErrPDFNoSoportado):
+		read := DescribeReadError(err, "PDF")
+		return DeviceFailure{Code: read.Code, Message: read.Message}
 	}
 	failure := DescribeOperationError(err)
-	return DeviceFailure{Code: failure.Code, Message: failure.Message}
+	return DeviceFailure{Code: failure.Code, Message: failure.Message, Params: failure.Params}
 }
 
 // DeviceEdit es el resultado de una operación que cambia el documento (o que lee su
@@ -78,6 +82,13 @@ type DeviceEdit struct {
 	UnchangedXMP bool
 	// Replacements es cuántas coincidencias se sustituyeron al buscar y reemplazar.
 	Replacements *int
+	// SubstitutedLetters son las letras del texto editado que la fuente del
+	// documento no tenía y salieron con la de sustitución (el
+	// `X-Sytue-Letras-Sustituidas` del servicio).
+	SubstitutedLetters int
+	// RemovedImages son las imágenes que una censura quitó enteras tras la
+	// confirmación (el `X-Sytue-Imagenes-Quitadas` del servicio).
+	RemovedImages int
 }
 
 type deviceDocument struct {
@@ -263,9 +274,10 @@ func (s *DeviceSession) Pages(ids []string, fields map[string]string) (DeviceEdi
 	return DeviceEdit{Data: out, ContentType: "application/pdf", Archival: ArchivalChange(docs[0], out)}, nil
 }
 
-// Protect aplica `ApplyProtectionOperation`: `proteger` (AES-256, revisión 6),
-// `desproteger`, `metadatos`, `sanear` y `redactar`. Las contraseñas y las zonas
-// llegan del host y no salen de aquí.
+// Protect aplica `ApplyProtectionOperation`: `proteger` (AES-256, revisión 6, con
+// contraseña o para los certificados de sus destinatarios), `desproteger`,
+// `metadatos`, `sanear` y `redactar`. Las contraseñas y las zonas llegan del host y
+// no salen de aquí.
 func (s *DeviceSession) Protect(id string, fields map[string]string) (DeviceEdit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -273,7 +285,8 @@ func (s *DeviceSession) Protect(id string, fields map[string]string) (DeviceEdit
 	if err != nil {
 		return DeviceEdit{}, err
 	}
-	result, err := ApplyProtectionOperation(doc, onlyFields(fields, "op", "usuario", "dueno", "permisos", "metadatos", "areas"))
+	result, err := ApplyProtectionOperation(doc, onlyFields(fields, "op", "usuario", "dueno", "permisos", "certificados",
+		"metadatos", "areas", "imagenes_ilegibles"))
 	if err != nil {
 		clear(result.Data)
 		return DeviceEdit{}, err
@@ -281,6 +294,7 @@ func (s *DeviceSession) Protect(id string, fields map[string]string) (DeviceEdit
 	return DeviceEdit{
 		Data: result.Data, ContentType: "application/pdf",
 		Archival: ArchivalChange(doc, result.Data), UnchangedXMP: result.UnchangedXMP,
+		RemovedImages: len(result.Redaction.ImagenesQuitadas),
 	}, nil
 }
 
@@ -302,7 +316,10 @@ func (s *DeviceSession) Edit(id string, fields map[string]string, image []byte) 
 		clear(result.Data)
 		return DeviceEdit{}, err
 	}
-	edit := DeviceEdit{Data: result.Data, ContentType: result.ContentType, Replacements: result.Replacements}
+	edit := DeviceEdit{
+		Data: result.Data, ContentType: result.ContentType, Replacements: result.Replacements,
+		SubstitutedLetters: result.SubstitutedLetters,
+	}
 	if result.ContentType == "application/pdf" {
 		edit.Archival = ArchivalChange(doc, result.Data)
 	}
@@ -343,7 +360,9 @@ func (s *DeviceSession) Text(ctx context.Context, id string) ([]byte, error) {
 
 // Verify es el informe de cada firma (`/pdf/verify`) SIN anclas de confianza: el
 // dispositivo no tiene en quién confiar, y el panel lo dice (`anclas: false`).
-// Integridad, cambios posteriores y sellos sí se comprueban.
+// Integridad, cambios posteriores y sellos sí se comprueban. Tampoco consulta la
+// lista de la UE ni las raíces del sistema (ADR 0094): en el navegador no hay
+// dónde guardar ni de dónde bajar la lista sin salir a un tercero.
 func (s *DeviceSession) Verify(id string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -354,22 +373,17 @@ func (s *DeviceSession) Verify(id string) ([]byte, error) {
 	return json.Marshal(map[string]any{"firmas": doc.VerificarFirmas(OpcionesVerificacion{}), "anclas": false})
 }
 
-// Attachment saca un fichero incrustado por su nombre (`/pdf/attachment`).
-func (s *DeviceSession) Attachment(id, name string) ([]byte, error) {
+// Attachment saca un fichero incrustado (`/pdf/attachment`) por sus campos
+// `nombre` y `cual`: ver ExtractAttachment.
+func (s *DeviceSession) Attachment(id string, fields map[string]string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc, err := s.lookup(id)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(name) == "" {
-		return nil, inputError("Say which attachment to extract.")
-	}
-	out, err := doc.ExtraerAdjunto(name)
-	if err != nil {
-		return nil, &OperationFailure{Status: 404, Code: "not_found", Message: "This document has no such attachment."}
-	}
-	return out, nil
+	out, _, err := ExtractAttachment(doc, fields)
+	return out, err
 }
 
 // Tool aplica `ApplyToolOperation` (`comprimir`, `recortar`, `archivo`,

@@ -508,6 +508,17 @@ test('errorMessageFrom: prefiere message del backend; cae al código; genérico'
   expect(errorMessageFrom('basura')).toBe('The operation could not be completed.');
 });
 
+// VISTO EN ROJO (2026-12-14): sin el caso de la sesión, el sobre del BFF sin sesión
+// enseñaba su `message` («Sign in again.», en inglés y sin decir qué hacer).
+test('errorMessageFrom: la sesión caída se dice con el texto de volver a entrar', () => {
+  const sinSesion = { error: { code: 'unauthenticated', message: 'Sign in again.' } };
+  expect(errorMessageFrom(sinSesion, '401')).toBe(dataQueryErrorMessage('unauthenticated'));
+  expect(errorMessageFrom({ error: 'unauthenticated' }, '401')).toBe(
+    dataQueryErrorMessage('unauthenticated'),
+  );
+  expect(queryErrorAdvice(sinSesion, 401, 'gateway').fix).toBe('session');
+});
+
 test('queryErrorAdvice: el fallo se traduce a una acción, y la acción depende del origen', () => {
   // upstream_error no dice qué pasó (el backend no filtra la respuesta ajena):
   // se nombran las causas reales y se lleva al usuario a la credencial.

@@ -6,10 +6,10 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
-	"strings"
 	"testing"
 	"time"
 
@@ -245,8 +245,8 @@ func TestLaMigracionDelTechoNoRompeLosEnlacesQueYaExistian(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := strings.Index(string(sql), "DO $$")
-	j := strings.Index(string(sql), "END $$;")
+	i := bytes.Index(sql, []byte("DO $$"))
+	j := bytes.Index(sql, []byte("END $$;"))
 	if i < 0 || j < i {
 		t.Fatal("la migración 0024 ya no tiene el bloque que adapta los enlaces existentes")
 	}

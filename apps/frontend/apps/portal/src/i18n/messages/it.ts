@@ -99,6 +99,7 @@ export const it: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notifiche di {app} per tipo',
   'inbox.prefsKindCritical': 'Sempre attive: richiedono un tuo intervento',
   'inbox.prefsKind.messages': 'Nuove email',
+  'inbox.prefsKind.heldMail': 'Posta in attesa dello spostamento nella cassaforte',
   'inbox.prefsKind.directMessages': 'Messaggi diretti',
   'inbox.prefsKind.mentions': 'Menzioni',
   'inbox.prefsKind.invitations': 'Inviti',
@@ -252,6 +253,9 @@ export const it: AppCatalog<typeof en> = {
     'Crea una password per app solo per questo programma, la copia e te la mostra una sola volta.',
   'devices.oneClick.failTitle': 'Non è stato possibile creare la password per app',
   'devices.oneClick.failBody': 'Riprova tra un momento. Puoi anche crearne una in Il mio account.',
+  'devices.reauth.body':
+    'Così si crea una nuova password per app, ed è possibile solo nei cinque minuti successivi all’accesso. Accedi di nuovo e riprova.',
+  'devices.reauth.action': 'Accedi di nuovo',
   'devices.oneClick.onceTitle': 'Copiata. Viene mostrata solo questa volta',
   'devices.oneClick.onceBody':
     'Incollala dove il programma chiede la password. Se la perdi, revocala in Il mio account e creane un’altra.',
@@ -770,7 +774,7 @@ export const it: AppCatalog<typeof en> = {
     'Un codice o una chiave di sicurezza oltre alla password tiene fuori gli altri.',
   'firstSteps.recovery.title': 'Aggiungi un modo per recuperare l’account',
   'firstSteps.recovery.body':
-    'Un’altra email o un numero di cellulare per rientrare se dimentichi la password.',
+    'Una passkey o un’email fuori da Sytue, per rientrare se dimentichi la password.',
   'firstSteps.photo.title': 'Aggiungi una foto del profilo',
   'firstSteps.photo.body':
     'Così i colleghi ti riconoscono nelle email, nelle chat e nelle riunioni.',
@@ -797,6 +801,8 @@ export const it: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} non ha risposto, quindi potrebbero mancare dei risultati. Riprova tra un momento.',
   'search.partialJoin': ' e ',
+  'recent.onDevice':
+    'L’attività di {sources} è cifrata sui tuoi dispositivi e non compare qui: la trovi nella sua app.',
   'search.showing': 'Vengono mostrati {count} di {total} risultati.',
   'search.loadMore': 'Carica altri risultati',
   'search.loadMoreFailed': 'Impossibile caricare altri risultati. Riprova.',

@@ -79,11 +79,23 @@ export const sl: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Rok podaljšan',
   'privacidad.evento.erasureStarted': 'Izbris začet',
   'privacidad.evento.erasureCompleted': 'Izbris končan',
+  'privacidad.copia.titulo': 'Kopija podatkov',
+  'privacidad.copia.explica':
+    'Kopijo ustvari oseba sama v razdelku »Vaši podatki«, s svojo prijavo: tako vključuje tudi vsebino s šifriranjem od konca do konca, ki se odpre le na njenih napravah, in nihče v organizaciji je ne vidi. Prejme e-poštno sporočilo s povezavo, zgodovina pa zabeleži, kdaj kopijo ustvari.',
+  'privacidad.copia.pedir': 'Zaprosite za kopijo',
+  'privacidad.copia.pedida': 'E-pošta poslana: oseba lahko zdaj ustvari kopijo.',
+  'privacidad.copia.sinCuenta':
+    'Ta oseba v vaši organizaciji nima računa: kopijo pripravite ročno in v rešitev zapišite, kaj ji je bilo izročeno.',
+  'privacidad.evento.copyRequested': 'Zaprošeno za ustvarjanje kopije',
+  'privacidad.evento.copyExported': 'Oseba je ustvarila kopijo',
   'privacidad.supresion.titulo': 'Izbriši račun',
   'privacidad.supresion.explica':
     'Račun se takoj in nepreklicno zapre, njegovi načini prijave pa se izbrišejo. V nekaj minutah se profil anonimizira in izbriše se, kar o osebi hranijo druge storitve. Kar je oseba ustvarila za organizacijo (poštni predal, datoteke, dogodki), ostane organizaciji.',
   'privacidad.supresion.confirmar': 'Za potrditev vnesite {correo}',
   'privacidad.supresion.iniciada': 'Izbris se je začel. Končan bo v nekaj minutah.',
+  'privacidad.supresion.roomsPendiente': 'Izbris se je začel. Rooms ga še ni potrdil.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Seje osebe v Roomsu ostanejo odprte, dokler Rooms ni spet na voljo; takrat se zaprejo in izbris se konča. Ko je treba dostop takoj prekiniti, račun pred izbrisom začasno onemogočite.',
   'privacidad.supresion.enCurso': 'Izbris poteka.',
   'privacidad.supresion.hecha': 'Račun je izbrisan.',
   'privacidad.supresion.sinCuenta': 'Oseba nima računa v organizaciji: tukaj ni računa za izbris.',

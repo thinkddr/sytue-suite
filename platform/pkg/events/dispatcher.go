@@ -197,9 +197,13 @@ func (d *Dispatcher) drainBatch(ctx context.Context) (int, error) {
 		        ORDER BY created_at
 		        FOR UPDATE SKIP LOCKED
 		        LIMIT $2)
-	 RETURNING id, channel, type, tenant, payload, created_at`
+	 RETURNING id, channel, type, tenant, payload, created_at, attempts`
 
-	var batch []Event
+	type reclamado struct {
+		ev       Event
+		attempts int
+	}
+	var batch []reclamado
 	err := d.pool.InTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, claimSQL,
 			d.cfg.MaxAttempts, d.cfg.BatchSize, d.cfg.LeaseDuration.Seconds(), append([]string{}, d.cfg.Types...))
@@ -208,13 +212,13 @@ func (d *Dispatcher) drainBatch(ctx context.Context) (int, error) {
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var ev Event
+			var r reclamado
 			var channel string
-			if err := rows.Scan(&ev.ID, &channel, &ev.Type, &ev.Tenant, &ev.Payload, &ev.CreatedAt); err != nil {
+			if err := rows.Scan(&r.ev.ID, &channel, &r.ev.Type, &r.ev.Tenant, &r.ev.Payload, &r.ev.CreatedAt, &r.attempts); err != nil {
 				return err
 			}
-			ev.Channel = Channel(channel)
-			batch = append(batch, ev)
+			r.ev.Channel = Channel(channel)
+			batch = append(batch, r)
 		}
 		return rows.Err()
 	})
@@ -223,9 +227,9 @@ func (d *Dispatcher) drainBatch(ctx context.Context) (int, error) {
 	}
 
 	var processed int
-	for _, ev := range batch {
-		hErr := d.handler(ctx, ev)
-		if sErr := d.settle(ctx, ev, hErr); sErr != nil {
+	for _, r := range batch {
+		hErr := d.handler(ctx, r.ev)
+		if sErr := d.settle(ctx, r.ev, r.attempts, hErr); sErr != nil {
 			return processed, sErr
 		}
 		if hErr == nil {
@@ -236,12 +240,13 @@ func (d *Dispatcher) drainBatch(ctx context.Context) (int, error) {
 }
 
 // settle cierra un evento ya procesado: lo marca como hecho, o libera su lease
-// dejando el error para que el siguiente ciclo lo reintente (hasta MaxAttempts).
-func (d *Dispatcher) settle(ctx context.Context, ev Event, hErr error) error {
+// dejando el error para que un ciclo posterior lo reintente (hasta MaxAttempts),
+// pasada la espera de esperaTrasFallo.
+func (d *Dispatcher) settle(ctx context.Context, ev Event, attempts int, hErr error) error {
 	if hErr != nil {
 		_, err := d.pool.Exec(ctx,
-			`UPDATE events_outbox SET last_error = $2, locked_until = NULL WHERE id = $1`,
-			ev.ID, hErr.Error())
+			`UPDATE events_outbox SET last_error = $2, locked_until = now() + make_interval(secs => $3) WHERE id = $1`,
+			ev.ID, hErr.Error(), esperaTrasFallo(attempts).Seconds())
 		return err
 	}
 	_, err := d.pool.Exec(ctx,
@@ -249,4 +254,28 @@ func (d *Dispatcher) settle(ctx context.Context, ev Event, hErr error) error {
 		    SET processed_at = now(), last_error = NULL, locked_until = NULL
 		  WHERE id = $1`, ev.ID)
 	return err
+}
+
+// esperaMaximaTrasFallo es el tope de esperaTrasFallo: con MaxAttempts negativo
+// (entrega obligatoria), tras una caída larga del destino la entrega llega como
+// mucho cinco minutos después de que vuelva.
+const esperaMaximaTrasFallo = 5 * time.Minute
+
+// esperaTrasFallo es cuánto queda apartado un evento tras su intento número
+// `attempts` fallido: un segundo tras el primero, y el doble en cada uno de los
+// siguientes, hasta esperaMaximaTrasFallo.
+//
+// Antes el lease se soltaba sin más y el evento volvía al ciclo siguiente. El
+// reclamo va por created_at con LIMIT BatchSize, así que BatchSize eventos que
+// fallan siempre ocupaban la cabeza de la cola para siempre y los nuevos no se
+// entregaban: en Sytue ID, las activaciones de Matrix de cuentas reactivadas, que
+// se quedaban sin Rooms ni el correo que aún va por Matrix. Apartados, el reclamo
+// pasa a los siguientes. Y un destino caído deja de recibir un intento por
+// segundo de cada evento pendiente.
+func esperaTrasFallo(attempts int) time.Duration {
+	espera := time.Second
+	for i := 1; i < attempts && espera < esperaMaximaTrasFallo; i++ {
+		espera *= 2
+	}
+	return min(espera, esperaMaximaTrasFallo)
 }

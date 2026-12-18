@@ -11,6 +11,7 @@
  * nada se guarda — el índice se calcula y se devuelve.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, driveClientFor, docsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -19,7 +20,7 @@ const MAX_BYTES = 64 * 1024 * 1024;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let path = '';
   try {
@@ -31,7 +32,7 @@ export const POST: APIRoute = async (ctx) => {
   if (!path) return json({ error: 'missing_path' }, 400);
 
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   let original: Blob;
   try {

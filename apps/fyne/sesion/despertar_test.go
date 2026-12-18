@@ -77,6 +77,14 @@ func nuevoBancoDespertar(t *testing.T, instalados int) *bancoDespertar {
 	}))
 	t.Cleanup(hub.Close)
 	b.s = suiteConSesion(t, widgetApp{app}, "ana")
+	// La vuelta del despertar en curso puede seguir escribiendo en la casa temporal de
+	// aparte cuando acaba la prueba: esta limpieza va después de aparte, así que corre
+	// antes y espera a que acabe. Lo que lanza Arrancar lo espera arrancarEnPrueba.
+	t.Cleanup(func() {
+		ctx, parar := context.WithTimeout(context.Background(), 5*time.Second)
+		defer parar()
+		b.s.esperarDespertar(ctx)
+	})
 	b.escena = b.s.ProbarSinEscena()
 	b.escena.ProbarAvisos(tokenAvisos)
 	b.escena.Conectar()
@@ -133,7 +141,7 @@ const (
 // lo hubiera encendido.
 func TestElDespertarSoloSeRegistraConElInterruptor(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	if got := b.aparatos(); len(got) != 0 || b.escena.PedidosDeToken() != 0 {
 		t.Fatalf("apagado por defecto: %v y %d tokens pedidos", got, b.escena.PedidosDeToken())
@@ -163,7 +171,7 @@ func TestElDespertarSoloSeRegistraConElInterruptor(t *testing.T) {
 func TestQuitarElUltimoWidgetOlvidaElAparato(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
 	encenderPara(t, "ana")
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	t.Cleanup(widgets.SimularInstalados(0))
 	b.s.sincronizarDespertar() // lo que hace volver a primer plano
@@ -245,7 +253,7 @@ func TestApagarSinRedReintentaElOlvido(t *testing.T) {
 	if err := b.s.PonerDespertar(true); err != nil {
 		t.Fatal(err)
 	}
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	b.sinRed.Store(true)
 	if err := b.s.PonerDespertar(false); err != nil {
@@ -283,7 +291,7 @@ func TestUnaVueltaNoRegistraTrasElOlvido(t *testing.T) {
 	if err := b.s.PonerDespertar(true); err != nil {
 		t.Fatal(err)
 	}
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	b.s.olvidarDespertares(t.Context(), false)
 	b.s.sincronizarDespertar()
@@ -344,7 +352,7 @@ func TestLosBundlesDelDespertarSonLosDeLasApps(t *testing.T) {
 // el teléfono bloqueado no lee nada. Visto en rojo con avisoSilencioso sin refrescar.
 func TestElAvisoSilenciosoRefrescaElWidget(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	nuevos, ok := b.escena.AvisoSilencioso(t.Context())
 	if !nuevos || !ok || b.lecturas.Load() != 1 || publicado(t, "eu.sytue.docus") != 4 {
@@ -363,7 +371,7 @@ func TestSinElModoDeFondoNoHayDespertar(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
 	b.escena.ProbarAvisos("")
 	encenderPara(t, "ana")
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	if b.s.DespertarDisponible() || len(b.aparatos()) != 0 {
 		t.Fatalf("sin el modo de fondo: disponible %v, %q", b.s.DespertarDisponible(), b.aparatos())
@@ -387,7 +395,7 @@ func TestSinElModoDeFondoNoHayDespertar(t *testing.T) {
 func TestElInterruptorEsDeQuienLoEncendio(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
 	encenderPara(t, "berta")
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	if got := b.aparatos(); len(got) != 0 || b.s.DespertarEncendido() {
 		t.Fatalf("con el interruptor de otra persona: %q, encendido %v", got, b.s.DespertarEncendido())
@@ -423,7 +431,7 @@ func (o orgsAlHub) CambiarOrganizacion(_ context.Context, id string) error {
 // nueva y la fila de la de antes seguía despertando el iPhone tras salir.
 func TestCambiarDeOrganizacionOlvidaLosAparatos(t *testing.T) {
 	b := nuevoBancoDespertar(t, 1)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	if err := b.s.PonerDespertar(true); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +480,7 @@ func TestElOlvidoCortaElRegistroEnCamino(t *testing.T) {
 	plazoTurnoOlvido = 100 * time.Millisecond
 	t.Cleanup(func() { plazoTurnoOlvido = antes })
 	b := nuevoBancoDespertar(t, 1)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.esperar(t)
 	b.registroLento.Store(true)
 	if err := b.s.PonerDespertar(true); err != nil {

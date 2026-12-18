@@ -44,6 +44,37 @@ import (
 // un café con la pantalla desbloqueada.
 const frescuraStepUp = 5 * time.Minute
 
+// identificadoHacePoco dice si una identificación hecha en authTime vale todavía
+// para una acción sensible: hace menos de frescuraStepUp. Un instante cero no
+// vale: es el de un token que no lo trae (los de una impersonación, a propósito).
+//
+// Es solo la FRESCURA. Qué segundo factor hace falta además lo decide cada acción
+// (requireStepUp, identificacionReciente); cambiar con qué se entra —dar de alta o
+// quitar una passkey, activar el TOTP, sacar códigos de recuperación— se queda en
+// esto, para que una cuenta sin segundo factor pueda añadir el primero.
+func identificadoHacePoco(authTime, ahora time.Time) bool {
+	return !authTime.IsZero() && ahora.Sub(authTime) <= frescuraStepUp
+}
+
+// plazoParaAcabarElAlta es lo que puede durar, una vez empezada con una
+// identificación reciente, el alta de una forma de entrar: la ceremonia de una
+// passkey (una llave nueva a la que hay que ponerle PIN, un llavero sincronizado
+// lento) o escanear el QR del TOTP, que a veces pide instalar antes la app.
+const plazoParaAcabarElAlta = 10 * time.Minute
+
+// identificadoParaAcabarElAlta es la regla del SEGUNDO paso de un alta (finish de
+// una passkey, confirm del TOTP): la identificación vale frescuraStepUp más
+// plazoParaAcabarElAlta.
+//
+// Con la ventana del primer paso, quien empezaba al minuto cuatro tenía uno para
+// acabar, y el rechazo llegaba DESPUÉS de que el autenticador creara la passkey (o
+// la app guardara el TOTP): una credencial fantasma que no abre nada. El margen no
+// se lo da a una sesión vieja: el primer paso sí pide identificadoHacePoco, y lo
+// que entrega —el reto, el secreto— solo lo tiene quien lo pidió.
+func identificadoParaAcabarElAlta(authTime, ahora time.Time) bool {
+	return !authTime.IsZero() && ahora.Sub(authTime) <= frescuraStepUp+plazoParaAcabarElAlta
+}
+
 // errStepUp es la respuesta cuando falta reautenticación. Código estable para
 // que el cliente lo distinga de un 403 de permisos: son cosas distintas —una se
 // arregla identificándose otra vez, la otra pidiéndole el permiso a alguien—.
@@ -120,7 +151,7 @@ func (s *Server) requireStepUp(next http.Handler) http.Handler {
 			httpx.Fail(w, r, httpx.ErrUnauthorized)
 			return
 		}
-		fresca := !c.AuthTime.IsZero() && time.Since(c.AuthTime) <= frescuraStepUp
+		fresca := identificadoHacePoco(c.AuthTime, time.Now())
 		if hasMFA(c.AMR) && fresca {
 			next.ServeHTTP(w, r)
 			return

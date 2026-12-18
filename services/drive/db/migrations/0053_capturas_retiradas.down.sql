@@ -1,0 +1,11 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Vuelve a la 0052: sin retiradas, toda captura retiene sus objetos.
+--
+-- NO SE NIEGA, porque deshacerla no pierde nada. Una retirada solo dice que una
+-- captura soltada deja de retener: sin la tabla, esas capturas vuelven a retener
+-- lo que aún no se ha borrado (más espacio, no menos datos); lo ya borrado lo era
+-- porque nadie lo usaba, y la captura muerta no la lee nadie. Las claves que la
+-- retirada o las purgas encolaron siguen en la cola, y el barrido de la 0052 las
+-- saca sin borrarlas en cuanto vea que una captura las usa. Si se vuelve a subir, la retirada apunta
+-- otra vez las mismas capturas (su plazo ya pasó) y las vuelve a encolar.
+DROP TABLE IF EXISTS drive_capturas_retiradas;

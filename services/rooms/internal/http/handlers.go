@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/rooms/internal/config"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 	"git.sytue.eu/sytue/one/services/rooms/internal/service"
@@ -45,8 +46,8 @@ type chatService interface {
 	MatrixRecoveryWrappers(context.Context, string, service.MatrixRecoveryAccount) (service.MatrixRecoveryWrappers, error)
 	PutMatrixRecoveryWrapper(context.Context, string, service.MatrixRecoveryAccount, recoverywrap.Wrapper) (string, error)
 	PutMatrixRecoveryWrapperRetiringOlder(context.Context, string, service.MatrixRecoveryAccount, recoverywrap.Wrapper) (string, error)
-	MatrixAccountAccess(context.Context, string, string, int64) error
-	MatrixTenantAccess(context.Context, string, string, string, int64) error
+	MatrixAccountAccess(context.Context, string, string, int64, store.OrigenOrden) error
+	MatrixTenantAccess(context.Context, string, string, string, int64, store.OrigenOrden) error
 	EditMatrixMessage(context.Context, uuid.UUID, string, string, domain.MatrixEventRef) (domain.Message, error)
 	ListTeams(ctx context.Context, sub string) ([]domain.Team, error)
 	EnsureDefaultTeams(ctx context.Context, sub, subName string) ([]domain.Team, error)
@@ -79,6 +80,7 @@ type chatService interface {
 	ListJoinableChannels(ctx context.Context, teamID uuid.UUID, sub, query string, limit int) ([]domain.Channel, error)
 	LeaveChannel(ctx context.Context, id uuid.UUID, sub string) error
 	DeleteChannel(ctx context.Context, id uuid.UUID, actor string) error
+	MakeChannelPrivate(ctx context.Context, id uuid.UUID, actor string) (domain.Channel, error)
 	HideDirect(ctx context.Context, id uuid.UUID, sub string) error
 	MarkRead(ctx context.Context, channelID uuid.UUID, sub string, messageID *uuid.UUID) error
 
@@ -157,16 +159,34 @@ func toAPIError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case pg.IsPrivateStorageAdmissionClosed(err):
+		// Una fusión tiene cerrada la organización (la valla de admisión de ámbitos,
+		// Rooms 0069 a 0081): la rechaza cualquier escritura en una tabla matrix_* bajo
+		// ella. Llega a la persona al abrir Rooms la primera vez (su sala de
+		// borradores), al arrancar el almacenamiento de un producto (su sala), al leer
+		// la autoridad de la bóveda del correo (que puede anotar el traspaso), y en el
+		// cambio de raíz, las publicaciones, el corte y el registro de recursos. No ha
+		// cambiado nada y basta con esperar: el mismo 503 que Drive y Mail, con la
+		// pieza común y sin copiarla. Antes salía como un 500 genérico.
+		return httpx.ErrPrivateStorageAdmissionClosed.Wrap(err)
 	case errors.Is(err, domain.ErrEncryptedRequired):
 		return httpx.ErrConflict.WithCode("encrypted_client_required").WithMessage("Open an encrypted Rooms client to perform this action.")
 	case errors.Is(err, domain.ErrRecoveryEscrowRetired):
 		return httpx.NewError(http.StatusGone, "recovery_key_escrow_retired", "Recovery keys are no longer escrowed in clear. Wrap them on the device.")
+	case errors.Is(err, domain.ErrMatrixStorageProductRetired):
+		// ADR 0091: el producto dejó Matrix. El 410 de los servicios de registros,
+		// con su mensaje para apps antiguas («actualiza: tus datos siguen en el
+		// servidor»). Sirve también a las rutas internas: para callaccess no es un 204
+		// ni un 409 de Mail, así que el aviso o la entrega se quedan en el servidor.
+		return httpx.ErrPrivateStorageMatrixRetired
 	case errors.Is(err, domain.ErrMatrixUnavailable):
 		return httpx.ErrUnavailable.WithCode("encrypted_messaging_unavailable").WithMessage("Encrypted messaging is unavailable. Try again.")
 	case errors.Is(err, service.ErrRoomsIntegrationUnavailable):
 		return httpx.ErrUnavailable.WithMessage("The connected service is unavailable. Try again.")
 	case errors.Is(err, domain.ErrNotFound):
 		return httpx.ErrNotFound
+	case errors.Is(err, domain.ErrDefaultChannel):
+		return httpx.ErrConflict.WithCode("default_channel").WithMessage("The team's default channels stay public: everybody who joins the team is added to them.")
 	case errors.Is(err, domain.ErrLastAdmin):
 		return httpx.ErrConflict.WithCode("last_admin").WithMessage("You are the last admin of this private channel. Make someone else an admin first.")
 	case errors.Is(err, domain.ErrConflict):
@@ -567,6 +587,25 @@ func (h *Handlers) DeleteChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.NoContent(w)
+}
+
+// MakeChannelPrivate convierte un canal público en privado (admin del canal o del
+// equipo que está dentro). Solo en ese sentido: no hay ruta para el contrario, como
+// en Slack, porque abrir un canal privado enseñaría su historial a quien nunca se
+// invitó. Devuelve el canal ya privado; si ya lo era, lo devuelve igual.
+func (h *Handlers) MakeChannelPrivate(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "channelID")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	sub, _ := caller(r)
+	ch, err := h.svc.MakeChannelPrivate(r.Context(), id, sub)
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, ch)
 }
 
 // HideDirect borra un mensaje directo solo para quien lo pide.

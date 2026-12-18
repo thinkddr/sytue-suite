@@ -105,7 +105,10 @@ func grupoCuenta(cuenta string) string {
 }
 
 func denegarLegadoCompartido(cuenta string) error {
-	if grupoCuenta(cuenta) != "" {
+	// cuentaIndice es el índice propio de cada app para OlvidarSecretos (almacen.go):
+	// nunca guarda material secreto y en instalaciones anteriores podía existir en el
+	// grupo compartido de la suite sin migrador propio.
+	if grupoCuenta(cuenta) != "" || cuenta == cuentaIndice {
 		return nil
 	}
 	owned, err := existeDatosApple(cuenta, "")

@@ -98,6 +98,7 @@ export const cs: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Oznámení aplikace {app} podle typu',
   'inbox.prefsKindCritical': 'Vždy zapnuto: vyžadují vaši akci',
   'inbox.prefsKind.messages': 'Nové e-maily',
+  'inbox.prefsKind.heldMail': 'Pošta zadržená do přesunu do trezoru',
   'inbox.prefsKind.directMessages': 'Přímé zprávy',
   'inbox.prefsKind.mentions': 'Zmínky',
   'inbox.prefsKind.invitations': 'Pozvánky',
@@ -245,6 +246,9 @@ export const cs: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Heslo aplikace se nepodařilo vytvořit',
   'devices.oneClick.failBody':
     'Zkuste to za chvíli znovu. Heslo můžete vytvořit i v sekci Můj účet.',
+  'devices.reauth.body':
+    'Tím se vytvoří nové heslo aplikace, a to lze jen do pěti minut od přihlášení. Přihlaste se znovu a zkuste to ještě jednou.',
+  'devices.reauth.action': 'Přihlásit se znovu',
   'devices.oneClick.onceTitle': 'Zkopírováno. Zobrazí se jen tentokrát',
   'devices.oneClick.onceBody':
     'Vložte ho tam, kde program žádá heslo. Pokud ho ztratíte, zrušte ho v sekci Můj účet a vytvořte nové.',
@@ -741,7 +745,7 @@ export const cs: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kód nebo bezpečnostní klíč navíc k heslu udrží ostatní venku.',
   'firstSteps.recovery.title': 'Přidejte způsob obnovení účtu',
   'firstSteps.recovery.body':
-    'Další e-mail nebo číslo mobilu, abyste se dostali zpět, když zapomenete heslo.',
+    'Přístupový klíč nebo e-mail mimo Sytue, abyste se dostali zpět, když zapomenete heslo.',
   'firstSteps.photo.title': 'Přidejte profilovou fotku',
   'firstSteps.photo.body': 'Aby vás kolegové poznali v poště, chatech a na schůzkách.',
   'firstSteps.install.title': 'Nainstalujte Sytue One',
@@ -765,6 +769,8 @@ export const cs: AppCatalog<typeof en> = {
   'search.partial':
     'Bez odpovědi: {sources}. Některé výsledky proto mohou chybět. Zkuste to znovu za chvíli.',
   'search.partialJoin': ' a ',
+  'recent.onDevice':
+    'Zde se nezobrazuje: {sources}. Aktivita je šifrovaná ve vašich zařízeních; najdete ji v příslušné aplikaci.',
   'search.showing': 'Zobrazeno {count} z {total} výsledků.',
   'search.loadMore': 'Načíst další výsledky',
   'search.loadMoreFailed': 'Další výsledky se nepodařilo načíst. Zkuste to znovu.',

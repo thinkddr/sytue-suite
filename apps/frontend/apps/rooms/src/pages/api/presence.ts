@@ -6,7 +6,7 @@
  *   PUT  /api/presence  {state,status,tz} -> Hub PUT /api/v1/presence (heartbeat)
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 
 export const prerender = false;
@@ -20,7 +20,7 @@ function hubBase(): string {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   // subjects viene ya decodificado por Astro; se re-codifica cada sub al reenviar
   // (sin tocar las comas, que el Hub usa como separador CSV).
@@ -45,7 +45,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const PUT: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: { state?: string; status?: string; tz?: unknown };
   try {

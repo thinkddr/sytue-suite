@@ -9,10 +9,19 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/peticiones"
+	"git.sytue.eu/sytue/one/platform/pkg/purgatenant"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
+	matrixclient "git.sytue.eu/sytue/one/services/rooms/internal/matrix"
 	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 )
+
+// AlmacenDePurga es el almacén del trabajador de purga de tenant (ADR 0054): los
+// objetos (las grabaciones) van a `objetos`, y las salas de Matrix que el gancho
+// de la base anotó, a Synapse con el cliente de este servicio.
+func (s *Service) AlmacenDePurga(objetos purgatenant.Almacen) purgatenant.Almacen {
+	return matrixclient.NuevoAlmacenDePurga(objetos, s.matrix)
+}
 
 type MatrixBootstrap struct {
 	SourceURL              string                  `json:"source_url,omitempty"`
@@ -43,7 +52,11 @@ func (s *Service) MatrixReady(ctx context.Context) error {
 	return s.matrix.Ready(ctx)
 }
 
-func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status string, version int64) error {
+// MatrixAccountAccess aplica una orden de Sytue ID sobre la cuenta entera. origen
+// dice si Sytue ID espera la respuesta para decidirla (store.OrdenSincrona) o ya
+// la decidió (store.OrdenDecidida), y con eso qué pasa con una retirada si
+// Synapse falla.
+func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status string, version int64, origen store.OrigenOrden) error {
 	if s.matrix == nil || s.pstore == nil {
 		return domain.ErrMatrixUnavailable
 	}
@@ -53,7 +66,7 @@ func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status strin
 	if _, err := s.matrix.UserID(subject); err != nil {
 		return domain.ErrInvalidInput
 	}
-	return s.pstore.ApplyMatrixAccountAccess(ctx, subject, status, version, func(ctx context.Context) error {
+	return s.pstore.ApplyMatrixAccountAccess(ctx, subject, status, version, origen, func(ctx context.Context) error {
 		if status == "active" {
 			if _, _, err := s.matrixIdentity(ctx, subject); err != nil {
 				return err
@@ -63,7 +76,11 @@ func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status strin
 	})
 }
 
-func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, status string, version int64) error {
+// MatrixTenantAccess aplica una orden de Sytue ID sobre el paso de una persona
+// por una organización. origen, como en MatrixAccountAccess: si Sytue ID espera
+// la respuesta (quitarla de la organización, suspenderla o fusionarla), una
+// retirada que Synapse no aplica se deshace.
+func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, status string, version int64, origen store.OrigenOrden) error {
 	if s.matrix == nil || s.pstore == nil {
 		return domain.ErrMatrixUnavailable
 	}
@@ -74,7 +91,7 @@ func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, statu
 	if _, err := s.matrix.UserID(subject); err != nil {
 		return domain.ErrInvalidInput
 	}
-	return s.pstore.ApplyMatrixTenantAccess(tenancy.Into(ctx, t), subject, status, version, func(ctx context.Context) error {
+	return s.pstore.ApplyMatrixTenantAccess(tenancy.Into(ctx, t), subject, status, version, origen, func(ctx context.Context) error {
 		orgs, personal, err := s.matrixIdentity(ctx, subject)
 		if err != nil {
 			return err
@@ -159,6 +176,11 @@ func (s *Service) BootstrapMatrixStorageForIdentity(ctx context.Context, actor, 
 	version = version.Normalized()
 	if !domain.StorageProduct(product) || !version.Valid() {
 		return MatrixBootstrap{}, domain.ErrInvalidInput
+	}
+	// Antes de cualquier llamada: a un producto retirado no se le crea ni se le
+	// reanuda (resumeStorageUser) el usuario de almacenamiento, ni se le hacen salas.
+	if err := productoConMatrix(ctx, product, "arranque"); err != nil {
+		return MatrixBootstrap{}, err
 	}
 	if err := s.matrixNativeActor(ctx, actor); err != nil {
 		return MatrixBootstrap{}, err

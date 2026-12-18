@@ -17,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
 )
@@ -56,6 +57,23 @@ type PQVaultExpect struct {
 	// Unchecked: el cliente no dijo qué vio (nativos v3.22 y anteriores). Se vacía
 	// sin comparar, como antes; la marca de copia activa de otro sigue mandando.
 	Unchecked bool `json:"-"`
+	// Release, si está, suelta la fuente del Drive en la misma transacción que
+	// vacía (ADR 0091, D17). Lo pone el manejador tras comprobar lo mismo que la
+	// ruta de soltar; nunca viene del JSON.
+	Release *PQVaultRelease `json:"-"`
+}
+
+// PQVaultRelease es la fuente que suelta un vaciado: el ámbito de quien la suelta y
+// la época que vio, con la identificación que lo autoriza.
+//
+// Por qué en el mismo paso: vaciar el Drive suelta antes su fuente para que la
+// bóveda nueva tenga de dónde importar. En dos peticiones, la fuente se soltaba y el
+// vaciado podía negarse después (otro dispositivo publicó en la bóveda, o una marca
+// de copia), y quedaba la fuente suelta con la bóveda llena; o se soltaba una época
+// y se vaciaba lo que otra había dejado. Juntos, o pasan los dos o ninguno.
+type PQVaultRelease struct {
+	Scope   storage.Scope
+	Release pg.PrivateStorageRelease
 }
 
 // PQVaultCopyClaim pide (o renueva) la marca de copia en curso.
@@ -149,6 +167,10 @@ func readPQVault(ctx context.Context, tx pgx.Tx, tenant, owner, product, lock st
 // una marca de copia activa. Si no, ErrPQVaultChanged o ErrPQVaultCopyInProgress
 // y no se toca nada. La comprobación y el vaciado van con la fila bloqueada: una
 // publicación concurrente espera o se ve.
+//
+// Con `reset.Release` suelta además la fuente del Drive en la misma transacción,
+// después de comprobar la bóveda: si la fuente ya no está en esa época,
+// pg.ErrPrivateStorageReleaseStale y tampoco se vacía nada (D17).
 func (s *Store) PutPQVaultKey(ctx context.Context, product string, wrapper recoverywrap.PQVaultWrapper, setActive bool, reset *PQVaultExpect) (PQVaultState, error) {
 	out := PQVaultState{Keys: []recoverywrap.PQVaultWrapper{}}
 	owner := OwnerFrom(ctx)
@@ -163,21 +185,17 @@ func (s *Store) PutPQVaultKey(ctx context.Context, product string, wrapper recov
 		return out, err
 	}
 	t := tenancy.MustFrom(ctx)
+	// Soltar va atado a lo visto de la bóveda del Drive de la propia persona: sin
+	// expectativa (un cliente anterior) no hay nada a lo que atarlo.
+	if reset != nil && reset.Release != nil &&
+		(reset.Unchecked || product != "drive" || reset.Release.Scope != (storage.Scope{Tenant: t.Slug, Subject: owner, Product: "drive"})) {
+		return out, pg.ErrPrivateStorageScope
+	}
 	newVaultID := "!pqv_" + rand.Text()
 	mine := PQVaultCopyFrom(ctx)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		if reset != nil {
-			current, err := readPQVault(ctx, tx, t.Slug, owner, product, "FOR UPDATE")
-			if err != nil {
-				return err
-			}
-			if !reset.Unchecked && (current.VaultID != reset.VaultID || current.Version != reset.Version) {
-				return domain.ErrPQVaultChanged
-			}
-			if current.Copy != nil && current.Copy.Active && current.Copy.ID != mine {
-				return domain.ErrPQVaultCopyInProgress
-			}
-			if err := vaciarPQVault(ctx, tx, t.Slug, owner, product); err != nil {
+			if err := vaciarComoSeVio(ctx, tx, t.Slug, owner, product, reset, mine); err != nil {
 				return err
 			}
 		}
@@ -215,6 +233,28 @@ func (s *Store) PutPQVaultKey(ctx context.Context, product string, wrapper recov
 		return err
 	})
 	return out, err
+}
+
+// vaciarComoSeVio vacía la bóveda, con su fila bloqueada, solo si sigue como la vio
+// el cliente y nadie más tiene una marca de copia activa; con `reset.Release`, suelta
+// antes la fuente del Drive en esa misma transacción (D17).
+func vaciarComoSeVio(ctx context.Context, tx pgx.Tx, tenant, owner, product string, reset *PQVaultExpect, mine string) error {
+	current, err := readPQVault(ctx, tx, tenant, owner, product, "FOR UPDATE")
+	if err != nil {
+		return err
+	}
+	if !reset.Unchecked && (current.VaultID != reset.VaultID || current.Version != reset.Version) {
+		return domain.ErrPQVaultChanged
+	}
+	if current.Copy != nil && current.Copy.Active && current.Copy.ID != mine {
+		return domain.ErrPQVaultCopyInProgress
+	}
+	if reset.Release != nil {
+		if _, err := pg.ReleasePrivateStorageState(ctx, tx, "drive_private_storage_states", tenant, owner, reset.Release.Release); err != nil {
+			return err
+		}
+	}
+	return vaciarPQVault(ctx, tx, tenant, owner, product)
 }
 
 // ClaimPQVaultCopy pone o renueva la marca de copia en curso. La tiene quien la

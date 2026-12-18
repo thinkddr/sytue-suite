@@ -64,10 +64,19 @@ type fakeBroadcaster struct {
 	frame      ws.ServerFrame
 	calls      int
 	expulsados []string
+	// reautorizadas son las salas que el relay mandó volver a autorizar, y en qué
+	// orden respecto al aviso (avisosAntes: cuántos frames se habían entregado ya).
+	reautorizadas []string
+	avisosAntes   []int
 }
 
 func (f *fakeBroadcaster) Expulsar(tenant string, channel uuid.UUID, subject string) {
 	f.expulsados = append(f.expulsados, tenant+"/"+channel.String()+"/"+subject)
+}
+
+func (f *fakeBroadcaster) Reautorizar(_ context.Context, tenant string, channel uuid.UUID) {
+	f.reautorizadas = append(f.reautorizadas, tenant+"/"+channel.String())
+	f.avisosAntes = append(f.avisosAntes, f.calls)
 }
 
 func (f *fakeBroadcaster) Deliver(tenant string, channel uuid.UUID, frame ws.ServerFrame, _ *ws.Client) {
@@ -101,6 +110,7 @@ func TestFanoutHandlerTranslatesEvents(t *testing.T) {
 		{EventChannelMemberAdded, ws.ServerChannelMemberAdded},
 		{EventChannelMemberRemoved, ws.ServerChannelMemberRemoved},
 		{EventChannelDeleted, ws.ServerChannelDeleted},
+		{EventChannelMadePrivate, ws.ServerChannelMadePrivate},
 	}
 	for _, c := range cases {
 		t.Run(c.evType, func(t *testing.T) {
@@ -288,5 +298,35 @@ func TestFanoutExpulsaAQuienDejaElCanal(t *testing.T) {
 	}
 	if len(fb.expulsados) != 1 {
 		t.Fatalf("un alta no expulsa a nadie: %v", fb.expulsados)
+	}
+}
+
+// Un canal público que pasa a privado: el relay avisa a la sala y DESPUÉS vuelve a
+// autorizar sus suscripciones (a quien deja de poder leerlo le llega el aviso para
+// que su cliente lo cierre). Los demás eventos no reautorizan nada.
+//
+// VISTO EN ROJO (2026-12-06): sin la llamada a Reautorizar en el relay, falló con
+// «reautorizadas=[]»; sin traducir el evento a frame (case renombrado), fallaron este y
+// TestFanoutHandlerTranslatesEvents («Deliver llamado 0 veces»).
+func TestFanoutReautorizaAlPasarAPrivado(t *testing.T) {
+	t.Parallel()
+	canal := uuid.New()
+	evento := func(typ string) events.Event {
+		payload, _ := json.Marshal(eventEnvelope{ChannelID: canal, Data: map[string]any{"channel_id": canal, "kind": "private"}})
+		return events.Event{Channel: EventChannel, Type: typ, Tenant: "acme", Payload: payload}
+	}
+	fb := &fakeBroadcaster{}
+	h := NewFanoutHandler(fb)
+	if err := h(context.Background(), evento(EventChannelMadePrivate)); err != nil {
+		t.Fatal(err)
+	}
+	if want := "acme/" + canal.String(); len(fb.reautorizadas) != 1 || fb.reautorizadas[0] != want || fb.avisosAntes[0] != 1 {
+		t.Fatalf("reautorizadas=%v con %v avisos antes; quiero %q después de 1 aviso", fb.reautorizadas, fb.avisosAntes, want)
+	}
+	if err := h(context.Background(), evento(EventMessageCreated)); err != nil {
+		t.Fatal(err)
+	}
+	if len(fb.reautorizadas) != 1 {
+		t.Fatalf("un mensaje no reautoriza la sala: %v", fb.reautorizadas)
 	}
 }

@@ -17,7 +17,7 @@ import (
 // Las pestañas de Tabs.tsx: versalitas con aire, subrayado de cobre en la activa y una
 // línea de un píxel que recorre toda la tira.
 //
-//	pestaña   `px-3 py-2.5 text-sm font-semibold uppercase tracking-[0.06em] border-b-2`
+//	pestaña   `px-3 py-2.5 text-base font-medium border-b-2`
 //	          → 18 de caja de línea + 20 de relleno + 2 de subrayado = 40
 //	tira      `flex gap-1 border-b` → 4 entre pestañas y 1 de línea: 41 en total
 //	panel     `pt-4` → 16
@@ -38,10 +38,10 @@ var (
 const SubrayadoPestana float32 = 2
 
 // AltoPestana es lo que ocupa una pestaña: `py-2.5` sobre la caja de línea de
-// `text-sm`, más su subrayado. Con el rem de 16 son 40.
-var AltoPestana = tema.TextoSM.Linea + 2*pestanaPY + SubrayadoPestana
+// `text-base`, más su subrayado. Con el rem de 16 son 44.
+var AltoPestana = tema.TextoBase.Linea + 2*pestanaPY + SubrayadoPestana
 
-// AltoTiraPestanas es la tira entera, con la línea de un píxel de debajo: 41.
+// AltoTiraPestanas es la tira entera, con la línea de un píxel de debajo: 45.
 var AltoTiraPestanas = AltoPestana + tema.Borde
 
 // altoPestana y altoTiraPestanas son los de arriba con el suelo del dedo: 44 con
@@ -102,10 +102,10 @@ func (p *Pestana) TypedKey(e *fyne.KeyEvent) {
 	p.pulsable.TypedKey(e)
 }
 
-// MedidaPestana es lo que ocupa: el rótulo en versalitas con su tracking, el `px-3` y,
+// MedidaPestana es lo que ocupa: el rótulo como se escribe (ADR 0092), el `px-3` y,
 // si lo lleva, el icono con su hueco.
 func MedidaPestana(p *Pestana) fyne.Size {
-	ancho := MedirVersal(p.Rotulo, tema.TextoSM, SemiNegrita) + 2*pestanaPX
+	ancho := MedirVersal(p.Rotulo, tema.TextoBase, Medio) + 2*pestanaPX
 	if p.Icono != nil {
 		ancho += CajaIcono + huecoFila
 	}
@@ -120,7 +120,7 @@ func (p *Pestana) CreateRenderer() fyne.WidgetRenderer {
 		aro:       NuevoAro(0, SinHueco, v).Abierto(), // no tiene caja
 		subrayado: canvas.NewRectangle(color.NRGBA{}),
 	}
-	r.rotulo = NuevoVersal(p.Rotulo, tema.TextoSM, SemiNegrita, color.NRGBA{})
+	r.rotulo = NuevoVersal(p.Rotulo, tema.TextoBase, Medio, color.NRGBA{})
 	r.objetos = append(r.aro.Objetos(), r.subrayado)
 	if p.Icono != nil {
 		r.objetos = append(r.objetos, p.Icono)
@@ -161,7 +161,7 @@ func (r *pestanaRenderer) Layout(t fyne.Size) {
 		r.p.Icono.Resize(fyne.NewSize(CajaIcono, CajaIcono))
 		x += CajaIcono + huecoFila
 	}
-	r.rotulo.Colocar(x, (interior-tema.TextoSM.Linea)/2)
+	r.rotulo.Colocar(x, (interior-tema.TextoBase.Linea)/2)
 }
 
 // Refresh pinta los tres estados de Tabs.tsx: activa, al pasar por encima y en reposo.

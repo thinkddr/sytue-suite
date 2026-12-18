@@ -19,6 +19,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, isPlatformSurface, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { castBaseUrl, roomsBaseUrl } from '../../../lib/auth.js';
 import { CONSULTA_DE_MODERACION, destinoDeModeracion } from '../../../lib/moderacion.js';
 
@@ -35,10 +36,7 @@ async function proxy(ctx: Parameters<APIRoute>[0], metodo: string): Promise<Resp
   if (!isPlatformSurface()) return json({ error: 'not_found' }, 404);
   const guard = await requireSession(getBff(), toBffContext(ctx));
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const destino = destinoDeModeracion(metodo, String(ctx.params.path ?? ''));
   if (!destino) return json({ error: 'not_found' }, 404);

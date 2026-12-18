@@ -591,9 +591,8 @@ function Inner({ locale, roles, users, live = true }: RolesPanelProps) {
                 </div>
               ) : (
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  class="text-danger-text"
                   aria-expanded={confirmingDelete}
                   onClick={() => {
                     setConfirmingDelete(true);

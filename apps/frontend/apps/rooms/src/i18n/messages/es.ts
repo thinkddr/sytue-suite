@@ -183,6 +183,13 @@ export const es: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     '¿Borrar «{name}» para todos? Sus mensajes dejarán de estar disponibles. No se puede deshacer.',
   'channel.deleteFailed': 'No se pudo borrar el canal.',
+  'channel.makePrivate': 'Convertir en canal privado',
+  'channel.confirmMakePrivate':
+    '¿Convertir «{name}» en un canal privado? Desde ahora solo lo verán y lo encontrarán al buscar sus miembros; el resto del equipo dejará de verlo y no podrá unirse. Sus mensajes se conservan. Un canal privado no puede volver a ser público.',
+  'channel.makePrivateFailed': 'No se pudo convertir el canal en privado.',
+  'channel.makePrivateDefault':
+    'Los canales por defecto del equipo siguen siendo públicos: todo el que entra en el equipo se une a ellos.',
+  'channel.nowPrivate': '«{name}» ahora es privado: solo lo ven sus miembros.',
   'dm.delete': 'Borrar chat',
   'dm.confirmDelete':
     '¿Borrar el chat con {name}? Solo se borra para ti: los demás lo conservan. Si alguien vuelve a escribir, reaparecerá solo con los mensajes nuevos.',

@@ -12,6 +12,7 @@ export const it: Catalog = {
   'matrix.unknownKey':
     'Questo account è stato cifrato prima che Sytue proteggesse la sua chiave con il tuo accesso. Verifica questo dispositivo da un altro su cui hai già effettuato l’accesso.',
   'matrix.unlocking': 'Sblocco dei tuoi dati cifrati…',
+  'vault.working': 'Ancora in corso: {read} elementi letti, {written} salvati.',
   'matrix.signIn': 'Accedi a Sytue ID',
   'matrix.signInBody':
     'L’accesso a Sytue ID sblocca i tuoi dati cifrati su questo dispositivo. Accedi di nuovo con la password o la passkey per aprirli qui.',
@@ -43,6 +44,14 @@ export const it: Catalog = {
   'vault.releaseSignIn':
     'Per confermare la tua identità, Sytue ID ti chiederà prima di accedere di nuovo.',
   'vault.releaseFailed': 'Non è stato possibile tornare ai dati del server. Riprova.',
+  'vault.releaseMerging':
+    'È in corso la fusione dell’organizzazione. Riprova quando la fusione sarà terminata.',
+  'vault.retiredBody':
+    'I dati di questa app sono passati alla cifratura da un’app desktop o mobile, e le app non usano più quella cifratura. Per continuare, torna alla copia che il server ha conservato in quel momento. Tutto ciò che è stato scritto dopo, su qualsiasi dispositivo, va perso e non si può recuperare.',
+  'vault.releaseElsewhere':
+    'I dati di questa app sono passati alla cifratura da un’app desktop o mobile, e le app non usano più quella cifratura. Per tornare ai dati del server, apri l’app a cui appartengono.',
+  'vault.releaseBuilding':
+    'Il passaggio dei dati di questa app alla cifratura è iniziato su un altro dispositivo e non è ancora terminato. Riprova più tardi.',
   'vault.moveTitle': 'Sposta Drive nella cassaforte cifrata',
   'vault.moveOffer':
     'Il tuo Drive è ancora salvato nella cifratura precedente. Spostalo nella cassaforte usata dal web e dagli altri tuoi dispositivi.',
@@ -59,19 +68,31 @@ export const it: Catalog = {
   'vault.copyInProgress':
     'Un altro dispositivo sta spostando il tuo Drive nella cassaforte cifrata. Attendi che finisca e riprova.',
   'vault.copyCancel': 'Annulla la copia',
-  'vault.copyCancelHint':
-    'Se quella copia si è bloccata, puoi annullarla: non si cancella nulla e potrai ripeterla da quel dispositivo.',
+  'vault.copyCancelHint': 'Se quella copia si è bloccata, puoi annullarla: non si cancella nulla.',
   'vault.releaseNotice':
-    'I dati di questa app sono passati alla cifratura da un’app desktop o mobile. Qui vedi la copia che il server ha conservato in quel momento; ciò che è stato scritto dopo si trova solo nei dati cifrati. Se non riesci più ad aprirli, puoi tornare ai dati del server.',
+    'I dati di questa app sono passati alla cifratura da un’app desktop o mobile, e le app non usano più quella cifratura. Qui vedi la copia che il server ha conservato in quel momento. Per poterla modificare, torna ai dati del server.',
   'notifications.kind.security.storage.released': '{name} è tornato ai tuoi dati sul server',
+  'notifications.kind.security.storage.released_by_admin':
+    'L’amministrazione di un’organizzazione ha riportato {name} ai dati sul server',
   'vault.signInAgain': 'Accedi di nuovo a Sytue ID',
+  'vault.addPasskey': 'Aggiungi una passkey',
+  'vault.addPasskeyBody':
+    'Il tuo account non ha una password Sytue: ciò che apre i tuoi dati cifrati è una passkey che lo supporti. Aggiungila nel browser; quella di questo dispositivo (impronta, volto o blocco schermo) di solito va bene. Al termine torni qui e i tuoi dati si aprono.',
   'vault.empty': 'Svuota i dati cifrati',
   'vault.emptyTitle': 'Svuota i dati cifrati di questa app',
   'vault.emptyBody':
     'I dati che questa app ha cifrato con la chiave persa verranno eliminati da Sytue e verrà creata una nuova chiave. Il resto del tuo account non viene toccato. L’operazione non può essere annullata.',
   'vault.emptyUnderstood': 'Ho capito che i dati cifrati con la chiave persa verranno eliminati',
+  'vault.emptyMailBody':
+    'La posta cifrata di questa app verrà eliminata da Sytue e verrà creata una nuova chiave. Mail riparte dalla copia che il server ha conservato quando la tua posta è passata alla cifratura; se è nata cifrata, riparte vuota. Si perde ciò che si trova solo nella cassaforte: la posta che hai ricevuto da quando è lì, la copia di ciò che hai inviato e ciò che hai modificato (cartelle, bozze, firme e filtri). Gli invii programmati non ancora partiti non partiranno. Le impostazioni di questo dispositivo e il resto del tuo account non vengono toccati. L’operazione non può essere annullata.',
+  'vault.emptyMailUnderstood':
+    'Ho capito che verranno eliminati la posta ricevuta e ciò che ho fatto in Mail da quando è nella cassaforte',
   'vault.failed':
     'Impossibile aprire i dati cifrati. Riprova o accedi di nuovo a Sytue ID. Se la chiave è andata persa, puoi svuotare i dati cifrati di questa app.',
+  'vault.failedMail':
+    'Impossibile aprire la tua posta cifrata. Riprova o accedi di nuovo a Sytue ID. Se continua a non aprirsi, puoi svuotarla; prima vedrai cosa si perde.',
+  'vault.accessDenied':
+    'Al momento il tuo account non ha accesso ai suoi dati cifrati in questa organizzazione. Se pensi che sia un errore, contatta chi gestisce la tua organizzazione.',
   'vault.moreInfo': 'Maggiori informazioni',
   'vault.attention': 'I tuoi dati cifrati richiedono attenzione',
   'matrix.incoming': 'Verifica questo dispositivo',
@@ -135,6 +156,9 @@ export const it: Catalog = {
   'shell.skipToContent': 'Vai al contenuto',
   'shell.appSwitcher': 'Sytue One — app della suite',
   'shell.apps': 'App di Sytue One',
+  'shell.sections': 'Sezioni',
+  'shell.sections.home': 'Home',
+  'shell.sections.open': 'Vai a un’altra sezione',
   'shell.shortcutHint': 'Scorciatoia: {keys}',
   'shell.shortcuts.title': 'Scorciatoie da tastiera',
   'shell.shortcuts.group': 'Tutta la suite',
@@ -164,6 +188,8 @@ export const it: Catalog = {
     "Questo dispositivo non può verificare che sei tu con impronta, volto o password. Per aprire l'app con il blocco attivo, accedi con il tuo account Sytue.",
   'shell.lock.rememberNotebook': 'Ricorda con {metodo} su questo dispositivo',
   'shell.documentsProvider.openApp': 'Apri Sytue Drive per vedere qui i tuoi file.',
+  'shell.crash.notice': 'L’ultima volta l’app {app} si è chiusa per un errore.',
+  'shell.crash.copy': 'Copia il rapporto',
   'shell.graphics.unsupported':
     'Questa app ha bisogno di OpenGL 2.1 e il driver grafico di questo computer non lo offre ({detalle}). Installa o aggiorna il driver della scheda grafica. Senza scheda grafica (desktop remoto o macchina virtuale) non può aprirsi.',
   'shell.lock.reasonNotebook': 'aprire il tuo quaderno cifrato',
@@ -253,6 +279,8 @@ export const it: Catalog = {
   'notifications.mailUnread': { one: '1 email non letto', other: '{count} email non letti' },
   'notifications.markAllRead': 'Segna tutte come lette',
   'notifications.kind.mail.message.received': 'Nuova email da {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'La tua nuova posta è in attesa: apri Mail e spostala nella cassaforte. Altrimenti, tra qualche giorno verrà restituita come non recapitata.',
   'notifications.kind.calendar.invitation': '{actor} ti ha inviato un invito a «{title}»',
   'notifications.kind.calendar.reminder.due': 'Promemoria: {title}',
   'notifications.kind.notes.reminder.due': 'Promemoria: {title}',
@@ -345,6 +373,7 @@ export const it: Catalog = {
   'account.language': 'Lingua',
   'account.languageRestart': 'Verrà applicata alla prossima apertura dell’app',
   'account.myAccount': 'Il mio account (Sytue ID)',
+  'account.deleteAccount': 'Elimina il mio account',
   'account.signIn': 'Accedi',
   'account.signedOutTitle': "Non hai effettuato l'accesso",
   'account.signedOutDescription': 'Accedi con il tuo account Sytue One per vedere qui i tuoi dati.',
@@ -352,8 +381,11 @@ export const it: Catalog = {
   'account.signOutFailed':
     'Impossibile disconnettersi su questo dispositivo. Drive potrebbe essere ancora connesso. Riprova.',
   'account.signOutPending.title': 'Note non caricate',
+  'account.signOutPending.titleMixed': 'Modifiche non inviate',
   'account.signOutPending.body':
     'Notepads ha su questo dispositivo note non ancora caricate ({count}). Uscendo vengono eliminate da esso.',
+  'account.signOutPending.bodyMixed':
+    'Su questo dispositivo ci sono modifiche non ancora inviate ({count}): note di Notepads, email in coda o caricamenti. «Carica ed esci» invia solo le note, e non può farlo finché Notes chiede di tornare ai dati del server: va fatto prima in Notes. Il resto viene inviato quando la sua app viene aperta con una connessione. Scartando, queste modifiche vengono eliminate da questo dispositivo; quelle che conserva un’altra app possono restarvi, cifrate, finché quell’app non le riutilizza.',
   'account.signOutPending.upload': 'Carica ed esci',
   'account.signOutPending.discard': 'Scarta ed esci',
   'presence.online': 'Online',
@@ -519,6 +551,18 @@ export const it: Catalog = {
   'widgets.openToUpdate': 'Si aggiorna con l’app aperta',
   'widgets.updatedAgo': 'Aggiornato {time}',
   'widgets.updatedAt': 'Aggiornato: {time}',
+  'widgets.allDay': 'Tutto il giorno',
+  'widgets.now': 'Ora',
+  'widgets.next': 'Prossimo',
+  'widgets.today': 'Oggi',
+  'widgets.tomorrow': 'Domani',
+  'widgets.live': 'In diretta',
+  'widgets.recent': 'Recenti',
+  'widgets.albums': 'Album',
+  'widgets.noEventsToday': 'Niente in agenda per oggi.',
+  'widgets.greetingMorning': 'Buongiorno',
+  'widgets.greetingAfternoon': 'Buon pomeriggio',
+  'widgets.greetingEvening': 'Buonasera',
 
   'linkedServices.services': 'Servizi',
   'linkedServices.changed':

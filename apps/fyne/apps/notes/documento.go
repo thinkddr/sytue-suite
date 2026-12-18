@@ -134,6 +134,13 @@ type Tramo struct {
 	// dos dejaba sin poder editar cualquier nota con un salto suelto —que es lo que
 	// escribe Mayús+Intro en el editor de la web—.
 	Salto bool
+	// Estilos CSS de solo lectura (correos HTML): no cambian `Marcas` ni la vuelta en
+	// `escribirTramo` para que la fidelidad de Notepads no se altere.
+	NegritaCSS     bool
+	CursivaCSS     bool
+	SubrayadoCSS   bool
+	TachadoCSS     bool
+	SinSubrayarCSS bool
 }
 
 // Bloque es una línea del documento.
@@ -259,6 +266,9 @@ type Documento struct {
 	// alternadas son los desplegables que se han abierto o cerrado al LEER, pulsando su
 	// título: cambia lo que se ve, no la nota (bloques_ricos.go).
 	alternadas map[*Caja]bool
+	// opacos guarda los documentos ya leídos de columnas anidadas (BloqueOpaco) para que
+	// sus `*Caja` conserven la misma identidad en `alternadas` al remaquetar.
+	opacos map[string]*Documento
 }
 
 // Leer interpreta el HTML de una nota.
@@ -319,8 +329,17 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			d.abrirTarea(n)
 			break
 		}
-		if esColumnas(n) && !d.celda.EnTabla() && d.caja == nil {
-			d.leerColumnas(n)
+		if esColumnas(n) {
+			if !d.celda.EnTabla() && d.caja == nil {
+				d.leerColumnas(n)
+				return
+			}
+			// Unas columnas dentro de una celda, de otra columna o de un panel: la web las
+			// mete ahí (inserta su plantilla con `insertHTML` donde esté el cursor), y el
+			// modelo no anida tablas. Van opacas y verbatim, como la tabla de dentro de
+			// una celda, y columnas.go las pinta con su rejilla: la nota sigue siendo fiel
+			// y se edita todo lo demás.
+			d.abrirOpaco(n, opacoColumnas)
 			return
 		}
 		if c := cajaDe(n); c != nil && d.admiteCaja() {
@@ -328,13 +347,16 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			return
 		}
 		d.abrir(Bloque{Tipo: Parrafo, Etiqueta: n.Data, Alineacion: alineacion(n)})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		d.abrir(Bloque{
 			Tipo: Titulo, Nivel: int(n.Data[1] - '0'),
 			Etiqueta: n.Data, Alineacion: alineacion(n),
 		})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "blockquote":
 		d.abrir(Bloque{Tipo: Cita, Etiqueta: n.Data, Alineacion: alineacion(n)})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "pre":
 		d.abrir(Bloque{
 			Tipo: Codigo, Etiqueta: n.Data, Lenguaje: lenguajeDe(n),
@@ -367,8 +389,7 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			// Una tabla DENTRO de una celda (la barra de la web la mete si se pulsa
 			// «Tabla» con el cursor en una) no se aplana: va opaca y verbatim, con su
 			// texto para buscar y copiar, y tabla.go la pinta con la misma rejilla.
-			d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: "table", Crudo: serializar(n)})
-			d.añadirTexto(htmltext.Text(interior(n)), Tramo{})
+			d.abrirOpaco(n, "table")
 			return
 		}
 		d.leerTabla(n)
@@ -391,6 +412,7 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 		e.Enlace = atributo(n, "href")
 		e.Externo = atributo(n, "target") == "_blank" &&
 			atributo(n, "rel") == "noopener noreferrer"
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	default:
 		// Una etiqueta que el saneador del servicio permite y este lector no modela.
 		//
@@ -404,6 +426,13 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 	for h := n.FirstChild; h != nil; h = h.NextSibling {
 		d.recorrer(h, e, nivel)
 	}
+}
+
+// abrirOpaco guarda el elemento `n` entero en un bloque opaco, con su texto para buscar
+// y copiar. `etiqueta` dice cómo se pinta: "table" o opacoColumnas.
+func (d *Documento) abrirOpaco(n *html.Node, etiqueta string) {
+	d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: serializar(n)})
+	d.añadirTexto(htmltext.Text(interior(n)), Tramo{})
 }
 
 // abrirTarea lee un `div.task-row` con su casilla y deja el bloque abierto para el

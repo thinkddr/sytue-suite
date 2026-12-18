@@ -64,30 +64,45 @@ func DecodeMessage(raw []byte, id, folder string) (Message, error) {
 		if remaining < 0 {
 			return Message{}, ErrTooLarge
 		}
-		var name, mediaType string
-		switch h := p.Header.(type) {
-		case *gomail.InlineHeader:
-			var params map[string]string
-			mediaType, params, _ = h.ContentType()
-			name = params["name"]
-			if name == "" && mediaType == "text/plain" {
-				m.Text += string(data)
-				continue
-			}
-			if name == "" && mediaType == "text/html" {
-				m.HTML += string(data)
-				continue
-			}
-		case *gomail.AttachmentHeader:
-			name, _ = h.Filename()
-			mediaType, _, _ = h.ContentType()
-		}
-		if name == "" {
-			name = "attachment"
-		}
-		m.Attachments = append(m.Attachments, Attachment{Name: name, Type: mediaType, Size: int64(len(data)), ContentBase64: base64.StdEncoding.EncodeToString(data)})
+		appendDecodedPart(&m, p.Header, data)
 	}
 	return finishDecodedMessage(m), nil
+}
+
+func appendDecodedPart(m *Message, header gomail.PartHeader, data []byte) {
+	var name, mediaType, cid string
+	var inline bool
+	switch h := header.(type) {
+	case *gomail.InlineHeader:
+		var params map[string]string
+		mediaType, params, _ = h.ContentType()
+		name = params["name"]
+		cid = strings.Trim(strings.TrimSpace(h.Get("Content-ID")), "<>")
+		inline = true
+		if mediaType == "text/plain" && (name == "" || m.Text == "") {
+			m.Text += string(data)
+			return
+		}
+		if mediaType == "text/html" && (name == "" || m.HTML == "") {
+			m.HTML += string(data)
+			return
+		}
+	case *gomail.AttachmentHeader:
+		name, _ = h.Filename()
+		mediaType, _, _ = h.ContentType()
+		cid = strings.Trim(strings.TrimSpace(h.Get("Content-ID")), "<>")
+	}
+	if name == "" {
+		name = "attachment"
+	}
+	m.Attachments = append(m.Attachments, Attachment{
+		Name:          name,
+		Type:          mediaType,
+		Size:          int64(len(data)),
+		ContentBase64: base64.StdEncoding.EncodeToString(data),
+		CID:           cid,
+		Inline:        inline || cid != "",
+	})
 }
 
 func finishDecodedMessage(m Message) Message {

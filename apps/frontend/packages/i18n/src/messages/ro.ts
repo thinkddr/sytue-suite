@@ -13,6 +13,7 @@ export const ro: Catalog = {
   'matrix.unknownKey':
     'Acest cont a fost criptat înainte ca Sytue să îi protejeze cheia cu autentificarea ta. Verifică acest dispozitiv de pe altul pe care ești deja autentificat.',
   'matrix.unlocking': 'Se deblochează datele tale criptate…',
+  'vault.working': 'Încă lucrează: elemente citite: {read}, salvate: {written}.',
   'matrix.signIn': 'Autentifică-te în Sytue ID',
   'matrix.signInBody':
     'Autentificarea în Sytue ID îți deblochează datele criptate pe acest dispozitiv. Autentifică-te din nou cu parola sau cheia de acces ca să le deschizi aici.',
@@ -43,6 +44,14 @@ export const ro: Catalog = {
   'vault.releaseSignIn':
     'Pentru confirmarea identității, Sytue ID vă va cere mai întâi să vă conectați din nou.',
   'vault.releaseFailed': 'Revenirea la datele de pe server nu a reușit. Încercați din nou.',
+  'vault.releaseMerging':
+    'Organizația este în curs de fuzionare. Încercați din nou după ce fuzionarea se încheie.',
+  'vault.retiredBody':
+    'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil, iar aplicațiile nu mai folosesc această criptare. Pentru a continua, reveniți la copia păstrată de server în acel moment. Tot ce s-a scris după aceea, pe orice dispozitiv, se pierde și nu poate fi recuperat.',
+  'vault.releaseElsewhere':
+    'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil, iar aplicațiile nu mai folosesc această criptare. Pentru a reveni la datele de pe server, deschideți aplicația căreia îi aparțin.',
+  'vault.releaseBuilding':
+    'Criptarea datelor acestei aplicații a început pe alt dispozitiv și nu s-a terminat încă. Încercați din nou mai târziu.',
   'vault.moveTitle': 'Mută Drive în seiful criptat',
   'vault.moveOffer':
     'Drive-ul tău este încă stocat în criptarea anterioară. Mută-l în seiful folosit de web și de celelalte dispozitive ale tale.',
@@ -59,19 +68,31 @@ export const ro: Catalog = {
   'vault.copyInProgress':
     'Alt dispozitiv îți mută Drive în seiful criptat. Așteaptă să termine și încearcă din nou.',
   'vault.copyCancel': 'Anulează copierea',
-  'vault.copyCancelHint':
-    'Dacă acea copiere s-a blocat, o poți anula: nu se șterge nimic și o poți repeta de pe acel dispozitiv.',
+  'vault.copyCancelHint': 'Dacă acea copiere s-a blocat, o poți anula: nu se șterge nimic.',
   'vault.releaseNotice':
-    'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil. Aici vedeți copia păstrată de server în acel moment; ce s-a scris ulterior se află doar în datele criptate. Dacă nu le mai puteți deschide, puteți reveni la datele de pe server.',
+    'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil, iar aplicațiile nu mai folosesc această criptare. Aici vedeți copia păstrată de server în acel moment. Pentru a o putea modifica, reveniți la datele de pe server.',
   'notifications.kind.security.storage.released': '{name}: revenire la datele dvs. de pe server',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: administrarea unei organizații a revenit la datele de pe server',
   'vault.signInAgain': 'Conectează-te din nou la Sytue ID',
+  'vault.addPasskey': 'Adaugă o cheie de acces',
+  'vault.addPasskeyBody':
+    'Contul tău nu are parolă Sytue: datele tale criptate se deschid cu o cheie de acces care permite asta. Adaug-o în browser; cea a acestui dispozitiv (amprentă, față sau blocarea ecranului) merge de obicei. Când termini, revii aici și datele tale se deschid.',
   'vault.empty': 'Golește datele criptate',
   'vault.emptyTitle': 'Golește datele criptate ale acestei aplicații',
   'vault.emptyBody':
     'Datele pe care această aplicație le-a criptat cu cheia pierdută vor fi șterse din Sytue și va fi creată o cheie nouă. Restul contului tău nu este afectat. Acțiunea nu poate fi anulată.',
   'vault.emptyUnderstood': 'Înțeleg că datele criptate cu cheia pierdută vor fi șterse',
+  'vault.emptyMailBody':
+    'Corespondența criptată a acestei aplicații va fi ștearsă din Sytue și va fi creată o cheie nouă. Mail o ia de la capăt cu copia pe care serverul a păstrat-o când corespondența ta a trecut la criptare; dacă a fost criptată de la început, pornește goală. Se pierde ce există doar în seif: corespondența primită de când este acolo, copia a ceea ce ai trimis și ce ai modificat (dosare, ciorne, semnături și filtre). Trimiterile programate care nu au plecat nu vor pleca. Setările acestui dispozitiv și restul contului tău nu sunt afectate. Acțiunea nu poate fi anulată.',
+  'vault.emptyMailUnderstood':
+    'Înțeleg că vor fi șterse corespondența primită și ce am făcut în Mail de când este în seif',
   'vault.failed':
     'Datele criptate nu au putut fi deschise. Încearcă din nou sau conectează-te din nou la Sytue ID. Dacă cheia s-a pierdut, poți goli datele criptate ale acestei aplicații.',
+  'vault.failedMail':
+    'Corespondența ta criptată nu a putut fi deschisă. Încearcă din nou sau conectează-te din nou la Sytue ID. Dacă tot nu se deschide, o poți goli; înainte vei vedea ce se pierde.',
+  'vault.accessDenied':
+    'Contul tău nu are acces acum la datele sale criptate în această organizație. Dacă crezi că este o greșeală, contactează persoanele care administrează organizația ta.',
   'vault.moreInfo': 'Mai multe informații',
   'vault.attention': 'Datele tale criptate necesită atenție',
   'matrix.incoming': 'Verifică acest dispozitiv',
@@ -131,6 +152,9 @@ export const ro: Catalog = {
   'shell.skipToContent': 'Sari la conținut',
   'shell.appSwitcher': 'Sytue One — aplicațiile suitei',
   'shell.apps': 'Aplicații Sytue One',
+  'shell.sections': 'Secțiuni',
+  'shell.sections.home': 'Acasă',
+  'shell.sections.open': 'Mergi la altă secțiune',
   'shell.shortcutHint': 'Scurtătură: {keys}',
   'shell.shortcuts.title': 'Comenzi rapide de la tastatură',
   'shell.shortcuts.group': 'Întreaga suită',
@@ -160,6 +184,8 @@ export const ro: Catalog = {
     'Acest dispozitiv nu poate confirma că ești tu prin amprentă, față sau parolă. Pentru a deschide aplicația cu blocarea activă, conectează-te cu contul tău Sytue.',
   'shell.lock.rememberNotebook': 'Ține minte cu {metodo} pe acest dispozitiv',
   'shell.documentsProvider.openApp': 'Deschide Sytue Drive pentru a-ți vedea fișierele aici.',
+  'shell.crash.notice': 'Ultima dată, aplicația {app} s-a închis din cauza unei erori.',
+  'shell.crash.copy': 'Copiază raportul',
   'shell.graphics.unsupported':
     'Această aplicație are nevoie de OpenGL 2.1, iar driverul grafic al acestui computer nu îl oferă ({detalle}). Instalează sau actualizează driverul plăcii video. Fără placă video (desktop la distanță sau mașină virtuală) nu se poate deschide.',
   'shell.lock.reasonNotebook': 'deschide caietul tău criptat',
@@ -258,6 +284,8 @@ export const ro: Catalog = {
   },
   'notifications.markAllRead': 'Marcați-le pe toate ca citite',
   'notifications.kind.mail.message.received': 'E-mail nou de la {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Corespondența ta nouă așteaptă: deschide Mail și mut-o în seif. Altfel, peste câteva zile va fi returnată ca nelivrată.',
   'notifications.kind.calendar.invitation': '{actor} v-a invitat la „{title}”',
   'notifications.kind.calendar.reminder.due': 'Memento: {title}',
   'notifications.kind.notes.reminder.due': 'Memento: {title}',
@@ -349,6 +377,7 @@ export const ro: Catalog = {
   'account.language': 'Limbă',
   'account.languageRestart': 'Se va aplica la următoarea deschidere a aplicației',
   'account.myAccount': 'Contul meu (Sytue ID)',
+  'account.deleteAccount': 'Șterge contul meu',
   'account.signIn': 'Conectare',
   'account.signedOutTitle': 'Nu sunteți conectat',
   'account.signedOutDescription':
@@ -357,8 +386,11 @@ export const ro: Catalog = {
   'account.signOutFailed':
     'Deconectarea de pe acest dispozitiv nu a reușit. Drive poate fi încă conectat. Încercați din nou.',
   'account.signOutPending.title': 'Note neîncărcate',
+  'account.signOutPending.titleMixed': 'Modificări netrimise',
   'account.signOutPending.body':
     'Notepads are pe acest dispozitiv note care nu au fost încă încărcate ({count}). La deconectare sunt șterse de pe el.',
+  'account.signOutPending.bodyMixed':
+    'Pe acest dispozitiv există modificări care nu au fost încă trimise ({count}): note din Notepads, e-mailuri în coadă sau încărcări. „Încarcă și deconectează-te” trimite doar notele și nu poate cât timp Notes cere revenirea la datele de pe server: acest lucru trebuie făcut mai întâi în Notes. Restul se trimite când aplicația lor este deschisă cu conexiune. La renunțare, aceste modificări sunt șterse de pe acest dispozitiv; cele păstrate de altă aplicație pot rămâne în ea, criptate, până când acea aplicație le folosește din nou.',
   'account.signOutPending.upload': 'Încarcă și deconectează-te',
   'account.signOutPending.discard': 'Renunță și deconectează-te',
   'presence.online': 'Online',
@@ -519,6 +551,18 @@ export const ro: Catalog = {
   'widgets.openToUpdate': 'Se actualizează când aplicația este deschisă',
   'widgets.updatedAgo': 'Actualizat {time}',
   'widgets.updatedAt': 'Actualizat: {time}',
+  'widgets.allDay': 'Toată ziua',
+  'widgets.now': 'Acum',
+  'widgets.next': 'Urmează',
+  'widgets.today': 'Astăzi',
+  'widgets.tomorrow': 'Mâine',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Recente',
+  'widgets.albums': 'Albume',
+  'widgets.noEventsToday': 'Nimic în agendă pentru azi.',
+  'widgets.greetingMorning': 'Bună dimineața',
+  'widgets.greetingAfternoon': 'Bună ziua',
+  'widgets.greetingEvening': 'Bună seara',
 
   'linkedServices.services': 'Servicii',
   'linkedServices.changed':

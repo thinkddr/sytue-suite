@@ -92,6 +92,7 @@ export const nl: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Meldingen van {app} per type',
   'inbox.prefsKindCritical': 'Altijd aan: hier moet je iets mee doen',
   'inbox.prefsKind.messages': 'Nieuwe e-mails',
+  'inbox.prefsKind.heldMail': 'E-mail die wacht op het overzetten naar de kluis',
   'inbox.prefsKind.directMessages': 'Directe berichten',
   'inbox.prefsKind.mentions': 'Vermeldingen',
   'inbox.prefsKind.invitations': 'Uitnodigingen',
@@ -236,6 +237,9 @@ export const nl: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Het app-wachtwoord kon niet worden aangemaakt',
   'devices.oneClick.failBody':
     'Probeer het zo opnieuw. Je kunt er ook een aanmaken via Mijn account.',
+  'devices.reauth.body':
+    'Hiermee wordt een nieuw app-wachtwoord gemaakt, en dat kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
+  'devices.reauth.action': 'Opnieuw aanmelden',
   'devices.oneClick.onceTitle': 'Gekopieerd. Het wordt alleen deze keer getoond',
   'devices.oneClick.onceBody':
     'Plak het waar het programma om het wachtwoord vraagt. Kwijt? Trek het in via Mijn account en maak een nieuw aan.',
@@ -734,7 +738,7 @@ export const nl: AppCatalog<typeof en> = {
     'Een code of beveiligingssleutel naast je wachtwoord houdt anderen buiten.',
   'firstSteps.recovery.title': 'Voeg een manier toe om je account te herstellen',
   'firstSteps.recovery.body':
-    'Een tweede e-mailadres of mobiel nummer om weer binnen te komen als je je wachtwoord vergeet.',
+    'Een passkey of een e-mailadres buiten Sytue, om weer binnen te komen als je je wachtwoord vergeet.',
   'firstSteps.photo.title': 'Voeg een profielfoto toe',
   'firstSteps.photo.body': "Zodat je collega's je herkennen in mail, chats en vergaderingen.",
   'firstSteps.install.title': 'Installeer Sytue One',
@@ -758,6 +762,8 @@ export const nl: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} reageerde niet, dus er kunnen resultaten ontbreken. Probeer het zo meteen opnieuw.',
   'search.partialJoin': ' en ',
+  'recent.onDevice':
+    'De activiteit van {sources} is versleuteld op je apparaten en wordt hier niet getoond: je ziet hem in de app zelf.',
   'search.showing': '{count} van {total} resultaten weergegeven.',
   'search.loadMore': 'Meer resultaten laden',
   'search.loadMoreFailed': 'Er konden geen extra resultaten worden geladen. Probeer het opnieuw.',

@@ -409,9 +409,8 @@ function Inner({
                   {t('pim.approve')}
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  class="text-danger-text"
                   loading={busyId === a.id}
                   onClick={() => void decide(a, 'deny')}
                 >
@@ -490,9 +489,8 @@ function Inner({
                   </span>
                 </span>
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  class="text-danger-text"
                   aria-label={t('pim.removeEligibilityAria', {
                     user: e.userEmail,
                     role: e.roleName,

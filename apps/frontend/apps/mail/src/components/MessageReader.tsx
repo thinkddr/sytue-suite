@@ -6,10 +6,18 @@
  * (expandido); cada uno se expande/pliega y carga su cuerpo (extracto/HTML del
  * SDK) bajo demanda. Usa solo componentes de @sytue/ui. docs/CONVENTIONS.md §11.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { imagenesEnLinea, resolverCidsEnLinea } from '../lib/cid.js';
 import { neutralizarProxyEnCuerpo, reescribirImagenesRemotas } from '../lib/remoteImage.js';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import {
   Avatar,
   Badge,
@@ -42,11 +50,11 @@ import {
   resolveIntent,
   getMessageBody,
   getUnsubscribe,
-  listAttachments,
   unsubscribe,
   senderLogoUrl,
   anadirAContactos,
   contactoDelRemitente,
+  contactosRetenidos,
 } from '../client/mailApi.js';
 import { nombreDelContacto, ofrecerContacto } from '../lib/contactoRemitente.js';
 import { ofrecerBloqueo } from '../lib/bloqueoRemitente.js';
@@ -59,6 +67,7 @@ import {
   displayName,
   joinAddresses,
   fullDate,
+  fechaLargaConHace,
   shortDate,
   formatBytes,
   mailboxLabel,
@@ -82,6 +91,9 @@ import {
 } from './imprimirCorreo.js';
 import { atajoConMayus } from './hojaDeAtajos.js';
 import { origenExterno, type OrigenExterno } from './vistaExterna.js';
+import { usePrivateMailApi, type PrivateMailApi } from '../client/privateMailApi.js';
+import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
 import {
   ConfianzaImagenes,
@@ -271,6 +283,19 @@ export function MessageReader({
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [sharingRooms, setSharingRooms] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // «Expandir todo / Plegar todo»: qué tarjetas del hilo están desplegadas (lo dice
+  // cada una al cambiar) y la última orden, que las tarjetas obedecen al llegar.
+  const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(() => new Set());
+  const [orden, setOrden] = useState<OrdenDelHilo | null>(null);
+  const alExpandir = useCallback((id: string, abierto: boolean) => {
+    setAbiertos((antes) => {
+      if (antes.has(id) === abierto) return antes;
+      const ahora = new Set(antes);
+      if (abierto) ahora.add(id);
+      else ahora.delete(id);
+      return ahora;
+    });
+  }, []);
 
   // Mensajes que se PINTAN, reciente→antiguo: el hilo completo si el servidor lo
   // dio (atraviesa carpetas), y si no los de la carpeta. Las acciones siguen
@@ -319,19 +344,28 @@ export function MessageReader({
   useLayoutEffect(() => {
     cuerpoExternoRef.current = cuerpoExterno;
   });
+  const api = usePrivateMailApi();
   useEffect(() => {
     setLatestBody(null);
     if (!latestId) return;
     let vigente = true;
-    leerCuerpo(latestId, cuerpoExternoRef.current)
-      .then((b) => vigente && setLatestBody(b))
+    let leido: CuerpoLeido | null = null;
+    leerCuerpo(latestId, cuerpoExternoRef.current, api.getMessageBody)
+      .then((b) => {
+        if (vigente) {
+          leido = b;
+          setLatestBody(b);
+        } else b.release?.();
+      })
       .catch(() => {
         /* degrada al extracto */
       });
     return () => {
       vigente = false;
+      // Las imágenes que la bóveda descifró para este mensaje se sueltan al dejarlo.
+      leido?.release?.();
     };
-  }, [latestId]);
+  }, [latestId, api]);
 
   // ¿Ofrece el correo darse de baja? (List-Unsubscribe / RFC 8058). Solo booleanos:
   // la URL/dirección nunca llega al navegador; el POST la ejecuta por id en el server.
@@ -374,16 +408,17 @@ export function MessageReader({
     }
   }
 
-  function verContacto(id: string): void {
+  /** Sytue Contacts en otra pestaña: la ficha `ruta`, o su portada con `''`. */
+  function abrirContactos(ruta: string): void {
     window.open(
-      appUrl(
-        'contacts',
-        `/contacts/${encodeURIComponent(id)}`,
-        orgActual(import.meta.env.BASE_URL),
-      ),
+      appUrl('contacts', ruta, orgActual(import.meta.env.BASE_URL)),
       '_blank',
       'noopener',
     );
+  }
+
+  function verContacto(id: string): void {
+    abrirContactos(`/contacts/${encodeURIComponent(id)}`);
   }
 
   async function handleAnadirContacto(): Promise<void> {
@@ -401,8 +436,25 @@ export function MessageReader({
         title: t('reader.addedToContacts'),
         action: { label: t('reader.viewContact'), onClick: () => verContacto(id) },
       });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('reader.addToContactsFailed') });
+    } catch (err) {
+      if (contactosRetenidos(err)) {
+        // La fuente de Contacts está retenida (ADR 0091): la libreta es la copia
+        // congelada y no admite altas. Se dice por qué con el texto de las vistas que no
+        // sueltan, y se lleva a Contacts, cuya portada ofrece soltar con su casilla. Mail
+        // no suelta: solo hay un sitio que suelta por producto. Aviso de advertencia, que
+        // se queda hasta cerrarlo: hay que leerlo entero.
+        toast.notify({
+          tone: 'warning',
+          title: t('reader.addToContactsFailed'),
+          description: t('vault.releaseElsewhere'),
+          action: {
+            label: t('compose.addressBookOpenContacts'),
+            onClick: () => abrirContactos(''),
+          },
+        });
+      } else {
+        toast.notify({ tone: 'danger', title: t('reader.addToContactsFailed') });
+      }
     } finally {
       setAnadiendoContacto(false);
     }
@@ -513,6 +565,7 @@ export function MessageReader({
   async function handlePrint(): Promise<void> {
     if (!latest || printing) return;
     setPrinting(true);
+    const soltar: (() => void)[] = [];
     try {
       const mensajes = await Promise.all(
         ordered.map((msg) =>
@@ -522,6 +575,8 @@ export function MessageReader({
             email: msg,
             cuerpo: msg.id === latest.id ? latestBody : null,
             cuerpoExterno: cuerpoExternoRef.current,
+            api,
+            alSoltar: (f) => soltar.push(f),
             confiados: (confianza ?? SIN_CONFIANZA).confiados,
             enSpam,
           }),
@@ -537,11 +592,14 @@ export function MessageReader({
     } catch {
       toast.notify({ tone: 'danger', title: t('reader.printFailed') });
     } finally {
+      // El documento de impresión ya cargó sus imágenes: lo descifrado para él sobra.
+      for (const f of soltar) f();
       setPrinting(false);
     }
   }
 
   const count = ordered.length;
+  const todasAbiertas = ordered.every((m) => abiertos.has(m.id));
 
   // Etiquetas aplicadas al hilo (unión de las de sus mensajes) y su conjunto de
   // ids, para pintar los chips y marcar el estado en el menú «Etiquetar».
@@ -554,14 +612,21 @@ export function MessageReader({
           MessageList). Sin ella heredaba el papel del fondo de página, y la cabecera
           del asunto se leía como una franja distinta de la de arriba, aunque las dos
           son la cabecera de la misma vista. */}
-      <header class="bg-surface border-border shrink-0 border-b px-6 py-5">
-        <div class="flex items-baseline gap-2">
+      {/* En el teléfono (<640) el canalón es el `px-4` de la lista y no `px-6`: con 24
+          por lado a la barra no le cabían sus botones y se partía en cuatro filas —medio
+          teléfono— antes de ver el mensaje. */}
+      <header class="bg-surface border-border shrink-0 border-b px-4 py-4 sm:px-6 sm:py-5">
+        {/* Rejilla y no flex: en el teléfono la cuenta de mensajes baja BAJO el asunto
+            (misma columna), y el asunto se queda con todo el ancho que dejan las flechas.
+            En línea con él, lo partía en tres renglones de dos palabras. Desde `sm:`,
+            los tres en una fila, como estaban. */}
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           {/* h2: el h1 de la pagina es la carpeta (SectionHeader de MessageList). */}
-          <h2 class="sytue-h3 text-text min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <h2 class="sytue-h3 text-text col-start-1 row-start-1 min-w-0 [overflow-wrap:anywhere]">
             {latest.subject || t('common.noSubject')}
           </h2>
           {count > 1 ? (
-            <span class="text-text-subtle shrink-0 text-sm tabular-nums">
+            <span class="text-text-subtle col-start-1 row-start-2 text-sm tabular-nums sm:col-start-2 sm:row-start-1">
               {t('reader.messageCount', { count })}
             </span>
           ) : null}
@@ -573,7 +638,7 @@ export function MessageReader({
               `self-start`: con `items-baseline` un botón sin texto se apoyaría por
               su borde de abajo en la línea base del asunto. */}
           {navegacion ? (
-            <span class="flex shrink-0 gap-1 self-start">
+            <span class="col-start-2 row-start-1 flex shrink-0 gap-1 self-start sm:col-start-3">
               <Button
                 size="sm"
                 variant="ghost"
@@ -655,10 +720,13 @@ export function MessageReader({
             </Button>
           ) : null}
 
-          {/* Triaje del hilo abierto, alineado a la derecha en pantallas anchas. */}
+          {/* Triaje del hilo abierto, alineado a la derecha en pantallas anchas. En el
+              teléfono va sin hueco —cada diana ya mide 44 y el glifo lleva su aire
+              dentro— y «Etiquetar» y «Mover a» sin galón: así los siete caben en UNA
+              fila de un teléfono de 360, en vez de dejar «Mover a» solo en otra. */}
           {!readOnly ? (
             <span
-              class="ms-auto flex flex-wrap items-center gap-1"
+              class="ms-auto flex flex-wrap items-center gap-0 sm:gap-1"
               role="group"
               aria-label={t('reader.triageGroup')}
             >
@@ -857,7 +925,7 @@ export function MessageReader({
                       size="sm"
                       variant="ghost"
                       leadingIcon={<Glyph name="tag" />}
-                      trailingIcon={<Icon name="chevronDown" size={16} />}
+                      trailingIcon={<Icon name="chevronDown" size={16} class="max-sm:hidden" />}
                       data-atajo={ATAJO_ETIQUETAR}
                       {...p}
                     >
@@ -907,7 +975,7 @@ export function MessageReader({
                       size="sm"
                       variant="ghost"
                       leadingIcon={<Glyph name="folder" />}
-                      trailingIcon={<Icon name="chevronDown" size={16} />}
+                      trailingIcon={<Icon name="chevronDown" size={16} class="max-sm:hidden" />}
                       data-atajo={ATAJO_MOVER}
                       {...p}
                     >
@@ -1021,8 +1089,24 @@ export function MessageReader({
           El fondo es el de la hoja: sobre papel, `bg-bg` es el gris del lienzo. */}
       {/* `sytue-reserva-flotante`: en escritorio el «+» de Redactar flota sobre el lector,
           y sin el hueco el final del último mensaje se quedaba debajo. */}
-      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-6 py-6 xl:px-8 2xl:px-10">
+      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-4 py-4 sm:px-6 sm:py-6 xl:px-8 2xl:px-10">
         <div class="mx-auto flex w-full max-w-[min(100%,clamp(44rem,92cqw,88rem))] flex-col gap-3">
+          {/* En un hilo largo, abrir uno a uno los plegados para leerlo entero eran N
+              clics; plegarlos todos, otros tantos. Arriba a la derecha del hilo, como
+              «Ver como texto sin formato» en el cuerpo. */}
+          {count > 1 ? (
+            <div class="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setOrden((antes) => ({ abrir: !todasAbiertas, vez: (antes?.vez ?? 0) + 1 }))
+                }
+              >
+                {todasAbiertas ? t('reader.collapseAll') : t('reader.expandAll')}
+              </Button>
+            </div>
+          ) : null}
           <ConfianzaImagenes.Provider value={confianza ?? SIN_CONFIANZA}>
             {ordered.map((msg) => (
               <ThreadMessage
@@ -1031,6 +1115,8 @@ export function MessageReader({
                 locale={locale}
                 email={msg}
                 defaultExpanded={msg.id === latest.id}
+                orden={orden}
+                alExpandir={alExpandir}
                 prefetchedBody={msg.id === latest.id ? latestBody : null}
                 onReply={onReply}
                 onWriteTo={onWriteTo}
@@ -1045,6 +1131,12 @@ export function MessageReader({
   );
 }
 
+/** Una orden de «Expandir todo» (abrir) o «Plegar todo»; `vez` la distingue de la anterior. */
+interface OrdenDelHilo {
+  abrir: boolean;
+  vez: number;
+}
+
 /**
  * Un mensaje dentro del hilo: cabecera plegable (remitente · fecha · extracto) y,
  * al expandir, el cuerpo completo (cargado bajo demanda), sus adjuntos y acciones
@@ -1055,6 +1147,8 @@ function ThreadMessage({
   locale,
   email,
   defaultExpanded,
+  orden,
+  alExpandir,
   prefetchedBody,
   onReply,
   onWriteTo,
@@ -1066,6 +1160,10 @@ function ThreadMessage({
   locale: Locale;
   email: EmailSummary;
   defaultExpanded: boolean;
+  /** La última orden de «Expandir todo / Plegar todo» del lector. */
+  orden: OrdenDelHilo | null;
+  /** Dice al lector si esta tarjeta está desplegada, para el rótulo de esa orden. */
+  alExpandir: (id: string, abierto: boolean) => void;
   prefetchedBody: CuerpoLeido | null;
   onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string) => void;
   onWriteTo?: ((address: string) => void) | undefined;
@@ -1077,43 +1175,82 @@ function ThreadMessage({
   useLayoutEffect(() => {
     cuerpoExternoRef.current = cuerpoExterno;
   });
+  const api = usePrivateMailApi();
   const [expanded, setExpanded] = useState(defaultExpanded);
+  // Cada orden NUEVA de «Expandir todo / Plegar todo» manda sobre lo que se plegara a
+  // mano; la que ya estaba al montar la tarjeta (otro hilo, o un mensaje que acaba de
+  // llegar) no.
+  const ordenVistaRef = useRef(orden?.vez ?? 0);
+  useEffect(() => {
+    if (!orden || orden.vez === ordenVistaRef.current) return;
+    ordenVistaRef.current = orden.vez;
+    setExpanded(orden.abrir);
+  }, [orden]);
+  useEffect(() => {
+    alExpandir(email.id, expanded);
+  }, [alExpandir, email.id, expanded]);
+  useEffect(() => () => alExpandir(email.id, false), [alExpandir, email.id]);
   const [body, setBody] = useState<CuerpoLeido | null>(prefetchedBody);
+  const [cuerpoFallido, setCuerpoFallido] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
   // Índice del adjunto que se está guardando en Drive (null = ninguno). El trasvase
   // lo hace el servidor y puede tardar con un adjunto grande: sin esto, la persona
   // vuelve a pulsar y lo guarda dos veces.
   const [savingTo, setSavingTo] = useState<number | null>(null);
+  // Con el buzón en la bóveda, el servidor no tiene el adjunto que guardar (y el Drive
+  // del servidor está congelado): se guarda en el Drive de la bóveda desde aquí, con el
+  // adjunto descifrado de la bóveda del correo (`client/driveCifrado.ts`).
+  const driveBoveda = useDriveDeLaBoveda();
+  const adjuntoDeBoveda = (api as Partial<PrivateMailApi>).attachmentBlob;
   const toast = useToast();
   const invitacion = useMemo(() => leerInvitacion(body?.calendar), [body?.calendar]);
   const { resolved } = useTheme();
 
-  async function guardarEnDrive(index: number, name: string): Promise<void> {
+  async function guardarEnDrive(index: number, a: AttachmentMeta): Promise<void> {
     if (savingTo !== null) return;
     setSavingTo(index);
+    const enBoveda = !!driveBoveda && !!adjuntoDeBoveda && !origenExterno(email.id);
     try {
-      const res = await fetch('/api/attachment-to-drive', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ emailId: email.id, index }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const saved = (await res.json()) as { name: string };
+      let guardado: string;
+      if (enBoveda) {
+        // El Drive ya suele estar abierto (la puerta lo abre sola); si no, se espera.
+        const [datos, drive, cifrado] = await Promise.all([
+          adjuntoDeBoveda(email.id, index, a.type),
+          driveBoveda.usar(),
+          import('../client/driveCifrado.js'),
+        ]);
+        guardado = await cifrado.guardarAdjuntoEnDrive(drive, datos, a.name, a.type);
+      } else {
+        const res = await fetch('/api/attachment-to-drive', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ emailId: email.id, index }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        guardado = ((await res.json()) as { name: string }).name;
+      }
       toast.notify({
         tone: 'success',
         title: t('reader.savedToDrive'),
         // El nombre GUARDADO, que no siempre es el del adjunto: si ya había otro
         // igual se guarda como «informe (2).pdf» y hay que decirlo, o la persona
         // lo busca por el nombre que vio en el correo y no lo encuentra.
-        description: t('reader.savedToDriveIn', { name: saved.name }),
+        description: t('reader.savedToDriveIn', { name: guardado }),
       });
-    } catch {
-      toast.notify({
-        tone: 'danger',
-        title: t('reader.saveToDriveFailed'),
-        description: t('reader.saveToDriveFailedDescription', { name }),
-      });
+    } catch (error) {
+      const clave = enBoveda ? claveDelMotivo(await motivoDe(error)) : null;
+      // Con el Drive de la bóveda, una fusión en curso no deja guardar (ni abrirlo, si
+      // la bóveda escribe su clave de firma): no es un fallo, se dice como la puerta.
+      toast.notify(
+        avisoDeFallo(enBoveda ? error : null, locale, {
+          tone: 'danger',
+          title: t('reader.saveToDriveFailed'),
+          description: clave
+            ? t(clave)
+            : t('reader.saveToDriveFailedDescription', { name: a.name }),
+        }),
+      );
     } finally {
       setSavingTo(null);
     }
@@ -1127,22 +1264,37 @@ function ThreadMessage({
   useEffect(() => {
     if (!expanded || body) return;
     let vigente = true;
-    leerCuerpo(email.id, cuerpoExternoRef.current)
-      .then((b) => vigente && setBody(b))
+    leerCuerpo(email.id, cuerpoExternoRef.current, api.getMessageBody)
+      .then((b) => {
+        if (vigente) setBody(b);
+        else b.release?.();
+      })
       .catch(() => {
         /* degrada al extracto */
+        if (vigente) setCuerpoFallido(true);
       });
     return () => {
       vigente = false;
     };
-  }, [expanded, body, email.id]);
+  }, [expanded, body, email.id, api]);
+  // Lo que ESTE mensaje pidió se suelta al irse (el del último lo suelta el lector).
+  useEffect(() => {
+    if (!body || body === prefetchedBody) return;
+    return () => body.release?.();
+  }, [body, prefetchedBody]);
 
   // Metadatos de adjuntos al expandir un mensaje que los tenga. Los de una cuenta
-  // externa llegan con el cuerpo, ya con sus bytes.
+  // externa llegan con el cuerpo, ya con sus bytes. Los de la bóveda también: su
+  // cuerpo trae las partes (y las imágenes en línea ya descifradas), y pedirlas
+  // aparte descifraría el mensaje otra vez. Por eso se espera a que el cuerpo
+  // llegue —o falle— antes de pedirlas.
   useEffect(() => {
-    if (!expanded || !email.hasAttachment || externo) return;
+    const tieneCid = Boolean(body?.html && /cid:/i.test(body.html));
+    if (!expanded || (!email.hasAttachment && !tieneCid) || externo) return;
+    if (body?.attachments || (!body && !cuerpoFallido)) return;
     let vigente = true;
-    listAttachments(email.id)
+    api
+      .listAttachments(email.id)
       .then((res) => vigente && setAttachments(res.attachments))
       .catch(() => {
         /* el bloque de adjuntos degrada a vacío */
@@ -1150,7 +1302,11 @@ function ThreadMessage({
     return () => {
       vigente = false;
     };
-  }, [expanded, email.hasAttachment, email.id, externo]);
+  }, [expanded, email.hasAttachment, email.id, externo, body, cuerpoFallido, api]);
+  const partes = useMemo(
+    () => body?.attachments ?? (externo ? partesExternas(body?.adjuntos) : attachments),
+    [body?.attachments, body?.adjuntos, externo, attachments],
+  );
 
   const unread = !email.keywords.$seen;
   const resumen = resumenRemitente(email.senderAuth);
@@ -1159,10 +1315,24 @@ function ThreadMessage({
   // mandar: ofrecer «signature.asc · 0,8 kB ⬇» invita a bajar algo que no se abre
   // con nada. Se conserva el índice ORIGINAL porque la descarga va por posición
   // dentro del mensaje, y renumerar aquí bajaría el adjunto equivocado.
-  const visibles = attachments.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a));
+  const visibles = partes.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a));
   // Firmado y sin nada más: no hay bloque de adjuntos que enseñar. Sin esto se
   // caería al aviso «este mensaje trae adjuntos», que sería mentira.
-  const soloFirmas = attachments.length > 0 && visibles.length === 0;
+  const soloFirmas = partes.length > 0 && visibles.length === 0;
+  // En la bóveda el adjunto y el .eml se descifran aquí y se guardan desde la
+  // página: un enlace al BFF daría el error del servicio, que no lee ese buzón.
+  // Fuera de ella (sin `PrivateMailProvider`) no existen y se queda el enlace.
+  const bajarAdjunto = (api as Partial<PrivateMailApi>).downloadAttachment;
+  const bajarOriginal = (api as Partial<PrivateMailApi>).downloadOriginal;
+  function guardar(bajar: () => Promise<void>, name: string): void {
+    bajar().catch(() =>
+      toast.notify({
+        tone: 'danger',
+        title: t('reader.downloadFailed'),
+        description: t('reader.downloadFailedDescription', { name }),
+      }),
+    );
+  }
 
   return (
     <Card
@@ -1187,13 +1357,13 @@ function ThreadMessage({
                 100 no se distingue, y dentro de un hilo largo saber qué mensaje sigue
                 sin abrir es justo lo que se busca. Mismo salto que en la lista. */}
             <span
-              class={`min-w-0 flex-1 truncate ${unread ? 'text-primary-text font-bold' : 'text-text font-normal'}`}
+              class={`min-w-0 flex-1 truncate ${unread ? 'text-text font-bold' : 'text-text font-normal'}`}
               title={displayName(t, email.from)}
             >
               {displayName(t, email.from)}
             </span>
             <time
-              class={`shrink-0 text-sm whitespace-nowrap tabular-nums ${unread ? 'text-primary-text font-bold' : 'text-text-subtle font-normal'}`}
+              class={`shrink-0 text-sm whitespace-nowrap tabular-nums ${unread ? 'text-text font-semibold' : 'text-text-subtle font-normal'}`}
               dateTime={email.receivedAt}
               title={fullDate(locale, email.receivedAt)}
             >
@@ -1201,7 +1371,7 @@ function ThreadMessage({
                 <>
                   {/* La fecha larga solo cabe en escritorio: en el móvil aplastaba el
                       nombre del remitente hasta dejarlo en «D…». */}
-                  <span class="max-md:hidden">{fullDate(locale, email.receivedAt)}</span>
+                  <span class="max-md:hidden">{fechaLargaConHace(locale, email.receivedAt)}</span>
                   <span class="md:hidden">{shortDate(locale, email.receivedAt)}</span>
                 </>
               ) : (
@@ -1286,7 +1456,7 @@ function ThreadMessage({
             body={body}
             preview={email.preview}
             emailId={email.id}
-            adjuntos={attachments}
+            adjuntos={partes}
             remitente={email.from[0]?.email}
             contexto={{ enSpam, autenticacion: resumen }}
             onWriteTo={onWriteTo}
@@ -1329,10 +1499,18 @@ function ThreadMessage({
               {visibles.length ? (
                 <ul class="flex flex-col gap-2">
                   {visibles.map(([a, i]) => (
-                    <li key={i} class="flex min-w-0 items-center gap-2">
-                      <a
+                    // `flex-wrap`: si el nombre y «Guardar en Drive» no caben en un
+                    // renglón, el botón baja y el nombre se queda con el ancho entero. En
+                    // línea, en el teléfono el nombre se quedaba en seis letras.
+                    <li key={i} class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <EnlaceDeDescarga
                         href={attachmentDownloadUrl(email.id, i)}
                         download={a.name}
+                        bajar={
+                          bajarAdjunto
+                            ? () => guardar(() => bajarAdjunto(email.id, i, a.name, a.type), a.name)
+                            : undefined
+                        }
                         title={t('reader.download', { name: a.name })}
                         class="border-border bg-bg-subtle text-text hover:border-border-strong hover:bg-bg sytue-focus-ring inline-flex max-w-full min-w-0 items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors duration-150"
                       >
@@ -1341,14 +1519,15 @@ function ThreadMessage({
                           {formatBytes(locale, a.size)}
                         </span>
                         <Glyph name="download" size={16} class="text-text-subtle shrink-0" />
-                      </a>
+                      </EnlaceDeDescarga>
                       {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
                           mano: el correo y el disco están en la misma suite. */}
                       <Button
                         variant="ghost"
                         size="sm"
                         disabled={savingTo === i}
-                        onClick={() => void guardarEnDrive(i, a.name)}
+                        loading={savingTo === i}
+                        onClick={() => void guardarEnDrive(i, a)}
                         title={t('reader.saveToDrive')}
                       >
                         {t('reader.saveToDrive')}
@@ -1387,15 +1566,24 @@ function ThreadMessage({
                 botón porque la descarga la lleva el navegador: sin estado que
                 mantener aquí, y funciona con «guardar enlace como». */}
             {!externo ? (
-              <a
+              <EnlaceDeDescarga
                 href={rawDownloadUrl(email.id, email.subject)}
-                download
+                download=""
+                bajar={
+                  bajarOriginal
+                    ? () =>
+                        guardar(
+                          () => bajarOriginal(email.id, email.subject),
+                          t('reader.downloadOriginal'),
+                        )
+                    : undefined
+                }
                 class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-2 px-3 py-1.5 text-sm transition-colors duration-150"
                 title={t('reader.downloadOriginalHint')}
               >
                 <Glyph name="download" size={16} />
                 {t('reader.downloadOriginal')}
-              </a>
+              </EnlaceDeDescarga>
             ) : null}
           </div>
         </div>
@@ -1408,14 +1596,28 @@ function ThreadMessage({
  * El cuerpo de un mensaje: del .eml de Sytue, o del proveedor si es de una cuenta
  * externa (con sus adjuntos). Sin lector externo, uno externo no se pide a Sytue
  * —su id no existe ahí—: se queda el extracto.
+ *
+ * El de Sytue lo lee `leerPropio`, que es el del buzón abierto (`usePrivateMailApi`):
+ * en la bóveda, `mime.view` descifra el .eml en el navegador. Aquí se llamaba a
+ * `/api/body` a pelo, y el servicio de correo no lee un buzón que ya está en la
+ * bóveda: fallaba siempre, y el lector caía al extracto sin el formato del correo.
  */
 function leerCuerpo(
   id: string,
   cuerpoExterno: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined,
+  leerPropio: (id: string) => Promise<MessageBody> = getMessageBody,
 ): Promise<CuerpoLeido> {
   const origen = origenExterno(id);
-  if (!origen) return getMessageBody(id);
+  if (!origen) return leerPropio(id);
   return cuerpoExterno ? cuerpoExterno(origen) : Promise.reject(new Error('sin lector externo'));
+}
+
+/**
+ * La URL de la parte `i` para PINTARLA. La bóveda la trae ya descifrada (`url`,
+ * un `blob:` de esta página); si no, la sirve el BFF.
+ */
+function urlDeParte(emailId: string, partes: readonly AttachmentMeta[], i: number): string {
+  return partes[i]?.url ?? attachmentDownloadUrl(emailId, i, true);
 }
 
 /**
@@ -1431,6 +1633,8 @@ async function mensajeParaImprimir({
   email,
   cuerpo,
   cuerpoExterno,
+  api,
+  alSoltar,
   confiados,
   enSpam,
 }: {
@@ -1440,18 +1644,30 @@ async function mensajeParaImprimir({
   /** El cuerpo que el lector ya tiene, si lo tiene: no se vuelve a pedir. */
   cuerpo: CuerpoLeido | null;
   cuerpoExterno: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined;
+  /** El del buzón abierto: en la bóveda, el cuerpo y sus partes se descifran aquí. */
+  api: Pick<PrivateMailApi, 'getMessageBody' | 'listAttachments'>;
+  /** Recibe cómo soltar lo que se descifró para imprimir, una vez impreso. */
+  alSoltar: (soltar: () => void) => void;
   confiados: ReadonlySet<string>;
   enSpam: boolean;
 }): Promise<MensajeParaImprimir> {
   const externo = origenExterno(email.id) !== null;
-  const [body, partes] = await Promise.all([
-    cuerpo ?? leerCuerpo(email.id, cuerpoExterno).catch(() => null),
-    !externo && email.hasAttachment
-      ? listAttachments(email.id)
-          .then((r) => r.attachments)
-          .catch(() => [] as AttachmentMeta[])
-      : Promise.resolve([] as AttachmentMeta[]),
-  ]);
+  const leido =
+    cuerpo ?? (await leerCuerpo(email.id, cuerpoExterno, api.getMessageBody).catch(() => null));
+  if (leido && leido !== cuerpo && leido.release) alSoltar(leido.release);
+  const body = leido;
+  // La bóveda trae las partes con el cuerpo; el BFF, aparte; las cuentas externas en `adjuntos`.
+  const tieneCid = Boolean(body?.html && /cid:/i.test(body.html));
+  const partes: readonly AttachmentMeta[] =
+    body?.attachments ??
+    (externo
+      ? partesExternas(body?.adjuntos)
+      : email.hasAttachment || tieneCid
+        ? await api
+            .listAttachments(email.id)
+            .then((r) => r.attachments)
+            .catch(() => [] as AttachmentMeta[])
+        : []);
   const remitente = email.from[0]?.email;
   const contexto: ContextoDelRemitente = {
     enSpam,
@@ -1461,7 +1677,7 @@ async function mensajeParaImprimir({
   let html: string | null = null;
   if (body?.html?.trim()) {
     html = neutralizarProxyEnCuerpo(
-      resolverCidsEnLinea(body.html, partes, (i) => attachmentDownloadUrl(email.id, i, true)),
+      resolverCidsEnLinea(body.html, partes, (i) => urlDeParte(email.id, partes, i)),
     );
     if (imagenesSinPreguntar(remitente, contexto, confiados)) {
       html = reescribirImagenesRemotas(html, remoteImageProxyUrl);
@@ -1470,7 +1686,7 @@ async function mensajeParaImprimir({
   const imagenes = html
     ? []
     : imagenesEnLinea(partes).map(([a, i]) => ({
-        src: attachmentDownloadUrl(email.id, i, true),
+        src: urlDeParte(email.id, partes, i),
         alt: a.name || t('reader.attachments'),
       }));
   const nombres = externo
@@ -1498,6 +1714,39 @@ async function mensajeParaImprimir({
       ? { titulo: t('reader.attachmentCount', { count: nombres.length }), nombres }
       : null,
   };
+}
+
+/**
+ * Lo que se descarga desde el lector: un enlace al BFF o, en la bóveda, un botón
+ * que lo descifra y lo guarda desde la página (`bajar`). Mismo aspecto en los dos.
+ */
+function EnlaceDeDescarga({
+  href,
+  download,
+  bajar,
+  title,
+  class: clase,
+  children,
+}: {
+  href: string;
+  download: string;
+  bajar: (() => void) | undefined;
+  title: string;
+  class: string;
+  children: ComponentChildren;
+}): JSX.Element {
+  if (bajar) {
+    return (
+      <button type="button" class={clase} title={title} onClick={bajar}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <a href={href} download={download} title={title} class={clase}>
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -1540,13 +1789,12 @@ function MessageBodyView({
     // el cuerpo las cita con `<img src="cid:…">`; el navegador no sabe pedir un
     // `cid:`, así que se cambia por la URL de la parte. Sin esto la imagen sale
     // rota y el correo parece venir vacío.
-    const html = resolverCidsEnLinea(body.html, adjuntos, (i) =>
-      attachmentDownloadUrl(emailId, i, true),
-    );
+    const html = resolverCidsEnLinea(body.html, adjuntos, (i) => urlDeParte(emailId, adjuntos, i));
     return (
       <CuerpoConFormato
         key={emailId}
         t={t}
+        emailId={emailId}
         html={html}
         texto={body.text}
         remitente={remitente}
@@ -1594,6 +1842,7 @@ function MessageBodyView({
  */
 function CuerpoConFormato({
   t,
+  emailId,
   html,
   texto,
   remitente,
@@ -1601,6 +1850,7 @@ function CuerpoConFormato({
   onWriteTo,
 }: {
   t: T;
+  emailId: string;
   html: string;
   texto?: string | undefined;
   remitente?: string | undefined;
@@ -1626,7 +1876,7 @@ function CuerpoConFormato({
       {plano && texto ? (
         <TextoConCita t={t} texto={texto} alEscribirA={onWriteTo} />
       ) : (
-        <HtmlBody t={t} html={html} remitente={remitente} contexto={contexto} />
+        <HtmlBody t={t} emailId={emailId} html={html} remitente={remitente} contexto={contexto} />
       )}
     </div>
   );
@@ -1667,7 +1917,7 @@ function ImagenesDelCuerpo({
       {imagenes.map(([a, i]) => (
         <img
           key={`${emailId}:${i}`}
-          src={attachmentDownloadUrl(emailId, i, true)}
+          src={urlDeParte(emailId, adjuntos, i)}
           alt={a.name || t('reader.attachments')}
           loading="lazy"
           class="border-border-subtle h-auto max-w-full rounded-md border"
@@ -1759,11 +2009,61 @@ const TINTA_SOBRE_BLANCO = '#1a3541';
  * ponytail: también invierte un correo que YA venía oscuro (raro fuera del
  * marketing); si molesta, medir la luminancia del fondo declarado y saltárselo.
  */
+const IMAGEN_EXTERNA_SEGURA =
+  /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+
+/** Convierte adjuntos externos en `AttachmentMeta` para resolver `cid:` e inline. */
+function partesExternas(adjuntos: readonly ExternalMailAttachment[] | undefined): AttachmentMeta[] {
+  if (!adjuntos || adjuntos.length === 0) return [];
+  return adjuntos.map((a) => {
+    const tipo = (a.type || 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
+    const tipoNorm = tipo === 'image/jpg' || tipo === 'image/pjpeg' ? 'image/jpeg' : tipo;
+    const url =
+      a.content_base64 && IMAGEN_EXTERNA_SEGURA.test(tipo)
+        ? `data:${tipoNorm};base64,${a.content_base64}`
+        : undefined;
+    return {
+      name: a.name,
+      type: a.type,
+      size: a.size ?? 0,
+      ...(a.inline ? { inline: true } : {}),
+      ...(a.cid ? { cid: a.cid } : {}),
+      ...(url ? { url } : {}),
+    };
+  });
+}
+
 function inversionNocturna(): string {
   return (
     `body{filter:invert(1) hue-rotate(180deg)}` +
-    `a,img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}`
+    `img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}` +
+    `[style*="background-image"] img,[background] img{filter:none}`
   );
+}
+
+/**
+ * Fusiona un documento HTML completo (`<html><head><body>`) dentro del marco del
+ * lector preservando los `<style>` del `<head>` y los atributos del `<body>`
+ * (`bgcolor`, `style`, `class`), sin permitir `<base>` ni `<meta http-equiv="content-security-policy">`
+ * ajenos que anulen nuestras cabeceras.
+ */
+function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): string {
+  const sinDoctype = htmlCuerpo.replace(/^\s*<!doctype[^>]*>/i, '');
+  const mBody = /<body\b([^>]*)>([\s\S]*?)<\/body>/i.exec(sinDoctype);
+  if (!mBody) {
+    return `<!doctype html><html><head>${cabeceraBase}</head><body>${htmlCuerpo}</body></html>`;
+  }
+  let headExtra = '';
+  const mHead = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(sinDoctype);
+  if (mHead?.[1]) {
+    headExtra = mHead[1]
+      .replace(/<base\b[^>]*>/gi, '')
+      .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  }
+  const attrsBody = (mBody[1] ?? '').replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const cuerpo = mBody[2] ?? '';
+  return `<!doctype html><html><head>${cabeceraBase}${headExtra}</head><body${attrsBody}>${cuerpo}</body></html>`;
 }
 
 /** Sin contexto (vistas de prueba): nada de qué fiarse. */
@@ -1771,16 +2071,19 @@ const SIN_CONTEXTO: ContextoDelRemitente = { enSpam: true, autenticacion: null }
 
 export function HtmlBody({
   t,
+  emailId,
   html,
   remitente,
   contexto = SIN_CONTEXTO,
 }: {
   t: T;
+  emailId?: string | undefined;
   html: string;
   remitente?: string | undefined;
   contexto?: ContextoDelRemitente | undefined;
 }): JSX.Element {
   const frame = useRef<HTMLIFrameElement>(null);
+  const limpiarObsRef = useRef<(() => void) | null>(null);
   const [height, setHeight] = useState(240);
   const [permitidoAqui, setPermitidoAqui] = useState(false);
   const remote = hasRemoteContent(html);
@@ -1796,11 +2099,15 @@ export function HtmlBody({
       : null;
 
   // Cambiar de mensaje NO arrastra el permiso del anterior: cada correo se abre
-  // bloqueado (el componente se reutiliza entre mensajes del hilo).
-  useEffect(() => setPermitidoAqui(false), [html]);
+  // bloqueado (el componente se reutiliza entre mensajes del hilo). Se ata a
+  // `emailId` cuando llega para que resolver `cid:` en segundo plano no vuelva a
+  // bloquear las imágenes remotas que la persona ya pidió ver.
+  const claveMensaje = emailId ?? html;
+  useEffect(() => setPermitidoAqui(false), [claveMensaje]);
+  useEffect(() => () => limpiarObsRef.current?.(), []);
 
-  // `img-src data: 'self'` deja pasar las imágenes incrustadas en el propio
-  // mensaje (`/api/attachments`) y, cuando la persona pulsa «Mostrar imágenes»,
+  // `img-src data: blob: 'self'` deja pasar las imágenes incrustadas en el propio
+  // mensaje (`/api/attachments`, o descifradas de la bóveda) y, cuando la persona pulsa «Mostrar imágenes»,
   // las remotas reescritas hacia nuestro proxy (`/api/remote-image`), sin abrir
   // nunca `https:` en la CSP ni exponer la IP del navegador al remitente.
   const csp = CSP_CUERPO_CORREO;
@@ -1821,15 +2128,40 @@ export function HtmlBody({
   const esquema = resolved === 'dark' ? 'dark' : 'light';
   const tinta = maquetado ? TINTA_SOBRE_BLANCO : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
   const enlace = tokenResuelto('--sytue-primary-text', '#1460a1');
-  const doc = `<!doctype html><html><head><meta charset="utf-8">
+  const cabeceraBase = `<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base target="_blank">
-<style>html{color-scheme:${esquema}}html,body{background:transparent!important}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:anywhere}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>
-</head><body>${htmlCuerpo}</body></html>`;
+<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>`;
+  const doc = construirDocumentoCorreo(htmlCuerpo, cabeceraBase);
 
   const measure = () => {
     const d = frame.current?.contentDocument;
-    if (d?.body) setHeight(Math.min(Math.max(d.body.scrollHeight + 16, 80), 4000));
+    if (!d?.body) return;
+    const medir = () => {
+      const alto = Math.max(d.body?.scrollHeight ?? 0, d.documentElement?.scrollHeight ?? 0);
+      setHeight(Math.min(Math.max(alto + 16, 80), 12000));
+    };
+    medir();
+    limpiarObsRef.current?.();
+    const limpiezas: (() => void)[] = [];
+    if (typeof ResizeObserver !== 'undefined') {
+      const obs = new ResizeObserver(medir);
+      obs.observe(d.body);
+      limpiezas.push(() => obs.disconnect());
+    }
+    for (const img of d.querySelectorAll('img')) {
+      if (!img.complete) {
+        img.addEventListener('load', medir, { once: true });
+        img.addEventListener('error', medir, { once: true });
+        limpiezas.push(() => {
+          img.removeEventListener('load', medir);
+          img.removeEventListener('error', medir);
+        });
+      }
+    }
+    limpiarObsRef.current = () => {
+      for (const fn of limpiezas) fn();
+    };
   };
 
   return (

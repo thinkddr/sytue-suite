@@ -245,7 +245,13 @@ describe('PqVault: leer un registro por su id (prepare/record.invalid en Drive)'
     for (const ruta of pedidas) expect(ruta).toStartWith('/drive/api/pq-vault/records/$pqe_');
 
     negar = true;
-    const fallo = await repo.readRecord(ref, 'doc-1', 'index').catch((e: unknown) => e);
+    // El que ya se leyó no vuelve al servidor (un registro no cambia nunca: sale del
+    // espejo de la bóveda); el rechazo se ve con uno que no se había pedido.
+    const antes = pedidas.length;
+    expect((await repo.readRecord(ref, 'doc-1', 'index')).payload).toBe(payload);
+    expect(pedidas).toHaveLength(antes);
+    const otro = { room_id: ref.room_id, event_id: '$pqe_no_visto' };
+    const fallo = await repo.readRecord(otro, 'doc-1', 'index').catch((e: unknown) => e);
     expect(fallo).toBeInstanceOf(StorageRecordError);
     expect((fallo as StorageRecordError).check).toBe('get_404_pq_vault_not_found');
     await vault.closeAndDrain();
@@ -358,6 +364,205 @@ describe('PqVault: vaciar sin carreras y la copia de otro dispositivo (ADR 0086)
     expect(late.reason).toBe('changed');
     expect(h.records).toHaveLength(3);
     await owner.closeAndDrain();
+  });
+
+  // D17: vaciar el Drive suelta la fuente en la MISMA petición, con la época que se vio
+  // y atado a la sesión comprobada. Antes se soltaba con un POST aparte y luego se
+  // vaciaba: si el vaciado se negaba, la fuente quedaba suelta y la bóveda llena.
+  //
+  // VISTO EN ROJO (2026-12-13): sin `release` en el cuerpo, el vaciado ni pedía
+  // identificarse: vaciaba sin soltar la fuente (`expected_failure`); sin traducir
+  // los rechazos, el 401 y el 409 de soltar daban `unavailable` en vez de
+  // `source_reauth` y `source_changed`; y sin la cabecera de sesión, también
+  // `unavailable` (409 private_storage_session_required).
+  test('vaciar con `release` suelta la fuente en el mismo paso, o no toca nada', async () => {
+    const h = createHarness();
+    const owner = await PqVault.open(opts(h, createMockCore()));
+    await put(owner, 'tx-1');
+    await owner.closeAndDrain();
+    h.setSourceEpoch('epoca-1');
+    const release = { epoch: 'epoca-1', session: 'g'.repeat(64) };
+
+    // Hay que identificarse otra vez: ni se suelta ni se vacía.
+    h.setReleaseNeedsReauth(true);
+    const reauth = await failure(PqVault.reset({ ...opts(h, createMockCore()), release }));
+    expect(reauth.reason).toBe('source_reauth');
+    h.setReleaseNeedsReauth(false);
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(1);
+
+    // La fuente ya está en otra época: tampoco.
+    const stale = await failure(
+      PqVault.reset({ ...opts(h, createMockCore()), release: { ...release, epoch: 'epoca-0' } }),
+    );
+    expect(stale.reason).toBe('source_changed');
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(1);
+
+    // Y si la bóveda cambió mientras, el servidor no suelta la fuente.
+    h.setBeforeReset(() => h.appendOther());
+    const changed = await failure(PqVault.reset({ ...opts(h, createMockCore()), release }));
+    expect(changed.reason).toBe('changed');
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.releases).toEqual([]);
+
+    // Con todo en orden, las dos cosas en la misma petición.
+    const fresh = await PqVault.reset({ ...opts(h, createMockCore()), release });
+    expect(h.getSourceEpoch()).toBeNull();
+    expect(h.releases).toEqual(['epoca-1']);
+    expect(h.records).toHaveLength(0);
+    await fresh.closeAndDrain();
+
+    // Sin `release` (una app que no es Drive, o una fuente ya en legacy), el vaciado
+    // de siempre: no hay fuente que soltar.
+    h.setSourceEpoch('epoca-2');
+    const plain = await PqVault.reset(opts(h, createMockCore()));
+    expect(h.getSourceEpoch()).toBe('epoca-2');
+    expect(h.releases).toEqual(['epoca-1']);
+    await plain.closeAndDrain();
+  });
+
+  // La vuelta de identificarse repite el vaciado contra la bóveda que vio el primer
+  // intento: el `source_reauth` la lleva (`expect`), y lo que otro dispositivo publique
+  // mientras la persona se identifica hace que el servidor no suelte ni vacíe nada.
+  //
+  // VISTO EN ROJO (2026-12-13) sin pasar lo visto a `pqVaultFailure`: «Expected:
+  // "!pq_65f6b97e", Received: undefined» en `reauth.expect?.vault_id`.
+  test('soltar que pide identificarse lleva lo visto, y la vuelta no vacía lo publicado entre medias', async () => {
+    const h = createHarness();
+    const owner = await PqVault.open(opts(h, createMockCore()));
+    await put(owner, 'tx-1');
+    await owner.closeAndDrain();
+    h.setSourceEpoch('epoca-1');
+    const release = { epoch: 'epoca-1', session: 'g'.repeat(64) };
+
+    h.setReleaseNeedsReauth(true);
+    const reauth = await failure(PqVault.reset({ ...opts(h, createMockCore()), release }));
+    expect(reauth.reason).toBe('source_reauth');
+    expect(reauth.expect?.vault_id).toBe(owner.vaultId);
+
+    // Mientras se identifica, otro dispositivo publica.
+    h.setReleaseNeedsReauth(false);
+    h.appendOther();
+    const later = await failure(
+      PqVault.reset({ ...opts(h, createMockCore()), release, expect: reauth.expect }),
+    );
+    expect(later.reason).toBe('changed');
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(2);
+  });
+
+  // Un servicio de Drive anterior a D17 no conoce `release` (400 bad_request, sin tocar
+  // nada). Ahí se suelta por la ruta de siempre (`apart`) y se vacía después con lo
+  // mismo visto; si soltar pide identificarse, `source_reauth` con lo visto, como con
+  // el servicio nuevo.
+  //
+  // VISTO EN ROJO (2026-12-13) sin el camino de dos pasos: «Expected: "source_reauth",
+  // Received: "unavailable"» (el 400 de ese servicio).
+  test('contra un servicio anterior a D17, vaciar suelta por su ruta y vacía con lo visto', async () => {
+    const h = createHarness();
+    const owner = await PqVault.open(opts(h, createMockCore()));
+    await put(owner, 'tx-1');
+    await owner.closeAndDrain();
+    h.setSourceEpoch('epoca-1');
+    h.setReleaseUnknown(true);
+    const pasos: string[] = [];
+    let outcome: 'released' | 'reauth' = 'reauth';
+    const release = {
+      epoch: 'epoca-1',
+      session: 'g'.repeat(64),
+      apart: async () => {
+        pasos.push('soltar');
+        if (outcome === 'released') h.setSourceEpoch(null);
+        return outcome;
+      },
+    };
+
+    const reauth = await failure(PqVault.reset({ ...opts(h, createMockCore()), release }));
+    expect(reauth.reason).toBe('source_reauth');
+    expect(reauth.expect?.vault_id).toBe(owner.vaultId);
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(1);
+
+    outcome = 'released';
+    const fresh = await PqVault.reset({ ...opts(h, createMockCore()), release });
+    expect(pasos).toEqual(['soltar', 'soltar']);
+    expect(h.getSourceEpoch()).toBeNull();
+    expect(h.records).toHaveLength(0);
+    await fresh.closeAndDrain();
+  });
+
+  // Una fusión tiene cerrada la organización: el servidor no suelta ni vacía nada (503
+  // `private_storage_admission_closed`) y basta con esperar a que acabe. Por el camino
+  // de D17 y por el de antes (`apart`, que ya contesta `merging`), es `merging` y no
+  // `unavailable`: la puerta lo dice sin tono de error, no «no se pudieron abrir».
+  //
+  // VISTO EN ROJO (2026-12-13): sin traducir el 503 en `pqVaultFailure`, «Expected:
+  // "merging", Received: "unavailable"»; y lo mismo en el camino de `apart` sin su rama.
+  test('vaciar soltando durante una fusión es `merging`, sin tocar nada', async () => {
+    const h = createHarness();
+    const owner = await PqVault.open(opts(h, createMockCore()));
+    await put(owner, 'tx-1');
+    await owner.closeAndDrain();
+    h.setSourceEpoch('epoca-1');
+    const release = { epoch: 'epoca-1', session: 'g'.repeat(64) };
+
+    h.setReleaseMerging(true);
+    const merging = await failure(PqVault.reset({ ...opts(h, createMockCore()), release }));
+    expect(merging.reason).toBe('merging');
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(1);
+    expect(h.releases).toEqual([]);
+
+    // Contra un servicio anterior a D17, soltar por su ruta contesta lo mismo.
+    h.setReleaseMerging(false);
+    h.setReleaseUnknown(true);
+    const apart = await failure(
+      PqVault.reset({
+        ...opts(h, createMockCore()),
+        release: { ...release, apart: async () => 'merging' as const },
+      }),
+    );
+    expect(apart.reason).toBe('merging');
+    expect(h.getSourceEpoch()).toBe('epoca-1');
+    expect(h.records).toHaveLength(1);
+  });
+
+  // Con la organización en plena fusión, services/drive contesta el 503 de la valla a
+  // CUALQUIER escritura en la bóveda, no solo al soltar. Publicar un registro es
+  // `merging` —no un `record.invalid.post_503_…` que la puerta enseñaba en rojo— y no
+  // se publicó nada; cuando acaba, lo mismo entra. La lectura de la marca de copia, si
+  // un día contestara la valla, tampoco la dice como «no disponible»; y el Drive, que
+  // la lee como un aviso, sigue igual que si no pudiera leerla (drive.ts).
+  //
+  // VISTO EN ROJO (2026-12-14): sin la valla en `recordHttpError`, «Expected
+  // constructor: [class PqVaultError extends Error]» y llegaba el StorageRecordError;
+  // y sin ella en `readCopy`, «Expected: "merging", Received: "unavailable"».
+  test('escribir durante una fusión es `merging`; cuando acaba, entra', async () => {
+    const h = createHarness();
+    // Sin objeto delante, como lo llama el navegador (ver el arnés).
+    const servir = h.fetchImpl;
+    let marcaCerrada = false;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://drive.sytue.eu');
+      if (marcaCerrada && url.pathname === '/drive/api/pq-vault/keys')
+        return Response.json(
+          { error: { code: 'private_storage_admission_closed', message: 'merging' } },
+          { status: 503 },
+        );
+      return servir(input, init);
+    }) as unknown as typeof fetch;
+    const vault = await PqVault.open({ ...opts(h, createMockCore()), fetchImpl });
+    h.setAdmissionClosed(true);
+    expect((await failure(put(vault, 'tx-1'))).reason).toBe('merging');
+    expect(h.records).toHaveLength(0);
+    h.setAdmissionClosed(false);
+    await put(vault, 'tx-1');
+    expect(h.records).toHaveLength(1);
+
+    marcaCerrada = true;
+    expect((await failure(vault.copyMarker())).reason).toBe('merging');
+    await vault.closeAndDrain();
   });
 
   test('con otro dispositivo copiando no se publica ni se vacía; la copia se ve y se cancela', async () => {

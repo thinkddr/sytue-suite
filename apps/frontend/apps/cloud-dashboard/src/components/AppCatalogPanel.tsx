@@ -366,8 +366,8 @@ function Inner({ projectSlug, catalog, installed, hayPostgres, live, t }: Props 
                         se quedaba puesta y contando para la cuota del plan. */}
                     {s.id ? (
                       <Button
-                        variant="ghost"
-                        class="text-danger-text text-sm"
+                        variant="danger-ghost"
+                        class="text-sm"
                         disabled={deleting}
                         onClick={() => setPendingDelete(s)}
                         aria-label={t('apps.remove.aria', { name: s.name })}
@@ -424,7 +424,7 @@ function Inner({ projectSlug, catalog, installed, hayPostgres, live, t }: Props 
           <Select
             aria-label={t('apps.filter')}
             value={categoria}
-            class="w-64"
+            class="w-full sm:w-64"
             onChange={(e) => setCategoria(e.currentTarget.value)}
           >
             <option value="">{t('apps.filter.all', { count: todas.length })}</option>

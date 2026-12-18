@@ -103,7 +103,7 @@ func GenerateDockerfile(fw domain.Framework, p domain.Project) (string, error) {
 	case domain.FrameworkAstro, domain.FrameworkStatic, domain.FrameworkNode:
 		// SSG/estático: build con Bun y se sirve con un servidor estático mínimo.
 		return fmt.Sprintf(`# Generado por Sytue Cloud — NO editar
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS build
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /app
 COPY . .
 RUN %s
@@ -115,7 +115,7 @@ EXPOSE 8080
 `, install, build, analyticsInjectStep("/app/"+strings.Trim(out, "/")), strings.TrimLeft(out, "/")), nil
 	case domain.FrameworkGo:
 		return `# Generado por Sytue Cloud — NO editar
-FROM golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c AS build
+FROM golang:1.27.5@sha256:ccd523e6cd65ed286bca5101102192dae1e801ee758c6a9cc4fe2555664e460c AS build
 WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/app ./...

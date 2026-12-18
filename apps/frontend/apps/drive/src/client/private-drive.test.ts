@@ -224,6 +224,26 @@ test('Drive gate opens even if the copy marker cannot be read: the server still 
   }
 });
 
+// La marca de copia es un aviso, no una puerta: si al leerla contesta la valla de una
+// fusión (`merging`, que `readCopy` ya traduce), tampoco se para ahí. Se sigue como sin
+// poder leerla, y si la fusión sigue cuando toca escribir, es ese paso el que lo dice.
+//
+// VISTO EN ROJO (2026-12-14), dejando pasar solo `unavailable`: «PqVaultError:
+// pq_vault_merging» al preparar, con la bóveda ya abierta.
+test('Drive gate opens even if reading the copy marker hits a merge in progress', async () => {
+  const f = await fixture();
+  f.setMarker(new PqVaultError('merging'));
+  const lifetime = new AbortController();
+  try {
+    await f.gate.host.prepare(f.instance, lifetime.signal);
+    expect((await f.gate.current(f.instance).repository.root()).id).toBe('root');
+  } finally {
+    lifetime.abort();
+    await f.gate.host.close(f.instance);
+    await f.f.close();
+  }
+});
+
 test('Drive gate still stops on any other failure reading the copy marker', async () => {
   const f = await fixture();
   f.setMarker(new PqVaultError('signin'));

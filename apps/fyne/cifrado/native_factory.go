@@ -18,11 +18,33 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
+// NewNativeFactoryDe es NewNativeFactory desde la app nativa `app` (una clave de
+// producto de la suite): la de su sección en un conjunto (sesion.Suite.Seccion), que es
+// quien consume el almacenamiento, recibe la vuelta del navegador de Matrix y tiene su
+// diario. `app` vacía es la de `suite`.
+func NewNativeFactoryDe(suite *sesion.Suite, app, product string) (Factory[*mx.Client], error) {
+	return NewNativeFactory(suiteDeApp(suite, app), product)
+}
+
+// suiteDeApp es la suite de la app nativa `app` dentro del binario de `suite`: la de su
+// sección (sesion.Suite.Seccion; la del binario si `app` es la suya). Vacía, `suite`.
+func suiteDeApp(suite *sesion.Suite, app string) *sesion.Suite {
+	if app == "" || suite.SinSesion() {
+		return suite
+	}
+	return suite.Seccion(app)
+}
+
+// suite es la suite de la app nativa de la configuración (NativeApp).
+func (cfg PrivateApplicationConfig[R]) suite() *sesion.Suite {
+	return suiteDeApp(cfg.Suite, cfg.NativeApp)
+}
+
 // NewNativeFactory supplies the suite's maintained work witness, registration,
 // journal and bound HTTP adapter. Unsupported native shared storage fails closed
 // during Capture, before any device setup or historical source is frozen.
 func NewNativeFactory(suite *sesion.Suite, product string) (Factory[*mx.Client], error) {
-	if suite == nil || suite.Sesion == nil || !storage.Product(product) {
+	if suite.SinSesion() || !storage.Product(product) {
 		return Factory[*mx.Client]{}, ErrPrivateResources
 	}
 	consumer, err := suite.ConsumidorAlmacenamiento(product)
@@ -93,7 +115,7 @@ func configureNativePanel(suite *sesion.Suite, product, consumer string, mobile 
 // apps nativas del dispositivo comparten (un inicio de sesión desbloquea todas), y
 // volver a entrar en Sytue ID cuando falta.
 func (c *Panel) ConSesion(suite *sesion.Suite) {
-	if c == nil || suite == nil || suite.Sesion == nil {
+	if c == nil || suite.SinSesion() {
 		return
 	}
 	c.Desbloqueo = func() Material {

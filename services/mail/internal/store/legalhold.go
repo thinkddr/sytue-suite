@@ -156,10 +156,11 @@ func isAccountHeldTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID) (bool,
 // olderThan, SALVO los de sujetos bajo hold activo (que se preservan). Es la
 // pieza de retención/expiración/erasure que el legal hold veta; el borrado ya
 // descontó used_bytes al hacer el soft-delete, así que aquí no se re-descuenta.
-// Devuelve el nº de filas purgadas y las claves de S3 que ya no referencia
-// nadie —ni otra fila de la organización ni, en los blobs compartidos, ninguna
-// otra organización—, para que quien llama las borre del almacén. Corre bajo el
-// tenant del contexto.
+// Devuelve el nº de filas purgadas y las claves PROPIAS de S3 que ya no referencia
+// ninguna otra fila de la organización, para que quien llama las borre del
+// almacén. Los .eml compartidos que se quedan sin referencias no se devuelven: van
+// a la cola del trabajador de Mail, que antes de borrarlos cuenta los mensajes de
+// todas las organizaciones (soltarBlobs). Corre bajo el tenant del contexto.
 //
 // ponytail: primitivo con la lógica de hold; sin scheduler propio (hoy la
 // papelera no se auto-purga: añadir un job cambiaría el comportamiento actual).

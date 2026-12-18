@@ -19,7 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/services/cloud/internal/store"
 )
 
-func proyectoDe(t *testing.T, st *store.Store, ctx context.Context, slug string) uuid.UUID {
+func proyectoDe(ctx context.Context, t *testing.T, st *store.Store, slug string) uuid.UUID {
 	t.Helper()
 	p, err := st.CreateProject(ctx, store.NewProjectRecord{
 		Slug: slug, Name: slug, GitProvider: domain.GitGeneric,
@@ -37,7 +37,7 @@ func TestDominioPendienteNoOcupa(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	acme, mallory := tenantCtx("acme"), tenantCtx("mallory")
-	pa, pm := proyectoDe(t, st, acme, "tienda"), proyectoDe(t, st, mallory, "intruso")
+	pa, pm := proyectoDe(acme, t, st, "tienda"), proyectoDe(mallory, t, st, "intruso")
 
 	dm, err := st.AddDomain(mallory, pm, "tienda.example.eu", "t-m")
 	if err != nil {
@@ -63,7 +63,7 @@ func TestColaDeDominiosSeReparte(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	pid := proyectoDe(t, st, ctx, "web")
+	pid := proyectoDe(ctx, t, st, "web")
 	for i := range 50 {
 		if _, err := st.AddDomain(ctx, pid, fmt.Sprintf("d%d.example.eu", i), "t"); err != nil {
 			t.Fatal(err)

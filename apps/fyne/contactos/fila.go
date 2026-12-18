@@ -417,8 +417,7 @@ func (r *filaContactoRenderer) Refresh() {
 	r.boton.Hidden = f.AlDestacar == nil
 	r.boton.Nombre, r.boton.Activo, r.boton.FilaEncima = f.RotuloEstrella, f.Destacado, f.encima
 	r.aro.Pintar(v)
-	// `sytue-overline` pone la versalita por CSS; aquí, a mano.
-	r.cabecera.Text = ui.Versalitas(f.Cabecera)
+	r.cabecera.Text = f.Cabecera
 	r.cabecera.Color = tema.Color("text-subtle", v)
 	cabecera := f.Cabecera != ""
 	r.cabecera.Hidden = !cabecera

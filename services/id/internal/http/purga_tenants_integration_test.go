@@ -9,6 +9,7 @@ import (
 	"context"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,26 +61,35 @@ type esquemaPurga struct {
 var esquemasPurga = map[string]esquemaPurga{
 	"mail": {
 		fsys: maildb.Migrations, dir: maildb.MigrationsDir, objetos: true,
-		claves: []string{"shared/mensajes/solo-suyo.eml"},
+		// Ninguna: desde la 0048 de Mail, el .eml compartido que se queda sin
+		// referencias va a la cola del trabajador de Mail, que vuelve a contar antes
+		// de borrar, y no a la orden de la purga (comprobarContabilidadDeMail).
 		siembra: []string{
 			`WITH a AS (INSERT INTO accounts (tenant, subject, address) VALUES ($1, 'ana', 'ana@' || $1 || '.test') RETURNING id),
 			      m AS (INSERT INTO mailboxes (tenant, account_id, name) SELECT $1, id, 'INBOX' FROM a RETURNING id, account_id)
 			 INSERT INTO messages (tenant, account_id, mailbox_id, uid, blob_key)
 			 SELECT $1, account_id, id, n, k FROM m, (VALUES
-			     (1, 'shared/mensajes/' || $1 || '/propio.eml'),
-			     (2, 'shared/mensajes/legado-comun.eml'),
-			     (3, CASE WHEN $1 = 'p-se-va' THEN 'shared/mensajes/solo-suyo.eml' ELSE 'shared/mensajes/de-otra.eml' END)) v(n, k)`,
+			     (1, 'shared/mensajes/' || $1 || '/' || repeat('d', 64) || '.eml'),
+			     (2, 'shared/mensajes/' || repeat('a', 64) || '.eml'),
+			     (3, 'shared/mensajes/' || repeat(CASE WHEN $1 = 'p-se-va' THEN 'b' ELSE 'c' END, 64) || '.eml')) v(n, k)`,
 			`INSERT INTO blob_refs (hash, key, size_bytes, refs, listo) VALUES
-			     ($1 || '/propio', 'shared/mensajes/' || $1 || '/propio.eml', 1, 1, true)`,
+			     ($1 || '/propio', 'shared/mensajes/' || $1 || '/' || repeat('d', 64) || '.eml', 1, 1, true)`,
 		},
 	},
 	"drive": {
 		fsys: drivedb.Migrations, dir: drivedb.MigrationsDir, objetos: true,
+		// El túnel del NAS conectado (gancho de la mig. 0045): el sitio y el
+		// recurso son del proxy de la plataforma y se desmontan; lo que hay en el
+		// NAS es de la organización y no se anota.
+		claves: []string{"tunel-nas:p-se-va:7:70"},
 		siembra: []string{
 			`WITH f AS (INSERT INTO folders (tenant, name, is_root) VALUES ($1, '', true) RETURNING id),
 			      x AS (INSERT INTO files (tenant, folder_id, name, storage_key)
 			            SELECT $1, id, 'informe.pdf', 'shared/drive/legado-comun' FROM f RETURNING id)
 			 INSERT INTO file_versions (tenant, file_id, version, storage_key) SELECT $1, id, 1, 'shared/drive/' || $1 || '/v1' FROM x`,
+			`INSERT INTO external_storage (tenant, kind, endpoint, bucket, access_key, accepted_terms_at, tunnel_site_id, tunnel_resource_id)
+			 SELECT $1::text, 'nas', 'https://nas-' || $1::text || '.clientes.example', '', 'ana', now(), s, s * 10
+			 FROM (SELECT CASE WHEN $1::text = 'p-se-va' THEN 7 ELSE 8 END AS s) x`,
 		},
 	},
 	"docs": {
@@ -96,6 +106,17 @@ var esquemasPurga = map[string]esquemaPurga{
 	},
 	"rooms": {
 		fsys: roomsdb.Migrations, dir: roomsdb.MigrationsDir, objetos: true,
+		// Las salas de Matrix del tenant (gancho de las migs 0086 y 0087): las de
+		// sus canales, sus borradores y el almacenamiento privado de cada persona;
+		// el trabajador de Rooms las borra en Synapse. Ids de la versión 12, 43
+		// caracteres tras la exclamación. Los borradores y el almacenamiento son de
+		// ámbito ligado: la 0086 no los veía con la fusión encendida y la orden
+		// salía solo con la sala del canal.
+		claves: []string{
+			"matrix-room:!p_se_va_borrador" + strings.Repeat("x", 27),
+			"matrix-room:!p_se_va_canal" + strings.Repeat("x", 30),
+			"matrix-room:!p_se_va_libreta" + strings.Repeat("x", 28),
+		},
 		siembra: []string{
 			`WITH t AS (INSERT INTO teams (tenant, slug, name) VALUES ($1, 'equipo', 'Equipo') RETURNING id),
 			      c AS (INSERT INTO channels (tenant, team_id, slug, name) SELECT $1, id, 'general', 'General' FROM t RETURNING id)
@@ -104,6 +125,12 @@ var esquemasPurga = map[string]esquemaPurga{
 			// en la purgada (gancho de la mig 0084), no en las demás.
 			`INSERT INTO politica_contacto_externo (tenant, modo, confianza)
 			 VALUES ($1::text, 'confianza', ARRAY[CASE WHEN $1::text = 'p-se-va' THEN 'otra-organizacion' ELSE 'p-se-va' END, 'tercera'])`,
+			`INSERT INTO matrix_channel_rooms (tenant, channel_id, room_id)
+			 SELECT tenant, id, '!' || rpad(replace(tenant, '-', '_') || '_canal', 43, 'x') FROM channels WHERE tenant = $1::text`,
+			`INSERT INTO matrix_draft_rooms (tenant, subject, room_id)
+			 VALUES ($1::text, 'ana', '!' || rpad(replace($1::text, '-', '_') || '_borrador', 43, 'x'))`,
+			`INSERT INTO matrix_storage_rooms (tenant, subject, product, room_id)
+			 VALUES ($1::text, 'ana', 'contacts', '!' || rpad(replace($1::text, '-', '_') || '_libreta', 43, 'x'))`,
 		},
 	},
 	"hub": {
@@ -119,7 +146,18 @@ var esquemasPurga = map[string]esquemaPurga{
 	},
 	"cloud": {
 		fsys: clouddb.Migrations, dir: clouddb.MigrationsDir, objetos: true,
-		siembra: []string{`INSERT INTO projects (tenant, slug, name) VALUES ($1, 'w-' || $1, 'Web')`},
+		// Lo que Cloud tiene fuera de su base y solo nombran sus filas: el log de un
+		// build y el bucket de un servicio de almacenamiento (`sytue-app-<id sin
+		// guiones>`, controller.storageBucketName).
+		claves: []string{"bucket:sytue-app-0000000000000000000000000000c10d", "build-logs/b-p-se-va.log"},
+		siembra: []string{
+			`WITH p AS (INSERT INTO projects (tenant, slug, name) VALUES ($1, 'w-' || $1, 'Web') RETURNING id)
+			 INSERT INTO builds (tenant, project_id, logs_key) SELECT $1, id, 'build-logs/b-' || $1 || '.log' FROM p`,
+			`INSERT INTO managed_services (id, tenant, project_id, kind, name)
+			 SELECT CASE WHEN tenant = 'p-se-va' THEN '00000000-0000-0000-0000-00000000c10d'::uuid
+			             ELSE '00000000-0000-0000-0000-00000000aaaa'::uuid END, tenant, id, 'storage', 'ficheros'
+			 FROM projects WHERE tenant = $1`,
+		},
 	},
 	"analytics": {
 		fsys: analyticsdb.Migrations, dir: analyticsdb.MigrationsDir,
@@ -211,9 +249,9 @@ func TestPurgaPorServicio(t *testing.T) {
 				// Un .eml de antes de la deduplicación por organización, usado por las
 				// dos, y otro que solo usa la que se va.
 				if _, err := admin.Exec(ctx, `INSERT INTO blob_refs (hash, key, size_bytes, refs, listo) VALUES
-					('legado-comun', 'shared/mensajes/legado-comun.eml', 1, 2, true),
-					('solo-suyo', 'shared/mensajes/solo-suyo.eml', 1, 1, true),
-					('de-otra', 'shared/mensajes/de-otra.eml', 1, 1, true)`); err != nil {
+					('legado-comun', $1, 1, 2, true),
+					('solo-suyo', $2, 1, 1, true),
+					('de-otra', $3, 1, 1, true)`, emlLegadoComun, emlSoloSuyo, emlDeOtra); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -222,13 +260,19 @@ func TestPurgaPorServicio(t *testing.T) {
 				t.Fatalf("la siembra de la otra organización no se ve: %v, %v", antes, err)
 			}
 
-			e1 := purgarEnServicio(ctx, sePurga, svc, store.ProgresoServicio{}, abrirUna(h.Pool))
+			e1 := purgarEnServicio(ctx, sePurga, svc, store.ProgresoServicio{}, abrirUna(h.Pool), true)
 			if len(e.retenidas) > 0 {
 				if e1.Retenido == "" || e1.Hecho || e1.BaseVacia {
 					t.Fatalf("lo retenido por un guardián no se informa: %+v", e1)
 				}
 			} else if e1.Error != "" || e1.Retenido != "" || !e1.BaseVacia || e1.Filas == 0 {
 				t.Fatalf("purga: %+v", e1)
+			}
+			// El contrato de lo muerto se traga sus fallos para no tumbar la purga:
+			// sin mirar aquí, un fallo de sytue_private_storage_purge_departed en
+			// cualquier base saldría en verde.
+			if e1.CapturasSinBorrar != "" {
+				t.Fatalf("lo muerto no se pudo borrar: %s", e1.CapturasSinBorrar)
 			}
 			restos, err := merge.LeftoversIn(ctx, h.Pool, svc, sePurga)
 			if err != nil {
@@ -256,6 +300,12 @@ func TestPurgaPorServicio(t *testing.T) {
 			if len(e.retenidas) > 0 {
 				return
 			}
+			// LeftoversIn no cuenta las filas de estado vacías (lo vacío que renace no
+			// es un resto de una fusión, D2), pero la purga tiene que borrarlas igual:
+			// se cuentan aparte, sin la RLS.
+			if quedan := estadosDelTenant(t, admin, sePurga); len(quedan) > 0 {
+				t.Fatalf("quedan filas de estado del tenant purgado en %v", quedan)
+			}
 
 			// Los objetos: sin cola, terminado; con cola, espera al trabajador.
 			if !e.objetos {
@@ -278,12 +328,12 @@ func TestPurgaPorServicio(t *testing.T) {
 			if !slices.Equal(alm.claves, e.claves) {
 				t.Fatalf("claves de la orden: %v; quiero %v", alm.claves, e.claves)
 			}
-			e2 := purgarEnServicio(ctx, sePurga, svc, e1, abrirUna(h.Pool))
+			e2 := purgarEnServicio(ctx, sePurga, svc, e1, abrirUna(h.Pool), true)
 			if !e2.Hecho || e2.EsperaObjetos || e2.Error != "" {
 				t.Fatalf("tras el trabajador: %+v", e2)
 			}
 			// Repetir no cambia nada: la base sigue vacía y la orden, cerrada.
-			if e3 := purgarEnServicio(ctx, sePurga, svc, store.ProgresoServicio{}, abrirUna(h.Pool)); !e3.Hecho || e3.Filas != 0 {
+			if e3 := purgarEnServicio(ctx, sePurga, svc, store.ProgresoServicio{}, abrirUna(h.Pool), true); !e3.Hecho || e3.Filas != 0 {
 				t.Fatalf("repetir la purga: %+v", e3)
 			}
 			if svc == "mail" {
@@ -294,6 +344,17 @@ func TestPurgaPorServicio(t *testing.T) {
 				_ = admin.QueryRow(ctx, `SELECT count(*) FROM blobs_candidatos WHERE storage_key = 'shared/drive/legado-comun'`).Scan(&n)
 				if n != 1 {
 					t.Fatal("el blob compartido entre organizaciones no quedó como candidato al barrido")
+				}
+			}
+			if svc == "cloud" {
+				// El slug del proyecto purgado queda retenido (CLOUD-08) aunque la fila del
+				// proyecto ya no esté; el de la otra organización, no: sigue siendo suyo.
+				var retenidos []string
+				if err := admin.QueryRow(ctx, `SELECT coalesce(array_agg(slug ORDER BY slug), '{}') FROM slugs_de_tenants_purgados`).Scan(&retenidos); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(retenidos, []string{"w-" + sePurga}) {
+					t.Fatalf("slugs retenidos por la purga: %v; quiero solo w-%s", retenidos, sePurga)
 				}
 			}
 			if svc == "rooms" {
@@ -307,6 +368,28 @@ func TestPurgaPorServicio(t *testing.T) {
 			}
 		})
 	}
+}
+
+// estadosDelTenant dice, como superusuario, en qué tablas de estado (las
+// PrivateStates del inventario de la fusión) quedan filas de `slug`, vacías o no.
+func estadosDelTenant(t *testing.T, admin *pg.Pool, slug string) []string {
+	t.Helper()
+	ctx := context.Background()
+	inventario, err := pg.ConsultaInventarioDeFusion(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var quedan []string
+	for _, tabla := range inventario.PrivateStates {
+		var n int
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM `+pgx.Identifier{tabla}.Sanitize()+` WHERE tenant = $1`, slug).Scan(&n); err != nil {
+			t.Fatalf("contar %s: %v", tabla, err)
+		}
+		if n > 0 {
+			quedan = append(quedan, tabla)
+		}
+	}
+	return quedan
 }
 
 // filasPorOrgID cuenta, como superusuario, las filas de `slug` en todas las
@@ -360,18 +443,40 @@ func comprobarContabilidadDeMail(t *testing.T, admin *pg.Pool) {
 		}
 		refs[k] = n
 	}
-	if refs["shared/mensajes/legado-comun.eml"] != 1 {
-		t.Errorf("el compartido con otra organización: %d referencias, quiero 1", refs["shared/mensajes/legado-comun.eml"])
+	if refs[emlLegadoComun] != 1 {
+		t.Errorf("el compartido con otra organización: %d referencias, quiero 1", refs[emlLegadoComun])
 	}
-	if _, ok := refs["shared/mensajes/solo-suyo.eml"]; ok {
-		t.Error("el .eml que solo usaba la que se va sigue contabilizado")
+	// El que solo usaba la que se va se queda en cero, con su fila: la borra el
+	// trabajador de Mail con el objeto, después de volver a contar (0048).
+	if n, ok := refs[emlSoloSuyo]; !ok || n != 0 {
+		t.Errorf("el .eml que solo usaba la que se va: %d referencias (fila: %v), quiero 0 con fila", n, ok)
 	}
-	if _, ok := refs["shared/mensajes/"+sePurga+"/propio.eml"]; ok {
+	var enCola int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM mail_private_purge_objects WHERE slug = $1 AND key = $2`, sePurga, emlSoloSuyo).Scan(&enCola); err != nil {
+		t.Fatal(err)
+	}
+	if enCola != 1 {
+		t.Errorf("el .eml que solo usaba la que se va no está en la cola del trabajador de Mail: %d", enCola)
+	}
+	if _, ok := refs[emlPropio(sePurga)]; ok {
 		t.Error("la contabilidad de los .eml de la organización purgada sigue ahí")
 	}
-	if refs["shared/mensajes/"+seQueda+"/propio.eml"] != 1 || refs["shared/mensajes/de-otra.eml"] != 1 {
+	if refs[emlPropio(seQueda)] != 1 || refs[emlDeOtra] != 1 {
 		t.Errorf("se tocó la contabilidad de otra organización: %v", refs)
 	}
+}
+
+// Las claves de los .eml como las escribe Mail (blobs.go): el hash en hexadecimal.
+// La cola de la 0048 solo admite esa forma, y una purga que encolara otra se
+// pararía en su restricción.
+var (
+	emlLegadoComun = "shared/mensajes/" + strings.Repeat("a", 64) + ".eml"
+	emlSoloSuyo    = "shared/mensajes/" + strings.Repeat("b", 64) + ".eml"
+	emlDeOtra      = "shared/mensajes/" + strings.Repeat("c", 64) + ".eml"
+)
+
+func emlPropio(slug string) string {
+	return "shared/mensajes/" + slug + "/" + strings.Repeat("d", 64) + ".eml"
 }
 
 type almacenAnotado struct{ tenants, prefijos, claves []string }
@@ -410,13 +515,13 @@ func TestPurgarTenantRecorreTodasLasBasesYSeCierra(t *testing.T) {
 		return h.Pool, func() {}, nil
 	}
 	p := store.PurgaDeTenant{OrgID: "o", Slug: sinPurga, Progreso: map[string]store.ProgresoServicio{}}
-	prog, completa, r := purgarTenant(ctx, p, abrir, []string{"hub", "bases", "notes"}, nil)
+	prog, completa, r := purgarTenant(ctx, p, abrir, []string{"hub", "bases", "notes"}, true, nil)
 	if completa || r.fallos != 1 || !prog["bases"].SinBase || !prog["hub"].Hecho || prog["notes"].Error == "" {
 		t.Fatalf("primer intento: %+v %+v", prog, r)
 	}
 	caida = false
 	p.Progreso = prog
-	prog, completa, r = purgarTenant(ctx, p, abrir, []string{"hub", "bases", "notes"}, nil)
+	prog, completa, r = purgarTenant(ctx, p, abrir, []string{"hub", "bases", "notes"}, true, nil)
 	if !completa || r.fallos != 0 || !prog["notes"].Hecho {
 		t.Fatalf("segundo intento: %+v %+v", prog, r)
 	}

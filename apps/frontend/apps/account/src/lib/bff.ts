@@ -8,7 +8,7 @@
  * Lo de abajo sí es de esta app, y por eso se queda.
  */
 import type { APIContext } from 'astro';
-import { crearBffDeApp, serverEnv, toBffContext } from '@sytue/auth/server';
+import { crearBffDeApp, respuestaSinSesion, serverEnv, toBffContext } from '@sytue/auth/server';
 import { cabecerasConToken } from './cabeceras.js';
 
 export const { bff, requirePageSession, getApiSession } = crearBffDeApp(import.meta.env);
@@ -28,12 +28,14 @@ function idBaseUrl(): string {
 }
 
 /**
- * Reenvía a Sytue ID con el access token de la sesión. Devuelve 401 sin sesión.
- * El token NUNCA sale al navegador: se añade aquí, en el servidor.
+ * Reenvía a Sytue ID con el access token de la sesión. Sin sesión, 401 con el código
+ * de la suite (`respuestaSinSesion`): sin cuerpo, la tarjeta no distinguía «no hay
+ * sesión» de «la contraseña no es correcta», que también es un 401, y decía lo
+ * segundo (D25). El token NUNCA sale al navegador: se añade aquí, en el servidor.
  */
 export async function proxyId(ctx: APIContext, path: string, init?: RequestInit) {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session?.tokens.accessToken) return new Response(null, { status: 401 });
+  if (!session?.tokens.accessToken) return respuestaSinSesion();
   return fetch(`${idBaseUrl()}${path}`, {
     ...init,
     headers: cabecerasConToken(init?.headers, session.tokens.accessToken),

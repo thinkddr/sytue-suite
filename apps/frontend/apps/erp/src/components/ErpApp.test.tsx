@@ -561,3 +561,62 @@ test('una factura abierta y vencida lleva su insignia en la lista; una pagada, n
   expect(insignias.length).toBeGreaterThan(0);
   expect(insignias.every(Boolean)).toBe(true);
 });
+
+// La referencia, las fechas y las cifras no se parten mientras la CAJA de la tabla mida
+// 48 rem o más (`@container` + `@3xl:`): con `table-layout: auto` un nombre largo partía
+// «21 nov 2026» y «FV-2026-00008» en todas las filas. happy-dom no evalúa la consulta de
+// contenedor: se comprueba que la caja es contenedor y qué celdas llevan la clase.
+test('la tabla es contenedor y solo la referencia, las fechas y las cifras van en una línea', async () => {
+  const conFecha: Modelo = {
+    ...modelo,
+    campos: [
+      { clave: 'cliente', tipo: 'texto', etiqueta: 'Cliente' },
+      { clave: 'fecha', tipo: 'fecha', etiqueta: 'Fecha' },
+      { clave: 'total', tipo: 'dinero', etiqueta: 'Total' },
+    ],
+    lista: ['ref', 'cliente', 'fecha', 'total'],
+  };
+  const fila: Registro = {
+    ...registro('f1', 'Acme'),
+    data: { cliente: 'Acme', fecha: '2026-11-21', total: 1197900 },
+  };
+  await act(async () =>
+    render(
+      <ToastProvider>
+        <Lista
+          modelo={conFecha}
+          pagina={{ registros: [fila] }}
+          cargando={false}
+          masCargando={false}
+          busqueda=""
+          estado=""
+          orden={null}
+          papelera={false}
+          locale="es"
+          onBuscar={() => {}}
+          onEstado={() => {}}
+          onOrden={() => {}}
+          onPapelera={() => {}}
+          onAbrir={() => {}}
+          onNueva={() => {}}
+          onMas={() => {}}
+          onInvalidar={() => {}}
+          puedeAccion={() => true}
+          soloLectura={false}
+          revision={0}
+          t={t}
+        />
+      </ToastProvider>,
+      host,
+    ),
+  );
+  const tabla = host.querySelector('table');
+  expect(tabla?.parentElement?.className).toContain('@container');
+  const celdas = [...(tabla?.querySelectorAll('tbody tr:first-child td') ?? [])];
+  const enteras = celdas.map((td) => td.className.includes('@3xl:whitespace-nowrap'));
+  // casilla, referencia, cliente, fecha, total.
+  expect(enteras).toEqual([false, true, false, true, true]);
+  // Y el buscador lleva su lupa, como el de la app nativa.
+  const buscador = host.querySelector('input[type="search"]');
+  expect(buscador?.parentElement?.querySelector('svg')).not.toBeNull();
+});

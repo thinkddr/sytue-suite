@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
+	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
 // Los avisos de SEGURIDAD de la propia cuenta: lo que alguien tiene que saber aunque
@@ -32,12 +33,27 @@ var titulosSeguridad = map[string]string{ //nolint:gosec // G101: son títulos d
 // no de la organización (ADR 0053), así que la campana lo enseña entre desde la que
 // entre. Mejor esfuerzo y sin esperar: sin Hub, el cambio ya está hecho y auditado.
 func (s *Server) avisarSeguridad(ctx context.Context, org, sub, tipo string, params map[string]string) {
+	s.avisarALaPersona(ctx, org, hubnotify.Notification{
+		Subject: sub, Source: "id", Type: tipo, Level: "warning",
+		Title: titulosSeguridad[tipo], URL: s.cfg.Issuer + "/account#seguridad", Params: params,
+	})
+}
+
+// avisarALaPersona es avisarSeguridad con el aviso ya hecho: la misma resolución
+// de la organización en cuya campana dejarlo. La usa también el aviso de una
+// fuente que soltó la administración (soltarfuente.AvisoDeAdministracion), que
+// trae su tipo, su origen y su título.
+func (s *Server) avisarALaPersona(ctx context.Context, org string, n hubnotify.Notification) {
+	sub := n.Subject
 	if s.hub == nil || sub == "" {
 		return
 	}
 	tenant := org
 	if tenant == "" {
-		if mems, err := s.store.ListMembershipsForUser(ctx, sub); err == nil && len(mems) > 0 {
+		// Sus organizaciones, no las de la petición: desde la consola de una
+		// organización (confinarAOrgActiva) la RLS de memberships solo dejaba ver la
+		// de esa, y a quien ya no es miembro de ella no le llegaba ningún aviso.
+		if mems, err := s.store.ListMembershipsForUser(store.ConAmbitoSoloDePersona(ctx, sub), sub); err == nil && len(mems) > 0 {
 			tenant = mems[0].OrgID
 		}
 	}
@@ -51,14 +67,6 @@ func (s *Server) avisarSeguridad(ctx context.Context, org, sub, tipo string, par
 	if tenant == "" {
 		return // sin organización no hay campana en la que dejarlo
 	}
-	s.hub.SendAsync(ctx, hubnotify.Notification{
-		Tenant:  tenant,
-		Subject: sub,
-		Source:  "id",
-		Type:    tipo,
-		Level:   "warning",
-		Title:   titulosSeguridad[tipo],
-		URL:     s.cfg.Issuer + "/account#seguridad",
-		Params:  params,
-	})
+	n.Tenant = tenant
+	s.hub.SendAsync(ctx, n)
 }

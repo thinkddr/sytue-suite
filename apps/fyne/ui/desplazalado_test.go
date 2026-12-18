@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 )
 
 // arrastrableMovilEn replica `findObjectAtPositionMatching` de
@@ -115,4 +116,52 @@ func TestDesplazaLadoArrastraConElDedoYCedeElVertical(t *testing.T) {
 	if pag.Offset.Y != 120 || lado.X() != 90 {
 		t.Fatalf("el gesto vertical dejó pag.Offset.Y=%g y lado.X=%g", pag.Offset.Y, lado.X())
 	}
+}
+
+// TestDesplazaLadoDejaElArrastreDelRatonARaton: en el escritorio, con Raton, arrastrar
+// encima es de Raton —un editor que selecciona—, en SU sistema y con su DragEnd, y el
+// contenido no se corre; la rueda de lado lo sigue corriendo. En el teléfono el dedo
+// desplaza aunque haya Raton.
+// VISTO EN ROJO sin pasarle el arrastre (el contenido se corría), sin llevar la posición a
+// su sistema y pasándoselo también en el teléfono.
+func TestDesplazaLadoDejaElArrastreDelRatonARaton(t *testing.T) {
+	ancho := canvas.NewRectangle(color.Black)
+	ancho.SetMinSize(fyne.NewSize(600, 40))
+	lado := NuevoDesplazaLado(ancho, 0, nil)
+	raton := &arrastreApuntado{}
+	raton.ExtendBaseWidget(raton)
+	lado.Raton = raton
+	lado.Move(fyne.NewPos(30, 50))
+	lado.Resize(fyne.NewSize(200, 40))
+	w := test.NewTempWindow(t, container.NewStack(raton, container.NewWithoutLayout(lado)))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(300, 200))
+
+	lado.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(10, 5)}, Dragged: fyne.NewDelta(-40, 0)})
+	lado.DragEnd()
+	if lado.X() != 0 || len(raton.en) != 1 || raton.en[0] != fyne.NewPos(40, 55) || !raton.fin {
+		t.Fatalf("con el ratón: X=%g, Raton recibió %v (fin %v)", lado.X(), raton.en, raton.fin)
+	}
+	lado.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(-50, 0)})
+	if lado.X() != 50 {
+		t.Fatalf("la rueda de lado deja X=%g", lado.X())
+	}
+	defer TactilDePrueba(true)()
+	lado.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-30, 0)})
+	if lado.X() != 80 || len(raton.en) != 1 {
+		t.Fatalf("con el dedo: X=%g, Raton recibió %v", lado.X(), raton.en)
+	}
+}
+
+// arrastreApuntado apunta dónde le llega cada arrastre.
+type arrastreApuntado struct {
+	widget.BaseWidget
+	en  []fyne.Position
+	fin bool
+}
+
+func (a *arrastreApuntado) Dragged(e *fyne.DragEvent) { a.en = append(a.en, e.Position) }
+func (a *arrastreApuntado) DragEnd()                  { a.fin = true }
+func (a *arrastreApuntado) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
 }

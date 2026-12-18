@@ -122,6 +122,47 @@ test('si Contacts no contesta, 502 y no un alta a medias', async () => {
   expect((await post({ name: 'Ana', email: 'ana@example.eu' })).status).toBe(502);
 });
 
+/**
+ * Contacts con la fuente de la persona fuera de `legacy` (ADR 0091): lee la copia
+ * congelada, pero cualquier escritura en la libreta choca con la guarda de la base de
+ * datos (PST01) y el servicio contesta 409 con el sobre de `httpx.Fail`. `donde` es
+ * la escritura que choca: el alta, o la libreta por defecto que el servicio crea al
+ * listar si aún no había ninguna.
+ */
+function servicioRetenido(donde: 'alta' | 'libretas', code: string): void {
+  const rechazo = () =>
+    Response.json({ error: { code, message: 'x' }, request_id: 'r' }, { status: 409 });
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = new URL(String(url));
+    if (u.pathname === '/api/v1/contacts') return Response.json({ contacts: [] });
+    if (u.pathname === '/api/v1/address-books') {
+      if (donde === 'libretas') return rechazo();
+      return Response.json({ address_books: [{ id: LIBRO, is_default: true }] });
+    }
+    if (init?.method === 'POST') return rechazo();
+    return new Response('{}', { status: 404 });
+  }) as unknown as typeof fetch;
+}
+
+// VISTO EN ROJO (2026-12-06): Expected: 409 Received: 502
+test('con la fuente de Contacts retenida, el alta dice por qué: 409 con el código del servicio', async () => {
+  for (const donde of ['alta', 'libretas'] as const) {
+    servicioRetenido(donde, 'private_storage_migration_required');
+    const res = await post({ name: 'Ana', email: 'ana@example.eu' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'private_storage_migration_required' });
+  }
+});
+
+// VISTO EN ROJO (2026-12-06), con el BFF tomando cualquier 409 por la fuente retenida:
+// Expected: 502 Received: 409
+test('otro 409 de Contacts no se toma por la fuente retenida: sigue siendo un 502', async () => {
+  servicioRetenido('alta', 'conflict');
+  const res = await post({ name: 'Ana', email: 'ana@example.eu' });
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ error: 'contacts_unavailable' });
+});
+
 test('a quién se ofrece: ni Spam, ni no-reply, ni uno mismo', () => {
   const ctx = { enSpam: false, propias: ['yo@sytue.eu'] };
   expect(ofrecerContacto('ana@example.eu', ctx)).toBe(true);

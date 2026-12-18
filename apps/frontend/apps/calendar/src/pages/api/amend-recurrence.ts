@@ -10,6 +10,7 @@
  * Proxy BFF autorizado por cookie. Mutacion por POST (CSRF-safe).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CALENDAR_BASE_URL, fallo, json } from '../../lib/caldav.js';
 
@@ -27,7 +28,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   if (!body.calendarId || !body.uid || !body.recurrenceId) {

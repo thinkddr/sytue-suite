@@ -272,23 +272,30 @@ func TestLaTiraReservaLaBarraClasica(t *testing.T) {
 }
 
 // TestElPulgarEncimaEsElDeChromium fija el borde de reposo desde tokens/colors.css:
-// claro rgba(15,29,32,.6) sobre #fff; oscuro rgba(231,239,239,.42) sobre #131c1e.
-// Con alfa de 8 bits (153 y 107), source-over da #6f7779 y #6c7576. La barra clásica
-// de Chromium en Linux (2026-10-04, sin `--hide-scrollbars`) mide esos mismos colores
-// en reposo, y #515b5d/#adb3b4 al arrastrar.
+// claro rgba(15,29,32,.52) sobre #fff; oscuro rgba(229,235,236,.42) sobre #1d2224.
+// Con alfa de 8 bits (133 y 107), source-over da #82898b y #717678. La barra clásica
+// de Chromium en Linux toma su color del mismo token (`scrollbar-color`), así que en
+// reposo mide lo que él (el oscuro le sale #707677: compone premultiplicado en 8 bits
+// y pierde un punto en R y en B).
+//
+// Al arrastrar ya no compone el token: saca un color OPACO de su tinta sola, sin el
+// alfa ni el fondo de debajo (`GetContrastingColorForScrollbarPart`). Con la tinta
+// 15,29,32 mide #515b5d —lo mismo con el contorno al .6, al .5 y al .52— y con la
+// 229,235,236, #acb0b2; con la 231,239,239 que el oscuro llevó hasta los grises sin
+// tinte del ADR 0092 era #adb3b4. Solo hay que volver a medirlo cuando cambia la tinta.
 func TestElPulgarEncimaEsElDeChromium(t *testing.T) {
-	if got := tema.Color("border-strong", tema.Claro); got != (color.NRGBA{R: 0x6f, G: 0x77, B: 0x79, A: 255}) {
-		t.Errorf("border-strong claro es %v: el CSS compuesto sobre surface da #6f7779", got)
+	if got := tema.Color("border-strong", tema.Claro); got != (color.NRGBA{R: 0x82, G: 0x89, B: 0x8b, A: 255}) {
+		t.Errorf("border-strong claro es %v: el CSS compuesto sobre surface da #82898b", got)
 	}
-	if got := tema.Color("border-strong", tema.Oscuro); got != (color.NRGBA{R: 0x6c, G: 0x75, B: 0x76, A: 255}) {
-		t.Errorf("border-strong oscuro es %v: el CSS compuesto sobre surface da #6c7576", got)
+	if got := tema.Color("border-strong", tema.Oscuro); got != (color.NRGBA{R: 0x71, G: 0x76, B: 0x78, A: 255}) {
+		t.Errorf("border-strong oscuro es %v: el CSS compuesto sobre surface da #717678", got)
 	}
 	for _, c := range []struct {
 		variante            tema.Variante
 		encima, arrastrando color.NRGBA
 	}{
-		{tema.Claro, color.NRGBA{R: 111, G: 119, B: 121, A: 255}, color.NRGBA{R: 81, G: 91, B: 93, A: 255}},
-		{tema.Oscuro, color.NRGBA{R: 108, G: 117, B: 118, A: 255}, color.NRGBA{R: 173, G: 179, B: 180, A: 255}},
+		{tema.Claro, color.NRGBA{R: 130, G: 137, B: 139, A: 255}, color.NRGBA{R: 81, G: 91, B: 93, A: 255}},
+		{tema.Oscuro, color.NRGBA{R: 113, G: 118, B: 120, A: 255}, color.NRGBA{R: 172, G: 176, B: 178, A: 255}},
 	} {
 		if got := PulgarEncima(c.variante); got != c.encima {
 			t.Errorf("pulgar con el puntero encima, variante %v: %v; Chromium %v", c.variante, got, c.encima)
@@ -312,7 +319,7 @@ func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	alto, ancho, total := tira.Size().Height, tira.Size().Width, tira.anchoContenido()
 	x, _, largo, _ := tira.pulgar()
 	medio := fyne.NewPos(x+largo/2, alto-AltoBarraClasica/2)
-	reposo := color.NRGBA{R: 111, G: 119, B: 121, A: 255}
+	reposo := color.NRGBA{R: 130, G: 137, B: 139, A: 255} // border-strong claro sobre surface
 	if r.pulgar.FillColor != reposo {
 		t.Errorf("en reposo el pulgar es %v", r.pulgar.FillColor)
 	}

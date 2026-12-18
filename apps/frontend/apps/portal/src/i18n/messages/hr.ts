@@ -93,6 +93,7 @@ export const hr: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Obavijesti aplikacije {app} po vrsti',
   'inbox.prefsKindCritical': 'Uvijek uključene: traže vašu radnju',
   'inbox.prefsKind.messages': 'Nove e-poruke',
+  'inbox.prefsKind.heldMail': 'Pošta na čekanju do premještanja u trezor',
   'inbox.prefsKind.directMessages': 'Izravne poruke',
   'inbox.prefsKind.mentions': 'Spominjanja',
   'inbox.prefsKind.invitations': 'Pozivnice',
@@ -235,6 +236,9 @@ export const hr: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Lozinku aplikacije nije bilo moguće izraditi',
   'devices.oneClick.failBody':
     'Pokušajte ponovno za trenutak. Možete je izraditi i u odjeljku Moj račun.',
+  'devices.reauth.body':
+    'Time se stvara nova lozinka aplikacije, što je moguće samo unutar pet minuta od prijave. Prijavite se ponovno i pokušajte još jednom.',
+  'devices.reauth.action': 'Prijavite se ponovno',
   'devices.oneClick.onceTitle': 'Kopirano. Prikazuje se samo ovaj put',
   'devices.oneClick.onceBody':
     'Zalijepite je ondje gdje program traži lozinku. Ako je izgubite, opozovite je u odjeljku Moj račun i izradite novu.',
@@ -737,7 +741,7 @@ export const hr: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kôd ili sigurnosni ključ uz lozinku drži druge vani.',
   'firstSteps.recovery.title': 'Dodajte način oporavka računa',
   'firstSteps.recovery.body':
-    'Drugi e-mail ili broj mobitela za ponovni ulazak ako zaboravite lozinku.',
+    'Pristupni ključ ili e-mail izvan Sytuea za ponovni ulazak ako zaboravite lozinku.',
   'firstSteps.photo.title': 'Dodajte profilnu fotografiju',
   'firstSteps.photo.body': 'Da vas kolege prepoznaju u e-pošti, razgovorima i na sastancima.',
   'firstSteps.install.title': 'Instalirajte Sytue One',
@@ -761,6 +765,8 @@ export const hr: AppCatalog<typeof en> = {
   'search.partial':
     'Bez odgovora: {sources}. Neki rezultati možda nedostaju. Pokušajte ponovno za trenutak.',
   'search.partialJoin': ' i ',
+  'recent.onDevice':
+    'Ovdje se ne prikazuje: {sources}. Aktivnost je šifrirana na vašim uređajima; vidite je u pripadajućoj aplikaciji.',
   'search.showing': 'Prikazano {count} od {total} rezultata.',
   'search.loadMore': 'Učitaj još rezultata',
   'search.loadMoreFailed': 'Nije moguće učitati još rezultata. Pokušajte ponovno.',

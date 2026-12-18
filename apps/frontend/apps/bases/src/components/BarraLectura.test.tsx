@@ -105,3 +105,18 @@ test('la búsqueda espera a que se deje de teclear y el orden se aplica al elegi
   act(() => dir.click());
   expect(cambios.at(-1)).toEqual({ q: 'ana', campo: 'cifra', dir: 'desc' });
 });
+
+// En el teléfono el orden no cabe junto al buscador y baja a su fila: ahí tiene que
+// llenarla, o se queda en «Orden de la vi…» con media pantalla libre al lado.
+test('el orden crece en el teléfono en vez de quedarse en sus 160 px', () => {
+  act(() =>
+    render(
+      <BarraLectura t={t} campos={campos} lectura={SIN_LECTURA} onCambiar={() => undefined} />,
+      document.body,
+    ),
+  );
+  const caja = document.querySelector('select')?.closest('div.basis-40');
+  expect(caja).not.toBeNull();
+  expect(caja?.className).toContain('max-sm:grow');
+  expect(caja?.className).toContain('max-sm:basis-52');
+});

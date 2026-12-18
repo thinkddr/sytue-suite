@@ -81,6 +81,11 @@ func tiposMovil(extensiones []string) []string {
 var familias = map[string]string{
 	"mp4": "video", "m4v": "video", "mov": "video", "mkv": "video", "webm": "video", "avi": "video",
 	"mpg": "video", "mpeg": "video", "ogv": "video", "3gp": "video",
+	// Lo demás que Cast acepta al subir (api.CastExtensionesOriginal): el vídeo sigue
+	// saliendo de la galería.
+	"qt": "video", "wmv": "video", "asf": "video", "flv": "video", "ts": "video", "mts": "video",
+	"m2ts": "video", "m2v": "video", "vob": "video", "3g2": "video", "mxf": "video", "dv": "video",
+	"h264": "video", "264": "video", "hevc": "video", "265": "video",
 	"jpg": "image", "jpeg": "image", "png": "image", "webp": "image", "gif": "image", "heic": "image",
 	"heif": "image", "avif": "image", "bmp": "image", "tif": "image", "tiff": "image",
 }

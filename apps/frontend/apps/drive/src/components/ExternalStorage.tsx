@@ -34,6 +34,8 @@ import {
 import type { IconName } from '@sytue/ui';
 import { useT as useCommonT } from '@sytue/i18n/preact';
 import { isStorageOAuthKind, STORAGE_PROVIDERS } from '@sytue/api-clients';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { esSesionCaida } from '@sytue/auth';
 import type { StorageOAuthKind } from '@sytue/api-clients';
 import type { T } from '../i18n';
 import type { CloudProvider } from './PersonalClouds';
@@ -107,6 +109,21 @@ const EMPTY = {
 
 function errorMessage(body: { error?: string | { message?: string } }): string {
   return typeof body.error === 'string' ? body.error : (body.error?.message ?? '');
+}
+
+/**
+ * Por qué no se ha guardado la conexión. Sin sesión, que se vuelva a entrar: el 401
+ * llega con el código en el sobre (`respuestaSinSesion`, D25), y su `message` es para
+ * los registros, no para la pantalla. Antes, con el código como texto en la raíz, salía
+ * «No se ha podido conectar: unauthenticated». Si no, el motivo del servicio, que ya
+ * probó la conexión.
+ */
+export function falloAlGuardar(
+  status: number,
+  body: { error?: string | { message?: string } },
+): { sesion: true } | { motivo: string } {
+  if (esSesionCaida(status, codigoDeError(body))) return { sesion: true };
+  return { motivo: errorMessage(body) };
 }
 
 /** Una opción del selector: un clic hace la acción, sin «Continuar». */
@@ -252,8 +269,12 @@ export function StorageDialog({
         body: JSON.stringify({ kind: next, new_account: true }),
         signal: AbortSignal.timeout(30000),
       });
-      const body = (await r.json().catch(() => ({}))) as { authorize_url?: string; error?: string };
-      if (body.error === 'oauth_provider_unavailable') {
+      const body = (await r.json().catch(() => ({}))) as { authorize_url?: string };
+      if (esSesionCaida(r.status, codigoDeError(body))) {
+        setError(t('files.error.sessionBody'));
+        return;
+      }
+      if (codigoDeError(body) === 'oauth_provider_unavailable') {
         setError(t('storage.external.wizard.providerUnavailable', { provider: PARTNER[next] }));
         return;
       }
@@ -341,12 +362,13 @@ export function StorageDialog({
         error?: string | { message?: string };
       };
       if (!r.ok) {
-        // El servicio ya probó la conexión: su motivo es lo que hay que leer.
-        const reason = errorMessage(body);
+        const fallo = falloAlGuardar(r.status, body);
         setError(
-          reason
-            ? t('storage.external.checkFail', { error: reason })
-            : t('storage.external.failed'),
+          'sesion' in fallo
+            ? t('files.error.sessionBody')
+            : fallo.motivo
+              ? t('storage.external.checkFail', { error: fallo.motivo })
+              : t('storage.external.failed'),
         );
         return;
       }

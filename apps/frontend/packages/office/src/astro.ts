@@ -16,6 +16,15 @@
  */
 import { readdirSync } from 'node:fs';
 import type { AstroIntegration } from 'astro';
+import { guionDelSandbox } from '@sytue/scripts';
+import { SUPERFICIE } from './editor/scripts/protocolo';
+
+/**
+ * El script del sandbox de scripts de la ofimática (`@sytue/scripts`), para que cada
+ * app lo firme en su CSP: `sytueCsp({ enLinea: [GUION_SANDBOX_OFFICE] })`. El iframe es
+ * un `srcdoc` y hereda la política de la página; sin la firma, el script no arranca.
+ */
+export const GUION_SANDBOX_OFFICE = guionDelSandbox(SUPERFICIE);
 
 const PAGINAS = new URL('./pages/', import.meta.url);
 

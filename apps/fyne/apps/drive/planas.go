@@ -474,7 +474,7 @@ type pildora struct {
 func nuevaPildora(i *Insignia, v tema.Variante) *pildora {
 	borde, tinta := i.tintas(v)
 	p := &pildora{
-		i: i, caja: ui.NuevaCaja(color.NRGBA{}, borde, tema.RadioPill).ConTrazo(),
+		i: i, caja: ui.NuevaCaja(color.NRGBA{}, borde, tema.RadioSM).ConTrazo(),
 		texto: ui.Texto(i.Texto, tema.TextoXS, ui.Medio, tinta),
 	}
 	p.marco = container.NewWithoutLayout(p.caja.Objetos()...)

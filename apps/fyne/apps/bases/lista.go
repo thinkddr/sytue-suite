@@ -26,8 +26,9 @@ import (
 var (
 	// anchoLista es el `max-w-4xl` de la página.
 	anchoLista = 56 * float32(tema.Rem)
-	// altoEsqueleto es el `height="3.5rem"` de las dos filas de carga.
-	altoEsqueleto = 3.5 * float32(tema.Rem)
+	// altoEsqueleto es el `height="5rem"` de las dos filas de carga: lo que mide la
+	// tarjeta que llega (antes 3,5 rem, de cuando la tarjeta era `p-3` y de dos líneas).
+	altoEsqueleto = 5 * float32(tema.Rem)
 )
 
 // cargarLista pide las bases a las que se tiene acceso.
@@ -94,12 +95,21 @@ func (p *Pantalla) crearBase() {
 func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 	// Un botón NUEVO en cada repintado: el que venía de «cargando» se quedaba con el sitio
 	// de la rueda y el rótulo cortado (visto en una ventana real, 2026-10-05).
-	p.crear = ui.NuevoBoton(p.t("bases.create"), p.crearBase)
+	// Con el «+» de la web (`leadingIcon={<Icon name="plus" size={16} />}`): es la acción
+	// de crear de la pantalla y era el único «crear» de la app sin su glifo.
+	p.crear = ui.NuevoBoton(p.t("bases.create"), p.crearBase).ConIcono(iconos.Mas, 16)
 	p.ajustarCrear()
+	// `border-b border-border-subtle pb-6`: el alta va separada de la lista por un filete,
+	// con el mismo aire encima que debajo. Sin él, el campo del nombre y el buscador de
+	// debajo se leían como un solo formulario.
+	filete := ui.NuevoLiso("border-subtle")
+	filete.Minimo = fyne.NewSize(0, tema.Borde)
 	hijos := []fyne.CanvasObject{
 		ui.NuevoRotulo(p.t("bases.title"), tema.Texto2XL, ui.SemiNegrita, "text"),
-		container.New(extremos{Hueco: tema.Espacio(3)},
-			ui.GrupoCampo(p.t("bases.newName"), false, p.nombre, "", ""), p.crear),
+		container.New(ui.Columna{Hueco: tema.Espacio(6)},
+			container.New(extremos{Hueco: tema.Espacio(3)},
+				ui.GrupoCampo(p.t("bases.newName"), false, p.nombre, "", ""), p.crear),
+			filete),
 	}
 	if p.Fallo != "" {
 		hijos = append(hijos, alerta(p.Fallo, v))
@@ -114,36 +124,36 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 		hijos = append(hijos, p.vacioLista(v))
 	default:
 		// Con una sola base no hay nada que buscar; con lo escrito, el campo se queda
-		// aunque la lista se quede en una.
+		// aunque la lista se quede en una. El buscador y su lista son UN bloque (`flex
+		// flex-col gap-3`): a los 24 del resto de la página, el buscador quedaba tan
+		// lejos de lo que filtra como del alta de arriba.
+		var bloque []fyne.CanvasObject
 		q := strings.TrimSpace(p.buscar.Texto())
 		if len(p.Lista) > 1 || p.buscar.Texto() != "" {
-			hijos = append(hijos, p.buscar)
+			bloque = append(bloque, p.buscar)
 		}
 		vistas := filtrarBases(p.Lista, q)
 		if len(vistas) == 0 && q != "" {
-			hijos = append(hijos, ui.NuevoParrafo(p.t("bases.noMatches", i18n.Vars{"q": q}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
+			bloque = append(bloque, ui.NuevoParrafo(p.t("bases.noMatches", i18n.Vars{"q": q}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
 		}
 		filas := make([]fyne.CanvasObject, 0, len(vistas))
 		for _, b := range vistas {
 			filas = append(filas, p.tarjeta(b))
 		}
 		if len(filas) > 0 {
-			hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
+			bloque = append(bloque, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
+		}
+		if len(bloque) > 0 {
+			hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloque...))
 		}
 	}
 	return container.New(acotado{Max: anchoLista, Margen: tema.Espacio(6)},
 		container.New(ui.Columna{Hueco: tema.Espacio(6)}, hijos...))
 }
 
-// primeraLinea es la primera línea con texto de una descripción: en la fila solo cabe una.
-func primeraLinea(s string) string {
-	for l := range strings.Lines(s) {
-		if l = strings.TrimSpace(l); l != "" {
-			return l
-		}
-	}
-	return ""
-}
+// enUnParrafo es la descripción como la reparte un `<span>` de la web: los saltos de
+// línea y los espacios seguidos son un espacio. La tarjeta la corta a dos líneas.
+func enUnParrafo(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // tarjeta es el `<a>` de una base: su nombre, cuándo se actualizó (y de qué organización
 // viene, si es de fuera) y el rol de quien mira.
@@ -160,19 +170,22 @@ func (p *Pantalla) tarjeta(b api.BasesBase) *tarjetaBase {
 		tono = ui.InsigniaPrimaria
 	}
 	id := b.ID
-	x := &tarjetaBase{Nombre: b.Name, Descripcion: primeraLinea(b.Description), Detalle: detalle, Rol: rol, Tono: tono, Color: tonoDeBase(id), AlPulsar: func() { p.Abrir(id) }}
+	x := &tarjetaBase{Nombre: b.Name, Descripcion: enUnParrafo(b.Description), Detalle: detalle, Rol: rol, Tono: tono, Color: tonoDeBase(id), AlPulsar: func() { p.Abrir(id) }}
 	x.ExtendBaseWidget(x)
 	return x
 }
 
 // tarjetaBase es la fila de una base en «Mis bases»: `border-border bg-surface
-// hover:bg-bg-subtle rounded-lg border p-3`, con el nombre y el detalle a la izquierda
-// y la insignia del rol a la derecha. No es una pieza de @sytue/ui: la web la escribe a
-// mano en BasesApp.tsx.
+// hover:bg-bg-subtle sytue-focus-ring rounded-lg border p-4 gap-3`, con el nombre
+// (`font-semibold`, la letra raíz), la descripción en `text-sm` hasta dos líneas
+// (`line-clamp-2`) y el detalle a la izquierda, a `gap-1` uno de otro, y la insignia del
+// rol a la derecha. No es una pieza de @sytue/ui: la web la escribe a mano en
+// BasesApp.tsx. El borde y el foco sí son los comunes (`ui.Caja`, `ui.Aro`): con un
+// `StrokeWidth` el filete salía a media fuerza y el foco era un borde gordo por dentro.
 type tarjetaBase struct {
 	widget.BaseWidget
 	Nombre, Detalle, Rol string
-	// Descripcion es la primera línea de la de la base; vacía, la fila no la pinta.
+	// Descripcion es la de la base, en un párrafo; vacía, la fila no la pinta.
 	Descripcion string
 	Tono        ui.Tono
 	// Color es el color de grupo de la base, en su icono (`CardIcon`).
@@ -188,7 +201,17 @@ var (
 	_ desktop.Hoverable = (*tarjetaBase)(nil)
 )
 
-var margenTarjeta = tema.Espacio(3)
+// Medidas de la tarjeta: `p-4` por dentro de su borde (17 desde el canto), `gap-3` entre
+// icono, texto e insignia y `gap-1` entre las líneas del texto. Medida en Chromium el
+// 2026-11-29: 78 de alto sin descripción, 100 con una línea y 118 con dos.
+var (
+	margenTarjeta = tema.Borde + tema.Espacio(4)
+	huecoTarjeta  = tema.Espacio(3)
+	huecoLineas   = tema.Espacio(1)
+)
+
+// lineasDescripcion es el `line-clamp-2` de la descripción.
+const lineasDescripcion = 2
 
 // ladoIconoBase es el `size-10` del icono de color de una base, y ladoGlifoBase su glifo.
 var (
@@ -197,17 +220,54 @@ var (
 )
 
 func (x *tarjetaBase) MinSize() fyne.Size {
-	return fyne.NewSize(ladoIconoBase+tema.Espacio(3)+ui.MedidaInsignia(x.Rol).Width+2*margenTarjeta+tema.Espacio(2),
-		2*margenTarjeta+max(x.altoTexto(), ladoIconoBase))
+	ancho := ladoIconoBase + huecoTarjeta + ui.MedidaInsignia(x.Rol).Width + 2*margenTarjeta + huecoTarjeta
+	return fyne.NewSize(ancho, x.altoA(x.Size().Width))
 }
 
-// altoTexto es lo que ocupan las líneas de texto: nombre, descripción si la hay y detalle.
-func (x *tarjetaBase) altoTexto() float32 {
-	alto := tema.TextoBase.Linea + tema.TextoSM.Linea
-	if x.Descripcion != "" {
-		alto += tema.TextoSM.Linea
+// anchoTexto es lo que queda para las líneas en una tarjeta de ese ancho.
+func (x *tarjetaBase) anchoTexto(ancho float32) float32 {
+	return max(ancho-2*margenTarjeta-ladoIconoBase-2*huecoTarjeta-ui.MedidaInsignia(x.Rol).Width, 0)
+}
+
+// parrafoDescripcion es la descripción como la reparte la tarjeta: la misma cuenta
+// para medir y para pintar.
+func (x *tarjetaBase) parrafoDescripcion(tinta color.NRGBA) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(x.Descripcion, tema.TextoSM, ui.Normal, tinta).Recortado(lineasDescripcion)
+	p.PartirPalabras = true
+	return p
+}
+
+// lineasDe son las líneas que ocupa la descripción a ese ancho de tarjeta. Sin ancho
+// todavía (el mínimo que se pide antes de colocarla) cuenta las dos: si se quedara
+// corta, la columna declararía menos alto del que luego ocupa y el desplazamiento no
+// llegaría a la última tarjeta.
+func (x *tarjetaBase) lineasDe(ancho float32) int {
+	if x.Descripcion == "" {
+		return 0
+	}
+	if ancho <= 0 {
+		return lineasDescripcion
+	}
+	return max(len(ui.LineasDe(x.parrafoDescripcion(color.NRGBA{}), x.anchoTexto(ancho))), 1)
+}
+
+// AltoPara es lo que mide a ese ancho: lo pregunta la columna que la coloca
+// (`ui.AltoA`), porque el alto depende de en cuántas líneas se reparta la descripción.
+func (x *tarjetaBase) AltoPara(ancho float32) float32 { return x.altoA(ancho) }
+
+// altoTexto es lo que ocupan las líneas de texto a ese ancho: nombre, descripción si la
+// hay y detalle, con su `gap-1`.
+func (x *tarjetaBase) altoTexto(ancho float32) float32 {
+	alto := tema.TextoRaiz.Linea + huecoLineas + tema.TextoSM.Linea
+	if n := x.lineasDe(ancho); n > 0 {
+		alto += float32(n)*tema.TextoSM.Linea + huecoLineas
 	}
 	return alto
+}
+
+// altoA es lo que mide la tarjeta a ese ancho.
+func (x *tarjetaBase) altoA(ancho float32) float32 {
+	return 2*margenTarjeta + max(x.altoTexto(ancho), ladoIconoBase)
 }
 
 func (x *tarjetaBase) Tapped(*fyne.PointEvent) {
@@ -250,10 +310,11 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tarjetaRenderer{
 		x:        x,
-		caja:     canvas.NewRectangle(tema.Color("surface", v)),
-		nombre:   ui.Texto(x.Nombre, tema.TextoBase, ui.SemiNegrita, tema.Color("text", v)),
+		aro:      ui.NuevoAro(tema.RadioLG, ui.ConHueco, v),
+		caja:     ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
+		nombre:   ui.Texto(x.Nombre, tema.TextoRaiz, ui.SemiNegrita, tema.Color("text", v)),
 		detalle:  ui.Texto(x.Detalle, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		descr:    ui.Texto(x.Descripcion, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
+		descr:    x.parrafoDescripcion(tema.Color("text-muted", v)),
 		insignia: ui.NuevaInsignia(x.Rol, x.Tono),
 		icono:    canvas.NewRectangle(color.Transparent),
 	}
@@ -261,30 +322,31 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 	relleno, tinta := ui.TonoSolido(x.Color, v)
 	r.icono.FillColor = relleno
 	r.glifo = iconos.TrazoConTinta(iconos.BaseDeDatos, ladoGlifoBase, tinta)
-	r.caja.CornerRadius = tema.RadioLG
-	r.caja.StrokeWidth = tema.Borde
+	r.objetos = r.aro.Antes(r.caja.Objetos()...)
+	r.objetos = append(r.objetos, r.icono, r.glifo.Objeto(), r.nombre, r.descr, r.detalle, r.insignia)
 	r.Refresh()
 	return r
 }
 
 type tarjetaRenderer struct {
 	x               *tarjetaBase
-	caja            *canvas.Rectangle
+	aro             *ui.Aro
+	caja            *ui.Caja
 	nombre, detalle *canvas.Text
-	descr           *canvas.Text
+	descr           *ui.Parrafo
 	insignia        *ui.Insignia
 	icono           *canvas.Rectangle
 	glifo           *iconos.Dibujo
+	objetos         []fyne.CanvasObject
 }
 
-func (r *tarjetaRenderer) Destroy()           {}
-func (r *tarjetaRenderer) MinSize() fyne.Size { return r.x.MinSize() }
-func (r *tarjetaRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.caja, r.icono, r.glifo.Objeto(), r.nombre, r.descr, r.detalle, r.insignia}
-}
+func (r *tarjetaRenderer) Destroy()                     {}
+func (r *tarjetaRenderer) MinSize() fyne.Size           { return r.x.MinSize() }
+func (r *tarjetaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 
 func (r *tarjetaRenderer) Layout(t fyne.Size) {
-	r.caja.Resize(t)
+	r.aro.Colocar(t)
+	r.caja.Redimensionar(t)
 	ins := ui.MedidaInsignia(r.x.Rol)
 	r.insignia.Resize(ins)
 	r.insignia.Move(fyne.NewPos(t.Width-margenTarjeta-ins.Width, (t.Height-ins.Height)/2))
@@ -292,18 +354,23 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	r.icono.Move(fyne.NewPos(margenTarjeta, yIcono))
 	r.icono.Resize(fyne.NewSquareSize(ladoIconoBase))
 	r.glifo.Colocar(margenTarjeta+(ladoIconoBase-ladoGlifoBase)/2, yIcono+(ladoIconoBase-ladoGlifoBase)/2, ladoGlifoBase)
-	xTexto := margenTarjeta + ladoIconoBase + tema.Espacio(3)
-	cabe := max(t.Width-xTexto-margenTarjeta-ins.Width-tema.Espacio(2), 0)
-	ui.Truncar(r.nombre, r.x.Nombre, tema.TextoBase, ui.SemiNegrita, cabe)
+	xTexto := margenTarjeta + ladoIconoBase + huecoTarjeta
+	cabe := r.x.anchoTexto(t.Width)
+	ui.Truncar(r.nombre, r.x.Nombre, tema.TextoRaiz, ui.SemiNegrita, cabe)
 	ui.Truncar(r.detalle, r.x.Detalle, tema.TextoSM, ui.Normal, cabe)
-	ui.Truncar(r.descr, r.x.Descripcion, tema.TextoSM, ui.Normal, cabe)
-	yTexto := (t.Height - r.x.altoTexto()) / 2
-	ui.ColocarTexto(r.nombre, tema.TextoBase, xTexto, yTexto)
-	y := yTexto + tema.TextoBase.Linea
-	r.descr.Hidden = r.x.Descripcion == ""
-	if !r.descr.Hidden {
-		ui.ColocarTexto(r.descr, tema.TextoSM, xTexto, y)
-		y += tema.TextoSM.Linea
+	y := (t.Height - r.x.altoTexto(t.Width)) / 2
+	ui.ColocarTexto(r.nombre, tema.TextoRaiz, xTexto, y)
+	y += tema.TextoRaiz.Linea + huecoLineas
+	if r.x.Descripcion == "" {
+		r.descr.Hide()
+	} else {
+		r.descr.Show()
+		r.descr.Texto = r.x.Descripcion
+		m := ui.MedidaParrafo(r.descr, cabe)
+		r.descr.Move(fyne.NewPos(xTexto, y))
+		r.descr.Resize(m)
+		r.descr.Refresh()
+		y += m.Height + huecoLineas
 	}
 	ui.ColocarTexto(r.detalle, tema.TextoSM, xTexto, y)
 }
@@ -315,17 +382,15 @@ func (r *tarjetaRenderer) Refresh() {
 	r.glifo.TenirCon(tinta)
 	r.nombre.Color = tema.Color("text", v)
 	r.detalle.Color = tema.Color("text-muted", v)
-	r.descr.Color = tema.Color("text-muted", v)
+	r.descr.Tinta = tema.Color("text-muted", v)
 	r.insignia.Refresh()
 	fondo := "surface"
 	if r.x.encima {
 		fondo = "bg-subtle"
 	}
-	r.caja.FillColor = tema.Color(fondo, v)
-	r.caja.StrokeColor, r.caja.StrokeWidth = tema.Color("border", v), tema.Borde
-	if r.x.enfocada {
-		r.caja.StrokeColor, r.caja.StrokeWidth = tema.Color("focus-ring", v), tema.AnilloFoco
-	}
+	r.caja.Pintar(tema.Color(fondo, v), tema.Color("border", v))
+	r.aro.Pintar(v)
+	r.aro.Ver(r.x.enfocada)
 	r.Layout(r.x.Size())
 	canvas.Refresh(r.x)
 }

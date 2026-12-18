@@ -276,12 +276,13 @@ func TestLasCabecerasSeleccionanLaColumnaYLaFila(t *testing.T) {
 
 // TestLaCaraDeLaCeldaEsLaDeLaWeb: `<b><i>` es la negrita cursiva DE VERDAD (antes salía
 // en cursiva sin negrita), y una familia que el equipo no tiene cae en la reserva de su
-// pila: la monoespaciada para Courier, Figtree para Georgia.
+// pila: la monoespaciada para Courier, Figtree para Georgia. La celda es CONTENIDO de un
+// documento: lleva las caras `tema.Doc*` (Figtree), no las de la interfaz (ADR 0092).
 func TestLaCaraDeLaCeldaEsLaDeLaWeb(t *testing.T) {
-	if r, _ := caraCelda("", true, true); r != tema.NegraCursiva {
+	if r, _ := caraCelda("", true, true); r != tema.DocNegraCursiva {
 		t.Errorf("negrita y cursiva salen con %v", r)
 	}
-	if r, _ := caraCelda("", true, false); r != tema.Negra {
+	if r, _ := caraCelda("", true, false); r != tema.DocNegra {
 		t.Errorf("la negrita sale con %v", r)
 	}
 	if _, ok := fuentes.DelSistema("Courier New", false, false); !ok {
@@ -290,7 +291,7 @@ func TestLaCaraDeLaCeldaEsLaDeLaWeb(t *testing.T) {
 		}
 	}
 	if _, ok := fuentes.DelSistema("Georgia", true, true); !ok {
-		if r, _ := caraCelda("Georgia", true, true); r != tema.NegraCursiva {
+		if r, _ := caraCelda("Georgia", true, true); r != tema.DocNegraCursiva {
 			t.Error("Georgia sin instalar no cae en Figtree")
 		}
 	}
@@ -306,14 +307,14 @@ func TestLaCeldaSeEditaConSuLetra(t *testing.T) {
 	r.Seleccionar(0, 0, false)
 	r.Editar("")
 	pinta(t, 560, 300, c)
-	if r.ed.TextStyle != tema.EstiloDeCara(tema.NegraCursiva) {
+	if r.ed.TextStyle != tema.EstiloDeCara(tema.DocNegraCursiva) {
 		t.Errorf("una celda en negrita cursiva se edita con %+v", r.ed.TextStyle)
 	}
 	r.Cancelar()
 	r.Seleccionar(0, 1, false)
 	r.Editar("")
 	pinta(t, 560, 300, c)
-	if r.ed.TextStyle != tema.EstiloDeCara(tema.Regular) || c.Rejilla.r.tinteCelda.cara != tema.Regular {
+	if r.ed.TextStyle != tema.EstiloDeCara(tema.DocRegular) || c.Rejilla.r.tinteCelda.cara != tema.DocRegular {
 		t.Errorf("una fórmula se edita con %+v y su tinte con %v", r.ed.TextStyle, c.Rejilla.r.tinteCelda.cara)
 	}
 }

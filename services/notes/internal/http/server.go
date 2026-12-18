@@ -75,10 +75,7 @@ func NewRouter(d Deps) http.Handler {
 			return strings.HasSuffix(r.URL.Path, "/notebooks/preview")
 		}, "notes"))
 
-		api.Get("/private-storage/migration", h.PrivateStorageState)
-		api.Post("/private-storage/migration", h.BeginPrivateStorage)
-		api.Get("/private-storage/migration/{epoch}/rows", h.PrivateStoragePage)
-		api.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", h.PrivateStorageBody)
+		h.montarFuentePrivada(api)
 		soltarfuente.Montar(api, soltarfuente.Config{Product: "notes", Soltar: d.Store.ReleasePrivateStorage, Avisar: h.hub.Send})
 
 		// Cuadernos (el árbol de la barra lateral).

@@ -49,7 +49,9 @@ func TestLaCarcasaDelERPEsLaDeLaWeb(t *testing.T) {
 		{app, "ErpApp.tsx", `<h1 class="text-text sytue-h4 tracking-tight">`, "el saludo de la portada"},
 		{app, "ErpApp.tsx", `<h2 class="text-text sytue-h4 truncate">`, "el título de la ficha, que va dentro de la hoja"},
 		{app, "ErpApp.tsx", `'bg-surface-raised border-border rounded-card flex flex-wrap items-center justify-between gap-3 border px-4 py-2.5 shadow-sm',`, "la barra de la lista, con el radio de tarjeta"},
-		{app, "ErpApp.tsx", `<div class="border-border bg-surface rounded-card overflow-x-auto border shadow-xs max-md:hidden">`, "la tabla, ídem"},
+		{app, "ErpApp.tsx", `<div class="border-border bg-surface rounded-card @container overflow-x-auto border shadow-xs max-md:hidden">`, "la tabla, ídem; su caja es el contenedor de TablaEntera"},
+		{app, "ErpApp.tsx", `campo && enUnaLinea(campo.tipo) && '@3xl:whitespace-nowrap',`, "cifras y fechas en una línea desde 48 rem de caja (TablaEntera)"},
+		{app, "ErpApp.tsx", `class="text-text-muted px-3 py-2.5 font-mono text-xs @3xl:whitespace-nowrap"`, "y la referencia"},
 		{hoja, "app.css", ".erp-workspace #erp-cajon {\n  padding: 1.25rem 1rem;", "el relleno del cajón"},
 		{hoja, "app.css", ".erp-workspace #erp-cajon > button,\n.erp-workspace #erp-cajon li > button {\n  min-height: 2.75rem;", "el alto mínimo de sus botones y entradas"},
 		{hoja, "app.css", "    gap: 0.625rem;\n    width: 4.5rem;\n    flex: 0 0 4.5rem;\n    padding-block: 1.5rem;", "el carril: 72 de ancho, 24 arriba y abajo, hueco de 10"},
@@ -343,14 +345,15 @@ func TestElERPLlevaLaFormaMarco(t *testing.T) {
 	if p.cajon || p.arm.Menu.Visible() {
 		t.Error("el menú de módulos es un cajón: cerrado no se ve")
 	}
-	// La entrada activa del cajón: en Marco no hay barra de «estás aquí» (lo dicen el
-	// velo y la negrita) y en Carril sí, de 2. VISTO EN ROJO en ventana real: con ancho
-	// 0 y su color, el pintor de GL dejaba una raya ámbar de dos píxeles.
+	// La entrada activa del cajón lleva su barra de «estás aquí», de 2, en las DOS
+	// formas desde el ADR 0092 (`--sytue-nav-indicator` vale 3 y el menú del ERP la capa
+	// en 2); en Marco no la llevaba, y lo decían el velo y la negrita. El peso sigue
+	// siendo el de la forma.
 	activa := NuevaEntrada("Tickets", true, nil)
 	activa.Resize(fyne.NewSize(227, AltoEntrada))
 	barra := test.WidgetRenderer(activa).(*entradaRenderer).barra.Objetos()[0].(*canvas.Rectangle)
-	if _, _, _, a := barra.FillColor.RGBA(); a != 0 || barra.Size().Width != 0 || activa.peso() != ui.PesoNavActivo() {
-		t.Errorf("en Marco la entrada activa pinta una barra de %v con alfa %d; no lleva barra, y su peso es el de la forma", barra.Size().Width, a)
+	if _, _, _, a := barra.FillColor.RGBA(); a == 0 || barra.Size().Width != 2 || activa.peso() != ui.PesoNavActivo() {
+		t.Errorf("en Marco la entrada activa pinta una barra de %v con alfa %d; lleva su barra de 2, y su peso es el de la forma", barra.Size().Width, a)
 	}
 	tema.ElegirForma("carril")
 	conBarra := NuevaEntrada("Tickets", true, nil)

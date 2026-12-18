@@ -12,6 +12,7 @@
  * cliente recibe solo la URL de conexion, ya lista, sin manejar la sesion.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer, HttpError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
 import { requireId } from '../../lib/docsProxy';
@@ -27,7 +28,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = requireId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);

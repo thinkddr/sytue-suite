@@ -2,6 +2,12 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "display": "@sytue/config — preset para apps Astro (extiende el base estricto)",
   "extends": "./tsconfig.base.json",
+  "contentMappers": [
+    {
+      "package": "@astrojs/ts-content-mapper",
+      "extensions": [".astro"]
+    }
+  ],
   "compilerOptions": {
     "noEmit": true,
     "allowJs": true,

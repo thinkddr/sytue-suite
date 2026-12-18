@@ -3,7 +3,14 @@
  * tamaños, nombres de carpeta— depende del idioma, así que estas funciones reciben
  * el `locale` ya negociado (o la `t` de la app) en vez de fijar un formato.
  */
-import { formatDate, formatDateTime, formatTime, intlTag, type Locale } from '@sytue/i18n';
+import {
+  formatDate,
+  formatDateTime,
+  formatTime,
+  formatTimeAgo,
+  intlTag,
+  type Locale,
+} from '@sytue/i18n';
 import { PALETA_DE_USUARIO, appUrl, colorDeUsuario } from '@sytue/config';
 import type { GlyphName } from './glyphs.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
@@ -30,6 +37,24 @@ export function fullDate(locale: Locale, iso: string): string {
 }
 
 /**
+ * La fecha larga de la cabecera de un mensaje y, si es de la última semana, cuánto
+ * hace, como Gmail: «4 de diciembre de 2026, 0:14 (hace 2 días)». «Hace 3 horas» se lee
+ * de un vistazo; echar la cuenta desde la fecha, no. Más atrás va la fecha sola, que es
+ * donde `formatTimeAgo` deja de contar y pasa a día y mes. Fyne: `FechaLargaConHace`.
+ */
+export function fechaLargaConHace(locale: Locale, iso: string, ahora: number = Date.now()): string {
+  const larga = fullDate(locale, iso);
+  const cuando = new Date(iso).getTime();
+  if (!larga || cuando > ahora) return larga;
+  // El redondeo escalón a escalón de `formatTimeAgo`: con él, 6 días y 14 horas ya
+  // son «7 días» y la cuenta pasaría a la fecha.
+  const dias = Math.round(
+    Math.round(Math.round(Math.round((ahora - cuando) / 1000) / 60) / 60) / 24,
+  );
+  return dias < 7 ? `${larga} (${formatTimeAgo(locale, cuando, ahora)})` : larga;
+}
+
+/**
  * Formatea una fecha para un <input type="datetime-local"> (hora LOCAL, sin zona,
  * «YYYY-MM-DDTHH:mm»): compensa el offset de zona antes de recortar el ISO (UTC).
  * Se usa para el valor por defecto y el `min` del selector de programar envío.
@@ -51,6 +76,33 @@ export function displayName(t: T, addrs: EmailAddress[]): string {
 
 export function joinAddresses(addrs: EmailAddress[]): string {
   return addrs.map((a) => a.name?.trim() || a.email).join(', ');
+}
+
+/** Las carpetas de lo que SALE: su lista dice a quién va cada correo, no quién lo manda. */
+export const ROLES_SALIENTES: ReadonlySet<string> = new Set(['sent', 'drafts', 'outbox']);
+
+/**
+ * Lo que la fila de la lista dice de quién: el remitente o, en lo que sale
+ * (`ROLES_SALIENTES`), «Para: …» con todos los destinatarios —en Enviados quien manda
+ * es siempre quien mira, y una columna entera con su propio nombre no distinguía un
+ * correo de otro—, con el avatar (y el logo) del primero. Sin destinatarios, como un
+ * borrador a medias, el remitente. Fyne: `QuienDeLaFila`.
+ */
+export function quienDeLaFila(
+  t: T,
+  email: EmailSummary,
+  saliente: boolean,
+): { texto: string; avatar: string; correo: string | undefined } {
+  const destinatarios = saliente ? [...email.to, ...email.cc, ...(email.bcc ?? [])] : [];
+  if (destinatarios.length > 0) {
+    return {
+      texto: t('reader.to', { addresses: joinAddresses(destinatarios) }),
+      avatar: displayName(t, destinatarios),
+      correo: destinatarios[0]?.email,
+    };
+  }
+  const nombre = displayName(t, email.from);
+  return { texto: nombre, avatar: nombre, correo: email.from[0]?.email };
 }
 
 /** Dirección formateada para el campo Para/CC del compositor: "Nombre <a@b>" o "a@b". */
@@ -556,18 +608,23 @@ export function atajoDeTriaje(
  * búsqueda y los contadores. Las dos listas perdieron los movidos de forma
  * optimista; si solo se pidiera la carpeta, en una búsqueda lo devuelto no volvía
  * hasta repetirla (la búsqueda vacía no consulta, así que pedirla siempre es gratis).
- * Devuelve si todas las carpetas aceptaron el movimiento.
+ *
+ * Devuelve `null` si todas las carpetas aceptaron el movimiento y, si no, el porqué
+ * del primer rechazo. Antes devolvía un booleano y se tragaba el error: si una fusión
+ * de la organización empezaba entre mover y deshacer, el aviso era «No se pudo
+ * devolver a donde estaba» en rojo, cuando no había fallado nada y bastaba esperar.
+ * Con el error, quien llama lo dice como el resto (`avisoDeFallo`).
  */
 export async function deshacerMovimiento(
   origenes: Map<string, string[]>,
   mover: (ids: string[], carpeta: string) => Promise<unknown>,
   refrescar: { carpeta: () => void; busqueda: () => void; contadores: () => void },
-): Promise<boolean> {
+): Promise<{ error: unknown } | null> {
   try {
     await Promise.all(Array.from(origenes, ([carpeta, ids]) => mover(ids, carpeta)));
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return { error };
   } finally {
     refrescar.carpeta();
     refrescar.busqueda();
@@ -958,6 +1015,6 @@ export function hasRemoteContent(html: string): boolean {
   // `href` queda fuera a propósito: un enlace no descarga nada hasta que se pulsa.
   return (
     /\b(?:src|srcset|background|poster)\s*=\s*["']?\s*https?:\/\//i.test(html) ||
-    /url\(\s*["']?\s*https?:\/\//i.test(html)
+    /url\(\s*(?:["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*https?:\/\//i.test(html)
   );
 }

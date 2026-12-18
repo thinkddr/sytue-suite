@@ -1053,7 +1053,7 @@ export function Composer({
           {priority !== 'normal' ? (
             <li class="flex">
               <OptionChip
-                tone={cx('uppercase', PRIORITY_TONE[priority])}
+                tone={PRIORITY_TONE[priority]}
                 label={t(`priority.${priority}`)}
                 clearLabel={t('composer.clearPriority')}
                 onClear={() => setPriority('normal')}

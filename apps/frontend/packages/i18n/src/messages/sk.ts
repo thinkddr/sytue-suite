@@ -13,6 +13,7 @@ export const sk: Catalog = {
   'matrix.unknownKey':
     'Tento účet bol zašifrovaný skôr, ako Sytue ochránilo jeho kľúč tvojím prihlásením. Over toto zariadenie z iného, na ktorom si už prihlásený.',
   'matrix.unlocking': 'Odomykanie tvojich šifrovaných údajov…',
+  'vault.working': 'Stále pracuje: prečítané položky: {read}, uložené: {written}.',
   'matrix.signIn': 'Prihlásiť sa do Sytue ID',
   'matrix.signInBody':
     'Prihlásenie do Sytue ID odomyká tvoje šifrované údaje v tomto zariadení. Prihlás sa znova heslom alebo prístupovým kľúčom, aby si ich tu otvoril.',
@@ -43,6 +44,14 @@ export const sk: Catalog = {
     'Beriem na vedomie, že všetko zapísané po prechode na šifrovanie sa stratí',
   'vault.releaseSignIn': 'Na overenie totožnosti vás Sytue ID najprv požiada o nové prihlásenie.',
   'vault.releaseFailed': 'Návrat k údajom na serveri sa nepodaril. Skúste to znova.',
+  'vault.releaseMerging':
+    'Organizácia sa práve zlučuje. Skúste to znova, keď sa zlučovanie skončí.',
+  'vault.retiredBody':
+    'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil a aplikácie už toto šifrovanie nepoužívajú. Ak chcete pokračovať, vráťte sa ku kópii, ktorú si server v tej chvíli ponechal. Všetko, čo bolo zapísané neskôr na akomkoľvek zariadení, sa stratí a nedá sa obnoviť.',
+  'vault.releaseElsewhere':
+    'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil a aplikácie už toto šifrovanie nepoužívajú. Ak sa chcete vrátiť k údajom na serveri, otvorte aplikáciu, ku ktorej patria.',
+  'vault.releaseBuilding':
+    'Šifrovanie údajov tejto aplikácie sa začalo na inom zariadení a ešte sa neskončilo. Skúste to znova neskôr.',
   'vault.moveTitle': 'Presunúť Drive do šifrovaného trezoru',
   'vault.moveOffer':
     'Váš Drive je stále uložený v predchádzajúcom šifrovaní. Presuňte ho do trezoru, ktorý používa web a vaše ďalšie zariadenia.',
@@ -59,19 +68,31 @@ export const sk: Catalog = {
   'vault.copyInProgress':
     'Iné zariadenie presúva váš Drive do šifrovaného trezoru. Počkajte, kým skončí, a skúste to znova.',
   'vault.copyCancel': 'Zrušiť kopírovanie',
-  'vault.copyCancelHint':
-    'Ak sa kopírovanie zastavilo, môžete ho zrušiť: nič sa nevymaže a z toho zariadenia ho môžete zopakovať.',
+  'vault.copyCancelHint': 'Ak sa kopírovanie zastavilo, môžete ho zrušiť: nič sa nevymaže.',
   'vault.releaseNotice':
-    'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil. Tu vidíte kópiu, ktorú si server v tej chvíli ponechal; čo bolo zapísané neskôr, je len v zašifrovaných údajoch. Ak ich už nemožno otvoriť, môžete sa vrátiť k údajom na serveri.',
+    'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil a aplikácie už toto šifrovanie nepoužívajú. Tu vidíte kópiu, ktorú si server v tej chvíli ponechal. Ak ju chcete upravovať, vráťte sa k údajom na serveri.',
   'notifications.kind.security.storage.released': '{name}: návrat k vašim údajom na serveri',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: správa organizácie vrátila údaje na server',
   'vault.signInAgain': 'Znova sa prihlásiť do Sytue ID',
+  'vault.addPasskey': 'Pridať prístupový kľúč',
+  'vault.addPasskeyBody':
+    'Váš účet nemá heslo Sytue: vaše šifrované údaje otvára prístupový kľúč, ktorý to podporuje. Pridajte ho v prehliadači; kľúč tohto zariadenia (odtlačok prsta, tvár alebo zámka obrazovky) zvyčajne stačí. Keď skončíte, vrátite sa sem a vaše údaje sa otvoria.',
   'vault.empty': 'Vyprázdniť šifrované údaje',
   'vault.emptyTitle': 'Vyprázdniť šifrované údaje tejto aplikácie',
   'vault.emptyBody':
     'Údaje, ktoré táto aplikácia zašifrovala strateným kľúčom, sa zo Sytue odstránia a vytvorí sa nový kľúč. Zvyšok vášho účtu zostane bez zmeny. Túto akciu nemožno vrátiť.',
   'vault.emptyUnderstood': 'Rozumiem, že údaje zašifrované strateným kľúčom sa odstránia',
+  'vault.emptyMailBody':
+    'Šifrovaná pošta tejto aplikácie sa zo Sytue odstráni a vytvorí sa nový kľúč. Mail začne znova od kópie, ktorú server uložil, keď vaša pošta prešla na šifrovanie; ak bola šifrovaná od začiatku, začne prázdna. Stratí sa to, čo je len v trezore: pošta prijatá odvtedy, čo je v ňom, kópia odoslaných správ a vykonané zmeny (priečinky, koncepty, podpisy a filtre). Naplánované odoslania, ktoré ešte neodišli, neodídu. Nastavenia tohto zariadenia a zvyšok vášho účtu zostanú bez zmeny. Túto akciu nemožno vrátiť.',
+  'vault.emptyMailUnderstood':
+    'Rozumiem, že sa odstráni prijatá pošta a všetko vykonané v Maile odvtedy, čo je v trezore',
   'vault.failed':
     'Šifrované údaje sa nepodarilo otvoriť. Skúste to znova alebo sa znova prihláste do Sytue ID. Ak sa kľúč stratil, môžete šifrované údaje tejto aplikácie vyprázdniť.',
+  'vault.failedMail':
+    'Vašu šifrovanú poštu sa nepodarilo otvoriť. Skúste to znova alebo sa znova prihláste do Sytue ID. Ak sa stále neotvára, môžete ju vyprázdniť; predtým uvidíte, čo sa stratí.',
+  'vault.accessDenied':
+    'Váš účet teraz v tejto organizácii nemá prístup k svojim šifrovaným údajom. Ak si myslíte, že ide o chybu, obráťte sa na správu svojej organizácie.',
   'vault.moreInfo': 'Ďalšie informácie',
   'vault.attention': 'Tvoje šifrované údaje vyžadujú pozornosť',
   'matrix.incoming': 'Overiť toto zariadenie',
@@ -130,6 +151,9 @@ export const sk: Catalog = {
   'shell.skipToContent': 'Prejsť na obsah',
   'shell.appSwitcher': 'Sytue One — aplikácie balíka',
   'shell.apps': 'Aplikácie Sytue One',
+  'shell.sections': 'Sekcie',
+  'shell.sections.home': 'Domov',
+  'shell.sections.open': 'Prejsť do inej sekcie',
   'shell.shortcutHint': 'Klávesová skratka: {keys}',
   'shell.shortcuts.title': 'Klávesové skratky',
   'shell.shortcuts.group': 'Celý balík',
@@ -159,6 +183,8 @@ export const sk: Catalog = {
     'Toto zariadenie nedokáže overiť, že si to ty, odtlačkom prsta, tvárou ani heslom. Aby sa aplikácia so zapnutým zámkom otvorila, prihlás sa účtom Sytue.',
   'shell.lock.rememberNotebook': 'Zapamätať pomocou {metodo} v tomto zariadení',
   'shell.documentsProvider.openApp': 'Otvorte Sytue Drive a uvidíte tu svoje súbory.',
+  'shell.crash.notice': 'Naposledy sa aplikácia {app} zatvorila pre chybu.',
+  'shell.crash.copy': 'Skopírovať hlásenie',
   'shell.graphics.unsupported':
     'Táto aplikácia potrebuje OpenGL 2.1 a grafický ovládač tohto počítača ho neponúka ({detalle}). Nainštalujte alebo aktualizujte ovládač grafickej karty. Bez grafickej karty (vzdialená pracovná plocha alebo virtuálny počítač) sa nedá otvoriť.',
   'shell.lock.reasonNotebook': 'otvoriť váš zašifrovaný zošit',
@@ -259,6 +285,8 @@ export const sk: Catalog = {
   },
   'notifications.markAllRead': 'Označiť všetko ako prečítané',
   'notifications.kind.mail.message.received': 'Nový e-mail od {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Vaša nová pošta čaká: otvorte Mail a presuňte ju do trezoru. Inak sa o niekoľko dní vráti ako nedoručiteľná.',
   'notifications.kind.calendar.invitation': 'Pozvánka od {actor}: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Pripomienka: {title}',
   'notifications.kind.notes.reminder.due': 'Pripomienka: {title}',
@@ -350,6 +378,7 @@ export const sk: Catalog = {
   'account.language': 'Jazyk',
   'account.languageRestart': 'Použije sa pri nasledujúcom otvorení aplikácie',
   'account.myAccount': 'Môj účet (Sytue ID)',
+  'account.deleteAccount': 'Odstrániť môj účet',
   'account.signIn': 'Prihlásiť sa',
   'account.signedOutTitle': 'Nie ste prihlásení',
   'account.signedOutDescription': 'Prihláste sa účtom Sytue One a uvidíte tu svoje údaje.',
@@ -357,8 +386,11 @@ export const sk: Catalog = {
   'account.signOutFailed':
     'Na tomto zariadení sa nepodarilo odhlásiť. Drive môže byť stále pripojený. Skúste to znova.',
   'account.signOutPending.title': 'Nenahraté poznámky',
+  'account.signOutPending.titleMixed': 'Neodoslané zmeny',
   'account.signOutPending.body':
     'Notepads má v tomto zariadení poznámky, ktoré ešte neboli nahraté ({count}). Odhlásením sa z neho vymažú.',
+  'account.signOutPending.bodyMixed':
+    'V tomto zariadení sú zmeny, ktoré ešte neboli odoslané ({count}): poznámky z Notepads, e-maily vo fronte alebo nahrávania. „Nahrať a odhlásiť sa“ odošle len poznámky a nejde to, kým Notes žiada návrat k údajom na serveri: to treba najprv urobiť v Notes. Zvyšok sa odošle po otvorení jeho aplikácie s pripojením. Zahodením sa tieto zmeny z tohto zariadenia vymažú; tie, ktoré uchováva iná aplikácia, v nej môžu zostať zašifrované, kým ich znova nepoužije.',
   'account.signOutPending.upload': 'Nahrať a odhlásiť sa',
   'account.signOutPending.discard': 'Zahodiť a odhlásiť sa',
   'presence.online': 'Online',
@@ -518,6 +550,18 @@ export const sk: Catalog = {
   'widgets.openToUpdate': 'Aktualizuje sa pri otvorenej aplikácii',
   'widgets.updatedAgo': 'Aktualizované {time}',
   'widgets.updatedAt': 'Aktualizované: {time}',
+  'widgets.allDay': 'Celý deň',
+  'widgets.now': 'Teraz',
+  'widgets.next': 'Ďalšie',
+  'widgets.today': 'Dnes',
+  'widgets.tomorrow': 'Zajtra',
+  'widgets.live': 'Naživo',
+  'widgets.recent': 'Nedávne',
+  'widgets.albums': 'Albumy',
+  'widgets.noEventsToday': 'Na dnes nie je nič naplánované.',
+  'widgets.greetingMorning': 'Dobré ráno',
+  'widgets.greetingAfternoon': 'Dobré popoludnie',
+  'widgets.greetingEvening': 'Dobrý večer',
 
   'linkedServices.services': 'Služby',
   'linkedServices.changed':

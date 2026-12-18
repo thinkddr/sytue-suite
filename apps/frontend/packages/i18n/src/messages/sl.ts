@@ -13,6 +13,7 @@ export const sl: Catalog = {
   'matrix.unknownKey':
     'Ta račun je bil šifriran, preden je Sytue zaščitil njegov ključ s tvojo prijavo. To napravo preveri z drugo, na kateri si že prijavljen.',
   'matrix.unlocking': 'Odklepanje tvojih šifriranih podatkov …',
+  'vault.working': 'Še vedno dela: prebrani elementi: {read}, shranjeni: {written}.',
   'matrix.signIn': 'Prijava v Sytue ID',
   'matrix.signInBody':
     'Prijava v Sytue ID odklene tvoje šifrirane podatke v tej napravi. Znova se prijavi z geslom ali ključem za dostop, da jih odpreš tukaj.',
@@ -44,6 +45,14 @@ export const sl: Catalog = {
   'vault.releaseSignIn':
     'Za potrditev identitete vas bo Sytue ID najprej prosil za ponovno prijavo.',
   'vault.releaseFailed': 'Vrnitev na podatke s strežnika ni uspela. Poskusite znova.',
+  'vault.releaseMerging':
+    'Organizacija se pravkar združuje. Poskusite znova, ko se združevanje konča.',
+  'vault.retiredBody':
+    'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon, aplikacije pa tega šifriranja ne uporabljajo več. Za nadaljevanje se vrnite na kopijo, ki jo je strežnik takrat obdržal. Vse, kar je bilo zapisano pozneje, na katerikoli napravi, se izgubi in tega ni mogoče obnoviti.',
+  'vault.releaseElsewhere':
+    'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon, aplikacije pa tega šifriranja ne uporabljajo več. Za vrnitev na podatke s strežnika odprite aplikacijo, ki ji pripadajo.',
+  'vault.releaseBuilding':
+    'Šifriranje podatkov te aplikacije se je začelo na drugi napravi in še ni končano. Poskusite znova pozneje.',
   'vault.moveTitle': 'Premakni Drive v šifrirani trezor',
   'vault.moveOffer':
     'Vaš Drive je še vedno shranjen v prejšnjem šifriranju. Premaknite ga v trezor, ki ga uporabljajo splet in vaše druge naprave.',
@@ -60,19 +69,31 @@ export const sl: Catalog = {
   'vault.copyInProgress':
     'Druga naprava premika vaš Drive v šifrirani trezor. Počakajte, da konča, in poskusite znova.',
   'vault.copyCancel': 'Prekliči kopiranje',
-  'vault.copyCancelHint':
-    'Če se je kopiranje ustavilo, ga lahko prekličete: nič se ne izbriše in ga lahko ponovite s tiste naprave.',
+  'vault.copyCancelHint': 'Če se je kopiranje ustavilo, ga lahko prekličete: nič se ne izbriše.',
   'vault.releaseNotice':
-    'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon. Tukaj je prikazana kopija, ki jo je strežnik takrat obdržal; kar je bilo zapisano pozneje, je le v šifriranih podatkih. Če jih ne morete več odpreti, se lahko vrnete na podatke s strežnika.',
+    'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon, aplikacije pa tega šifriranja ne uporabljajo več. Tukaj je prikazana kopija, ki jo je strežnik takrat obdržal. Če jo želite spreminjati, se vrnite na podatke s strežnika.',
   'notifications.kind.security.storage.released': '{name}: vrnitev na vaše podatke na strežniku',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: skrbniki organizacije so vrnili podatke na strežnik',
   'vault.signInAgain': 'Znova se prijavi v Sytue ID',
+  'vault.addPasskey': 'Dodaj dostopni ključ',
+  'vault.addPasskeyBody':
+    'Vaš račun nima gesla Sytue: vaše šifrirane podatke odpre dostopni ključ, ki to podpira. Dodajte ga v brskalniku; ključ te naprave (prstni odtis, obraz ali zaklep zaslona) običajno ustreza. Ko končate, se vrnete sem in vaši podatki se odprejo.',
   'vault.empty': 'Izprazni šifrirane podatke',
   'vault.emptyTitle': 'Izprazni šifrirane podatke te aplikacije',
   'vault.emptyBody':
     'Podatki, ki jih je ta aplikacija šifrirala z izgubljenim ključem, bodo izbrisani iz Sytue in ustvarjen bo nov ključ. Preostanek vašega računa ostane nespremenjen. Tega ni mogoče razveljaviti.',
   'vault.emptyUnderstood': 'Razumem, da bodo podatki, šifrirani z izgubljenim ključem, izbrisani',
+  'vault.emptyMailBody':
+    'Šifrirana pošta te aplikacije bo izbrisana iz Sytue in ustvarjen bo nov ključ. Mail se znova začne s kopijo, ki jo je strežnik shranil, ko je vaša pošta prešla na šifriranje; če je bila šifrirana od začetka, se začne prazen. Izgubi se tisto, kar je samo v trezorju: pošta, prejeta, odkar je v njem, kopija poslanega in spremembe (mape, osnutki, podpisi in filtri). Načrtovana pošiljanja, ki še niso odšla, ne bodo odšla. Nastavitve te naprave in preostanek vašega računa ostanejo nespremenjeni. Tega ni mogoče razveljaviti.',
+  'vault.emptyMailUnderstood':
+    'Razumem, da bodo prejeta pošta in spremembe v Mailu, odkar je v trezorju, izbrisane',
   'vault.failed':
     'Šifriranih podatkov ni bilo mogoče odpreti. Poskusite znova ali se znova prijavite v Sytue ID. Če je ključ izgubljen, lahko šifrirane podatke te aplikacije izpraznite.',
+  'vault.failedMail':
+    'Vaše šifrirane pošte ni bilo mogoče odpreti. Poskusite znova ali se znova prijavite v Sytue ID. Če se še vedno ne odpre, jo lahko izpraznite; prej boste videli, kaj se izgubi.',
+  'vault.accessDenied':
+    'Vaš račun trenutno nima dostopa do svojih šifriranih podatkov v tej organizaciji. Če menite, da gre za napako, se obrnite na upravo svoje organizacije.',
   'vault.moreInfo': 'Več informacij',
   'vault.attention': 'Tvoji šifrirani podatki potrebujejo pozornost',
   'matrix.incoming': 'Preveri to napravo',
@@ -130,6 +151,9 @@ export const sl: Catalog = {
   'shell.skipToContent': 'Preskoči na vsebino',
   'shell.appSwitcher': 'Sytue One — aplikacije paketa',
   'shell.apps': 'Aplikacije Sytue One',
+  'shell.sections': 'Razdelki',
+  'shell.sections.home': 'Domov',
+  'shell.sections.open': 'Pojdi v drug razdelek',
   'shell.shortcutHint': 'Bližnjica: {keys}',
   'shell.shortcuts.title': 'Bližnjice na tipkovnici',
   'shell.shortcuts.group': 'Celoten paket',
@@ -159,6 +183,8 @@ export const sl: Catalog = {
     'Ta naprava ne more s prstnim odtisom, obrazom ali geslom potrditi, da si ti. Da odpreš aplikacijo z vklopljenim zaklepanjem, se prijavi s svojim računom Sytue.',
   'shell.lock.rememberNotebook': 'Zapomni si z {metodo} v tej napravi',
   'shell.documentsProvider.openApp': 'Odprite Sytue Drive, da boste tukaj videli svoje datoteke.',
+  'shell.crash.notice': 'Zadnjič se je aplikacija {app} zaprla zaradi napake.',
+  'shell.crash.copy': 'Kopiraj poročilo',
   'shell.graphics.unsupported':
     'Ta aplikacija potrebuje OpenGL 2.1, grafični gonilnik tega računalnika pa ga ne ponuja ({detalle}). Namestite ali posodobite gonilnik grafične kartice. Brez grafične kartice (oddaljeno namizje ali navidezni stroj) je ni mogoče odpreti.',
   'shell.lock.reasonNotebook': 'odpreti vaš šifrirani zvezek',
@@ -259,6 +285,8 @@ export const sl: Catalog = {
   },
   'notifications.markAllRead': 'Označi vse kot prebrano',
   'notifications.kind.mail.message.received': 'Novo e-sporočilo od {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Vaša nova pošta čaka: odprite Mail in jo premaknite v trezor. Sicer se bo čez nekaj dni vrnila kot nedostavljena.',
   'notifications.kind.calendar.invitation': 'Povabilo od {actor}: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Opomnik: {title}',
   'notifications.kind.notes.reminder.due': 'Opomnik: {title}',
@@ -350,6 +378,7 @@ export const sl: Catalog = {
   'account.language': 'Jezik',
   'account.languageRestart': 'Uveljavilo se bo ob naslednjem odprtju aplikacije',
   'account.myAccount': 'Moj račun (Sytue ID)',
+  'account.deleteAccount': 'Izbriši moj račun',
   'account.signIn': 'Prijava',
   'account.signedOutTitle': 'Niste prijavljeni',
   'account.signedOutDescription':
@@ -358,8 +387,11 @@ export const sl: Catalog = {
   'account.signOutFailed':
     'Odjava v tej napravi ni uspela. Drive je morda še povezan. Poskusite znova.',
   'account.signOutPending.title': 'Nenaložene beležke',
+  'account.signOutPending.titleMixed': 'Neposlane spremembe',
   'account.signOutPending.body':
     'Notepads ima v tej napravi beležke, ki še niso naložene ({count}). Ob odjavi se z nje izbrišejo.',
+  'account.signOutPending.bodyMixed':
+    'V tej napravi so spremembe, ki še niso poslane ({count}): beležke iz Notepads, e-poštna sporočila v čakalni vrsti ali nalaganja. »Naloži in se odjavi« pošlje samo beležke in tega ne more, dokler Notes zahteva vrnitev na podatke s strežnika: to je treba najprej narediti v Notes. Ostalo se pošlje, ko se njegova aplikacija odpre s povezavo. Ob zavrženju se te spremembe izbrišejo iz te naprave; tiste, ki jih hrani druga aplikacija, lahko v njej ostanejo šifrirane, dokler jih ta aplikacija znova ne uporabi.',
   'account.signOutPending.upload': 'Naloži in se odjavi',
   'account.signOutPending.discard': 'Zavrzi in se odjavi',
   'presence.online': 'Na zvezi',
@@ -521,6 +553,18 @@ export const sl: Catalog = {
   'widgets.openToUpdate': 'Posodobi se, ko je aplikacija odprta',
   'widgets.updatedAgo': 'Posodobljeno {time}',
   'widgets.updatedAt': 'Posodobljeno: {time}',
+  'widgets.allDay': 'Ves dan',
+  'widgets.now': 'Zdaj',
+  'widgets.next': 'Naslednje',
+  'widgets.today': 'Danes',
+  'widgets.tomorrow': 'Jutri',
+  'widgets.live': 'V živo',
+  'widgets.recent': 'Nedavno',
+  'widgets.albums': 'Albumi',
+  'widgets.noEventsToday': 'Za danes ni nič na sporedu.',
+  'widgets.greetingMorning': 'Dobro jutro',
+  'widgets.greetingAfternoon': 'Dober dan',
+  'widgets.greetingEvening': 'Dober večer',
 
   'linkedServices.services': 'Storitve',
   'linkedServices.changed':

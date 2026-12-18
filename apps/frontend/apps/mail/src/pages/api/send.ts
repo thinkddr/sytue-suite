@@ -11,6 +11,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { EmailAddress, OutgoingAttachment, OutgoingEmail } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 import { mailPost } from '../../lib/mailrest.js';
@@ -66,7 +67,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   if (!Array.isArray(body.to) || body.to.length === 0)

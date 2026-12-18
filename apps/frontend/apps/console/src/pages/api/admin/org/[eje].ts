@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { adminBaseUrl } from '../../../../lib/auth.js';
 
 export const prerender = false;
@@ -34,12 +35,7 @@ export const PUT: APIRoute = async (ctx) => {
     });
   }
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response) {
-    return new Response(JSON.stringify({ error: 'forbidden' }), {
-      status: guard.status === 403 ? 403 : 401,
-      headers: cabeceras,
-    });
-  }
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   try {
     const res = await fetch(`${adminBaseUrl()}/api/v1/admin/org/${eje}`, {
       method: 'PUT',

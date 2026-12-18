@@ -82,6 +82,9 @@ type AccionesBandeja struct {
 	Saltar func(p Producto, ruta string)
 	// AbrirURL abre una dirección: un reciente o la aplicación que sustituye a un producto.
 	AbrirURL func(string)
+	// AbrirHit abre un reciente (Vista.AbrirHit: lo del repositorio privado, en la app de
+	// su producto). Sin él, AbrirURL con su enlace.
+	AbrirHit func(api.HubHit)
 }
 
 // MenuBandeja es lo de hoy: «Avisos (3)», las acciones del día y, si hay, el submenú
@@ -111,7 +114,11 @@ func MenuBandeja(t *i18n.Translator, sinLeer int, accesos []AccesoBandeja, recie
 		for _, h := range recientes {
 			url := h.URL
 			sub = append(sub, fyne.NewMenuItem(rotuloReciente(h), func() {
-				if a.AbrirURL != nil && url != "" {
+				switch {
+				case url == "":
+				case a.AbrirHit != nil:
+					a.AbrirHit(h)
+				case a.AbrirURL != nil:
 					a.AbrirURL(url)
 				}
 			}))

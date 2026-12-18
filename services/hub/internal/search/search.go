@@ -10,6 +10,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -184,7 +185,14 @@ func (s *Service) fanOut(
 				Hits:   hits,
 				Took:   time.Since(began).Milliseconds(),
 			}
-			if err != nil {
+			switch {
+			case errors.Is(err, connectors.ErrFuentePrivada):
+				// Ni fallo ni vacío: lo de este producto está en el repositorio privado de
+				// la persona, y quien enseña la actividad tiene que saberlo para leerlo de
+				// allí o decir que falta.
+				out.Private = true
+				out.Hits = nil
+			case err != nil:
 				// Error parcial: se reporta pero NO aborta la federación.
 				out.Error = err.Error()
 				out.Hits = nil

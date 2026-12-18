@@ -50,12 +50,13 @@ import { r } from '../lib/rutas.js';
 
 <DashboardLayout title={t('nav.templates')} section="templates" error={error}>
   <DemoBanner live={live} locale={locale} error={error} />
-  <SectionHeader
-    level={1}
-    icon={<Icon name="grid" size={20} />}
-    title={t('templates.title')}
-    subtitle={t('templates.subtitle')}
-  />
+  {/* El icono y el distintivo van en RANURAS con nombre, no como props con JSX:
+      en un `.astro` esa expresión no es un vnode de Preact, el componente recibía
+      algo que no sabe pintar y la cabecera salía sin icono (con su hueco) y sin
+      el distintivo del plan. Una ranura sí le llega como contenido. */}
+  <SectionHeader level={1} title={t('templates.title')} subtitle={t('templates.subtitle')}>
+    <Icon slot="icon" name="grid" size={20} />
+  </SectionHeader>
   <div class="cloud-content">
     {templates.length === 0 ? (
       <Card class="mt-2">

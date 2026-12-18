@@ -123,7 +123,7 @@ func (c Combinacion) Aplicar() tema.Variante {
 	return tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 }
 
-// Muestrario construye la sección `clave` sobre el papel del modo `v`. `abrir` no es nil
+// Muestrario construye la sección `clave` sobre el `bg` del modo `v`. `abrir` no es nil
 // en las familias de capa: hay que llamarlo con el lienzo cuando el contenido ya esté
 // puesto y medido, porque el diálogo y el menú se cuelgan de él. `ok` es falso si la
 // clave no es de ninguna sección.
@@ -430,14 +430,14 @@ func seccionInsignia(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
 	}
 	pildoras, cuadradas := fila(), fila()
 	for _, t := range tonos {
-		pildoras.Add(ui.NuevaInsignia(t.texto, t.tono))
-		c := ui.NuevaInsignia(t.texto, t.tono)
-		c.Cuadrada = true
-		cuadradas.Add(c)
+		p := ui.NuevaInsignia(t.texto, t.tono)
+		p.Pildora = true
+		pildoras.Add(p)
+		cuadradas.Add(ui.NuevaInsignia(t.texto, t.tono))
 	}
 	return columna(tema.Espacio(3),
+		rotulo("Insignia"), cuadradas,
 		rotulo("Píldora"), pildoras,
-		rotulo("Cuadrada"), cuadradas,
 		rotulo("Contador"), fila(ui.NuevoContador("3"), ui.NuevoContador("27"), ui.NuevoContador("99+")),
 		rotulo("Etiqueta"), fila(ui.NuevaEtiqueta("Trabajo"), ui.NuevaEtiqueta("Urgente"))), nil
 }

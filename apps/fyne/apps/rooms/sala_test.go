@@ -6,7 +6,6 @@ package rooms
 import (
 	"context"
 	"errors"
-	"fmt"
 	"image/png"
 	"net/http"
 	"net/url"
@@ -28,7 +27,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -422,7 +420,7 @@ func salaDePrueba(t *testing.T, s *servicioFalso) (*Sala, map[time.Duration]func
 }
 
 // salaEn es salaDePrueba en una ventana de ese ancho, que devuelve para capturarla.
-func salaEn(t *testing.T, s *servicioFalso, ancho float32) (*Sala, map[time.Duration]func(), fyne.Window) {
+func salaEn(t testing.TB, s *servicioFalso, ancho float32) (*Sala, map[time.Duration]func(), fyne.Window) {
 	t.Helper()
 	p := NuevaPantalla(traductor(t), "es")
 	p.Reloj(reloj())
@@ -1357,14 +1355,9 @@ func TestLaBusquedaConCifradoNoEsUnFallo(t *testing.T) {
 		t.Fatalf("con cifrado no sale el estado que lo explica: %+v", vac)
 	}
 
-	// El servicio cifrado de producción (`mx.RoomsService`) ni pregunta: lo rechaza
-	// con `mx.ErrUnsupported`, y tiene que acabar en el mismo estado.
-	s.errBuscar = fmt.Errorf("buscar: %w", mx.ErrUnsupported)
-	l.PonerConsulta("hola")
-	relojes[EsperaBusqueda]()
-	if l.Estado != SinPermiso || l.textoEstado() == "Falló la búsqueda" {
-		t.Errorf("mx.ErrUnsupported deja %v, %q", l.Estado, l.textoEstado())
-	}
+	// El rechazo del servicio cifrado de producción, que no llega a preguntar, está en
+	// TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo (matrix_test.go): ese
+	// servicio no existe en Sytue Office.
 
 	s.errBuscar = &api.Error{Status: http.StatusInternalServerError}
 	l.PonerConsulta("adios")

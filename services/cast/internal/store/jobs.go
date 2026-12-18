@@ -87,11 +87,22 @@ func (s *Store) Encolar(ctx context.Context, tenant string, videoID uuid.UUID, k
 // a `processing` y encola su transcodificación, TODO en una transacción: o queda
 // el vídeo procesándose con su trabajo, o no cambia nada.
 func (s *Store) RecibirOriginal(ctx context.Context, tenant string, videoID uuid.UUID, clave string, bytes int64) (domain.Video, error) {
+	return s.RecibirOriginalDe(ctx, tenant, videoID, clave, bytes, "")
+}
+
+// RecibirOriginalDe es RecibirOriginal guardando también el Content-Type con el
+// que llegó, si es el de un vídeo conocido (domain.TipoConocido): es lo que la
+// lista de conversiones enseña como formato del original.
+func (s *Store) RecibirOriginalDe(ctx context.Context, tenant string, videoID uuid.UUID, clave string, bytes int64, contentType string) (domain.Video, error) {
+	var tipo *string
+	if t := domain.TipoConocido(contentType); t != "" {
+		tipo = &t
+	}
 	var v domain.Video
 	err := s.enTenant(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
 		v, err = cambiarEstado(ctx, tx, tenant, videoID, Estado{
-			A: domain.StatusProcessing, OriginalKey: &clave, BytesOriginal: &bytes, BytesTotal: &bytes,
+			A: domain.StatusProcessing, OriginalKey: &clave, BytesOriginal: &bytes, BytesTotal: &bytes, OriginalType: tipo,
 		})
 		if err != nil {
 			return err
@@ -153,16 +164,27 @@ var ErrVideoCambio = errors.New("cast: el vídeo cambió mientras se procesaba")
 
 // Terminar marca el trabajo como hecho y guarda su resultado en la misma
 // transacción: una subida o una grabación dejan el vídeo `ready` con sus
-// derivadas; un póster solo cambia `poster_key`. Si el vídeo ya no está (borrado)
-// o no está en `processing`, el trabajo se cierra igual y se devuelve
-// ErrVideoCambio.
+// derivadas; un póster solo cambia `poster_key`; una conversión, su fila
+// (terminarConversion). Si el vídeo ya no está (borrado) o no está en
+// `processing`, el trabajo se cierra igual y se devuelve ErrVideoCambio.
+//
+// El bytes_total que trae un trabajo no cuenta las conversiones: se les suma lo
+// que ocupen las listas en ese momento, que pueden haber cambiado mientras.
 func (s *Store) Terminar(ctx context.Context, jobID uuid.UUID, resultado Estado) (domain.Video, error) {
 	var v domain.Video
 	var cambio bool
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
+		if resultado.Conversion != nil {
+			var err error
+			v, cambio, err = terminarConversion(ctx, tx, jobID, resultado)
+			return err
+		}
 		j, err := leerJob(tx.QueryRow(ctx, `SELECT `+columnasJob+` FROM transcode_jobs WHERE id = $1 AND status = 'running' FOR UPDATE`, jobID))
 		if err != nil {
 			return err
+		}
+		if j.Kind == domain.JobConvert {
+			return fmt.Errorf("%w: un trabajo convert termina con su conversión", domain.ErrEntradaInvalida)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE transcode_jobs SET status = 'done', error = '', updated_at = now() WHERE id = $1`, jobID); err != nil {
 			return fmt.Errorf("cast: terminar trabajo: %w", err)
@@ -176,11 +198,16 @@ func (s *Store) Terminar(ctx context.Context, jobID uuid.UUID, resultado Estado)
 				       webm_key       = COALESCE($3, webm_key),
 				       hls_qualities  = COALESCE($4, hls_qualities),
 				       webm_qualities = COALESCE($5, webm_qualities),
-				       bytes_total    = COALESCE($6, bytes_total),
+				       bytes_total    = CASE
+				           WHEN $6::bigint IS NOT NULL THEN $6 + (
+				               SELECT COALESCE(sum(c.bytes), 0) FROM video_conversions c
+				                WHERE c.video_id = videos.id AND c.tenant = videos.tenant AND c.status = 'ready')
+				           WHEN $8::bigint IS NOT NULL THEN GREATEST(bytes_total + $8, bytes_original)
+				           ELSE bytes_total END,
 				       updated_at     = now()
 				 WHERE id = $1 AND tenant = $7 AND deleted_at IS NULL
 				 RETURNING `+columnas, j.VideoID, resultado.PosterKey, resultado.WebmKey,
-				resultado.HlsQualities, resultado.WebmQualities, resultado.BytesTotal, j.Tenant))
+				resultado.HlsQualities, resultado.WebmQualities, resultado.BytesTotal, j.Tenant, resultado.BytesDelta))
 		} else {
 			resultado.A = domain.StatusReady
 			v, err = cambiarEstado(ctx, tx, j.Tenant, j.VideoID, resultado)
@@ -218,9 +245,13 @@ func esperaTrasFallo(intentos int32) time.Duration {
 // Fallar anota el error. Con intentos por debajo del tope, el trabajo vuelve a
 // `pending` con una espera creciente y el vídeo sigue `processing`; al agotarlos,
 // el trabajo queda `failed` y, si es una subida o una grabación, el vídeo también,
-// con el motivo, para que la interfaz lo diga. Un póster fallido no toca el vídeo.
+// con el motivo, para que la interfaz lo diga. Un póster fallido no toca el vídeo;
+// una conversión fallida deja su fila `failed` con el motivo.
 func (s *Store) Fallar(ctx context.Context, jobID uuid.UUID, motivo string) (reintenta bool, err error) {
 	err = s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
+		if err := bloquearVideoDelTrabajo(ctx, tx, jobID); err != nil {
+			return err
+		}
 		j, err := leerJob(tx.QueryRow(ctx, `SELECT `+columnasJob+` FROM transcode_jobs WHERE id = $1 AND status = 'running' FOR UPDATE`, jobID))
 		if err != nil {
 			return err
@@ -239,6 +270,10 @@ func (s *Store) Fallar(ctx context.Context, jobID uuid.UUID, motivo string) (rei
 		}
 		if _, err := tx.Exec(ctx, `UPDATE transcode_jobs SET status = 'failed', error = $2, updated_at = now() WHERE id = $1`, jobID, motivo); err != nil {
 			return fmt.Errorf("cast: fallar trabajo: %w", err)
+		}
+		if j.Kind == domain.JobConvert {
+			// La conversión queda fallida con el motivo y pasa la siguiente.
+			return fallarConversion(ctx, tx, j, motivo)
 		}
 		if !j.Kind.MueveElVideo() {
 			return nil

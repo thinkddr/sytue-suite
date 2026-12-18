@@ -34,7 +34,7 @@ test('una lista vacía no llama a nada', async () => {
     llamadas++;
   });
   expect(llamadas).toBe(0);
-  expect(r).toEqual({ hechos: [], fallidos: [] });
+  expect(r).toEqual({ hechos: [], fallidos: [], errores: [] });
 });
 
 test('solo se devuelve lo que tiene id, con su clase', () => {

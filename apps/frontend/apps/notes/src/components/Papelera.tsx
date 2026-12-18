@@ -8,12 +8,13 @@
  */
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { Button, EmptyState } from '@sytue/ui';
+import { Button } from '@sytue/ui';
 import type { TrashedNote } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { caducidad } from '../client/papelera.js';
 import { resumenNota } from '../client/diario.js';
 import { Glyph } from './glyphs.js';
+import { CargaDePagina, FalloDePagina, PaginaConTitulo, VacioDePagina } from './EstadosPagina.js';
 
 /** La línea de debajo del título: «Cuaderno · Se borra en N días». */
 export function metaPapelera(t: T, n: TrashedNote, ahora: Date): string {
@@ -25,13 +26,19 @@ export function metaPapelera(t: T, n: TrashedNote, ahora: Date): string {
 export function PanelPapelera({
   t,
   notes,
+  fallo = false,
+  onReintentar,
   ahora: ahoraFijo,
   onRestore,
   onPurge,
   onVaciar,
 }: {
   t: T;
-  notes: TrashedNote[];
+  /** null mientras carga. */
+  notes: TrashedNote[] | null;
+  /** No ha llegado: se dice, no se enseña «la papelera está vacía». */
+  fallo?: boolean;
+  onReintentar?: () => void;
   /** El reloj, inyectable para las pruebas. */
   ahora?: Date;
   onRestore: (id: string) => void;
@@ -42,14 +49,21 @@ export function PanelPapelera({
   // El reloj se lee una vez al montar la vista: los días no cambian mientras se mira.
   const [montada] = useState(() => new Date());
   const ahora = ahoraFijo ?? montada;
-  if (notes.length === 0) {
+  if (notes === null || notes.length === 0 || fallo) {
     return (
-      <div class="notes-col notes-page">
-        <div class="notes-page-head">
-          <h2 class="notes-page-title">{t('trash.title')}</h2>
-        </div>
-        <EmptyState compact title={t('trash.empty')} />
-      </div>
+      <PaginaConTitulo titulo={t('trash.title')}>
+        {fallo && onReintentar ? (
+          <FalloDePagina t={t} onReintentar={onReintentar} />
+        ) : notes === null ? (
+          <CargaDePagina />
+        ) : (
+          <VacioDePagina
+            frase={t('trash.empty')}
+            pista={t('trash.emptyHint')}
+            glifo={<Glyph name="trash" size={32} />}
+          />
+        )}
+      </PaginaConTitulo>
     );
   }
   return (

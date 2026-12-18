@@ -101,7 +101,7 @@ type dataStore interface {
 	CreateShare(ctx context.Context, rec store.NewShareRecord) (domain.Share, error)
 	ListSharesForFile(ctx context.Context, fileID uuid.UUID) ([]domain.Share, error)
 	ListSharesForFolder(ctx context.Context, folderID uuid.UUID) ([]domain.Share, error)
-	RevokeShare(ctx context.Context, id uuid.UUID) error
+	RevokeShare(ctx context.Context, id uuid.UUID) (domain.Share, error)
 	ResolveLink(ctx context.Context, token string) (domain.Share, string, string, error)
 	ListSharedWithMe(ctx context.Context, subject string, groups []string) ([]store.SharedEntry, error)
 	ShareForResource(ctx context.Context, subject string, groups []string, resourceID uuid.UUID) (domain.Share, error)
@@ -132,10 +132,14 @@ type Service struct {
 	// de los tests unitarios del camino personal): las unidades se prueban por
 	// integración (store real) y con el fake del SERVICIO en la capa HTTP, así que
 	// no ensucian dataStore ni su fake. Nil en tests unitarios que no las ejercitan.
-	team    *store.Store
-	cipher  cipherBlobStore
-	pqVault pqVaultStore
-	blobs   blobStore
+	team *store.Store
+	// candidatos anota para el barrido la clave compartida que suelta soltarBlob.
+	// Es el mismo store (New), por una interfaz de un método para probar sin base
+	// el plazo y que no se corta con la petición. Nil: no se anota nada.
+	candidatos anotadorDeCandidatos
+	cipher     cipherBlobStore
+	pqVault    pqVaultStore
+	blobs      blobStore
 	// router es el mismo blobs, con su tipo: es quien sabe si el tenant tiene
 	// almacén de terceros. nil en los tests que inyectan un fake.
 	router *blobRouter
@@ -188,7 +192,7 @@ func New(cfg config.Config, st *Store, blobs *objectstore.Client, pub EventPubli
 	if cfg.HubBaseURL != "" && cfg.HubInternalSecret != "" {
 		notifier = hubnotify.New(cfg.HubBaseURL, cfg.HubInternalSecret)
 	}
-	return &Service{cfg: cfg, store: st, team: st, cipher: st, pqVault: st, blobs: router, router: router, pub: pub, chat: chat, hubNotifier: notifier}
+	return &Service{cfg: cfg, store: st, team: st, candidatos: st, cipher: st, pqVault: st, blobs: router, router: router, pub: pub, chat: chat, hubNotifier: notifier}
 }
 
 // Hub es el cliente del Hub del servicio (nil sin Hub): el de los avisos y el de la
@@ -1184,6 +1188,7 @@ func (s *Service) CreateShare(ctx context.Context, in CreateShareInput) (domain.
 	s.publish(ctx, "drive.share.created", map[string]any{"share_id": sh.ID, "kind": sh.Kind})
 
 	s.emitShareNotification(ctx, in, sh)
+	avisarAQuienRecibe(ctx, sh)
 	return sh, nil
 }
 
@@ -1235,9 +1240,29 @@ func (s *Service) ListFolderShares(ctx context.Context, id uuid.UUID) ([]domain.
 	return s.store.ListSharesForFolder(ctx, id)
 }
 
-// RevokeShare revoca una compartición.
+// RevokeShare revoca una compartición. Quien la pierde deja de verla en su widget: le
+// llega la señal de cambios, a la persona o a todo el grupo.
 func (s *Service) RevokeShare(ctx context.Context, id uuid.UUID) error {
-	return s.store.RevokeShare(ctx, id)
+	sh, err := s.store.RevokeShare(ctx, id)
+	if err == nil {
+		avisarAQuienRecibe(ctx, sh)
+	}
+	return err
+}
+
+// avisarAQuienRecibe suma a la señal de la escritura en curso a quien recibe (o pierde)
+// una compartición: «Compartido conmigo» cambia. A una persona por su `sub`; a un grupo
+// como destinatario colectivo (hubnotify.AlGrupo), que el Hub reparte entre las sesiones
+// con ese grupo en su token, el mismo con que ShareForResource lo compara. Hasta el
+// 2026-12-05 no le llegaba a ninguno. Un enlace no tiene a quién.
+func avisarAQuienRecibe(ctx context.Context, sh domain.Share) {
+	switch {
+	case sh.Subject == "":
+	case sh.Kind == domain.ShareUser:
+		hubnotify.AvisarTambien(ctx, sh.Subject)
+	case sh.Kind == domain.ShareGroup:
+		hubnotify.AvisarTambien(ctx, hubnotify.AlGrupo(sh.Subject))
+	}
 }
 
 // PublicNode es el resultado de navegar un enlace público: o una carpeta con su

@@ -572,6 +572,12 @@ components:
         hits: { type: array, items: { $ref: "#/components/schemas/SearchHit" } }
         took_ms: { type: integer }
         error: { type: string }
+        private:
+          type: boolean
+          description: >
+            Solo en `/recent`. La fuente de este producto ya no es la del servidor (ADR
+            0086): su actividad vive en el repositorio privado de la persona y solo la lee
+            un dispositivo. No es un fallo ni trae resultados.
       required: [source, took_ms]
 
     SearchResponse:

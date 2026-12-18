@@ -62,10 +62,10 @@ func TestTareasMideLoDeLaWeb(t *testing.T) {
 		que         string
 		got, quiero float32
 	}{
-		{"la cabecera", altoCab, 65},
+		{"la cabecera", altoCab, 83},
 		{"la fila", AltoFilaTarea, 58},
 		{"un grupo de una fila", altoLista, 60},
-		{"65ch", anchoProsa(), 541.640625},
+		{"65ch", anchoProsa(), 507},
 		{"el conmutador", NuevoConmutadorMias("", tr.T("tasks.mine", nil), tr.T("tasks.all", nil), true, nil).MinSize().Height, 28},
 	} {
 		if d := c.got - c.quiero; d < -0.3 || d > 0.3 {

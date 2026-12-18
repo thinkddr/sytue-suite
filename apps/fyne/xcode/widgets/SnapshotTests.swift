@@ -29,16 +29,22 @@ struct SnapshotContractTests {
             "counters": [["kind": "unread", "value": 3]],
         ]
         var checked = 0
+        var failed = 0
 
+        // Sigue tras un fallo y los cuenta todos: el job del Mac es lento y caro, y cada
+        // vuelta tiene que enseñar todo lo que falla, no solo lo primero.
         func require(_ condition: Bool, _ description: String) {
             checked += 1
             if !condition {
+                failed += 1
                 FileHandle.standardError.write(Data(("not ok - " + description + "\n").utf8))
-                exit(1)
             }
         }
+        // Docus solo tiene «create» (con su pregunta) además de abrir: ni «search», que ya no
+        // es una acción, ni el «compose» de Mail, ni una URL.
         let local = SytueWidgetActions.routes(product: "docs", scheme: "sytue-docs", declared: ["open", "search", "compose", "create", "https://example.test"])
-        require(local.count == 1 && local["open"]?.absoluteString == "sytue-docs:/", "only this app's own open route")
+        require(local.count == 2 && local["open"]?.absoluteString == "sytue-docs:/"
+                    && local["create"]?.absoluteString == "sytue-docs:/?action=create", "only this app's own open and declared routes")
         require(local["search"] == nil, "search is no longer a widget action, even if a host still declares it")
         require(SytueWidgetActions.routes(product: "docs", scheme: "https", declared: ["open"]).isEmpty, "wrong scheme cannot become an external destination")
         require(SytueWidgetActions.routes(product: "mail", scheme: "sytue-mail", declared: ["compose", "search"]).count == 1, "mail keeps compose, never search")
@@ -225,9 +231,9 @@ struct SnapshotContractTests {
         try reject("expires_at", now)
         try reject("expires_at", now - 10 + 86401)
         try reset()
-        var day = valid
-        day["expires_at"] = now - 10 + 86400
-        try write(day)
+        var fullDay = valid
+        fullDay["expires_at"] = now - 10 + 86400
+        try write(fullDay)
         require(load() != nil, "a snapshot lives up to 24 h")
         try reject("counters", [["kind": "message-body", "value": 3]])
         try reject("counters", [["kind": "unread", "value": -1]])
@@ -334,12 +340,52 @@ struct SnapshotContractTests {
             require([15, 30, 45, 60, 120].allSatisfy { dates.contains(updated.addingTimeInterval(TimeInterval($0 * 60))) },
                     "the «updated X ago» marks: 15, 30, 45 min, then hourly")
             require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1200))), "an entry when an event ends")
+            require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 60))), "an entry when an event starts («Ahora»)")
             require(dates.contains(utc.startOfDay(for: start).addingTimeInterval(86400)), "an entry at midnight")
             require(SytueWidgetTimeline.currentItems(calendarSnapshot, at: Date(timeIntervalSince1970: TimeInterval(now + 1200)),
                                                      calendar: utc).isEmpty, "rows that ended are trimmed at their entry")
             require(SytueWidgetTimeline.currentItems(calendarSnapshot, at: start, calendar: utc).count == 1, "current rows stay")
         } else {
             require(false, "the 24 h calendar snapshot is visible")
+        }
+        // La agenda de One también cambia sola al empezar y al terminar cada evento con hora
+        // («Ahora», y apagado al acabar); la actividad, ya pasada, no añade nada. El resto de
+        // productos no mira las horas de sus filas.
+        func entryDates(_ product: String, _ rows: [[String: Any]]) throws -> [Date]? {
+            var object = long
+            object["product"] = product
+            object["items"] = rows
+            try write(object)
+            guard let loaded = SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.rooms", product: product, now: now),
+                  case .entries(let dates, _) = SytueWidgetTimeline.plan(for: .visible(loaded), now: start, calendar: utc) else { return nil }
+            return dates
+        }
+        let hubRows: [[String: Any]] = [
+            ["title": "Daily", "start_at": now + 1800, "end_at": now + 3600, "route": "/agenda?date=2027-01-15"],
+            ["title": "Plan", "badge": "Docus", "start_at": now - 600, "route": "/actividad"],
+        ]
+        if let dates = try entryDates("one", hubRows) {
+            require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1800)))
+                        && dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 3600))),
+                    "One gets an entry when a timed event starts and when it ends")
+            let future = dates.dropFirst().allSatisfy { $0 > start }
+            require(dates.first == start && future, "One's entries start now and never go back")
+            require(dates == dates.sorted() && Set(dates).count == dates.count, "One's entries are sorted and unique")
+            require(dates.count <= SytueWidgetTimeline.maxEntries - 1, "One stays within the entry budget")
+            if let cut = utc.nextDate(after: start, matching: DateComponents(hour: 20, minute: 0, second: 0),
+                                      matchingPolicy: .strict),
+               cut < start.addingTimeInterval(86390) {
+                require(dates.contains(cut), "One gets an entry when its greeting changes")
+            }
+        } else {
+            require(false, "the 24 h One snapshot is visible")
+        }
+        if let dates = try entryDates("mail", [["title": "Re: plan", "start_at": now + 1800, "end_at": now + 3600]]) {
+            require(!dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1800)))
+                        && !dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 3600))),
+                    "other products do not schedule entries at their rows' times")
+        } else {
+            require(false, "the 24 h mail snapshot is visible")
         }
         require(SytueWidgetTimeline.plan(for: .hidden, now: start, calendar: utc) == .empty, "nothing to show, no entries")
         // WidgetKit vuelve a leer a los 15 min (o en la caducidad, si llega antes).
@@ -356,7 +402,14 @@ struct SnapshotContractTests {
             if case .protected = SytueWidgetSnapshots.reading(directory: root, bundle: "eu.sytue.rooms", product: "rooms", now: now) {
                 require(true, "an unreadable snapshot is protected, not missing")
             } else {
-                require(false, "an unreadable snapshot is protected, not missing")
+                // Para saber qué devuelve Foundation en este sistema si vuelve a fallar.
+                let leido = SytueWidgetSnapshots.reading(directory: root, bundle: "eu.sytue.rooms", product: "rooms", now: now)
+                var detalle = "se abre"
+                do { try FileHandle(forReadingFrom: snapshot).close() } catch {
+                    let ns = error as NSError
+                    detalle = "\(type(of: error)) \(ns.domain) \(ns.code) \(String(describing: ns.userInfo[NSUnderlyingErrorKey]))"
+                }
+                require(false, "an unreadable snapshot is protected, not missing (\(leido); \(detalle))")
             }
             try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: snapshot.path)
         }
@@ -366,8 +419,39 @@ struct SnapshotContractTests {
         } else {
             require(false, "a missing snapshot is hidden")
         }
+        // Las secciones de un conjunto (Sytue One): cada una en `<bundle>.<sección>.json`
+        // (widgets.FicheroSnapshot), con su propio producto; nunca el fichero de otra.
+        require(SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one") == "eu.sytue.one.json"
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "notes") == "eu.sytue.one.notes.json",
+                "the main product keeps its file; a section gets its own")
+        require(SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "../notes") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "notes.json") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "Notes") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "../eu.sytue.one", section: "notes") == nil,
+                "a section key cannot name another file")
+        try reset()
+        var section = valid
+        section["product"] = "notes"
+        let sectionFile = root.appendingPathComponent("widgets/eu.sytue.one.notes.json")
+        try JSONSerialization.data(withJSONObject: section).write(to: sectionFile, options: .atomic)
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "notes", section: "notes", now: now)?.counters.first?.value == 3,
+                "a section reads its own snapshot")
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "one", now: now) == nil,
+                "the host does not read a section's snapshot as its own")
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "docs", section: "docs", now: now) == nil,
+                "a section does not read another section's snapshot")
+        section["product"] = "docs"
+        try JSONSerialization.data(withJSONObject: section).write(to: sectionFile, options: .atomic)
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "notes", section: "notes", now: now) == nil,
+                "a section file written for another product stays hidden")
+        try manager.removeItem(at: sectionFile)
+        try manager.removeItem(at: snapshot)
         try contract()
         require(checked >= 40, "snapshot contract executes its cases")
+        if failed > 0 {
+            FileHandle.standardError.write(Data("not ok - \(failed) of \(checked) WidgetKit snapshot cases failed\n".utf8))
+            exit(1)
+        }
         print("ok - \(checked) WidgetKit snapshot cases")
     }
 }

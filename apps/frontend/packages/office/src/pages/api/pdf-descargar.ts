@@ -16,6 +16,7 @@
  * cada descarga en curso.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, bearer } from '@sytue/api-clients';
 import { bff, toBffContext, driveBaseUrl } from '../../lib/auth';
 
@@ -36,7 +37,7 @@ function nombreDe(ruta: string): string {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await bff.getSession(toBffContext(ctx));
-  if (!guard) return json({ error: 'unauthenticated' }, 401);
+  if (!guard) return respuestaSinSesion();
 
   const ruta = (new URL(ctx.request.url).searchParams.get('path') ?? '').trim();
   if (!ruta) return json({ error: 'missing_path' }, 400);

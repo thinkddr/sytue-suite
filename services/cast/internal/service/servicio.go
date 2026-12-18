@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -211,6 +212,14 @@ func claveDe(v domain.Video, ruta string) (string, error) {
 		return propia(Prefijo(v) + ruta)
 	case ruta == media.RutaOriginal:
 		return propia(v.OriginalKey)
+	case strings.HasPrefix(ruta, media.PrefijoConversiones):
+		// conversions/<formato><ext>: solo los nombres exactos de la tabla de
+		// formatos. Si aún no está (o ya no), el almacén dice que no existe.
+		f, ok := domain.FormatoDeFichero(strings.TrimPrefix(ruta, media.PrefijoConversiones))
+		if !ok {
+			return "", domain.ErrNoExiste
+		}
+		return propia(Prefijo(v) + media.RutaConversion(f.Fichero()))
 	case strings.HasPrefix(ruta, "hls/") && v.HlsKey != "":
 		resto := strings.TrimPrefix(ruta, "hls/")
 		if resto == "" || strings.Contains(resto, "..") || strings.HasPrefix(resto, "/") || strings.Contains(resto, "//") {
@@ -232,8 +241,17 @@ func claveDe(v domain.Video, ruta string) (string, error) {
 // ÚNICO sitio que lo decide: el transcodificador guarda las derivadas con él y
 // /media lo repite si el almacén no trae uno. `application/vnd.apple.mpegurl`
 // para que Safari reproduzca en nativo, `video/iso.segment` para los fMP4 (RFC
-// 6381 / ISO 23000-19).
-func TipoDe(ruta string) string { return domain.TipoDe(ruta) }
+// 6381 / ISO 23000-19). Una conversión (`…/conversions/<formato><ext>`) lleva el
+// de su formato: `.mov` es video/quicktime y `.opus`, audio/ogg.
+func TipoDe(ruta string) string {
+	dir, fichero := path.Split(ruta)
+	if dir == media.PrefijoConversiones || strings.HasSuffix(dir, "/"+media.PrefijoConversiones) {
+		if f, ok := domain.FormatoDeFichero(fichero); ok {
+			return f.ContentType
+		}
+	}
+	return domain.TipoDe(ruta)
+}
 
 // Cuota es la cuota del plan, que lleva Drive (§8). Cast pregunta con el token de
 // la persona y declara su total por organización con el secreto interno.
@@ -499,7 +517,7 @@ func (s *Servicio) SubirOriginal(ctx context.Context, quien Quien, id uuid.UUID,
 	// cliente cuelgue justo ahora (sería un original huérfano). Una transacción: o
 	// queda el vídeo procesándose con su trabajo, o no cambia nada.
 	fondo := context.WithoutCancel(ctx)
-	v, err = s.store.RecibirOriginal(fondo, v.Tenant, v.ID, clave, tamano)
+	v, err = s.store.RecibirOriginalDe(fondo, v.Tenant, v.ID, clave, tamano, contentType)
 	if err != nil {
 		return domain.Video{}, err
 	}

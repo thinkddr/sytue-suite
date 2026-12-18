@@ -226,6 +226,9 @@ export const es: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 seleccionado', other: '{count} seleccionados' },
   'files.selection.move': 'Mover',
   'files.selection.download': 'Descargar',
+  'files.zip.tooLarge':
+    'Lo elegido pasa de 512 MB: no cabe en un ZIP preparado en el navegador. Se puede descargar por partes.',
+  'files.zip.failed': 'No se pudo preparar el ZIP.',
   'files.selection.trash': 'Papelera',
   'files.selection.clear': 'Quitar la selección',
   'shortcuts.title': 'Atajos de teclado',
@@ -266,6 +269,8 @@ export const es: AppCatalog<typeof en> = {
   'files.loadMore': 'Cargar más',
   'files.loadMoreFailed': 'No se pudieron cargar más archivos.',
   'files.retry': 'Reintentar',
+  'files.waiting.hide': 'Ocultar',
+  'files.refresh': 'Actualizar',
   'files.cancel': 'Cancelar',
   'files.create': 'Crear',
 
@@ -766,4 +771,21 @@ export const es: AppCatalog<typeof en> = {
   'files.type.empty': 'Nada de este tipo en esta carpeta',
   'preview.prev': 'Anterior',
   'preview.next': 'Siguiente',
+  'preview.position': '{current} de {total}',
+  'preview.unsupported': 'No hay vista previa para este tipo de archivo.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Lo que sigue en el servidor',
+  'servidor.subtitle':
+    'El servidor sigue guardando y sirviendo esto: lo que compartes, lo que llegó después de cifrar tus datos y lo que cambió desde entonces.',
+  'servidor.shared': 'Compartido',
+  'servidor.changed': 'Cambió después de cifrarlo',
+  'servidor.inVault':
+    'Tus datos cifrados tienen una copia de cuando se cifraron; esta es la que ven las personas con quienes lo compartes.',
+  'servidor.link': 'Enlace público',
+  'servidor.stopSharing': 'Dejar de compartir',
+  'servidor.stopped': 'Ya no se comparte.',
+  'servidor.stopFailed': 'No se pudo dejar de compartir. Vuelve a intentarlo.',
+  'servidor.loadFailed': 'No se pudo cargar lo que sigue en el servidor.',
+  'servidor.back': 'Volver',
 };

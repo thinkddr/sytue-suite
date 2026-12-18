@@ -268,14 +268,18 @@ export interface FuncionParidad {
 // vez, con sus tests; falta la ventana real.
 // 2026-11-25: +1 en las dos por «drive-filtro-tipo» (filtrar la carpeta por tipo y pasar
 // de un fichero a otro en la vista previa del Drive de la bóveda): en la web; en Fyne,
-// pendiente.
+// pendiente. 2026-12-06: el código de Fyne ya está; sigue hasta verlo en una ventana real.
 // 2026-11-25: +1 en las dos por «cast-marcas-de-tiempo» (capítulos, marcas pulsables,
 // «Empezar en…», J/L, Inicio/Fin y 0–9, «Repetir»): web entera; en Fyne, todo menos
 // las marcas de los comentarios, «Repetir» y abrir un enlace con «?t=».
 // 2026-11-26: +1 en las dos por «photos-organizar-ia» («Organizar en álbumes con IA»): web
 // y Fyne a la vez, con la misma instrucción y el mismo lector y sus tests en las dos;
 // falta verlo en una ventana real.
-export const TOPE_DEUDA = { escritorio: 81, movil: 106 } as const;
+// 2026-12-04: +1 en las dos por «mail-privado-drive-importar-imap»: con el correo privado,
+// la app de Fyne deja fuera a propósito Drive, «Trae tus datos» y «Clientes de correo»,
+// que la web sigue ofreciendo y que con la bóveda no funcionan (el porqué, en `nuevoBuzon`
+// de `apps/fyne/cmd/mail/private.go`). No es código por portar: falta su versión privada.
+export const TOPE_DEUDA = { escritorio: 82, movil: 107 } as const;
 
 /**
  * DÓNDE SE CIERRA LA DEUDA. Una sola sección y no tres cadenas: las tres que
@@ -440,6 +444,13 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // vista de día en la fecha de la instancia), en web (`rutaDelEvento`) y Fyne
     // (`RutaDelEvento`, `FilaEvento` pulsable). Tests del driver hechos; esta parte aún
     // sin verla en ventana real.
+    // 2026-12-06: «Reciente» con productos en el repositorio privado (ADR 0078, enmienda
+    // «One lee la actividad de los repositorios privados»). En las dos, una línea encima
+    // de la lista dice cuáles faltan (`recent.onDevice`: `Launcher.tsx` y
+    // `/actividad`; `Lanzador.Reciente.SinLeer`). Fyne va más allá: lee la de Notes, Bases
+    // y el ERP de sus repositorios, la mezcla con la del Hub y la abre en la app del
+    // producto (`apps/fyne/cmd/hub/actividad.go`); la web no puede leerlos (el porqué, en
+    // la enmienda). Tests en las dos; esta parte aún sin verla en ventana real.
     escritorio: 'si',
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
@@ -776,7 +787,10 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // trae «Deshacer». Web (`OrganizarConIA.tsx`, `lib/organizarIA.ts`, `/api/agrupar`) y
     // Fyne (`organizar.go`, `api.AgruparFotos`), con la misma instrucción y el mismo
     // lector (los casos de `apps/nucleo/api/testdata/agrupar.json`) y sus tests en las
-    // dos. Las cifradas no entran, como en describir. Sin ventana real.
+    // dos. Las cifradas no entran, como en describir. 2026-12-05, en ventana real (Fyne,
+    // Xvfb, producción; artefacto `ventana-real-8`): en «Álbumes» salen «Organizar en
+    // álbumes» y «Organizar con IA» con su explicación. Falta pulsarlo en ventana real:
+    // la tirada es de solo lectura y pedir la propuesta llama a la IA, que se cobra.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -856,7 +870,16 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // enseña sin preguntar las imágenes de los remitentes de confianza; el servicio lo
     // guarda por cuenta (/api/v1/reading-prefs y /api/v1/trusted-senders). Fyne aún no
     // lo tiene (y su cuerpo de correo no pinta imágenes: ver «mail-cuerpo-html»). Los
-    // catálogos de Fyne ya llevan los textos.
+    // catálogos de Fyne ya llevan los textos. 2026-12-06: Fyne ya abre la siguiente al
+    // archivar, tirar, mover, marcar como spam, bloquear o borrar para siempre la abierta,
+    // también en cuentas externas (`autoavance_test.go`), solo en el modo «la siguiente»:
+    // no tiene «Ajustes → Lectura». Los gestos y los remitentes de confianza, aún no.
+    // 2026-12-06: Fyne ya tiene «Ajustes → Lectura» con los tres modos del auto-avance
+    // y «Deshacer el envío» con su ventana de 5 a 30 s (`preferencias_test.go`), y con el
+    // correo en la bóveda las dos se guardan en el dispositivo, en la web y en Fyne,
+    // porque el servicio las tiene congeladas. Los gestos y los remitentes de confianza
+    // siguen sin estar en Fyne (y los remitentes, con la bóveda, tampoco en la web): la
+    // fila sigue planificada.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -869,8 +892,16 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     web: true,
     // 2026-11-25: «Enviar y archivar» archiva la conversación contestada DESPUÉS de salir
     // el envío (también por la bóveda), con el «Deshacer» del triaje; «Copiar la
-    // dirección» en «Más acciones» del lector. «Ver como texto sin formato» es de la web,
-    // que pinta el HTML: el lector de Fyne lee siempre el texto (ver `mail-cuerpo-html`).
+    // dirección» en «Más acciones» del lector. «Ver como texto sin formato» era solo de
+    // la web; desde el 2026-12-06 también es un conmutador por tarjeta en el lector con
+    // formato de Fyne, cuando el correo trae su propio texto (`textoplano_test.go`).
+    // Ese día, también en las dos y sin entrada propia: «Marcar todo como leído» (en
+    // Fyne, y con el correo en la bóveda en la web, de uno en uno porque el núcleo no
+    // acepta lotes; también mover, marcar y etiquetar varios, en las dos: `deUnoEnUno`),
+    // preguntar antes de enviar sin asunto, «Expandir todo / Plegar todo»
+    // en el lector, «Para: …» en Enviados, Borradores y Salida, cuánto hace que llegó en
+    // la cabecera, el vacío de cada carpeta, y en Fyne el pie «Cargar más» y lo buscado
+    // marcado en los resultados.
     // Con ellos, sin entrada propia: «g» + letra para ir a Recibidos, Enviados, Borradores
     // y Archivo, el aviso de adjunto olvidado en los 26 idiomas y las fechas fijas al
     // programar. Web y Fyne con sus tests; sin ventana real ni teléfono.
@@ -953,6 +984,50 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
   },
+  {
+    id: 'mail-privado-drive-importar-imap',
+    nombre:
+      'Con el correo privado: Guardar y Adjuntar de Drive, «Trae tus datos» y «Clientes de correo»',
+    producto: 'mail',
+    web: true,
+    // 2026-12-04: la web los ofrece también con el correo en la bóveda; la app de Fyne los
+    // deja fuera A PROPÓSITO al montar el buzón privado (`nuevoBuzon`, vigilado por
+    // `TestLoQueSeQuedaFueraNoVuelveSinDecidirlo` en `apps/fyne/cmd/mail/private_test.go`)
+    // porque con la bóveda no funcionan. «Guardar en Drive» sube el adjunto descifrado al
+    // Drive del servidor, que con el Drive en la bóveda está congelado; «Trae tus datos»
+    // importa con `Email/import` por el JMAP del buzón, que contesta «congelado»
+    // (`guardLegacyPrivateMail`); y un cliente IMAP lee el buzón del servidor, al que ya no
+    // llega nada. No es código por portar: falta su versión privada. 2026-12-05: la web
+    // tampoco los ofrece ya con el buzón en la bóveda (`useCorreoEnBoveda`, vigilado por
+    // `boveda-sin-servidor.test.tsx` y `lector-boveda.test.tsx` de apps/mail); antes los
+    // ofrecía y fallaban siempre. 2026-12-05, más tarde: en la web, «Guardar en Drive» y
+    // «Adjuntar de Drive» FUNCIONAN con la bóveda: van contra el Drive de la bóveda, que la
+    // puerta del correo abre sola (`client/driveDeLaBoveda.ts`, `client/driveCifrado.ts`);
+    // guardar cifra aquí el adjunto descifrado y lo sube a «Attachments», y adjuntar baja
+    // el fichero cifrado, lo descifra aquí y lo adjunta como copia (con el Drive aún en el
+    // servidor, el selector de siempre, con enlaces). Vigilado por `drive-boveda.test.ts`,
+    // `drive-boveda-solo.test.tsx`, `lector-boveda.test.tsx` y `boveda-sin-servidor.test.tsx`.
+    // Quedan fuera, en las dos, «Trae tus datos» y «Clientes de correo». Y en Fyne,
+    // igual: los dos van contra el Drive de la bóveda (`cifrado.DriveOficina.Abierto`, la
+    // vía de la ofimática), que se abre solo al pulsar y la acción espera a que abra;
+    // adjuntar baja el fichero descifrado y lo adjunta con sus bytes (`ConDriveCifrado`
+    // en apps/fyne/apps/mail, con los mismos textos que la web). Lo que sigue
+    // 'planificado' en las dos es «Trae tus datos» y «Clientes de correo».
+    // 2026-12-06: «Trae tus datos» VUELVE con la bóveda, en la web y en Fyne a la vez. La
+    // pasarela manda cada correo a `POST /api/v1/messages/import` de services/mail, que
+    // con el buzón en la bóveda lo sella en la cola cifrada de la cuenta como el SMTP
+    // (`mail.receive`, sobre de `apps/nucleo/mail/model/ingress.go`), y el receptor del
+    // núcleo —el mismo en Fyne y en la web, compilado a WASM— lo guarda en su carpeta
+    // con su fecha y sus marcas (`apps/nucleo/mail/import_folder.go`). Vigilado por
+    // `boveda-sin-servidor.test.tsx` (web), `TestLoQueSeQuedaFueraNoVuelveSinDecidirlo`
+    // (Fyne) y `TestBovedaRecibeLoImportadoEnSuCarpeta` (núcleo); `lector-boveda.test.tsx`
+    // vigila el lector, no esto. El estado NO cambia: sigue fuera «Clientes de correo»,
+    // porque un cliente IMAP lee el buzón del servidor y no puede abrir lo cifrado sin un
+    // puente local que abra la bóveda. Por eso TOPE_DEUDA no se toca.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: 'escritorio y móvil — docs/roadmap.md § Mail, bóveda y cifrado',
+  },
 
   // --- Drive ---------------------------------------------------------------
   {
@@ -1027,8 +1102,16 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // que se ven. Con ellos, sin entrada propia: la ruta entera con `Migas`, la hoja de
     // atajos con lo que esta vista atiende, «Mostrar en su carpeta» en Recientes,
     // Destacados y la búsqueda, y «Borrar la búsqueda» en su estado vacío (este también
-    // en Fyne: `TestUnaBusquedaSinNadaSeBorraDesdeElVacio`). En Fyne faltan el filtro y
-    // el paso en la vista previa, que hoy solo abre texto e imágenes sin app.
+    // en Fyne: `TestUnaBusquedaSinNadaSeBorraDesdeElVacio`). 2026-12-06: también en Fyne,
+    // con el mismo vector de casos que la web (`apps/drive/testdata/tipos.json`, que
+    // comprueban `tipos_test.go` y `lib/tipos.test.ts`) y «Anterior / Siguiente» con ←, →,
+    // Escape y «2 de 7» en la vista previa (`vista_pasar_test.go`); lo que no tiene visor
+    // enseña su ficha en vez de un error, en las dos. Código y tests del driver hechos;
+    // falta verlo en una ventana real. El mismo día la bóveda de la web se puso a la par
+    // del Drive de servidor y de Fyne, sin entrada propia porque Fyne ya lo tenía: ordenar,
+    // lista o cuadrícula, selección con Mover y Papelera en lote, «Mostrar en su carpeta»
+    // con el elemento marcado, Recientes por días, el velo de soltar y la barra de subida
+    // (`PrivateFileBrowser.test.tsx`).
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1123,6 +1206,14 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     web: true,
     // Código y tests del driver hechos (auditoría del 2026-10-01); falta verla en una
     // ventana real para subir el escritorio a 'si'.
+    // 2026-12-06, web y Fyne a la vez con sus tests (happy-dom y driver), sin ventana
+    // real: lo que ya terminó, en tenue en todas las vistas (`apagados.ts`/`apagados.go`);
+    // la carga con la forma de la vista (eje de horas en semana y día, lista en la
+    // agenda); el mini-mes marca la semana que se ve; el bloque de semana y día dice dónde
+    // es; «Mostrar solo este calendario» / «Mostrar todos» en el «⋮» de cada calendario;
+    // la cabecera de la semana abre el día; y en la vista rápida, si se repite y de qué
+    // calendario es, «Copiar detalles» y «Escribir a las personas invitadas» (el
+    // redactor de Mail con el organizador y los invitados, sin la propia dirección).
     // 2026-11-05: organizador e invitados con su respuesta (sí/quizá/no/sin responder)
     // en la vista rápida y en las píldoras del formulario, y guardar ya no devuelve a
     // todos a NEEDS-ACTION; web (`GuestList`, `parseGuests`) y Fyne
@@ -1208,6 +1299,8 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // campana (`POST /reminders/{id}/snooze`), el ajuste «Mostrar eventos rechazados» y
     // «Compartir mi disponibilidad» (`lib/disponibilidad.ts` / `disponibilidad.go`). Web y
     // Fyne con sus tests (happy-dom y driver); sin ventana real ni teléfono.
+    // 2026-12-06: con «Mostrar eventos rechazados», lo rechazado sale tachado y su nombre
+    // accesible acaba en «· No asistirá», en las dos.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1289,6 +1382,10 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     producto: 'notes',
     web: true,
     // Código Fyne y capturas del driver hechos; falta verla en una ventana real.
+    // 2026-12-06: la hoja de «?» enseña los atajos de Notepads (estos, `n`, «Ir a», Alt+
+    // flechas y la tecla de cada estado de etiqueta) delante de los de la suite, y el «…»
+    // del cuaderno la abre: web (`atajos-app.ts`) y Fyne (`atajos_app.go`; antes «?» no
+    // abría nada en Notepads porque su ranura de teclas pisaba la de la barra).
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1299,6 +1396,9 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     producto: 'notes',
     web: true,
     // Código Fyne hecho (tareas.go); pendiente de recorrido en ventana real y teléfono.
+    // 2026-12-06, en las dos: filtro por título o cuaderno (sin acentos ni mayúsculas),
+    // «Atrasadas» en los días pasados con pendientes y «Hoy» para traerlas al diario de
+    // hoy, el punto del color del cuaderno y, si no carga, «Reintentar».
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1342,6 +1442,9 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     nombre: 'Fijadas: las notas fijadas de todos los cuadernos en una vista',
     producto: 'notes',
     web: true,
+    // 2026-12-06, en las dos, también en Papelera, Archivo y «Compartido conmigo»: al
+    // cargar, el título y filas en gris; vacía, su glifo y una pista; si no carga,
+    // «Reintentar»; y en Fijadas y en la búsqueda, el punto del color del cuaderno.
     escritorio: 'si',
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
@@ -1441,6 +1544,11 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // «Copiar enlace» y «Copiar el texto»; en el diario «Ir a…» y «Ayer»/«Mañana» bajo el
     // día: web (NoteInfo.tsx, NoteCard.tsx, NotebookDashboard.tsx) y Fyne
     // (`filasInformacion`, `copiar.go`, `cabeceraDiaria`), con tests en las dos.
+    // 2026-12-06: «Historial de versiones» en el mismo menú, tras «Copiar el texto»: la
+    // lista, la versión abierta con la clave del cuaderno y «Restaurar esta versión», que
+    // guarda como cualquier edición y se deshace. Web (VersionesNota.tsx) y Fyne
+    // (`versiones.go`, `api.Notes.Versions`), con tests en las dos. Solo contra el
+    // servicio: la bóveda no guarda versiones y la entrada no sale.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1452,8 +1560,11 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     producto: 'notes',
     web: true,
     // Web: «Ancho de lectura» / «Ancho completo» en el «…» de la hoja, guardado en
-    // `data.reading_width` de la nota. Fyne todavía no lo lee ni lo ofrece: su hoja
-    // sigue a todo el ancho, que es el valor por defecto en las dos.
+    // `data.reading_width` de la nota. 2026-12-06: también en Fyne (`ancho_lectura.go`):
+    // la entrada en el «…» de la hoja, el botón «Ancho completo» en la barra del editor,
+    // la hoja estrechada a la columna de lectura y centrada, y la elección dentro del
+    // criptograma en un cuaderno cifrado (`ancho_lectura_test.go`); falta verlo en una
+    // ventana real.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1548,9 +1659,11 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     web: true,
     // Hecho en Fyne (apps/fyne/apps/notes, 2026-11-24); el 2026-11-25, filas numeradas
     // (`data-numerada`) y combinar con la de la derecha o la de abajo y separar, en las
-    // dos (combinar.go, tabla-notas.ts), con los topes del saneador. Probado con el driver
-    // de pruebas y capturas, sin verlo aún en una ventana real ni en el teléfono (listón
-    // de 'si').
+    // dos (combinar.go, tabla-notas.ts), con los topes del saneador; el 2026-12-05,
+    // insertar y quitar filas y columnas miran la rejilla y no descuadran las combinadas
+    // (edicion_tabla.go, @sytue/ui/browser/tabla, con los mismos casos). Probado con el
+    // driver de pruebas y capturas, sin verlo aún en una ventana real ni en el teléfono
+    // (listón de 'si').
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1563,7 +1676,8 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // Hecho en Fyne (apps/fyne/apps/notes, 2026-11-24) y probado con el driver de
     // pruebas, sin verlo aún en una ventana real ni en el teléfono (listón de 'si'). En
     // la web, desde el 2026-11-25, pegar una captura la guarda como adjunto en el texto;
-    // en Fyne el portapapeles no trae imágenes.
+    // en Fyne, desde el 2026-12-05, en escritorio (apps/fyne/portapapeles); en el
+    // teléfono el portapapeles solo trae texto.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1626,6 +1740,12 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // da el texto de `rooms_external_closed` al abrir un directo y en Personas: web
     // (ChatApp.tsx, `lib/conversacionEnTexto.ts`, `lib/enTandas.ts`) y Fyne (`MenuFila`,
     // `conversacion.go`, `CerradoAFuera`), con tests en las dos. Sin ventana real.
+    // 2026-12-06: «Convertir en canal privado» (solo de público a privado, a quien
+    // administra el canal o el equipo, tras confirmar) en el menú de la fila y en el de
+    // la cabecera, con el candado al llegar `channel_made_private` y el aviso en el
+    // canal abierto: web (ChatApp.tsx, `lib/hacerPrivado.ts`) y Fyne (`privado.go`), con
+    // tests en las dos. En Sytue Office solo lo ofrecen las salas de Matrix donde tu
+    // nivel alcanza (ADR 0077, enmienda del 2026-12-06). Sin ventana real.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1928,8 +2048,9 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // En Fyne las herramientas van sobre la hoja (`apps/certipdf/sobrelahoja.go`)
     // y la firma PAdES en dos pasos, con la firma visible donde se elija
     // (`firmaposicion.go`) y, solo allí, con el certificado del sistema
-    // (`firmasistema.go`). Código y tests del driver hechos; falta verlo en una
-    // ventana real.
+    // (`firmasistema.go`); la rúbrica guardada en la cuenta, como en la web
+    // (`firmar.go`). Código y tests del driver hechos; falta verlo en una ventana
+    // real.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -2112,6 +2233,17 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'si',
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
+  },
+  {
+    // Web (DownloadDialog/ManageConversions), Fyne (apps/cast/conversiones*.go, hoja en el
+    // teléfono) y el servicio (ADR 0061, enmienda de conversiones) llegan juntos.
+    id: 'cast-conversiones',
+    nombre:
+      'Descargar el original con su formato y convertir un vídeo a MP4, WebM, MOV, MKV, GIF, MP3, M4A u Opus; borrar conversiones en Gestionar',
+    producto: 'cast',
+    web: true,
+    escritorio: 'si',
+    movil: 'si',
   },
   // «Subir a Cast» desde Drive (decisión del dueño, 2026-09-28): una COPIA del vídeo
   // en Cast desde el menú de un fichero de Drive. La parte nativa (el Drive de Fyne

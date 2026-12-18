@@ -226,12 +226,12 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		Con(ui.Fantasma, ui.TallaMD)
 	rd.guardar.Rotulo, rd.guardar.SoloIcono, rd.guardar.Icono, rd.guardar.TamIcono =
 		rd.guardar.Texto, true, iconos.Guardar, TallaGlifoLector
-	rd.enviar = ui.NuevoBoton(t.T("compose.send", nil), func() { rd.archivar = false; b.enviar(rd, false) }).Con(ui.Primario, ui.TallaMD)
+	rd.enviar = ui.NuevoBoton(t.T("compose.send", nil), func() { rd.archivar = false; b.enviar(rd, avisosVistos{}) }).Con(ui.Primario, ui.TallaMD)
 	// «Enviar y archivar» al contestar, como en la web: secundario, junto a «Enviar».
 	if br.Responde != "" && b.P.Acciones.Archivar != nil && br.Cuenta == "" {
 		rd.enviarArchivar = ui.NuevoBoton(t.T("compose.sendAndArchive", nil), func() {
 			rd.archivar = true
-			b.enviar(rd, false)
+			b.enviar(rd, avisosVistos{})
 		}).Con(ui.Secundario, ui.TallaMD)
 	}
 	// El reloj es un conmutador (`aria-expanded`, y `bg-selected` mientras el panel está
@@ -303,7 +303,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		b.programarAutoguardado(rd)
 	}
 	// ⌘/Ctrl+Intro es «Enviar» a secas, aunque antes se probara «Enviar y archivar».
-	rd.r.AlEnviar = func() { rd.archivar = false; b.enviar(rd, false) }
+	rd.r.AlEnviar = func() { rd.archivar = false; b.enviar(rd, avisosVistos{}) }
 	rd.r.AlPegar = func(texto string) { b.pegar(rd, texto) }
 	if b.ElegirImagenes != nil {
 		rd.r.AlImagenDelEquipo = func() { b.imagenDelEquipo(rd) }
@@ -331,7 +331,8 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 
 // menuAdjuntar son las dos vías de adjuntar: del equipo y de Drive.
 //
-// ponytail: «Adjuntar de Drive» se ofrece solo si la app tiene Drive (`ConDrive`).
+// ponytail: «Adjuntar de Drive» se ofrece solo si la app tiene Drive (`ConDrive`, o
+// `ConDriveCifrado` en el buzón privado).
 func (b *Buzon) menuAdjuntar(rd *redaccion) *ui.Menu {
 	t := b.P.T
 	elementos := []fyne.CanvasObject{
@@ -429,13 +430,18 @@ func leerAdjuntosConLimite(rutas []string, limite int64) ([]eml.Adjunto, error) 
 		if err != nil {
 			return nil, err
 		}
-		tipo := mime.TypeByExtension(filepath.Ext(r))
-		if tipo == "" {
-			tipo = "application/octet-stream"
-		}
-		as = append(as, eml.Adjunto{Nombre: filepath.Base(r), Tipo: tipo, Datos: datos})
+		as = append(as, eml.Adjunto{Nombre: filepath.Base(r), Tipo: tipoPorExtension(r), Datos: datos})
 	}
 	return as, nil
+}
+
+// tipoPorExtension es el tipo de un fichero por su extensión; si no se sabe,
+// `application/octet-stream`.
+func tipoPorExtension(nombre string) string {
+	if tipo := mime.TypeByExtension(filepath.Ext(nombre)); tipo != "" {
+		return tipo
+	}
+	return "application/octet-stream"
 }
 
 // cerrar retira el redactor sin más.
@@ -702,11 +708,16 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	}
 }
 
-// enviar es `handleSend`: valida «Para» en línea, pregunta si se menciona un adjunto
-// que no va, y envía con la ventana de deshacer.
+// avisosVistos son las preguntas de antes de enviar que ya tienen respuesta («Enviar
+// igual»): primero el asunto vacío, después el adjunto anunciado que no va. Cada una se
+// hace una vez por intento, y en ese orden, como en la web.
+type avisosVistos struct{ asunto, adjunto bool }
+
+// enviar es `handleSend`: valida «Para» en línea, pregunta si falta el asunto o si se
+// menciona un adjunto que no va, y envía con la ventana de deshacer.
 //
 //nolint:gocyclo // es `handleSend`: una validación por campo antes de enviar, como en la web.
-func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
+func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
 		b.reintentarEnvioPrivado(rd)
 		return
@@ -728,9 +739,7 @@ func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
 		}
 		return
 	}
-	// Los de Drive también cuentan (`attachments.length + files.length` en la web).
-	if !sinAdjuntoConfirmado && len(br.Adjuntos)+len(br.Drive) == 0 && MencionaAdjunto(br.Cuerpo) {
-		b.preguntarSinAdjunto(rd)
+	if b.preguntoAntesDeEnviar(rd, br, vistos) {
 		return
 	}
 	if br.Cuenta != "" {
@@ -742,8 +751,20 @@ func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
 		b.avisarEnvio(err)
 		return
 	}
+	// La ventana que se eligió en Ajustes (preferencias.go), leída al pulsar Enviar.
+	ventana := b.ventanaDeshacer()
 	if rd.privado != nil {
-		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, time.Now().Add(VentanaDeshacer*time.Second))
+		// Con la bóveda, «Deshacer el envío» PROGRAMA la salida a ahora + la ventana y
+		// «Deshacer» la cancela (cancelarEnvioPrivado), como la web
+		// (`privateMailApi.sendEmail`). La hora se fija al dar el consentimiento y no
+		// aquí: leer el diálogo se comía la ventana, y con una corta podía salir sin
+		// dar tiempo a deshacer. Si se cierra la app durante la espera no se pierde ni
+		// sale dos veces: ya está cifrado en «Programados» y registrado en el relé, y
+		// sale cuando la cola de algún dispositivo con la bóveda abierta pase tras esa
+		// hora.
+		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, func() time.Time {
+			return time.Now().Add(time.Duration(ventana) * time.Second)
+		})
 		return
 	}
 	if rd.pararAuto != nil {
@@ -752,7 +773,7 @@ func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
 	rd.enviando = true
 	b.pintarBotonesRedactor(rd)
 	pedir(b, func(ctx context.Context) (api.MailEnvio, error) {
-		return b.S.Send(ctx, de, s.Destinatarios(), crudo, VentanaDeshacer)
+		return b.S.Send(ctx, de, s.Destinatarios(), crudo, ventana)
 	}, func(env api.MailEnvio, err error) {
 		rd.enviando = false
 		if err != nil {
@@ -773,15 +794,15 @@ func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
 		}
 		b.cerrar(rd)
 		b.alGuardarBorrador()
-		b.retenerRespuesta(env.ID, br.Responde)
+		b.retenerRespuesta(env.ID, br.Responde, ventana)
 		if rd.archivar {
 			b.archivarContestada(br.Responde)
 		}
 		a := ui.NuevoAviso(ui.AvisoExito, t.T("compose.sent", nil), "")
 		a.RotuloCerrar = t.T("ui.dismissNotification", nil)
 		if env.ID != "" {
-			a.Descripcion = t.T("compose.sendIn", i18n.Vars{"count": VentanaDeshacer})
-			a.Duracion = VentanaDeshacer * time.Second
+			a.Descripcion = t.T("compose.sendIn", i18n.Vars{"count": ventana})
+			a.Duracion = time.Duration(ventana) * time.Second
 			a.RotuloAccion = t.T("compose.undo", nil)
 			reabrir := br
 			reabrir.ID = ""
@@ -891,16 +912,36 @@ func (b *Buzon) avisarEnvio(err error) {
 	b.P.Avisar(ui.AvisoPeligro, t.T("compose.sendFailed", nil), desc)
 }
 
-// preguntarSinAdjunto es la confirmación de «Te adjunto…» sin adjunto.
-func (b *Buzon) preguntarSinAdjunto(rd *redaccion) {
+// preguntoAntesDeEnviar hace la primera pregunta de antes de enviar que siga sin
+// respuesta, y dice si la ha hecho.
+func (b *Buzon) preguntoAntesDeEnviar(rd *redaccion, br Borrador, vistos avisosVistos) bool {
+	switch {
+	// Un correo sin asunto casi siempre es un olvido, y llega como «(Sin asunto)».
+	case !vistos.asunto && strings.TrimSpace(br.Asunto) == "":
+		b.preguntarAntesDeEnviar(rd, "compose.noSubjectTitle", "compose.noSubjectBody", "compose.noSubjectSend",
+			avisosVistos{asunto: true})
+	// Los de Drive también cuentan (`attachments.length + files.length` en la web).
+	case !vistos.adjunto && len(br.Adjuntos)+len(br.Drive) == 0 && MencionaAdjunto(br.Cuerpo):
+		b.preguntarAntesDeEnviar(rd, "compose.noAttachmentTitle", "compose.noAttachmentBody", "compose.noAttachmentSend",
+			avisosVistos{asunto: true, adjunto: true})
+	default:
+		return false
+	}
+	return true
+}
+
+// preguntarAntesDeEnviar es una confirmación de antes de enviar: el asunto vacío o
+// «Te adjunto…» sin adjunto. «Enviar igual» vuelve a `enviar` con esa pregunta (y las
+// de antes) ya contestada.
+func (b *Buzon) preguntarAntesDeEnviar(rd *redaccion, titulo, texto, boton string, vistos avisosVistos) {
 	t := b.P.T
 	lienzo := b.P.Lienzo()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cuerpo := ui.NuevoParrafo(t.T("compose.noAttachmentBody", nil), tema.TextoSM, ui.Normal, "text", v).
+	cuerpo := ui.NuevoParrafo(t.T(texto, nil), tema.TextoSM, ui.Normal, "text", v).
 		A(AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width))
 	var d *ui.Dialogo
-	d = ui.Confirmacion(t.T("compose.noAttachmentTitle", nil), t.T("common.cancel", nil), t.T("compose.noAttachmentSend", nil), false,
-		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); b.enviar(rd, true) })
+	d = ui.Confirmacion(t.T(titulo, nil), t.T("common.cancel", nil), t.T(boton, nil), false,
+		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); b.enviar(rd, vistos) })
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(lienzo)
 }
@@ -938,7 +979,7 @@ type respuestaRetenida struct {
 // se marca `\Answered` —lo que Thunderbird o el iPhone leen— cuando el envío SALE.
 // Durante la ventana de deshacer sigue retenido en la cola y puede no salir nunca;
 // sin ventana (sin id de envío), ya salió.
-func (b *Buzon) retenerRespuesta(envio, id string) {
+func (b *Buzon) retenerRespuesta(envio, id string, ventana int) {
 	// Lo de una cuenta externa se contesta por su proveedor, que lleva sus marcas.
 	if _, externo := origenExterno(id); id == "" || externo {
 		return
@@ -958,7 +999,7 @@ func (b *Buzon) retenerRespuesta(envio, id string) {
 	}
 	r := &respuestaRetenida{id: id}
 	ctx, ciclo := b.ctx, b.ciclo
-	r.parar = b.Esperar(VentanaDeshacer*time.Second, func() {
+	r.parar = b.Esperar(time.Duration(ventana)*time.Second, func() {
 		// Stop no retira un callback que el reloj ya entregó al hilo de la interfaz.
 		if ctx.Err() != nil || ciclo != b.ciclo || b.respuestas[envio] != r {
 			return

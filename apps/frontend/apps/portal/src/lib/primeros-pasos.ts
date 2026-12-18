@@ -10,6 +10,10 @@
  * por persona, lo que solo sabe este navegador: que la tarjeta se ha ocultado y
  * que Sytue One ya está instalada.
  *
+ * En una cuenta personal «Ocultar» no se lleva el paso de recuperación: si olvida la
+ * contraseña sin forma de volver a entrar, no hay quien administre y se la
+ * restablezca. Ese paso se queda hasta que se cumple (ADR 0041).
+ *
  * La carga la usan la portada en SSR (la tarjeta llega pintada y no empuja las
  * apps al hidratar) y `/api/primeros-pasos` (cuando el SSR no pudo).
  */
@@ -43,9 +47,12 @@ export async function cargarPrimerosPasos(
     }
   };
   const [me, passkeys, contrasenasApp] = await Promise.all([
-    leer<{ mfa_enabled?: boolean; recovery_email?: string; phone?: string; has_avatar?: boolean }>(
-      '/api/v1/me',
-    ),
+    leer<{
+      mfa_enabled?: boolean;
+      recovery_email?: string;
+      recoverable_without_signin?: boolean;
+      has_avatar?: boolean;
+    }>('/api/v1/me'),
     leer<unknown[]>('/api/v1/webauthn/credentials', 'credentials'),
     leer<unknown[]>('/api/v1/me/app-passwords', 'app_passwords'),
   ]);
@@ -96,37 +103,21 @@ export function instaladaAqui(): boolean {
   }
 }
 
-/** Los pasos que se enseñan, con lo que sabe el navegador. Vacío ⇒ no hay tarjeta. */
+/**
+ * Los pasos que se enseñan, con lo que sabe el navegador. Vacío ⇒ no hay tarjeta.
+ * Con `recuperacionFija` (cuenta personal), la tarjeta oculta sigue enseñando el
+ * paso de recuperación mientras quede.
+ */
 export function pasosVisibles(
   pasos: readonly PasoPendiente[],
   prefs: PreferenciasPasos,
   instalada: boolean,
+  recuperacionFija = false,
 ): PasoPendiente[] {
-  if (prefs.oculto) return [];
+  if (prefs.oculto) return recuperacionFija ? pasos.filter((p) => p.clave === 'recuperacion') : [];
   return pasos.filter((p) => p.clave !== 'instalar' || !(prefs.instalada || instalada));
 }
 
-/** El `id` de la tarjeta: lo busca el guion de antes de pintar. */
-export const ID_TARJETA_PASOS = 'primeros-pasos';
-
-/**
- * Guion en línea que va JUSTO DETRÁS de la isla de la portada: aplica las
- * preferencias de este navegador al HTML del SSR antes del primer pintado. Sin
- * él, quien ocultó la tarjeta la vería aparecer y esfumarse en cada visita (el
- * servidor no puede leer `localStorage`). Al hidratar, el componente llega a lo
- * mismo con `pasosVisibles` y Preact quita lo que este guion solo escondió.
- */
-export function guionAntesDePintar(clave: string): string {
-  // `<` escapado: la clave lleva el `sub` y la organización, y un `</script>` en
-  // ellos cerraría el guion en mitad del HTML.
-  const k = JSON.stringify(clave).replace(/</g, '\\u003c');
-  const id = JSON.stringify(ID_TARJETA_PASOS);
-  return (
-    `(function(){try{var c=document.getElementById(${id});if(!c)return;` +
-    `var p=JSON.parse(localStorage.getItem(${k})||'{}')||{};` +
-    `if(p.oculto===true){c.hidden=true;return}` +
-    `if(p.instalada===true||matchMedia('(display-mode: standalone)').matches){` +
-    `var i=c.querySelector('[data-paso="instalar"]');if(i)i.hidden=true;` +
-    `if(!c.querySelector('[data-paso]:not([hidden])'))c.hidden=true}}catch(e){}})();`
-  );
-}
+// El guion de antes de pintar vive aparte, sin importar nada, porque también lo lee
+// `astro.config.mjs` para firmarlo en la CSP.
+export { ATRIBUTO_CLAVE_PASOS, GUION_ANTES_DE_PINTAR, ID_TARJETA_PASOS } from './guion-pasos.js';

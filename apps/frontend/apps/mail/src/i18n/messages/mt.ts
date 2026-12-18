@@ -122,6 +122,7 @@ export const mt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Il-ħin biex tikkanċella l-bgħit ġie ssejvjat',
   'settings.readingSaved': 'Is-settings tal-qari ġew issejvjati',
+  'settings.onThisDevice': 'Fuq dan l-apparat',
   'settings.readingTitle': 'Qari',
   'settings.autoAdvanceTitle': 'Wara l-arkivjar jew it-tħassir',
   'settings.autoAdvanceDescription':
@@ -319,6 +320,12 @@ export const mt: AppCatalog<typeof en> = {
   'list.emptyTitle': "L-ebda messaġġ f'{folder}",
   'list.emptyDescription':
     'Il-messaġġi li tirċievi jidhru hawn. Sadanittant, ikteb l-ewwel wieħed int.',
+  'list.inboxEmptyTitle': 'Xejn pendenti',
+  'list.inboxEmptyDescription': 'Ma fadal xejn fl-Inbox. Il-messaġġi ġodda jidhru hawn.',
+  'list.junkEmptyTitle': 'L-ebda spam',
+  'list.junkEmptyDescription': 'Il-messaġġi li jidhru spam jaslu hawn, bogħod mill-Inbox.',
+  'list.trashEmptyTitle': 'Il-barmil huwa vojt',
+  'list.trashEmptyDescription': 'Il-messaġġi li tħassar jibqgħu hawn sakemm tbattal il-barmil.',
   'list.selectConversation': 'Agħżel il-konverżazzjoni: {subject}',
   'list.unreadPrefix': 'Mhux moqri. ',
   'list.messagesInThread': {
@@ -455,6 +462,8 @@ export const mt: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Fl-{date}, messaġġ minn {name}:',
   'reader.showQuoted': 'Uri t-test ikkwotat',
   'reader.hideQuoted': 'Aħbi t-test ikkwotat',
+  'reader.expandAll': 'Iftaħ kollox',
+  'reader.collapseAll': 'Agħlaq kollox',
   'reader.unknownSender': 'Mhux magħruf',
   'batch.toolbar': "Azzjonijiet f'daqqa",
   'batch.selected': {
@@ -539,6 +548,9 @@ export const mt: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Il-messaġġ isemmi attachment, iżda ma hemm l-ebda wieħed imwaħħal. Tibagħtu xorta?',
   'compose.noAttachmentSend': 'Ibgħat xorta',
+  'compose.noSubjectTitle': 'Ibgħat mingħajr suġġett',
+  'compose.noSubjectBody': 'Il-messaġġ m’għandux suġġett. Tibagħtu xorta?',
+  'compose.noSubjectSend': 'Ibgħat xorta',
   'compose.sendFailed': 'Il-messaġġ ma setax jintbagħat',
   'compose.sendForbidden':
     'Il-mailbox tiegħek ma tistax tibgħat minn dak l-indirizz. Iċċekkja l-kaxxa Minn.',
@@ -549,7 +561,16 @@ export const mt: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data u ħin',
   'compose.scheduleFuture': 'Agħżel data u ħin fil-futur',
   'compose.scheduled': 'Il-bgħit ġie skedat',
+  'compose.sendAfterMerge':
+    'L-organizzazzjoni qed tingħaqad. Intalab li l-messaġġ jintbagħat, u se jitlaq meta titlesta l-għaqda. Dan it-tagħmir se jibqa’ jipprova sakemm il-posta tiegħek tkun miftuħa.',
+  'compose.scheduleAfterMerge':
+    'L-organizzazzjoni qed tingħaqad. Il-bgħit intalab għal dak il-ħin u se jiġi skedat meta titlesta l-għaqda. Dan it-tagħmir se jibqa’ jipprova sakemm il-posta tiegħek tkun miftuħa.',
   'compose.scheduleFailed': 'Il-bgħit ma setax jiġi skedat',
+  'compose.sendUnconfirmed': 'L-invjar ma setax jiġi kkonfermat',
+  'compose.sendUnconfirmedBody':
+    'Il-messaġġ jista’ jkun diġà ntbagħat. Jekk terġa’ tipprova, mhux se jintbagħat darbtejn.',
+  'compose.scheduleUnconfirmedBody':
+    'L-invjar jista’ jkun diġà skedat. Jekk terġa’ tipprova, mhux se jiġi skedat darbtejn.',
   'editor.toolbar': 'Formattjar tal-messaġġ',
   'editor.rule': 'Linja orizzontali',
   'editor.image': 'Daħħal stampa',
@@ -649,6 +670,10 @@ export const mt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Dan il-folder huwa vojt.',
   'drive.loadMoreFailed': 'Ma setgħux jiġu llowdjati aktar fajls.',
   'drive.footer': 'Agħżel fajl biex twaħħlu bħala link għal Sytue Drive.',
+  'drive.footerVault': "Agħżel fajl biex twaħħlu. Jiġi dekriptat f'dan l-apparat.",
+  'drive.vaultSignIn': "Erġa' idħol f'Sytue ID biex tiftaħ id-Drive ikkriptat tiegħek.",
+  'drive.vaultPending':
+    "Id-Drive tiegħek għadu qed jgħaddi għall-kriptaġġ minn tarf għal tarf. Iftħu f'Sytue Drive biex tlestih.",
   'scheduled.title': 'Bgħit skedat',
   'scheduled.loading': 'Qed jillowdja l-bgħit skedat',
   'scheduled.loadError': 'Il-bgħit skedat ma setax jiġi llowdjat.',
@@ -662,6 +687,42 @@ export const mt: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Tard wisq biex tikkanċella; il-messaġġ diġà ntbagħat',
   'scheduled.timeUpdated': 'Il-ħin ġie aġġornat',
   'scheduled.rescheduleGone': 'Tard wisq biex tbiddel il-ħin; il-messaġġ diġà ntbagħat',
+  'scheduled.skippedTitle': 'Mhux se jintbagħtu',
+  'scheduled.skippedTraspaso':
+    'Ma ntbagħatx: ġie kkanċellat meta l-posta tiegħek għaddiet għall-kaxxaforti jew meta din tbattlet. Jekk għadu meħtieġ, erġa’ iktbu.',
+  'scheduled.skippedDudoso':
+    'Jista’ jkun intbagħat. Iċċekkja l-posta mibgħuta qabel ma terġa’ tiktbu.',
+  'scheduled.skippedCancelando':
+    'Qed jiġi kkanċellat: minn hawn mhux se jintbagħat, u jiġi kkanċellat hekk kif iwieġeb is-server tal-bgħit.',
+  'scheduled.skippedNoVale': 'Ma jistax jintbagħat minn hawn.',
+  'scheduled.skippedSalio':
+    'Intbagħat qabel ma seta’ jiġi kkanċellat. M’hemmx għalfejn terġa’ tiktbu.',
+  'scheduled.skippedDiscard': 'Neħħi mil-lista',
+  'scheduled.skippedDiscardError': 'Ma setax jitneħħa mil-lista. Erġa’ pprova aktar tard.',
+  'scheduled.skippedNotice': 'Hemm bgħit x’tiċċekkja f’Bgħit skedat.',
+  'scheduled.skippedView': 'Ara',
+  'scheduled.retainedTitle': 'Mis-server, mhux mibgħuta',
+  'scheduled.retainedBody':
+    'Kienu fil-kju tas-server meta l-posta tiegħek għaddiet għall-kaxxaforti, u ma jintbagħtux waħedhom.',
+  'scheduled.retainedSend': 'Ibgħat',
+  'scheduled.retainedConfirmNow': 'Se jintbagħat issa.',
+  'scheduled.retainedConfirmAt': 'Se jintbagħat fil-{date}.',
+  'scheduled.retainedQueued': 'Lest: se jintbagħat fil-ħin skedat.',
+  'scheduled.retainedAlready':
+    'Diġà ntalab li jintbagħat, minn hawn jew minn apparat ieħor, u ma jistax jerġa’ jintalab.',
+  'scheduled.retainedError': 'Ma setax jintbagħat. Erġa’ pprova aktar tard.',
+  'scheduled.retainedNoLlego':
+    'Ma waslx għand id-destinatarji, anki jekk jinsab fil-posta mibgħuta, u ma jerġax jiġi pprovat. Jekk għadu meħtieġ, erġa’ iktbu.',
+  'scheduled.retainedDudoso':
+    'Mhux magħruf jekk waslx għand id-destinatarji: li jinsab fil-posta mibgħuta ma jfissirx li ntbagħat. Jekk hemm bżonn, staqsihom qabel ma terġa’ tiktbu.',
+  'scheduled.retainedDiscardStarted':
+    'Diġà ntalab li jintbagħat, għalhekk ma jistax jitneħħa. Jekk għadu fil-lista ta’ fuq, ikkanċellah hemm.',
+  'scheduled.retainedPending':
+    'Intalab li jintbagħat, iżda għadu ma setax jiġi kkonfermat. Dan it-tagħmir se jibqa’ jipprova sakemm il-posta tiegħek tkun miftuħa. Tarah fil-lista ta’ fuq, fejn tista’ tikkanċellah.',
+  'scheduled.retainedRemoved':
+    'Tneħħa jew ġie kkanċellat minn tagħmir ieħor u mhux se jintbagħat. Jekk għadu meħtieġ, iktbu mill-ġdid.',
+  'scheduled.retainedRemovedDraft':
+    'Tneħħa jew ġie kkanċellat minn tagħmir ieħor u mhux se jintbagħat. Issibu fl-Abbozzi jekk għadek teħtieġu.',
   'labels.title': 'Tikketti',
   'labels.whatTitle': "X'inhi tikketta",
   'labels.whatBody':

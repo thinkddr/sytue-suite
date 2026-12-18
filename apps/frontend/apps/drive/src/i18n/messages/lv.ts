@@ -213,6 +213,9 @@ export const lv: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Pārvietot',
   'files.selection.download': 'Lejupielādēt',
+  'files.zip.tooLarge':
+    'Atlasītais pārsniedz 512 MB un neietilpst pārlūkā sagatavotā ZIP failā. To var lejupielādēt pa daļām.',
+  'files.zip.failed': 'ZIP failu neizdevās sagatavot.',
   'files.selection.trash': 'Atkritne',
   'files.selection.clear': 'Notīrīt atlasi',
   'shortcuts.title': 'Īsinājumtaustiņi',
@@ -251,6 +254,8 @@ export const lv: AppCatalog<typeof en> = {
   'files.loadMore': 'Ielādēt vairāk',
   'files.loadMoreFailed': 'Vairāk failu neizdevās ielādēt.',
   'files.retry': 'Mēģināt vēlreiz',
+  'files.waiting.hide': 'Paslēpt',
+  'files.refresh': 'Atsvaidzināt',
   'files.cancel': 'Atcelt',
   'files.create': 'Izveidot',
   'files.error.sessionTitle': 'Sesijas darbība ir beigusies',
@@ -751,4 +756,21 @@ export const lv: AppCatalog<typeof en> = {
   'files.type.empty': 'Šajā mapē nav nekā šāda veida',
   'preview.prev': 'Iepriekšējais',
   'preview.next': 'Nākamais',
+  'preview.position': '{current} no {total}',
+  'preview.unsupported': 'Šim faila tipam priekšskatījums nav pieejams.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Joprojām serverī',
+  'servidor.subtitle':
+    'Serveris joprojām glabā un nodrošina šo: to, ko kopīgojat, to, kas pienāca pēc jūsu datu šifrēšanas, un to, kas kopš tā laika mainījies.',
+  'servidor.shared': 'Kopīgots',
+  'servidor.changed': 'Mainīts pēc šifrēšanas',
+  'servidor.inVault':
+    'Jūsu šifrētajos datos ir kopija no šifrēšanas brīža; šo šeit redz cilvēki, ar kuriem jūs to kopīgojat.',
+  'servidor.link': 'Publiska saite',
+  'servidor.stopSharing': 'Pārtraukt kopīgošanu',
+  'servidor.stopped': 'Tas vairs netiek kopīgots.',
+  'servidor.stopFailed': 'Kopīgošanu neizdevās pārtraukt. Mēģiniet vēlreiz.',
+  'servidor.loadFailed': 'Neizdevās ielādēt to, kas joprojām ir serverī.',
+  'servidor.back': 'Atpakaļ',
 };

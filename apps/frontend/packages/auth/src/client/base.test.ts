@@ -84,3 +84,53 @@ it('waits for secret cleanup before logout even when a second cleanup rejects', 
     unregisterFailed();
   }
 });
+
+// La salida de una acción que pide haberse identificado hace poco (añadir o quitar
+// una passkey en Mi cuenta: `passkey_reauth`). El BFF convierte `reauth=1` en
+// `max_age=0`, y Sytue ID pide entrar otra vez aunque la sesión SSO siga viva; sin
+// eso, el login silencioso devolvía un token con el mismo `auth_time` viejo y la
+// persona daba vueltas sin salir.
+// VISTO EN ROJO (2026-12-06): sin la opción, el destino era /account/auth/login?returnTo=%2Faccount%2F, sin reauth=1.
+it('login con reauth pide a Sytue ID que vuelva a identificar, con el prefijo de la app', async () => {
+  let destino = '';
+  (globalThis as { window?: unknown }).window = {
+    __sytueBase: '/account',
+    location: { assign: (u: string) => (destino = u) },
+  };
+  const { login } = await import('./index.js');
+  login('/account/', { reauth: true });
+  const url = new URL(destino, 'https://account.sytue.test');
+  expect(url.pathname).toBe('/account/auth/login');
+  expect(url.searchParams.get('reauth')).toBe('1');
+  expect(url.searchParams.get('returnTo')).toBe('/account/');
+  // Sin la opción, el login de siempre: nada de forzar a identificarse otra vez.
+  login('/account/');
+  expect(new URL(destino, 'https://account.sytue.test').searchParams.has('reauth')).toBe(false);
+});
+
+// «Entrar para desbloquear» de la custodia de Matrix (Rooms) lleva además los
+// envoltorios viejos (`legacy`), que Sytue ID vuelve a cerrar. Lo escribe
+// `rutaDeLogin`, como el resto de la URL: antes la custodia la armaba a mano. Sin
+// `desbloquear` no va: el BFF solo lo lee con `unlock=1`.
+// VISTO EN ROJO (2026-12-14): sin la opción, la ruta salía sin `legacy`
+// («Expected: "p.SALT~1", Received: null»).
+it('entrar para desbloquear lleva los envoltorios viejos solo al desbloquear', async () => {
+  const { rutaDeLogin } = await import('./index.js');
+  const clavePuente = 'k'.repeat(87);
+  const ruta = rutaDeLogin('/rooms/?id=1', { desbloquear: true, legado: 'p.SALT~1', clavePuente });
+  const url = new URL(ruta, 'https://rooms.sytue.test');
+  expect(url.pathname).toBe('/auth/login');
+  expect(url.searchParams.get('unlock')).toBe('1');
+  expect(url.searchParams.get('returnTo')).toBe('/rooms/?id=1');
+  expect(url.searchParams.get('legacy')).toBe('p.SALT~1');
+  expect(url.searchParams.get('key')).toBe(clavePuente);
+  const sinDesbloquear = new URL(
+    rutaDeLogin('/rooms/', { legado: 'p.SALT~1' }),
+    'https://rooms.sytue.test',
+  );
+  expect(sinDesbloquear.searchParams.has('legacy')).toBe(false);
+  // Sin envoltorios viejos, ni el parámetro.
+  expect(rutaDeLogin('/rooms/', { desbloquear: true })).toBe(
+    '/auth/login?unlock=1&returnTo=%2Frooms%2F',
+  );
+});

@@ -91,7 +91,7 @@ func TestNotificacionVuelveAComprobarOlvidoEnLaSentencia(t *testing.T) {
 									return err
 								}
 								d, err := conDestinatarios(request, tx, subjects)
-								if err == nil && !(slices.Contains(d.enLaOrganizacion, alias) || slices.Contains(d.deLaPersona, alias)) {
+								if err == nil && !slices.Contains(d.enLaOrganizacion, alias) && !slices.Contains(d.deLaPersona, alias) {
 									err = errors.New("prefilter unexpectedly removed alias before forget")
 								}
 								ready <- err
@@ -123,7 +123,7 @@ func TestNotificacionVuelveAComprobarOlvidoEnLaSentencia(t *testing.T) {
 									}
 								case "read":
 									if err := marcarNotificacionTx(request, tx, id, d); !errors.Is(err, domain.ErrNotFound) {
-										return fmt.Errorf("read retired alias: %v", err)
+										return fmt.Errorf("read retired alias: %w", err)
 									}
 								case "read_all":
 									n, err := marcarTodasNotificacionesTx(request, tx, d, "")

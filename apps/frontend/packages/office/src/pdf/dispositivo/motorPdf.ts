@@ -37,12 +37,21 @@ export interface EdicionLocal {
   xmp?: boolean | undefined;
   /** Buscar y reemplazar: cuántos fragmentos cambiaron. */
   reemplazos?: number | undefined;
+  /** Editar: letras que salieron con la fuente de sustitución. */
+  letrasSustituidas?: number | undefined;
+  /** Censurar: imágenes quitadas enteras tras confirmarlo. */
+  imagenesQuitadas?: number | undefined;
 }
 
 /** El motor, tal y como lo usa el estudio de la bóveda. Sustituible en pruebas. */
 export interface MotorPdf {
   /** Abre un PDF (el motor se queda con una COPIA) y devuelve su id y su contenido. */
   abrir: (pdf: Uint8Array, clave?: string) => Promise<{ doc: string; contenido: Contenido }>;
+  /**
+   * La ficha con que se abre (`clave`) un PDF cifrado para un certificado: con el
+   * `.p12` y su contraseña, que no salen del motor ni se guardan.
+   */
+  certificado: (pdf: Uint8Array, pkcs12: Uint8Array, clavePkcs12: string) => Promise<string>;
   /** Dibuja un lote de páginas («1-4») en SVG: número de página → SVG. */
   render: (doc: string, paginas: string, escala: number) => Promise<Record<number, string>>;
   anotar: (doc: string, campos: Record<string, string>, autor: string) => Promise<EdicionLocal>;
@@ -77,7 +86,7 @@ export interface MotorPdf {
   /** El informe de las firmas, sin anclas de confianza (`anclas: false`). */
   verificar: (doc: string) => Promise<unknown>;
   /** Un fichero incrustado, en bytes opacos. */
-  adjunto: (doc: string, nombre: string) => Promise<Uint8Array<ArrayBuffer>>;
+  adjunto: (doc: string, nombre: string, cual?: number) => Promise<Uint8Array<ArrayBuffer>>;
   cerrar: (doc: string) => Promise<void>;
   /** Para el worker y borra la memoria del motor. */
   apagar: () => void;
@@ -92,17 +101,20 @@ export interface EjecutorModulo {
 const codificar = (campos: Record<string, string>) =>
   new TextEncoder().encode(JSON.stringify(campos));
 
-type Respuesta = Record<string, unknown> & { error?: { codigo?: string; mensaje?: string } };
+type Respuesta = Record<string, unknown> & {
+  error?: { codigo?: string; mensaje?: string; params?: Record<string, string> };
+};
 
 /**
  * Los errores del motor llegan como el `ErrorPDF` del estudio, con el mismo código que
  * daría el servicio (`pdf_invalidates_signatures`, `pdf_password_required`…): así los
  * enseñan `mensajeDeError` e `invalidaFirmas` sin saber de dónde vienen.
  */
-const fallo = (codigo: string, mensaje = codigo) => new ErrorPDF(mensaje, codigo);
+const fallo = (codigo: string, mensaje = codigo, detalles?: Record<string, string>) =>
+  new ErrorPDF(mensaje, codigo, undefined, detalles);
 
 function comprobar<T extends Respuesta>(r: T): T {
-  if (r.error) throw fallo(r.error.codigo ?? 'pdf_failed', r.error.mensaje ?? '');
+  if (r.error) throw fallo(r.error.codigo ?? 'pdf_failed', r.error.mensaje ?? '', r.error.params);
   return r;
 }
 
@@ -120,6 +132,8 @@ function edicion(r: Respuesta): EdicionLocal {
     importados: numero(r.importados),
     xmp: r.xmp === true ? true : undefined,
     reemplazos: numero(r.reemplazos),
+    letrasSustituidas: numero(r.letras_sustituidas),
+    imagenesQuitadas: numero(r.imagenes_quitadas),
   };
 }
 
@@ -147,6 +161,17 @@ export function motorSobre(ejecutor: EjecutorModulo): MotorPdf {
         doc: r.doc,
         contenido: JSON.parse(new TextDecoder().decode(r.contenido)) as Contenido,
       };
+    },
+    async certificado(pdf, pkcs12, clavePkcs12) {
+      const r = comprobar(
+        await llamar('pdf.certificado', {
+          pdf: pdf.slice(),
+          pkcs12: pkcs12.slice(),
+          clave_p12: clavePkcs12,
+        }),
+      );
+      if (typeof r.clave !== 'string' || r.clave === '') throw fallo('pdf_failed');
+      return r.clave;
     },
     async render(doc, paginas, escala) {
       const r = comprobar(
@@ -189,8 +214,8 @@ export function motorSobre(ejecutor: EjecutorModulo): MotorPdf {
       json(await llamar('pdf.comparar', { docs: [a, b], campos: codificar(campos) })),
     texto: async (doc) => json(await llamar('pdf.texto', { doc })),
     verificar: async (doc) => json(await llamar('pdf.verificar', { doc })),
-    async adjunto(doc, nombre) {
-      const r = comprobar(await llamar('pdf.adjunto', { doc, nombre }));
+    async adjunto(doc, nombre, cual) {
+      const r = comprobar(await llamar('pdf.adjunto', { doc, nombre, ...(cual ? { cual } : {}) }));
       if (!(r.body instanceof Uint8Array)) throw fallo('pdf_failed');
       return new Uint8Array(r.body);
     },

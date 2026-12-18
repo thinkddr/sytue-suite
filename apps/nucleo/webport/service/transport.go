@@ -288,6 +288,13 @@ func classifySourceMigrationPieces(service string, pieces []string, query url.Va
 		var err error
 		out, err = classifySourceOpen(service, pieces[0], pieces[2], pieces[3], out)
 		return out, query, err
+	case len(pieces) == 2 && pieces[1] == "unfinished-outbound" && service == "mail":
+		// Qué envíos de la captura no estaban terminados (services/mail,
+		// privateStorageUnfinishedOutbound): sin ella «Del servidor, sin enviar» lee los
+		// metadatos de todos, en cada sesión. Solo de Mail: los demás no tienen cola.
+		out.Operation = "mail.source.unfinished"
+		out.Arguments = []string{pieces[0]}
+		return out, query, nil
 	default:
 		return out, query, webport.ErrRejected
 	}
@@ -370,7 +377,13 @@ func classifyMailIngressOrSubmission(req *http.Request, subpath, content string,
 	case strings.HasPrefix(subpath, "ingress/") && req.Method == http.MethodPost:
 		name := strings.TrimPrefix(subpath, "ingress/")
 		switch name {
-		case "challenge", "apply", "pending", "revalidate", "body", "enrollment":
+		// «inspect» va aquí porque el receptor compartido (ingress.Worker) lo pide ANTES de
+		// reclamar cada entrega nueva (prepareHandoff): sin él, la web rechazaba la
+		// operación y ningún correo entrante llegaba a reclamarse, en silencio —el error
+		// no sube de RunReceiver—. Es una lectura del estado de UNA tarea del propio
+		// ámbito, como «pending». El traspaso entre dispositivos («handoff/body») sigue
+		// sin estar en la web: quien lo necesite lo añade con su flujo completo.
+		case "challenge", "apply", "pending", "revalidate", "body", "enrollment", "inspect":
 			out.Operation = "mail.ingress." + name
 			return out, nil
 		default:

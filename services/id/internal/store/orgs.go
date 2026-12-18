@@ -137,16 +137,77 @@ func (s *Store) UpdateOrgSettings(ctx context.Context, q pg.Querier, orgID, name
 		})
 		return out, err
 	}
-	if err := s.suspendExternalOrg(ctx, q, orgID, defaultStatus(status)); err != nil {
+	if err := s.revocarSiDejaDeEstarActiva(ctx, q, orgID, defaultStatus(status)); err != nil {
 		return domain.Organization{}, err
 	}
-	const sql = `UPDATE organizations SET name = $2, status = $3, updated_at = now()
+	// matrix_revoked_at (mig 0134) dice que Rooms confirmó la retirada de sus
+	// miembros al dejar de estar activa, y con ella eliminarla después desde la
+	// plataforma no espera a Rooms (SetOrgStatus). Solo se escribe al dejar de
+	// estar activa con el guardián configurado: entonces revocarSiDejaDeEstarActiva
+	// ya esperó y Rooms confirmó, o no se llega aquí. Sin guardián no se confirmó
+	// nada. Renombrar una que ya no estaba activa no manda nada y la conserva;
+	// reactivarla la borra. A la derecha del SET, `status` es el de ANTES.
+	const sql = `UPDATE organizations SET name = $2, status = $3, updated_at = now(),
+		matrix_revoked_at = CASE
+			WHEN $3 = 'active' THEN NULL
+			WHEN status <> 'active' THEN matrix_revoked_at
+			WHEN $4::boolean THEN now()
+		END
 		WHERE id = $1 AND status <> 'deleted' RETURNING ` + orgCols
-	got, err := scanOrg(q.QueryRow(ctx, sql, orgID, domain.SanitizeDisplayName(name), defaultStatus(status)))
+	got, err := scanOrg(q.QueryRow(ctx, sql, orgID, domain.SanitizeDisplayName(name), defaultStatus(status),
+		s.externalAccess.Apply != nil))
 	if err == nil && got.Status == domain.StatusActive {
 		err = s.queueExternalOrgActivation(ctx, q, orgID)
 	}
 	return got, errf("UpdateOrgSettings", err)
+}
+
+// revocarSiDejaDeEstarActiva pide a Rooms que retire el acceso de los miembros
+// solo cuando la organización DEJA de estar activa con este cambio
+// (revocaAlCambiarDeEstado), y entonces exactamente como antes
+// (suspendExternalOrg).
+//
+// Antes se llamaba a Rooms con el estado que quedaba, cambiara o no: los ajustes
+// de la organización mandan siempre nombre y estado, así que renombrar una
+// organización ya suspendida volvía a revocar a todos sus miembros y, con Rooms
+// caído, daba 503 matrix_revocation_unconfirmed por un cambio de nombre. Esa
+// revocación ya se confirmó al suspenderla —si Rooms no la hubiera confirmado,
+// la organización seguiría activa— y mientras siga suspendida no sale ninguna
+// activación para sus miembros: queueExternalActivation solo las encola de
+// organizaciones activas.
+//
+// El cerrojo consultivo va primero, como en suspendExternalOrg: también lo
+// necesita una organización que sigue activa, porque después se encolan las
+// activaciones de sus miembros (queueExternalOrgActivation). El estado anterior
+// se lee con la fila bloqueada, para que nadie lo cambie entre la lectura y el
+// UPDATE. Sin guardián de Rooms no hay nada que revocar ni que bloquear.
+func (s *Store) revocarSiDejaDeEstarActiva(ctx context.Context, q pg.Querier, orgID string, nuevo domain.Status) error {
+	if s.externalAccess.Apply == nil {
+		return nil
+	}
+	if err := s.lockExternalOrgs(ctx, q, orgID); err != nil {
+		return err
+	}
+	var antes domain.Status
+	err := q.QueryRow(ctx, `SELECT status FROM organizations WHERE id=$1 FOR UPDATE`, orgID).Scan(&antes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// El UPDATE tampoco la encontrará y dirá ErrNotFound.
+		return nil
+	}
+	if err != nil {
+		return errf("UpdateOrgSettings.estado", err)
+	}
+	if !revocaAlCambiarDeEstado(antes, nuevo) {
+		return nil
+	}
+	return s.suspendExternalOrg(ctx, q, orgID, nuevo)
+}
+
+// revocaAlCambiarDeEstado dice si pasar una organización de `antes` a `despues`
+// tiene que retirar el acceso a Rooms de sus miembros: solo al dejar de estar
+// activa. Seguir suspendida (renombrarla) o reactivarla no revoca nada.
+func revocaAlCambiarDeEstado(antes, despues domain.Status) bool {
+	return antes == domain.StatusActive && despues != domain.StatusActive
 }
 
 // GetOrgPasswordPolicy lee la política de contraseñas de una org.
@@ -288,6 +349,14 @@ func (s *Store) UpsertMembership(ctx context.Context, q pg.Querier, m domain.Mem
 	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, m.OrgID); err != nil {
 		return errf("UpsertMembership lock", err)
 	}
+	// Y detrás, el de la cuenta en ESTA organización (D6): una reinvitación espera a
+	// que termine la suelta de una fuente suya de aquí que se decidió con «ya no es
+	// miembro», en vez de encontrársela soltada después de volver. Siempre DESPUÉS
+	// del de la organización, que es el orden que no puede cruzarse con un alta en
+	// lote; y solo de esta, para que una suelta en otra no frene sus altas.
+	if err := cerrarSueltaDeCuenta(ctx, q, m.OrgID, m.UserID); err != nil {
+		return errf("UpsertMembership lock cuenta", err)
+	}
 	const sql = `INSERT INTO memberships (org_id, user_id, role)
 		SELECT $1,$2,$3 WHERE
 			exists (SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2)
@@ -303,6 +372,12 @@ func (s *Store) UpsertMembership(ctx context.Context, q pg.Querier, m domain.Mem
 	}
 	if err != nil {
 		return errf("UpsertMembership", err)
+	}
+	// Vuelve a ser miembro (o ya lo era): si se le había quitado, su gracia (D6) deja
+	// de contar, y si se le quita otra vez empieza de cero. Aquí y no en cada vía de
+	// alta, por lo mismo que el buzón de abajo.
+	if err := olvidarSalida(ctx, q, m.OrgID, m.UserID); err != nil {
+		return errf("UpsertMembership.salida", err)
 	}
 	// El buzón se asigna AQUÍ, en la misma transacción que la membresía, por lo
 	// mismo que los asientos: es el punto por el que pasan las cuatro vías de alta
@@ -341,7 +416,9 @@ func (s *Store) RemoveMembership(ctx context.Context, q pg.Querier, orgID, userI
 		WHERE gm.group_id = g.id AND g.org_id = $1 AND gm.user_id = $2`, orgID, userID); err != nil {
 		return errf("RemoveMembership.groups", err)
 	}
-	if _, err := q.Exec(ctx, `DELETE FROM memberships WHERE org_id=$1 AND user_id=$2`, orgID, userID); err != nil {
+	// Con su salida anotada: lo congelado suyo aquí no se suelta solo hasta pasada
+	// la gracia (D6), por si quitarle fue un error y se le vuelve a invitar.
+	if err := quitarMembresias(ctx, q, `org_id=$1 AND user_id=$2`, orgID, userID); err != nil {
 		return errf("RemoveMembership", err)
 	}
 	// Una reinvitación no revive las contraseñas de la membresía retirada.

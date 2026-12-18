@@ -17,6 +17,7 @@
  * es lo que se le pide al modelo.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
 import { idiomaParaIA } from '../../lib/idiomaIA.js';
 import { interpretarRespuesta } from '../../lib/respuestaIA.js';
@@ -60,7 +61,7 @@ function instruccion(locale: string): string {
 
 export const POST: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const base = urlDeIA();
   if (!base) return json({ error: 'ai_not_configured' }, 503);

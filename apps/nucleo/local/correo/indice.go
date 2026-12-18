@@ -19,6 +19,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 )
 
 // El índice es UNO para todas las cuentas (`<Datos>/Correo/indice.sqlite`): las
@@ -132,7 +133,12 @@ func (b *Buzon) CopiarIndice(ctx context.Context, destino string) error {
 
 func abrirIndice(raiz string) (*indice, error) {
 	ruta := filepath.Join(raiz, FicheroIndice)
-	db, err := sql.Open("sqlite3", "file:"+ruta+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
+	// Solo para la persona, con su diario y su índice, como las demás bases de la edición
+	// (basesqlite).
+	if err := basesqlite.PrepararFichero(ruta); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite3", basesqlite.Direccion(ruta, "_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL"))
 	if err != nil {
 		return nil, err
 	}

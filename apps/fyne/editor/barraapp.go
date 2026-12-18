@@ -31,6 +31,7 @@ func (m *Marco) Montado() fyne.CanvasObject {
 		m.movil = ui.NuevaBarraMovil()
 		m.arm = ui.NuevoArmazon(m)
 		m.arm.BarraMovil = m.movil
+		m.arm.OcultarBarraMovil = func() bool { return CompactoHorizontal(m) }
 		m.ponerBarraApp()
 	}
 	return m.arm

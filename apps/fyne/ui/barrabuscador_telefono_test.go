@@ -39,21 +39,22 @@ func TestElBuscadorDelTelefonoOcupaLaFilaAlEscribir(t *testing.T) {
 		w := test.NewWindow(b.Montar(container.NewWithoutLayout()))
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(ancho, 700))
-		test.Tap(b.cuenta.boton) // la entrada despliega la suite
-		if !b.suiteAbierta {
-			t.Fatalf("a %v la entrada no despliega la suite", ancho)
+		if b.cerrarSuite.Visible() {
+			t.Fatalf("a %v el botón ✕ no debe mostrarse", ancho)
 		}
 		campo := b.buscador.campo
+		if !campo.Visible() {
+			t.Fatalf("a %v el buscador no es visible directamente", ancho)
+		}
 		enReposo := campo.Size().Width
 
 		w.Canvas().Focus(campo)
 		conFoco := campo.Size().Width
-		x := b.cerrarSuite.Position().X + b.cerrarSuite.Size().Width
 		hasta := ancho - canalonBarraUnica
 		t.Logf("a %v el campo mide %v en reposo y %v con el foco", ancho, enReposo, conFoco)
-		if campo.Position().X <= x || campo.Position().X+conFoco != hasta {
-			t.Errorf("a %v, con el foco el campo va de %v a %v: quiero del ✕ (%v) al canalón (%v)",
-				ancho, campo.Position().X, campo.Position().X+conFoco, x, hasta)
+		if campo.Position().X != canalonBarraUnica || campo.Position().X+conFoco != hasta {
+			t.Errorf("a %v, con el foco el campo va de %v a %v: quiero del canalón (%v) al canalón (%v)",
+				ancho, campo.Position().X, campo.Position().X+conFoco, canalonBarraUnica, hasta)
 		}
 		for nombre, o := range map[string]fyne.CanvasObject{
 			"la campana": b.avisos.boton, "su punto": b.avisos.punto, "la cuenta": b.cuenta.boton,
@@ -68,7 +69,7 @@ func TestElBuscadorDelTelefonoOcupaLaFilaAlEscribir(t *testing.T) {
 			t.Errorf("a %v, «%s» pide %v y el campo deja %v", ancho, campo.marca, marca, util)
 		}
 
-		// Al perder el foco, la cara de la suite de siempre.
+		// Al perder el foco, la barra directa de siempre.
 		w.Canvas().Unfocus()
 		if campo.Size().Width != enReposo || !b.avisos.boton.Visible() || !b.cuenta.boton.Visible() {
 			t.Errorf("a %v, sin foco el campo mide %v (quiero %v) con campana=%v y cuenta=%v",

@@ -23,7 +23,21 @@ import {
   type StorageFileSink,
   type StorageRepository,
 } from '../matrix/index.js';
+import { fusionEnCurso } from './failure-code.js';
 import { PqVault, PqVaultError, type PqVaultOpenOptions } from './pq-vault.js';
+
+/**
+ * Una subida que sigue en el diario de la bóveda tras reanudar: el nombre del fichero
+ * (vacío si su entrada no se pudo leer), su tamaño en bytes (si se pudo leer) y si la
+ * paró una fusión de la organización, que no es un fallo y se dice sin rojo. El nombre
+ * no lleva la carpeta: con el tamaño, la app no toma por la misma dos subidas que solo
+ * se llaman igual.
+ */
+export interface SubidaPendiente {
+  readonly nombre: string;
+  readonly tamano?: number;
+  readonly fusion: boolean;
+}
 
 /** One private presenter per opened post-quantum vault; never rebound to another owner. */
 export interface PrivateDriveSession {
@@ -33,8 +47,18 @@ export interface PrivateDriveSession {
   readonly repository: PrivateDriveRepository;
   readonly signal: AbortSignal;
   readonly events: EventTarget;
-  /** A retained upload needs attention. Provider messages and names stay out of notices. */
+  /**
+   * A retained upload needs attention: something other than a merge in progress stopped
+   * it. Provider messages stay out of notices; file names go in `pendientes`.
+   */
   uploadFailed: boolean;
+  /**
+   * Lo que la última reanudación dejó en el diario, con su nombre y su porqué. Antes
+   * `resumeUploads` devolvía lo que no terminó y nadie lo miraba: `uploadFailed` quedaba
+   * en falso y la app no decía nada de lo que seguía esperando. Sigue en el diario: se
+   * reanuda otra vez al volver a abrir Drive o con «Reintentar».
+   */
+  pendientes: readonly SubidaPendiente[];
   resume: () => Promise<void>;
 }
 
@@ -120,15 +144,23 @@ export function createPrivateDriveGate(options: {
         signal,
         events: new EventTarget(),
         uploadFailed: false,
+        pendientes: [],
         resume: async () => {
           signal.throwIfAborted();
           if (vault.isClosed || entries.get(vault)?.value !== value)
             throw new MatrixSecurityError('device');
           try {
-            await repository.resumeUploads(signal);
-            value.uploadFailed = false;
+            const { failed } = await repository.resumeUploads(signal);
+            value.pendientes = failed.map(({ name, size, error }) => ({
+              nombre: name ?? '',
+              ...(size === undefined ? {} : { tamano: size }),
+              fusion: fusionEnCurso(error),
+            }));
+            value.uploadFailed = value.pendientes.some((p) => !p.fusion);
           } catch (error) {
-            value.uploadFailed = true;
+            // Reanudar entero no pudo ni empezar: lo que había sigue en el diario. Una
+            // fusión no es un fallo; cualquier otra cosa, sí.
+            if (!fusionEnCurso(error)) value.uploadFailed = true;
             throw error;
           } finally {
             if (!signal.aborted && !vault.isClosed && entries.get(vault)?.value === value)
@@ -152,9 +184,15 @@ export function createPrivateDriveGate(options: {
           // publicar (409 → `copy`). Por eso la marca es un aviso y no una puerta:
           // si no se puede leer, se sigue. Antes un fallo al releerla dejaba Drive en
           // «no se pudieron abrir los datos cifrados» (`prepare/vault.unavailable`)
-          // con la bóveda ya abierta, y ni reintentar ni vaciar lo cambiaban.
+          // con la bóveda ya abierta, y ni reintentar ni vaciar lo cambiaban. Tampoco
+          // la valla de una fusión (`merging`): si sigue cuando toca escribir, lo dice
+          // ese paso (congelar la fuente, publicar), que es el que no puede seguir.
           const marker = await vault.copyMarker(signal).catch((error: unknown) => {
-            if (error instanceof PqVaultError && error.reason === 'unavailable') return null;
+            if (
+              error instanceof PqVaultError &&
+              (error.reason === 'unavailable' || error.reason === 'merging')
+            )
+              return null;
             throw error;
           });
           if (marker?.active) throw new PqVaultError('copy');
@@ -248,11 +286,18 @@ export async function collectPrivateDriveFile(options: {
 /**
  * Por qué una app consumidora no pudo usar el Drive de la bóveda: `signin`, volver a
  * entrar para desbloquearlo; `pending`, Drive aún no ha terminado de pasar a la
- * bóveda (o no la tiene); `failed`, cualquier otra cosa.
+ * bóveda (o no la tiene); `merging`, una fusión tiene cerrada la organización y no
+ * deja escribir (no se guardó nada y basta con esperar: se dice sin tono de error,
+ * con `vault.releaseMerging`, como la puerta); `failed`, cualquier otra cosa.
  */
-export type ConsumerPrivateDriveFailure = 'signin' | 'pending' | 'failed';
+export type ConsumerPrivateDriveFailure = 'signin' | 'pending' | 'merging' | 'failed';
 
 export function consumerPrivateDriveFailure(error: unknown): ConsumerPrivateDriveFailure {
+  // Con la app ya abierta, subir o guardar choca con la valla de la fusión (el 503
+  // `private_storage_admission_closed` de cualquier escritura en la bóveda), y también
+  // abrir, si la bóveda escribe su clave de firma. Antes caía en `failed` y cada app
+  // lo enseñaba como su fallo propio, en rojo. Lo reconoce la misma pieza que la puerta.
+  if (fusionEnCurso(error)) return 'merging';
   if (error instanceof PqVaultError) {
     if (error.reason === 'signin') return 'signin';
     if (error.reason === 'missing') return 'pending';

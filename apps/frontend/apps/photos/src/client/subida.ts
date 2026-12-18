@@ -79,8 +79,20 @@ export interface ResultadoSubida {
   fallos: string[];
   /** Nombres de las que quedaron cifradas en el Drive de la bóveda (no van al índice). */
   cifradas: string[];
-  /** Por qué no se pudo abrir el Drive de la bóveda, si hizo falta y no se pudo. */
+  /**
+   * Por qué no se pudo abrir o escribir el Drive de la bóveda, si hizo falta y no se
+   * pudo. Con `fusion` la subida se para en la primera que no entra: las demás
+   * tampoco entrarían hasta que acabe, y no se reintenta sola.
+   */
   motivoCifrado?: MotivoDriveCifrado;
+  /**
+   * Las que esperan a que acabe la fusión, sin contar como fallos; la galería las
+   * nombra (`avisoDeEspera`) para que se vuelvan a subir esas y no todas. La que se
+   * estaba subiendo queda además en el diario de la bóveda y se publica sola al volver
+   * a abrirla: subirla otra vez antes completa la misma entrada (misma carpeta y
+   * nombre), pero después ya tiene el nombre cogido y sale como «x (2).jpg».
+   */
+  enEspera?: string[];
 }
 
 export async function subirFotos(
@@ -97,7 +109,7 @@ export async function subirFotos(
   let modo: 'servidor' | 'cifrado' = 'servidor';
   let destino: Promise<DestinoCifrado> | undefined;
   let hechas = 0;
-  for (const f of ficheros) {
+  for (const [i, f] of ficheros.entries()) {
     try {
       if (modo === 'servidor') {
         try {
@@ -117,10 +129,19 @@ export async function subirFotos(
           resultado.motivoCifrado = motivoDriveCifrado(e);
           throw e;
         }
-        await abierto.subir(f);
+        try {
+          await abierto.subir(f);
+        } catch (e) {
+          if (motivoDriveCifrado(e) === 'fusion') resultado.motivoCifrado = 'fusion';
+          throw e;
+        }
         resultado.cifradas.push(f.name);
       }
     } catch {
+      if (resultado.motivoCifrado === 'fusion') {
+        resultado.enEspera = ficheros.slice(i).map((x) => x.name);
+        break;
+      }
       resultado.fallos.push(f.name);
     }
     onProgreso(++hechas, ficheros.length);

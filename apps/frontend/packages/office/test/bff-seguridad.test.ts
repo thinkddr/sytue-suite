@@ -22,6 +22,8 @@
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { APIContext } from 'astro';
+import { cuerpoDeError } from '@sytue/api-clients';
+import { SIN_SESION } from '@sytue/auth';
 
 interface Sesion {
   tokens: { accessToken: string };
@@ -399,23 +401,33 @@ const VIAS: Via[] = [
 
 const hostiles = ['..', '../x', 'x/y', '%2e%2e', 'not-a-uuid', `${ID}/..`, `${ID}?x=1`, ''];
 
+/**
+ * El 401 sin sesión lleva su código en el sobre de httpx (`respuestaSinSesion`, D25): es
+ * lo que lee la web para mandar a volver a entrar y no enseñar un fallo genérico.
+ */
+async function esElSobreSinSesion(res: Response): Promise<void> {
+  expect(res.status).toBe(401);
+  expect(cuerpoDeError(await res.text()).code).toBe(SIN_SESION);
+}
+
 describe('sin sesión no sale nada hacia el servicio', () => {
   for (const v of VIAS) {
     test(v.nombre, async () => {
       sesion = null;
-      const res = await v.handler(ctxDe(v.metodo, v.ruta, v.cuerpo));
-      expect(res.status).toBe(401);
+      await esElSobreSinSesion(await v.handler(ctxDe(v.metodo, v.ruta, v.cuerpo)));
       expect(llamadas).toHaveLength(0);
     });
   }
+  // VISTO EN ROJO (2026-12-14): con las rutas como estaban (`{ error: 'unauthenticated' }`
+  // en la raíz), `cuerpoDeError` no da código: «Expected "unauthenticated", Received undefined».
   test('GET /api/collab, POST /api/export y POST /api/create', async () => {
     sesion = null;
-    expect((await collab.GET!(ctxDe('GET', `/api/collab?id=${ID}`))).status).toBe(401);
-    expect(
-      (await exportar.POST!(ctxDe('POST', `/api/export?id=${ID}`, '{"format":"pdf"}'))).status,
-    ).toBe(401);
-    expect((await create.POST!(ctxDe('POST', '/api/create', '{"kind":"document"}'))).status).toBe(
-      401,
+    await esElSobreSinSesion(await collab.GET!(ctxDe('GET', `/api/collab?id=${ID}`)));
+    await esElSobreSinSesion(
+      await exportar.POST!(ctxDe('POST', `/api/export?id=${ID}`, '{"format":"pdf"}')),
+    );
+    await esElSobreSinSesion(
+      await create.POST!(ctxDe('POST', '/api/create', '{"kind":"document"}')),
     );
     expect(llamadas).toHaveLength(0);
   });

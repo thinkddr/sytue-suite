@@ -12,9 +12,45 @@ import { Icon } from './Icon.js';
 // `text-ellipsis`: un `placeholder` (o un valor sin foco) que no cabe acaba en «…» y no
 // cortado a tijera, que parecía el ejemplo entero (el asistente de Calendar en 390).
 const controlBase =
-  'w-full rounded-md border bg-surface text-text text-ellipsis placeholder:text-text-subtle ' +
+  'rounded-md border bg-surface text-text text-ellipsis placeholder:text-text-subtle ' +
   'transition-colors duration-150 focus-visible:outline-none ' +
   'disabled:opacity-50 disabled:pointer-events-none';
+
+/**
+ * El ANCHO que trae quien llama manda sobre el `w-full` de la casa.
+ *
+ * Un campo ocupa todo el ancho de su caja, que es lo que quiere un formulario. En una
+ * barra de filtros no: ahí se le pasa `class="w-52"`, y NO ganaba —quién gana entre dos
+ * utilidades lo decide el orden de la HOJA, no el de la cadena, y `w-full` va detrás de
+ * `w-52`—. Un campo de 13rem se quedaba una fila entera de la barra (1256 px a 1280) y
+ * cada pantalla lo arreglaba con un envoltorio: había 54 campos con un `w-N` que no hacía
+ * nada. `repartir` separa de las clases las que hablan de la CAJA —ancho, reparto en la
+ * fila o la rejilla, margen— de las que hablan del control:
+ *
+ *  - sin envoltorio (un `<input>` o un `<textarea>` a secas) el campo las lleva todas,
+ *    como siempre, y solo pierde el `w-full` si trae un ancho propio;
+ *  - con envoltorio (el `<select>` con su chevron, el `<input>` con su icono) las de caja
+ *    van AL ENVOLTORIO, que es quien ocupa sitio en la fila, y el control lo llena. Iban
+ *    al control de dentro: un `flex-1` no repartía nada —el hijo del flex es el
+ *    envoltorio— y, de haber ganado el ancho, el chevron se habría quedado en el canto
+ *    del envoltorio, lejos de su campo.
+ *
+ * Solo le quita el sitio a `w-full` un ancho SIN variante: `sm:w-64` ya ganaba desde su
+ * punto de corte (las variantes van después en la hoja) y por debajo el campo sigue
+ * entero. Fyne no tiene este defecto: allí el ancho lo pone la maqueta, no el control.
+ */
+const DE_CAJA =
+  /^(?:[^\s:]+:)*-?(?:(?:w|min-w|max-w|basis|grow|shrink|self|justify-self|order|col-span|col-start|col-end|row-span|m[xytrblse]?)-\S+|flex-(?:1|auto|initial|none|\[\S+\])|grow|shrink)$/;
+
+function repartir<C>(cls: C): { caja: string; control: C | string; ancho: boolean } {
+  if (typeof cls !== 'string') return { caja: '', control: cls, ancho: false };
+  const propias = cls.split(/\s+/).filter(Boolean);
+  return {
+    caja: propias.filter((c) => DE_CAJA.test(c)).join(' '),
+    control: propias.filter((c) => !DE_CAJA.test(c)).join(' '),
+    ancho: propias.some((c) => c.startsWith('w-')),
+  };
+}
 
 /**
  * El foco de un campo es el aro CANÓNICO, ni uno propio ni más grueso.
@@ -83,8 +119,11 @@ export function FieldGroup({
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} class="text-danger-text flex items-center gap-1 text-xs" role="alert">
-          <Icon name="danger" size={14} />
+        // El icono va con la PRIMERA línea del error (`items-start` y medio renglón menos
+        // medio icono), no centrado en el bloque: un error de tres líneas en un teléfono
+        // lo dejaba flotando frente a la segunda. Con una línea queda donde estaba.
+        <p id={errorId} class="text-danger-text flex items-start gap-1 text-xs" role="alert">
+          <Icon name="danger" size={14} class="mt-[calc((1lh-14px)/2)]" />
           {error}
         </p>
       ) : null}
@@ -176,14 +215,16 @@ export function Input({
   if (rest.type === 'email') {
     rest = { ...rest, onInput: sinDobleRelleno(rest.onInput) };
   }
+  const propias = repartir(cls);
   if (leadingIcon) {
     return (
       // `min-w-0`: este div es el que participa en el flex del padre, y sin
       // poder encoger su mínimo es el ancho intrínseco del input (size=20 chars
       // + relleno), que en alemán no cabe en un panel de 320px y empuja el
       // formulario — y con él la lista— fuera de la pantalla. El input de dentro
-      // lleva `w-full` (controlBase) y sigue al div cuando este encoge.
-      <div class="relative min-w-0">
+      // lleva `w-full` y sigue al div cuando este encoge; el ancho y el reparto que
+      // pida quien llama son de este div (ver `repartir`).
+      <div class={cx('relative min-w-0', propias.caja)}>
         <span
           class={cx(
             'text-primary-text pointer-events-none absolute top-1/2 -translate-y-1/2',
@@ -193,7 +234,13 @@ export function Input({
           {leadingIcon}
         </span>
         <input
-          class={cx(controlBase, controlState(invalid), INPUT_SIZE[size].withIcon, cls)}
+          class={cx(
+            'w-full',
+            controlBase,
+            controlState(invalid),
+            INPUT_SIZE[size].withIcon,
+            propias.control,
+          )}
           aria-invalid={invalid ? 'true' : undefined}
           {...rest}
         />
@@ -202,7 +249,13 @@ export function Input({
   }
   return (
     <input
-      class={cx(controlBase, controlState(invalid), INPUT_SIZE[size].plain, cls)}
+      class={cx(
+        !propias.ancho && 'w-full',
+        controlBase,
+        controlState(invalid),
+        INPUT_SIZE[size].plain,
+        cls,
+      )}
       aria-invalid={invalid ? 'true' : undefined}
       {...rest}
     />
@@ -219,7 +272,13 @@ export function Textarea({ invalid, class: cls, rows = 4, ...rest }: TextareaPro
   return (
     <textarea
       rows={rows}
-      class={cx(controlBase, controlState(invalid), 'resize-y px-3 py-2 text-base', cls)}
+      class={cx(
+        !repartir(cls).ancho && 'w-full',
+        controlBase,
+        controlState(invalid),
+        'resize-y px-3 py-2 text-base',
+        cls,
+      )}
       aria-invalid={invalid ? 'true' : undefined}
       {...rest}
     />
@@ -255,10 +314,20 @@ export function Select({
   children,
   ...rest
 }: SelectProps): JSX.Element {
+  // El envoltorio es quien mide: lleva el ancho y el reparto que pida quien llama, y el
+  // `<select>` lo llena. Así el chevron, que cuelga del envoltorio, va siempre en el
+  // canto del campo (ver `repartir`).
+  const propias = repartir(cls);
   return (
-    <div class="relative">
+    <div class={cx('relative', propias.caja)}>
       <select
-        class={cx(controlBase, controlState(invalid), SELECT_SIZE[size].box, cls)}
+        class={cx(
+          'w-full',
+          controlBase,
+          controlState(invalid),
+          SELECT_SIZE[size].box,
+          propias.control,
+        )}
         aria-invalid={invalid ? 'true' : undefined}
         {...rest}
       >
@@ -297,6 +366,42 @@ export interface ChoiceProps extends Omit<JSX.InputHTMLAttributes<HTMLInputEleme
 
 const CHOICE_INPUT = 'border-border-strong accent-primary h-4 w-4';
 
+/**
+ * El control de una casilla, un radio o un conmutador va con la PRIMERA línea de su
+ * etiqueta, no centrado en el bloque entero.
+ *
+ * Con `items-center`, una etiqueta de tres líneas —«Acepto las condiciones de uso y la
+ * política de privacidad de la organización», en cualquier teléfono— dejaba la casilla
+ * flotando a media altura, frente a la segunda línea: no se sabía a qué renglón
+ * acompañaba, y en una lista de varias casillas largas dejaban de leerse como lista. Era
+ * un defecto conocido: un llamante ya pasaba `items-start` a mano, que pegaba el control
+ * arriba del todo sin centrarlo con el renglón.
+ *
+ * Es una rejilla y no un flex por el suelo del dedo: con `min-h` de 44 y UNA línea, el
+ * conjunto tiene que seguir centrado en ese alto (`content-center`, que en un flex de
+ * una fila no actúa), y dentro de él el control se alinea arriba (`items-start`).
+ *
+ * El margen centra el control con su renglón, y está escrito en `lh` para que valga con
+ * cualquier cuerpo que le ponga quien lo usa (`class="text-xs"`): medio renglón menos
+ * medio control. Cuando el control es MÁS alto que el renglón —el carril de 20 con
+ * `text-xs`— el margen pasa al texto, así que con una línea todo queda exactamente donde
+ * lo dejaba `items-center`. En Fyne, `filaDeControl` (apps/fyne/ui/eleccion.go).
+ */
+const CON_ETIQUETA =
+  'inline-grid max-w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] content-center items-start text-base';
+const PRIMERA_LINEA = {
+  /** La casilla y el radio miden `h-4` (1rem). */
+  casilla: {
+    control: 'mt-[max(0px,calc((1lh-1rem)/2))]',
+    texto: 'mt-[max(0px,calc((1rem-1lh)/2))]',
+  },
+  /** El carril del conmutador mide `h-5` (1.25rem). */
+  carril: {
+    control: 'mt-[max(0px,calc((1lh-1.25rem)/2))]',
+    texto: 'mt-[max(0px,calc((1.25rem-1lh)/2))]',
+  },
+} as const;
+
 function Choice(type: 'checkbox' | 'radio') {
   return function ChoiceControl({
     label,
@@ -311,11 +416,12 @@ function Choice(type: 'checkbox' | 'radio') {
        `border-radius` de una casilla o un radio nativos, así que su `box-shadow`
        es un cuadrado. El `<span>` lleva la esquina que Chromium pinta —2px la
        casilla, un círculo el radio— y el aro la sigue. */
-    const control = (input: ChoiceProps['class']) => (
+    const control = (input: ChoiceProps['class'], primeraLinea?: string) => (
       <span
         class={cx(
           'sytue-focus-ring-choice shrink-0',
           type === 'checkbox' ? 'rounded-[2px]' : 'rounded-full',
+          primeraLinea,
           ringClass,
         )}
       >
@@ -327,7 +433,8 @@ function Choice(type: 'checkbox' | 'radio') {
       <label
         for={fieldId}
         class={cx(
-          'inline-flex max-w-full cursor-pointer items-center gap-2 text-base',
+          CON_ETIQUETA,
+          'gap-x-2',
           // Con el dedo, la ETIQUETA es el blanco: 44 de alto, como un botón. La casilla
           // de 16 sola dejaba 22 (medido en el barrido de diálogos, 2026-10-16).
           'pointer-coarse:min-h-[max(44px,2.75rem)]',
@@ -336,8 +443,10 @@ function Choice(type: 'checkbox' | 'radio') {
           cls,
         )}
       >
-        {control(CHOICE_INPUT)}
-        <span class="text-text min-w-0 break-words">{label}</span>
+        {control(CHOICE_INPUT, PRIMERA_LINEA.casilla.control)}
+        <span class={cx('text-text min-w-0 break-words', PRIMERA_LINEA.casilla.texto)}>
+          {label}
+        </span>
       </label>
     );
   };
@@ -363,14 +472,15 @@ export function Switch({ label, checked, class: cls, id, ...rest }: SwitchProps)
     <label
       for={fieldId}
       class={cx(
-        'inline-flex max-w-full cursor-pointer items-center gap-2.5 text-base',
+        CON_ETIQUETA,
+        'gap-x-2.5',
         // Con el dedo, 44 de alto, como un botón (el carril solo daba 22).
         'pointer-coarse:min-h-[max(44px,2.75rem)]',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50',
         cls,
       )}
     >
-      <span class="relative inline-flex shrink-0">
+      <span class={cx('relative inline-flex shrink-0', PRIMERA_LINEA.carril.control)}>
         <input
           id={fieldId}
           type="checkbox"
@@ -414,7 +524,7 @@ export function Switch({ label, checked, class: cls, id, ...rest }: SwitchProps)
           aria-hidden="true"
         />
       </span>
-      <span class="text-text min-w-0 break-words">{label}</span>
+      <span class={cx('text-text min-w-0 break-words', PRIMERA_LINEA.carril.texto)}>{label}</span>
     </label>
   );
 }

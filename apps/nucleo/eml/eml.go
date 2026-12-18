@@ -64,6 +64,9 @@ type Adjunto struct {
 	// `<img src="cid:…">`. Al componer, la que el HTML cita va DENTRO del cuerpo
 	// (`multipart/related`) y no como fichero; la que no cita, como un adjunto más.
 	CID string
+	// Inline indica que la parte llegó con `Content-Disposition: inline` (p. ej. una
+	// foto de iPhone Mail sin `Content-ID`, que se pinta debajo del texto).
+	Inline bool
 }
 
 // Mensaje es lo que se enseña de un correo: su texto, su HTML si lo trae, y sus adjuntos.
@@ -117,19 +120,7 @@ func LeerConAdjuntos(ctx context.Context, r io.Reader, limite int64, consumir Co
 		}
 		return m, err
 	}
-	m.Para, m.Cc, m.Cco = direccionesDe(crudo.Header, "To"), direccionesDe(crudo.Header, "Cc"), direccionesDe(crudo.Header, "Bcc")
-	m.Asunto = crudo.Header.Get("Subject")
-	if dec, err := palabras.DecodeHeader(m.Asunto); err == nil {
-		m.Asunto = dec
-	}
-	m.EnRespuestaA = strings.TrimSpace(crudo.Header.Get("In-Reply-To"))
-	m.Referencias = strings.Fields(crudo.Header.Get("References"))
-	if from, err := (&mail.AddressParser{WordDecoder: &palabras}).ParseList(crudo.Header.Get("From")); err == nil && len(from) == 1 {
-		m.De, m.DeNombre = from[0].Address, from[0].Name
-	}
-	m.ResponderA = direccionesDe(crudo.Header, "Reply-To")
-	m.ID = strings.Trim(strings.TrimSpace(crudo.Header.Get("Message-ID")), "<>")
-	m.Fecha, _ = crudo.Header.Date()
+	leerCabeceras(&m, crudo.Header)
 	l := &lector{m: &m, ctx: ctx, limite: limite, consumir: consumir}
 	err = l.parte(textproto.MIMEHeader(crudo.Header), crudo.Body, 0)
 	if err == nil {
@@ -149,6 +140,53 @@ func LeerConAdjuntos(ctx context.Context, r io.Reader, limite int64, consumir Co
 	}
 	m.HTML, m.Texto = l.html.String(), l.texto.String()
 	return m, err
+}
+
+// leerCabeceras rellena de la cabecera lo que Mensaje lleva de ella.
+func leerCabeceras(m *Mensaje, cabecera mail.Header) {
+	m.Para, m.Cc, m.Cco = direccionesDe(cabecera, "To"), direccionesDe(cabecera, "Cc"), direccionesDe(cabecera, "Bcc")
+	m.Asunto = cabecera.Get("Subject")
+	if dec, err := palabras.DecodeHeader(m.Asunto); err == nil {
+		m.Asunto = dec
+	}
+	m.EnRespuestaA = strings.TrimSpace(cabecera.Get("In-Reply-To"))
+	m.Referencias = strings.Fields(cabecera.Get("References"))
+	if from, err := (&mail.AddressParser{WordDecoder: &palabras}).ParseList(cabecera.Get("From")); err == nil && len(from) == 1 {
+		m.De, m.DeNombre = from[0].Address, from[0].Name
+	}
+	m.ResponderA = direccionesDe(cabecera, "Reply-To")
+	m.ID = strings.Trim(strings.TrimSpace(cabecera.Get("Message-ID")), "<>")
+	m.Fecha, _ = cabecera.Date()
+}
+
+// maxCabecera acota lo que LeerCabecera lee antes de dar la cabecera por rota.
+const maxCabecera = 256 << 10
+
+// LeerCabecera lee SOLO la cabecera de un mensaje: Asunto, direcciones, Message-ID y
+// fecha, sin cuerpo ni adjuntos. Es para listar (el asunto de un envío retenido en
+// «Programados»): LeerConAdjuntos recorría el mensaje entero, adjuntos incluidos,
+// para sacar una línea. No lee más de maxCabecera (y lo que su búfer adelante); una
+// cabecera más larga, o mal formada, es un error.
+func LeerCabecera(ctx context.Context, r io.Reader) (Mensaje, error) {
+	var m Mensaje
+	if ctx == nil || r == nil {
+		return m, ErrLimiteInvalido
+	}
+	bounded := &io.LimitedReader{R: lectorContexto{ctx: ctx, r: r}, N: maxCabecera + 1}
+	crudo, err := mail.ReadMessage(bounded)
+	if current := ctx.Err(); current != nil {
+		return m, current
+	}
+	// Llegar al tope es que la cabecera no cabe, aunque textproto la diera por
+	// terminada al quedarse sin bytes.
+	if bounded.N == 0 {
+		return m, ErrLimiteMensaje
+	}
+	if err != nil {
+		return m, err
+	}
+	leerCabeceras(&m, crudo.Header)
+	return m, nil
 }
 
 // lector es el recorrido de las partes. El cuerpo se acumula en un Builder y con
@@ -208,12 +246,22 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 	disposicion, dparams, _ := mime.ParseMediaType(cabecera.Get("Content-Disposition"))
 	nombre := nombreDe(dparams["filename"], params["name"])
 	esTexto := tipo == "text/plain" || tipo == "text/html"
+	faltaCuerpo := (tipo == "text/html" && l.html.Len() == 0) || (tipo == "text/plain" && l.texto.Len() == 0)
+	// Muchos clientes/pasarelas (Exchange, correos generados) ponen `name="body.html"` o
+	// `filename="..."` en la propia parte HTML/texto del cuerpo sin marcarla `attachment`.
+	// Si aún no tenemos cuerpo de ese tipo y la disposición no es `attachment`, es el cuerpo.
+	esTextoCuerpo := esTexto && disposicion != "attachment" && (nombre == "" || faltaCuerpo)
 	decoded := decodificar(cabecera.Get("Content-Transfer-Encoding"), cuerpo)
 	if l.ctx != nil {
 		decoded = lectorContexto{ctx: l.ctx, r: decoded}
 	}
-	if l.consumir != nil && (disposicion == "attachment" || nombre != "" || !esTexto) {
-		meta := Adjunto{Nombre: nombre, Tipo: tipo, CID: strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>")}
+	if l.consumir != nil && !esTextoCuerpo {
+		meta := Adjunto{
+			Nombre: nombre,
+			Tipo:   tipo,
+			CID:    strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>"),
+			Inline: disposicion == "inline",
+		}
 		if len(m.Adjuntos) < maxAdjuntos {
 			if err := l.consumir(l.ctx, meta, decoded); err != nil {
 				return err
@@ -223,7 +271,6 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 		_, err := io.Copy(io.Discard, decoded)
 		return err
 	}
-	esTextoCuerpo := esTexto && disposicion != "attachment" && nombre == ""
 	datos, err := l.leerDatosParte(decoded, esTextoCuerpo)
 	if err != nil && len(datos) == 0 {
 		return err
@@ -233,7 +280,13 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 	if !esTextoCuerpo {
 		if len(m.Adjuntos) < maxAdjuntos {
 			cid := strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>")
-			m.Adjuntos = append(m.Adjuntos, Adjunto{Nombre: nombre, Tipo: tipo, Datos: datos, CID: cid})
+			m.Adjuntos = append(m.Adjuntos, Adjunto{
+				Nombre: nombre,
+				Tipo:   tipo,
+				Datos:  datos,
+				CID:    cid,
+				Inline: disposicion == "inline",
+			})
 		}
 		return readErr
 	}

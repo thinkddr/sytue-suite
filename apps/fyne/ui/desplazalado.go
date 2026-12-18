@@ -34,6 +34,11 @@ type DesplazaLado struct {
 	// Medir es el alto del contenido a un ancho, para el que envuelve en filas cuando
 	// cabe (la barra de formato de Notepads en el escritorio). Nil: su mínimo.
 	Medir func(ancho float32) float32
+	// Raton, si se da, se lleva el arrastre en el escritorio: el del ratón, que en un
+	// texto selecciona (un bloque de código del editor de Notepads, como en un `<pre>`
+	// de la web) en vez de correr el contenido. Le llega en SU sistema. En el móvil el
+	// dedo sigue desplazando. Nil: el ratón desplaza, como el dedo.
+	Raton fyne.Draggable
 
 	x float32
 }
@@ -104,8 +109,15 @@ func (d *DesplazaLado) Scrolled(e *fyne.ScrollEvent) {
 
 // Dragged es el gesto táctil: en iOS y Android el driver entrega el dedo como arrastre
 // sobre el `fyne.Draggable` alcanzado, no como `ScrollEvent`. De lado corre el contenido;
-// en vertical se lo cede a `Afuera`, igual que la rueda.
+// en vertical se lo cede a `Afuera`, igual que la rueda. En el escritorio, si hay Raton,
+// es suyo.
 func (d *DesplazaLado) Dragged(e *fyne.DragEvent) {
+	if r := d.raton(); r != nil {
+		ev := *e
+		ev.Position = e.Position.Add(d.haciaRaton(r))
+		r.Dragged(&ev)
+		return
+	}
 	dx, dy := e.Dragged.DX, e.Dragged.DY
 	if max(dy, -dy) > max(dx, -dx) && d.Afuera != nil {
 		if f := d.Afuera(); f != nil {
@@ -116,8 +128,30 @@ func (d *DesplazaLado) Dragged(e *fyne.DragEvent) {
 	d.mover(dx)
 }
 
-// DragEnd no hace nada: el contenido queda donde se soltó.
-func (d *DesplazaLado) DragEnd() {}
+// DragEnd no hace nada: el contenido queda donde se soltó. El del ratón, a Raton.
+func (d *DesplazaLado) DragEnd() {
+	if r := d.raton(); r != nil {
+		r.DragEnd()
+	}
+}
+
+// raton es quien se lleva el arrastre aquí: Raton en el escritorio, nadie en el móvil.
+func (d *DesplazaLado) raton() fyne.Draggable {
+	if d.Raton == nil || EsTactil() {
+		return nil
+	}
+	return d.Raton
+}
+
+// haciaRaton es lo que se suma a una posición de aquí para llevarla al sistema de r.
+func (d *DesplazaLado) haciaRaton(r fyne.Draggable) fyne.Position {
+	o, ok := r.(fyne.CanvasObject)
+	if !ok {
+		return fyne.Position{}
+	}
+	dr := fyne.CurrentApp().Driver()
+	return dr.AbsolutePositionForObject(d).Subtract(dr.AbsolutePositionForObject(o))
+}
 
 // MinSize es el alto del contenido: el ancho lo pone la caja.
 // AltoPara es lo que ocupa a ese ancho: lo que diga Medir, o el mínimo del contenido.

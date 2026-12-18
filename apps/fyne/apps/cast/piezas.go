@@ -174,11 +174,31 @@ func (r *recuadroLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // ---- Los estados ----
 
-// Vacio es el `EmptyState` de la web con un glifo en el sitio de la ilustración (la
-// suite no tiene ilustración de vídeo, y dibujar una nueva no es cosa de esta app).
+// Vacio es el `EmptyState` de la web con un glifo en el sitio de la ilustración: el
+// `icon` de los estados que en la web no llevan `spot` (sin conexión, sin permiso).
 func Vacio(v Vista, glifo iconos.Icono, titulo, descripcion string, accion fyne.CanvasObject) *ui.Vacio {
 	e := ui.NuevoVacio(titulo, descripcion)
 	e.Glifo = iconos.Trazo(glifo, 40, "text-subtle", v.Variante)
+	e.Accion = accion
+	return e
+}
+
+// VacioIlustrado es el `EmptyState` con el `spot` de la casa, a su lado de siempre: el
+// de «Todavía no hay vídeos» (`spotUpload`) y el de una búsqueda sin resultados
+// (`emptySearch`). Llevaban el glifo de la cámara, el mismo en todos los estados, y la
+// web pinta en cada uno su ilustración.
+func VacioIlustrado(v Vista, spot iconos.Ilustracion, titulo, descripcion string, accion fyne.CanvasObject) *ui.Vacio {
+	e := ui.NuevoVacio(titulo, descripcion)
+	e.Ilustracion = iconos.Pintar(spot, v.Variante).A(ui.LadoSpotVacio).Objeto()
+	e.Accion = accion
+	return e
+}
+
+// vacioDeFallo es el `<EmptyState tone="error" spot="errorRetry">` de `Fallo` en
+// Estados.tsx: un fallo no es una lista vacía, y no se pinta con la cámara.
+func vacioDeFallo(v Vista, titulo, descripcion string, accion fyne.CanvasObject) *ui.Vacio {
+	e := ui.NuevoVacioError(titulo, descripcion)
+	e.Ilustracion = iconos.Pintar(iconos.ErrorReintentar, v.Variante).A(ui.LadoSpotVacio).Objeto()
 	e.Accion = accion
 	return e
 }
@@ -207,11 +227,13 @@ func CuerpoDeEstado(v Vista, vacio *ui.Vacio) fyne.CanvasObject {
 		if detalle == "" {
 			detalle = v.Traduce("errors.description")
 		}
-		return Vacio(v, iconos.Video, v.Traduce("errors.title"), detalle, reintentar())
+		return vacioDeFallo(v, v.Traduce("errors.title"), detalle, reintentar())
 	case SinConexion:
-		return Vacio(v, iconos.Video, v.Traduce("errors.offline.title"), v.Traduce("errors.offline.description"), reintentar())
+		// `icon="cloud"` e `icon="lock"` de `Fallo`: cada estado con su glifo, no los
+		// tres con la cámara.
+		return Vacio(v, iconos.Nube, v.Traduce("errors.offline.title"), v.Traduce("errors.offline.description"), reintentar())
 	case SinPermiso:
-		return Vacio(v, iconos.Video, v.Traduce("errors.forbidden.title"), v.Traduce("errors.forbidden.description"), nil)
+		return Vacio(v, iconos.Candado, v.Traduce("errors.forbidden.title"), v.Traduce("errors.forbidden.description"), nil)
 	case SinSesion:
 		entrar := ui.NuevoBoton(v.Traduce("account.signIn"), v.AlEntrar).Con(ui.Primario, ui.TallaSM)
 		return Vacio(v, iconos.Video, v.Traduce("account.signedOutTitle"), v.Traduce("account.signedOutDescription"), entrar)

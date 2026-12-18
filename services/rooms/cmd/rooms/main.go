@@ -306,8 +306,9 @@ func run() error {
 	// este servicio. Si no hay destino configurado no se cablea nada y la ruta
 	// responde «esta instalación no guarda grabaciones» en vez de romperse.
 	// Purga de tenant (ADR 0054): lo único que Rooms guarda en un almacén son las
-	// grabaciones; sin destino de grabación no hay objetos y las órdenes se
-	// cumplen sin más.
+	// grabaciones; sin destino de grabación no hay objetos. Lo que sí hay siempre
+	// son las salas de Matrix del tenant, que el gancho de la base anota y se
+	// borran en Synapse (svc.AlmacenDePurga).
 	var almacenPurga purgatenant.Almacen = purgatenant.SinAlmacen{}
 	if mediaCfg.PuedeGrabar() {
 		host, ssl := servidorS3(mediaCfg.RecordingEndpoint)
@@ -333,7 +334,7 @@ func run() error {
 			mediaSvc.SetObjectStore(objetos)
 		}
 	}
-	go purgatenant.Trabajador{DB: pool, Almacen: almacenPurga, Log: logger}.Ejecutar(ctx, purgatenant.Cada)
+	go purgatenant.Trabajador{DB: pool, Almacen: svc.AlmacenDePurga(almacenPurga), Log: logger}.Ejecutar(ctx, purgatenant.Cada)
 
 	enAnfitrion := chathttp.EnAnfitrion(svc)
 	mediaDeps := mediahttp.Deps{

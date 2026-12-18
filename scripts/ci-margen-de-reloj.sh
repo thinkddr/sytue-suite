@@ -71,14 +71,19 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 #    lo tiene, por su clave, que es lo que enseña la forja en ese caso. La
 #    pareja con el fichero evita confundir dos jobs que se llamen igual en
 #    flujos distintos —`lint` hay varios— y darle a uno el reloj del otro.
+#
+#    La cuarta columna es el flujo al que llama un job con `uses:` (los de `ci`,
+#    que llaman a ci-go, ci-frontend y ci-integration): GitHub enseña sus jobs
+#    como «frontend / quality», y el reloj está en el flujo llamado.
 for wf in "$RAIZ"/.github/workflows/*.yml; do
   [ -f "$wf" ] || continue
   awk -v flujo="$(basename "$wf")" '
-    function volcar() { if (clave != "") print flujo "\t" (nombre != "" ? nombre : clave) "\t" (reloj != "" ? reloj : "-") }
+    function volcar() { if (clave != "") print flujo "\t" (nombre != "" ? nombre : clave) "\t" (reloj != "" ? reloj : "-") "\t" usa }
     /^jobs:[[:space:]]*$/ { enjobs = 1; next }
     !enjobs { next }
     /^[^[:space:]#]/ { volcar(); clave = ""; enjobs = 0; next }
-    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { volcar(); clave = $1; sub(/:$/, "", clave); nombre = ""; reloj = ""; next }
+    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { volcar(); clave = $1; sub(/:$/, "", clave); nombre = ""; reloj = ""; usa = ""; next }
+    /^    uses:[[:space:]]*\.\/\.github\/workflows\// { usa = $2; sub(/^.*\//, "", usa); next }
     /^    name:[[:space:]]/ { nombre = $0; sub(/^    name:[[:space:]]*/, "", nombre); gsub(/^["'"'"']|["'"'"']$/, "", nombre); next }
     /^    timeout-minutes:[[:space:]]/ { reloj = $0; sub(/^    timeout-minutes:[[:space:]]*/, "", reloj); next }
     END { volcar() }
@@ -142,27 +147,40 @@ awk -F'\t' -v margen="$MARGEN" -v decl="$tmp/declarado" '
     gsub(/\001/, ".*", p)
     return "^" p "$"
   }
+  function buscar(f, n,   i) {
+    if ((f "\t" n) in reloj) return reloj[f "\t" n]
+    for (i = 1; i <= npat[f]; i++) if (n ~ pat[f, i]) return patreloj[f, i]
+    return ""
+  }
   BEGIN {
     FS = "\t"
     while ((getline linea < decl) > 0) {
       split(linea, c, "\t")
       reloj[c[1] "\t" c[2]] = c[3]
+      if (c[4] != "") llama[c[1] "\t" c[2]] = c[4]
       if (c[2] ~ /\$\{\{/) { i = ++npat[c[1]]; pat[c[1], i] = patron(c[2]); patreloj[c[1], i] = c[3] }
     }
   }
   {
-    clave = $1 "\t" $2; seg = $3; run = $4
+    seg = $3; run = $4; en = $1
     corto = substr($2, 1, 50)
-    r = (clave in reloj) ? reloj[clave] : ""
-    if (r == "") for (i = 1; i <= npat[$1]; i++) if ($2 ~ pat[$1, i]) { r = patreloj[$1, i]; break }
+    r = buscar($1, $2)
+    # «frontend / quality» corrió dentro de `ci`, pero su reloj está en
+    # ci-frontend.yml. Sin esto, `ci` —la entrada de `make ci`, la que más corre—
+    # salía entera como «ese job ya no está» y no se vigilaba: el 2026-12-05
+    # «frontend / quality» llevaba 34 de sus 35 min y se cortó sin que esto avisara.
+    if (r == "" && (k = index($2, " / ")) > 0 && (($1 "\t" substr($2, 1, k - 1)) in llama)) {
+      en = llama[$1 "\t" substr($2, 1, k - 1)]
+      r = buscar(en, substr($2, k + 3))
+    }
     # Un job renombrado o retirado se anota pero NO pone esto en rojo: su
     # nombre viejo sigue en el historial y saldría durante horas sin que haya
     # nada que arreglar. Se va solo en cuanto la ventana avanza.
     if (r == "") { printf "%-52s %6dm%02d %8s %7s  ← ese job ya no está en %s\n", corto, seg / 60, seg % 60, "?", "?", $1; next }
-    if (r == "-") { printf "%-52s %6dm%02d %8s %7s  ← CORRIÓ SIN RELOJ (%s)\n", corto, seg / 60, seg % 60, "ninguno", "inf", $1; rojos++; next }
+    if (r == "-") { printf "%-52s %6dm%02d %8s %7s  ← CORRIÓ SIN RELOJ (%s)\n", corto, seg / 60, seg % 60, "ninguno", "inf", en; rojos++; next }
     uso = seg * 100 / (r * 60)
     aviso = ""
-    if (seg * margen > r * 60) { aviso = sprintf("  ← SIN MARGEN: sube timeout-minutes a %d en %s (run %s)", int((seg * margen + 59) / 60), $1, run); rojos++ }
+    if (seg * margen > r * 60) { aviso = sprintf("  ← SIN MARGEN: sube timeout-minutes a %d en %s (run %s)", int((seg * margen + 59) / 60), en, run); rojos++ }
     printf "%-52s %6dm%02d %7dm %6d%%%s\n", corto, seg / 60, seg % 60, r, uso, aviso
   }
   END { exit (rojos > 0 ? 1 : 0) }

@@ -36,7 +36,9 @@ import {
   withBase,
   useUltimo,
   marcarAppLista,
+  type ToastInput,
 } from '@sytue/ui';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import {
   isICloudMail,
   type ExternalMailAccount,
@@ -46,12 +48,7 @@ import type { SytueUser } from '@sytue/auth';
 import { translate, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import {
-  markMailboxRead,
-  getUndoSend,
-  saveUndoSend,
   motivoDePosponer,
-  getReadingPrefs,
-  saveReadingPrefs,
   listTrustedSenders,
   addTrustedSender,
   removeTrustedSender,
@@ -61,6 +58,7 @@ import {
   type ReadingPrefs,
   type SwipeAction,
   type ReplyTemplate,
+  type DraftReadResult,
   type UndoSendSeconds,
   type Mailbox,
   type EmailSummary,
@@ -69,9 +67,11 @@ import {
   type SharedMailbox,
 } from '../client/mailApi.js';
 import type { PrivateMailClient } from '../client/privateMail.js';
+import { ajustesDeEnvioYLectura } from '../client/ajustesDelDispositivo.js';
 import {
   createPrivateMailApi,
   PrivateMailApiContext,
+  useCorreoEnBoveda,
   usePrivateMailApi,
 } from '../client/privateMailApi.js';
 import { PrivateMailGate } from './PrivateMailGate.js';
@@ -115,7 +115,7 @@ import { SharedMailboxesModal } from './SharedMailboxesModal.js';
 import { VacationModal } from './VacationModal.js';
 import { TemplatesModal } from './TemplatesModal.js';
 import { SmimeIdentityModal } from './SmimeIdentityModal.js';
-import { ScheduledModal } from './ScheduledModal.js';
+import { ScheduledModal, porRevisar } from './ScheduledModal.js';
 import { FoldersModal } from './FoldersModal.js';
 import { MailSettings, type AjusteMail } from './MailSettings.js';
 import { conversacionTrasQuitar } from './autoAvance.js';
@@ -216,6 +216,19 @@ function appendUnique(prev: EmailSummary[], next: EmailSummary[]): EmailSummary[
   return [...prev, ...next.filter((e) => !seen.has(e.id))];
 }
 
+/** Un borrador leído entero (`readDraft`), como lo abre el redactor. */
+function comoBorrador(d: DraftReadResult): ComposeDraft {
+  return {
+    to: d.to,
+    cc: d.cc,
+    ...(d.bcc ? { bcc: d.bcc } : {}),
+    subject: d.subject,
+    body: d.textBody,
+    ...(d.htmlBody ? { htmlBody: d.htmlBody } : {}),
+    ...(d.attachments.length ? { attachments: d.attachments } : {}),
+  };
+}
+
 type ToastApi = ReturnType<typeof useToast>;
 
 /**
@@ -272,6 +285,9 @@ export function MailApp(props: Props): JSX.Element {
 
 function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Element {
   const t = useT(locale);
+  // Con el correo en la bóveda, la ventana de deshacer y la lectura son de este
+  // dispositivo (`ajustesDeEnvioYLectura`, abajo).
+  const enBoveda = useCorreoEnBoveda();
   const {
     listMailboxes,
     listEmails,
@@ -301,6 +317,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     snoozeThread,
     unsnoozeThread,
     muteThread,
+    markMailboxRead,
+    listSkippedSends,
+    listRetainedOutbound,
   } = usePrivateMailApi();
   const offline = useConnectivity() === 'offline';
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
@@ -395,16 +414,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [emptying, setEmptying] = useState(false);
   const [purging, setPurging] = useState(false);
   const [signature, setSignature] = useState('');
-  // Ventana de deshacer el envío, por cuenta en el servidor. null = aún no leída:
-  // el redactor usa entonces la de por defecto (la que había), y el selector de
-  // ajustes espera en vez de enseñar un valor que quizá no es el guardado.
+  // De dónde salen la ventana de deshacer y la lectura: de la cuenta, en el servidor,
+  // o, con el correo en la bóveda, de este dispositivo (el servidor las tiene
+  // congeladas; el porqué, en `ajustesDelDispositivo.ts`).
+  const ajustesEnvioLectura = useMemo(
+    () => ajustesDeEnvioYLectura(enBoveda, user.id, user.tenant),
+    [enBoveda, user.id, user.tenant],
+  );
+  // Ventana de deshacer el envío. null = aún no leída: el redactor usa entonces la
+  // de por defecto (la que había), y el selector de ajustes espera en vez de enseñar
+  // un valor que quizá no es el guardado.
   const [undoSend, setUndoSend] = useState<UndoSendSeconds | null>(null);
   // Plantillas de respuesta de la cuenta, para el menú «Plantillas» del redactor. Se
   // vuelven a leer cuando el diálogo que las gestiona dice que cambiaron.
   const [templates, setTemplates] = useState<ReplyTemplate[]>([]);
-  // Lectura, por cuenta en el servidor: a dónde ir tras archivar y qué hace deslizar
-  // una fila. null = aún no leídas: se usan las de por defecto, y los selectores de
-  // ajustes esperan en vez de enseñar un valor que quizá no es el guardado.
+  // Lectura (de la cuenta o, con la bóveda, del dispositivo): a dónde ir tras archivar
+  // y qué hace deslizar una fila. null = aún no leídas: se usan las de por defecto, y
+  // los selectores de ajustes esperan en vez de enseñar un valor que quizá no es el
+  // guardado.
   const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs | null>(null);
   const lectura = readingPrefs ?? DEFAULT_READING_PREFS;
   // Remitentes cuyas imágenes se enseñan sin preguntar (normalizados). null = sin leer.
@@ -552,19 +579,21 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // no se bloquea enviar por un ajuste.
   useEffect(() => {
     let active = true;
-    void getUndoSend()
+    void ajustesEnvioLectura
+      .getUndoSend()
       .then((s) => active && setUndoSend(s))
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, []);
+  }, [ajustesEnvioLectura]);
 
   // Si la lectura falla se quedan las de por defecto, y la lista de confianza vacía:
   // en el peor caso se pregunta por unas imágenes, que es lo seguro.
   useEffect(() => {
     let active = true;
-    void getReadingPrefs()
+    void ajustesEnvioLectura
+      .getReadingPrefs()
       .then((p) => active && setReadingPrefs(p))
       .catch(() => undefined);
     void listTrustedSenders()
@@ -573,20 +602,47 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     return () => {
       active = false;
     };
-  }, []);
+  }, [ajustesEnvioLectura]);
 
-  // Optimista, como la ventana de deshacer: si el servidor no lo guarda, vuelve atrás
-  // con un aviso.
+  // Con la bóveda, una vez por carga: si hay envíos que no saldrán (lo que Matrix o
+  // una bóveda vaciada dejó programado y se canceló, o lo que se está cancelando), o
+  // envíos que se quedaron en el servidor al traspasar y nadie ha resuelto, se avisa
+  // con «Ver», que abre «Programados». Si una lista no se puede leer, cuenta como
+  // vacía: no es un fallo de algo que la persona haya hecho.
+  //
+  // Solo cuenta lo que la persona puede resolver (`porRevisar`).
+  useEffect(() => {
+    if (!enBoveda) return;
+    let active = true;
+    Promise.all([listSkippedSends().catch(() => []), listRetainedOutbound().catch(() => [])])
+      .then(([saltados, retenidos]) => {
+        if (!active || porRevisar(saltados, retenidos) === 0) return;
+        toastRef.current?.notify({
+          tone: 'warning',
+          title: t('scheduled.skippedNotice'),
+          action: { label: t('scheduled.skippedView'), onClick: () => setScheduledOpen(true) },
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por carga: `t` no la repite
+  }, [enBoveda, listSkippedSends, listRetainedOutbound]);
+
+  // Optimista, como la ventana de deshacer: si no se guarda (el servidor, o el
+  // almacén del dispositivo con la bóveda), vuelve atrás con un aviso.
   function cambiarLectura(cambio: Partial<ReadingPrefs>): void {
     const anterior = readingPrefs;
     if (!anterior) return;
     const nuevas = { ...anterior, ...cambio };
     setReadingPrefs(nuevas);
-    void saveReadingPrefs(nuevas)
+    void ajustesEnvioLectura
+      .saveReadingPrefs(nuevas)
       .then(() => toastRef.current?.notify({ tone: 'success', title: t('settings.readingSaved') }))
-      .catch(() => {
+      .catch((error: unknown) => {
         setReadingPrefs(anterior);
-        toastRef.current?.notify({ tone: 'danger', title: t('error.readingSettings') });
+        avisarFallo(error, { tone: 'danger', title: t('error.readingSettings') });
       });
   }
 
@@ -602,18 +658,18 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           title: t('reader.trustedSenderAdded', { address: addr }),
         }),
       )
-      .catch(() => {
+      .catch((error: unknown) => {
         setConfiados((l) => (l ?? []).filter((a) => a !== addr));
-        toastRef.current?.notify({ tone: 'danger', title: t('error.trustedSender') });
+        avisarFallo(error, { tone: 'danger', title: t('error.trustedSender') });
       });
   }
 
   function dejarDeConfiar(direccion: string): void {
     const addr = normalizarRemitente(direccion);
     setConfiados((l) => (l ?? []).filter((a) => a !== addr));
-    void removeTrustedSender(addr).catch(() => {
+    void removeTrustedSender(addr).catch((error: unknown) => {
       setConfiados((l) => (l?.includes(addr) ? l : [...(l ?? []), addr].sort()));
-      toastRef.current?.notify({ tone: 'danger', title: t('error.trustedSender') });
+      avisarFallo(error, { tone: 'danger', title: t('error.trustedSender') });
     });
   }
 
@@ -641,11 +697,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const anterior = undoSend;
     if (seconds === anterior) return;
     setUndoSend(seconds);
-    void saveUndoSend(seconds)
+    void ajustesEnvioLectura
+      .saveUndoSend(seconds)
       .then(() => toastRef.current?.notify({ tone: 'success', title: t('settings.undoSendSaved') }))
-      .catch(() => {
+      .catch((error: unknown) => {
         setUndoSend(anterior);
-        toastRef.current?.notify({ tone: 'danger', title: t('error.undoSendSettings') });
+        avisarFallo(error, { tone: 'danger', title: t('error.undoSendSettings') });
       });
   }
 
@@ -661,7 +718,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         setSignature(value);
         setSignatureOpen(false);
       })
-      .catch(() => toastRef.current?.notify({ tone: 'danger', title: t('error.signature') }))
+      .catch((error: unknown) =>
+        avisarFallo(error, { tone: 'danger', title: t('error.signature') }),
+      )
       .finally(() => setSavingSignature(false));
   }
 
@@ -1381,21 +1440,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // dejar al usuario sin poder abrirlo.
   function openDraft(email: EmailSummary): void {
     void readDraft(email.id)
-      .then((d) =>
-        setCompose({
-          open: true,
-          draftId: email.id,
-          draft: {
-            to: d.to,
-            cc: d.cc,
-            ...(d.bcc ? { bcc: d.bcc } : {}),
-            subject: d.subject,
-            body: d.textBody,
-            ...(d.htmlBody ? { htmlBody: d.htmlBody } : {}),
-            ...(d.attachments.length ? { attachments: d.attachments } : {}),
-          },
-        }),
-      )
+      .then((d) => setCompose({ open: true, draftId: email.id, draft: comoBorrador(d) }))
       .catch(() =>
         setCompose({
           open: true,
@@ -1413,12 +1458,29 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // compositor con el contenido justo enviado (`reopen`, del propio ComposeModal).
   // Si el worker ya lo liberó (salió), avisa. El toast con «Deshacer» lo dispara
   // ComposeModal; este handler ejecuta la acción.
+  //
+  // Con la bóveda, cancelar devuelve el mensaje ENTERO a Borradores (el núcleo lo
+  // saca de «Programados» y dice cuál es: `draftId`), así que se reabre ESE borrador,
+  // con su formato y sus adjuntos, y lo que se escriba después lo actualiza. Reabrir
+  // la instantánea de texto dejaba dos borradores y un redactor sin los adjuntos:
+  // volver a enviar salía sin ellos. Sin la bóveda el servicio no guarda lo cancelado
+  // y la instantánea es lo único que hay. Si el borrador no se puede leer, también.
   function handleUndoSend(outboundId: string, reopen: ComposeDraft): void {
     void cancelScheduled(outboundId)
-      .then(({ canceled }) => {
+      .then(({ canceled, draftId }) => {
         anularRespondido(outboundId, canceled);
         if (canceled) {
-          setCompose({ open: true, draft: reopen });
+          if (draftId) {
+            // Deshacer y volver a enviar sigue siendo contestar a ese correo.
+            const answers = reopen.answers ? { answers: reopen.answers } : {};
+            void readDraft(draftId)
+              .then((d) =>
+                setCompose({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
+              )
+              .catch(() => setCompose({ open: true, draft: reopen }));
+          } else {
+            setCompose({ open: true, draft: reopen });
+          }
           toastRef.current?.notify({ tone: 'success', title: t('undo.done') });
         } else {
           toastRef.current?.notify({ tone: 'danger', title: t('error.undoSend') });
@@ -1795,6 +1857,16 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // rechaza, se revierte y se avisa con un toast (ToastBridge: el provider vive
   // dentro de la shell).
   const toastRef = useRef<ToastApi | null>(null);
+  /**
+   * Avisa de un cambio que no se pudo hacer. Con el buzón en la bóveda, mover, marcar,
+   * etiquetar o borrar escriben en ella, y una fusión de la organización no lo deja
+   * hasta que acaba: eso no es un fallo del cambio y se dice como la puerta de la
+   * bóveda (`avisoDeFallo`), sin rojo. La lista ya vuelve a como estaba, así que se
+   * puede repetir cuando acabe.
+   */
+  const avisarFallo = (error: unknown, aviso: ToastInput): void => {
+    toastRef.current?.notify(avisoDeFallo(error, locale, aviso));
+  };
   // El último triaje que se puede deshacer —lo que lleva el «Deshacer» de su aviso—,
   // para «z». Uno solo, como Gmail: «z» deshace el último, no la historia entera.
   const ultimoTriaje = useRef<Map<string, string[]> | null>(null);
@@ -1886,9 +1958,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         // estrella que no cambia ni un número.
         if (key === '$seen') refrescarContadores(quien);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         originals.forEach(([id, was]) => patchEmail(id, setKeyword(key, was)));
-        toastRef.current?.notify({ tone: 'danger', title: failTitle });
+        avisarFallo(error, { tone: 'danger', title: failTitle });
       });
   }
 
@@ -1963,12 +2035,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           action: { label: t('compose.undo'), onClick: () => deshacerMovimientoDelAviso(origenes) },
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         // Solo vuelven estos: en un buzón unificado los de una cuenta que
         // se movieron a la vez en su proveedor no deben reaparecer.
         setEmails((ahora) => devolverQuitados(beforeEmails, ahora, idSet));
         setResults((ahora) => devolverQuitados(beforeResults, ahora, idSet));
-        toastRef.current?.notify({
+        avisarFallo(error, {
           tone: 'danger',
           title: t('error.move', { folder: mailboxLabel(t, dest.name, dest.role) }),
         });
@@ -1984,13 +2056,26 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       carpeta: refreshList,
       busqueda: () => setSearchTry((n) => n + 1),
       contadores: refreshMailboxCounts,
-    }).then((ok) => {
-      toastRef.current?.notify(
-        ok
-          ? { tone: 'success', title: t('triage.undone') }
-          : { tone: 'danger', title: t('error.undoMove') },
-      );
-    });
+    }).then(avisarDeshecho);
+  }
+
+  /**
+   * El aviso de un «Deshacer» (del triaje o del bloqueo). Si una fusión de la
+   * organización empezó entre el cambio y el «Deshacer», la bóveda no deja escribir:
+   * no es un fallo, y se dice como la puerta (`avisoDeFallo`), con debajo lo que sigue
+   * igual. Antes era «No se pudo devolver a donde estaba» en rojo.
+   */
+  function avisarDeshecho(fallo: { error: unknown } | null): void {
+    toastRef.current?.notify(
+      fallo === null
+        ? { tone: 'success', title: t('triage.undone') }
+        : avisoDeFallo(
+            fallo.error,
+            locale,
+            { tone: 'danger', title: t('error.undoMove') },
+            t('error.undoMove'),
+          ),
+    );
   }
 
   /**
@@ -2027,24 +2112,20 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           action: {
             label: t('compose.undo'),
             onClick: () => {
-              void deshacerBloqueo(reglaId, origenes, llamadas).then((ok) => {
+              void deshacerBloqueo(reglaId, origenes, llamadas).then((fallo) => {
                 refreshList();
                 setSearchTry((n) => n + 1);
                 refreshMailboxCounts();
-                toastRef.current?.notify(
-                  ok
-                    ? { tone: 'success', title: t('triage.undone') }
-                    : { tone: 'danger', title: t('error.undoMove') },
-                );
+                avisarDeshecho(fallo);
               });
             },
           },
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setEmails((ahora) => devolverQuitados(beforeEmails, ahora, idSet));
         setResults((ahora) => devolverQuitados(beforeResults, ahora, idSet));
-        toastRef.current?.notify({ tone: 'danger', title: t('reader.blockFailed') });
+        avisarFallo(error, { tone: 'danger', title: t('reader.blockFailed') });
       });
   }
 
@@ -2198,7 +2279,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       .catch((err: unknown) => {
         devolver?.();
         const motivo = motivoDePosponer(err);
-        toastRef.current?.notify({
+        avisarFallo(err, {
           tone: 'danger',
           title: t(
             motivo === 'nothing'
@@ -2230,7 +2311,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         refreshMailboxCounts();
         toastRef.current?.notify({ tone: 'success', title: t('triage.undone') });
       })
-      .catch(() => toastRef.current?.notify({ tone: 'danger', title: t('snooze.unsnoozeFailed') }));
+      .catch((error: unknown) =>
+        avisarFallo(error, { tone: 'danger', title: t('snooze.unsnoozeFailed') }),
+      );
   }
 
   // «Volver a Recibidos»: desde «Pospuestos» el hilo sale de la lista.
@@ -2243,9 +2326,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         estadoDelHilo(conv.threadId, { snoozedUntil: null });
         toastRef.current?.notify({ tone: 'success', title: t('snooze.unsnoozed') });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         devolver?.();
-        toastRef.current?.notify({ tone: 'danger', title: t('snooze.unsnoozeFailed') });
+        avisarFallo(error, { tone: 'danger', title: t('snooze.unsnoozeFailed') });
       });
   }
 
@@ -2270,7 +2353,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               refreshMailboxCounts();
               estadoDelHilo(conv.threadId, { muted: false });
             })
-            .catch(() => toastRef.current?.notify({ tone: 'danger', title: t('mute.failed') }));
+            .catch((error: unknown) =>
+              avisarFallo(error, { tone: 'danger', title: t('mute.failed') }),
+            );
         };
         toastRef.current?.notify({
           tone: 'success',
@@ -2278,9 +2363,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           ...(muted ? { action: { label: t('compose.undo'), onClick: deshacer } } : {}),
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         devolver?.();
-        toastRef.current?.notify({ tone: 'danger', title: t('mute.failed') });
+        avisarFallo(error, { tone: 'danger', title: t('mute.failed') });
       });
   }
 
@@ -2309,10 +2394,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     }
     void applyLabel(labelId, ids, add)
       .then(() => setLabelsTry((n) => n + 1))
-      .catch(() => {
+      .catch((error: unknown) => {
         setEmails(beforeEmails);
         setResults(beforeResults);
-        toastRef.current?.notify({ tone: 'danger', title: t('error.label') });
+        avisarFallo(error, { tone: 'danger', title: t('error.label') });
       });
   }
 
@@ -2391,6 +2476,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Posponer: desde Recibidos (o cambiar la fecha desde «Pospuestos»), solo en el
   // buzón propio. Silenciar: en cualquier carpeta propia, también buscando.
   const rolVisto = !inSearch && viewKind === 'mailbox' ? selectedMailbox?.role : undefined;
+  // El rol de la carpeta a la vista, para la lista: en Enviados, Borradores y Salida la
+  // fila dice a quién va, y Recibidos, Spam y la Papelera tienen su propio vacío.
+  const rolCarpeta = vistaExterna ? rolExterno : rolVisto;
   const conversacionPropia = Boolean(
     selectedConversation &&
     !readOnly &&
@@ -2494,8 +2582,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         tone: 'success',
         title: t('list.markedAllRead', { count: updated }),
       });
-    } catch {
-      toastRef.current?.notify({ tone: 'danger', title: t('error.seen') });
+    } catch (error) {
+      avisarFallo(error, { tone: 'danger', title: t('error.seen') });
     }
   }
   async function vaciarCarpeta(): Promise<void> {
@@ -2517,9 +2605,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       setEmptyFolderOpen(false);
       setListTry((n) => n + 1);
       toastRef.current?.notify({ tone: 'success', title: t('purge.emptied', { count: borrados }) });
-    } catch {
+    } catch (error) {
       setListTry((n) => n + 1);
-      toastRef.current?.notify({ tone: 'danger', title: t('purge.emptyFailed') });
+      avisarFallo(error, { tone: 'danger', title: t('purge.emptyFailed') });
     } finally {
       setEmptying(false);
     }
@@ -2555,11 +2643,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           title: t('purge.done', { count: ids.length }),
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setEmails(beforeEmails);
         setResults(beforeResults);
         setPurgeTarget(null);
-        toastRef.current?.notify({ tone: 'danger', title: t('purge.failed') });
+        avisarFallo(error, { tone: 'danger', title: t('purge.failed') });
       })
       .finally(() => setPurging(false));
   }
@@ -2586,7 +2674,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     clearSelection();
     void applyLabel(labelId, ids, true)
       .then(() => setLabelsTry((n) => n + 1))
-      .catch(() => toastRef.current?.notify({ tone: 'danger', title: t('error.label') }));
+      .catch((error: unknown) => avisarFallo(error, { tone: 'danger', title: t('error.label') }));
   }
 
   // ---- Refresco en vivo de la bandeja abierta (delta incremental) ----
@@ -2970,6 +3058,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               en la consola de administración. Quien abre el buzón vacío no va a pedirle
               a su administración que se lo migre. Se pinta solo si la organización tiene
               conectado un origen; al terminar, la lista se recarga sola. */}
+          {/* También con el buzón en la bóveda (desde el 2026-12-06): la pasarela manda
+              cada correo a `POST /api/v1/messages/import`, que lo sella en la cola
+              cifrada de la cuenta como el SMTP, y el receptor (el núcleo en WASM) lo
+              guarda en su carpeta con su fecha y sus marcas. Como en la app de Fyne. */}
           <ImportData domains={['mail', 'contacts']} onFinished={() => setListTry((n) => n + 1)} />
           <StorageMeter locale={locale} refreshKey={listTry + cuotaTry} />
         </div>
@@ -3277,6 +3369,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               onSpam={onSpam}
               onNotSpam={onNotSpam}
               enSpam={enSpam}
+              rolCarpeta={rolCarpeta}
               selected={selected}
               onToggleSelect={toggleSelect}
               onToggleSelectAll={toggleSelectAll}

@@ -78,6 +78,9 @@ type Sombra struct {
 	// ella. Un Hide() de quien la lleva no lo toca.
 	sinTamano   bool
 	sinInterior bool
+	// tramos es la sombra en tres imágenes de un panel que puede ser muy alto
+	// (EnTramos, sombratramos.go); nil, la imagen entera.
+	tramos *tramosSombra
 }
 
 // NuevaSombraCon es NuevaSombra con unas capas PROPIAS en vez de un nivel de la hoja.
@@ -125,7 +128,12 @@ func (s *Sombra) CambiarRadio(radio float32) {
 }
 
 // Objeto es la imagen, para meterla en los `Objects()` de un renderer ANTES del panel.
-func (s *Sombra) Objeto() fyne.CanvasObject { return s.img }
+func (s *Sombra) Objeto() fyne.CanvasObject {
+	if s.tramos != nil {
+		return s.tramos.caja
+	}
+	return s.img
+}
 
 // Ajustar coloca la sombra detrás de un panel que ocupa `tam` en `pos`, regenerando la
 // imagen solo si algo de lo que la define ha cambiado.
@@ -138,16 +146,20 @@ func (s *Sombra) Objeto() fyne.CanvasObject { return s.img }
 // lo veían).
 func (s *Sombra) Ajustar(pos fyne.Position, tam fyne.Size, v tema.Variante) {
 	if tam.Width <= 0 || tam.Height <= 0 {
-		s.img.Hide()
+		s.Objeto().Hide()
 		s.sinTamano = true
 		return
 	}
 	if s.sinTamano {
-		s.img.Show()
+		s.Objeto().Show()
 		s.sinTamano = false
 	}
 	if !s.hecha || tam.Width != s.ancho || tam.Height != s.alto || v != s.variante {
 		s.generar(tam, v)
+	}
+	if s.tramos != nil {
+		s.tramos.colocar(fyne.NewPos(pos.X-s.margen, pos.Y-s.margen), fyne.NewSize(tam.Width+2*s.margen, tam.Height+2*s.margen))
+		return
 	}
 	s.img.Move(fyne.NewPos(pos.X-s.margen, pos.Y-s.margen))
 	s.img.Resize(fyne.NewSize(tam.Width+2*s.margen, tam.Height+2*s.margen))
@@ -164,6 +176,10 @@ func (s *Sombra) generar(tam fyne.Size, v tema.Variante) {
 	}
 	s.ancho, s.alto, s.variante, s.hecha = tam.Width, tam.Height, v, true
 	s.margen = margenSombra(s.capas)
+	if s.tramos != nil {
+		s.tramos.generar(s.capas, s.radio, tam, s.sinInterior)
+		return
+	}
 	s.img.Image = imagenSombra(s.capas, s.radio, tam, s.sinInterior)
 	s.img.Refresh()
 }

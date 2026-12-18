@@ -4,6 +4,7 @@
  * verdad: los otros 25 catálogos derivan su tipo de él, así que una clave
  * nueva sin traducir rompe la compilación (docs/CONVENTIONS.md §13.1).
  */
+import { esSesionCaida } from '@sytue/auth';
 import { createAppTranslator, loadAppTranslator, type Locale } from '@sytue/i18n';
 import { en } from './messages/en.js';
 import { bg } from './messages/bg.js';
@@ -93,8 +94,14 @@ export function useT(locale: Locale): T {
  * error en su idioma a quien navega en francés. Los códigos NO se traducen —son
  * contrato de API—, y uno desconocido cae en un texto honesto con el par
  * status/código en vez de inventarse una explicación.
+ *
+ * La sesión caída se reconoce como en toda la web, con `esSesionCaida`: el 401 sin
+ * sesión del BFF (`unauthenticated`, de `respuestaSinSesion`), el genérico del servicio
+ * y el 401 sin código. Con solo `unauthorized`, el del BFF salía como «el control-plane
+ * respondió con un error (401: unauthenticated)», y recargar era lo que lo arreglaba.
  */
 export function errorMessage(t: T, status: number, code: string): string {
+  if (esSesionCaida(status, code)) return t('error.unauthorized');
   switch (code) {
     case 'unauthorized':
       return t('error.unauthorized');

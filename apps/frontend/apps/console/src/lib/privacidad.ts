@@ -78,6 +78,18 @@ export interface DetalleRGPD {
   erasure: EstadoSupresion;
 }
 
+/**
+ * La respuesta de iniciar una supresión. La supresión ya no espera a Rooms (D1):
+ * si Rooms no confirmó el corte, `matrix_revocation_pending` lo dice y la isla no
+ * puede prometer que termina en unos minutos. `note` es el mismo aviso en inglés,
+ * para clientes sin catálogo; la consola usa el suyo.
+ */
+export interface RespuestaSupresion {
+  request: SolicitudRGPD;
+  note?: string;
+  matrix_revocation_pending?: boolean;
+}
+
 /** Lo que la isla manda al registrar una solicitud. */
 export interface AltaSolicitud {
   user_id?: string;

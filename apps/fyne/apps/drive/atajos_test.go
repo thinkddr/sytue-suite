@@ -110,7 +110,7 @@ func (s *servicioAtajos) servidor(t *testing.T) *httptest.Server {
 }
 
 // pantallaConAtajos es «Mi unidad» con tres elementos cargados, pintada en su ventana y
-// con el teclado enganchado al lienzo como en `cmd/drive`.
+// con el teclado enganchado al lienzo como en `secciones/drive`.
 func pantallaConAtajos(t *testing.T, s *servicioAtajos) (*Pantalla, *lienzoEspia) {
 	t.Helper()
 	p := pantallaDePrueba(t, s.servidor(t))

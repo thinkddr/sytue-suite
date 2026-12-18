@@ -60,12 +60,31 @@ type API interface {
 	EnsureProjectPolicy(ctx context.Context, name, appID, projectID, permissionSet string) error
 	// RotateAPIKey borra las API keys de la application y acuña una nueva.
 	RotateAPIKey(ctx context.Context, appID string) (accessKey, secretKey string, err error)
+
+	// Lo que usa Retirar. Ninguno falla por lo que ya no existe.
+
+	// BuscarProyecto dice si existe el proyecto llamado name, sin crearlo.
+	BuscarProyecto(ctx context.Context, name string) (projectID string, ok bool, err error)
+	// BorrarApplication borra la application IAM llamada name con sus keys y sus políticas.
+	BorrarApplication(ctx context.Context, name string) error
+	// BorrarEspacioDeNombres borra el espacio de nombres name del proyecto y, con él,
+	// sus imágenes. Scaleway lo hace en segundo plano.
+	BorrarEspacioDeNombres(ctx context.Context, projectID, name string) error
+	// BorrarProyecto borra el proyecto; Scaleway lo rechaza mientras le quede algo.
+	BorrarProyecto(ctx context.Context, projectID string) error
+
+	// BorrarEtiqueta borra la etiqueta `etiqueta` de la imagen `imagen` del espacio de
+	// nombres `espacio` del proyecto. Lo usa BorrarIntermedia; no falla por lo que ya no
+	// existe.
+	BorrarEtiqueta(ctx context.Context, projectID, espacio, imagen, etiqueta string) error
 }
 
 // Secretos es dónde se guarda la credencial: el Secret del namespace de builds.
 type Secretos interface {
 	Existe(ctx context.Context, name string) (bool, error)
 	Guardar(ctx context.Context, name, tenant string, dockerConfigJSON []byte) error
+	// Borrar quita el Secret; uno que no existe no es un error.
+	Borrar(ctx context.Context, name string) error
 }
 
 // Destino es la caché de un tenant: el Secret con su credencial y el repositorio
@@ -156,6 +175,75 @@ func (p *Provisioner) Asegurar(ctx context.Context, tenant string) (Destino, err
 		return Destino{}, fmt.Errorf("buildcache: guardar el Secret: %w", err)
 	}
 	return destino, nil
+}
+
+// Retirar deshace Asegurar al purgar el tenant (ADR 0054): el Secret, la application
+// con sus keys y su política, el espacio de nombres con las imágenes de caché —las
+// capas de SUS builds, es decir, su código— y el proyecto. Idempotente: lo que ya no
+// existe no es un error, y se puede repetir paso a paso.
+//
+// El Secret va primero aunque la key ya fuera a morir con la application: si no, quien
+// registre mañana el mismo slug encontraría el Secret y Asegurar no le acuñaría una
+// key (le daría la muerta). Scaleway borra el espacio de nombres en segundo plano y no
+// deja borrar el proyecto hasta que acaba: ese error vuelve, y la purga lo reintenta.
+//
+// Un slug que no vale como nombre de caché nunca tuvo caché: no hay nada que borrar.
+func (p *Provisioner) Retirar(ctx context.Context, tenant string) error {
+	if !reTenant.MatchString(tenant) {
+		return nil
+	}
+	cerrojo := p.cerrojo(tenant)
+	cerrojo.Lock()
+	defer cerrojo.Unlock()
+
+	proyecto, espacio, secret := Nombres(tenant)
+	if err := p.sec.Borrar(ctx, secret); err != nil {
+		return fmt.Errorf("buildcache: borrar el Secret: %w", err)
+	}
+	if err := p.api.BorrarApplication(ctx, proyecto); err != nil {
+		return fmt.Errorf("buildcache: borrar la application: %w", err)
+	}
+	projectID, ok, err := p.api.BuscarProyecto(ctx, proyecto)
+	if err != nil {
+		return fmt.Errorf("buildcache: buscar el proyecto de caché: %w", err)
+	}
+	if !ok {
+		return nil
+	}
+	if err := p.api.BorrarEspacioDeNombres(ctx, projectID, espacio); err != nil {
+		return fmt.Errorf("buildcache: borrar el espacio de nombres de caché: %w", err)
+	}
+	if err := p.api.BorrarProyecto(ctx, projectID); err != nil {
+		return fmt.Errorf("buildcache: borrar el proyecto de caché (si aún se borra su espacio de nombres, se reintenta): %w", err)
+	}
+	return nil
+}
+
+// BorrarIntermedia borra la imagen intermedia de una build de buildpacks
+// (`<imagen>:<etiqueta>` en la caché del tenant) cuando el Job ya terminó.
+//
+// El lifecycle de CNB exporta la imagen de la app y su caché con la credencial del
+// tenant, a su proyecto de caché, y desde ahí crane la copia al destino con la de
+// plataforma: un config.json no admite dos credenciales para el mismo host del registry.
+// Esa copia intermedia lleva una etiqueta por build (el nombre del Job) para que dos
+// builds de la misma app a la vez no se pisen, así que hay que borrarla al acabar o se
+// quedaría una por build. Lo que ya no existe no es un error.
+func (p *Provisioner) BorrarIntermedia(ctx context.Context, tenant, imagen, etiqueta string) error {
+	if !reTenant.MatchString(tenant) {
+		return ErrTenant
+	}
+	proyecto, espacio, _ := Nombres(tenant)
+	projectID, ok, err := p.api.BuscarProyecto(ctx, proyecto)
+	if err != nil {
+		return fmt.Errorf("buildcache: buscar el proyecto de caché: %w", err)
+	}
+	if !ok {
+		return nil
+	}
+	if err := p.api.BorrarEtiqueta(ctx, projectID, espacio, imagen, etiqueta); err != nil {
+		return fmt.Errorf("buildcache: borrar la imagen intermedia %s:%s: %w", imagen, etiqueta, err)
+	}
+	return nil
 }
 
 func (p *Provisioner) cerrojo(tenant string) *sync.Mutex {

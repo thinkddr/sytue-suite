@@ -381,6 +381,16 @@ export function AccountMenu(): JSX.Element {
         >
           {t('account.myAccount')}
         </MenuItem>
+        {/* La baja, a un toque y sin rodeos: la página de Sytue ID que la pide
+            (`/account/delete`, ADR 0054), que reautentica y explica qué pasa. La
+            App Store la exige fácil de encontrar dentro de la app (directriz
+            5.1.1(v)); las apps nativas llevan la misma entrada en el mismo sitio. */}
+        <MenuItem
+          icon={<Icon name="trash" size={18} />}
+          onClick={() => window.location.assign(`${appDomains.id}/account/delete`)}
+        >
+          {t('account.deleteAccount')}
+        </MenuItem>
         <MenuSeparator />
         {/* Navega al BFF, que cierra la sesión SSO en Sytue ID; el IdP se encarga
             de que las demás superficies cierren la suya. La presencia se marca

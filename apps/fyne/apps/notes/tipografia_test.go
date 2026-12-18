@@ -135,7 +135,7 @@ func TestSoltarPorDondeCaeYAvisarDelCursor(t *testing.T) {
 	m := ed.zona.maquetado()
 	dos := m.Lineas[1]
 	ev := &desktop.MouseEvent{Button: desktop.MouseButtonPrimary}
-	ev.Position = fyne.NewPos(PXZonaEd+dos.X1, PYZonaEd+dos.Y+dos.Alto/2)
+	ev.Position = fyne.NewPos(ed.zona.pxIzq()+dos.X1, PYZonaEd+dos.Y+dos.Alto/2)
 	ed.zona.MouseDown(ev)
 	ed.zona.MouseUp(ev)
 	if ed.cur != (Pos{1, 3}) {

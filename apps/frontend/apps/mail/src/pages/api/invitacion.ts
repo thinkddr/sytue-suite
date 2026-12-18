@@ -15,7 +15,7 @@
  */
 import type { APIRoute } from 'astro';
 import { CalendarClient, HttpError, bearer } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 import { esRespuesta, leerInvitacion } from '../../lib/invitacion.js';
@@ -36,7 +36,7 @@ function calendarApiUrl(): string {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { emailId?: unknown; partstat?: unknown };
   try {

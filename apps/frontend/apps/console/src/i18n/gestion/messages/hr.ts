@@ -46,6 +46,40 @@ export const hr: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} vraćen',
   'gestion.bajas.reactivar': 'Suspendiran je: aktivirajte ga u imeniku kako biste vratili pristup.',
   'gestion.bajas.fallo': 'Račun nije moguće vratiti',
+  'gestion.retenidas.titulo': 'Zadržane aplikacije osoba koje su otišle',
+  'gestion.retenidas.ayuda':
+    'Kad je netko premjestio aplikaciju u svoj privatni trezor, poslužiteljska kopija njegovih podataka u njoj je zamrznuta. Ako ta osoba više nije tu da je otpusti, možete je vratiti na podatke na poslužitelju. Mail se odavde nikad ne otpušta.',
+  'gestion.retenidas.personales':
+    '{drive} i {hub} pripadaju osobi: ovdje se mogu otpustiti tek kad se račun više ne može vratiti.',
+  'gestion.retenidas.situacion.former_member': 'Više nije član',
+  'gestion.retenidas.situacion.deleted': 'Račun izbrisan',
+  'gestion.retenidas.situacion.erasing': 'Račun se briše',
+  'gestion.retenidas.situacion.closed': 'Račun zatvoren',
+  'gestion.retenidas.situacion.restorable': 'Zatvoren, još se može vratiti',
+  'gestion.retenidas.situacion.unknown': 'Nepoznat račun',
+  'gestion.retenidas.desde': 'zamrznuto od {when}',
+  'gestion.retenidas.noSoltable': 'ne može se otpustiti odavde',
+  'gestion.retenidas.salio': 'Odlazak iz organizacije: {when}.',
+  'gestion.retenidas.salioAntes': 'Odlazak iz organizacije: prije {date}.',
+  'gestion.retenidas.gracia':
+    'Ako se ta osoba vrati prije {date}, zateći će svoje aplikacije nepromijenjene. Otpuštanje sada ne čeka taj dan i ne može se poništiti.',
+  'gestion.retenidas.soltar': 'Otpusti',
+  'gestion.retenidas.confirmarTitulo':
+    'Vratiti aplikacije osobe {name} na podatke na poslužitelju?',
+  'gestion.retenidas.confirmar':
+    'Vraćaju se na podatke na poslužitelju kakvi su bili pri zamrzavanju: {products}. Osoba dobiva obavijest ako je njezin račun još otvoren i pripada drugoj organizaciji.',
+  'gestion.retenidas.entiendo':
+    'Razumijem da se gubi ono što je nakon zamrzavanja zapisano samo u trezoru',
+  'gestion.retenidas.resultado.released': 'Ponovno na podacima s poslužitelja: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Promijenjeno otkad je popis učitan; ništa nije učinjeno: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Ne može se otpustiti za ovaj račun: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizacija se spaja; ništa nije otpušteno. Pokušajte ponovno kad spajanje završi: {products}',
+  'gestion.retenidas.resultado.error': 'Nije uspjelo otpuštanje; pokušajte ponovno: {products}',
+  'gestion.retenidas.nada': 'Ova osoba ovdje više nema ništa zadržano',
+  'gestion.retenidas.esMiembro': 'Ponovno je član: svoje aplikacije može otpustiti samo ta osoba',
+  'gestion.retenidas.fallo': 'Otpuštanje nije dovršeno: na popisu provjerite što je još zadržano.',
   'gestion.directorio.exportar': 'Izvezi CSV',
   'gestion.dispositivos.buscar': 'Traži osobu, uređaj ili IP',
   'gestion.dispositivos.confianza': 'Filtriraj po povjerenju',
@@ -80,6 +114,8 @@ export const hr: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'račun je zatvoren',
   'gestion.lote.codigo.last_owner': 'posljednji vlasnik organizacije',
   'gestion.lote.codigo.last_admin': 'posljednji administrator organizacije',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms to nije potvrdio; ništa nije promijenjeno, pokušajte ponovno kad se Rooms vrati',
   'gestion.lote.codigo.error': 'neočekivana pogreška; pokušajte ponovno',
   'gestion.lote.seleccionarVisibles': 'Odaberi sve vidljive ({count})',
   'gestion.lote.recortado':

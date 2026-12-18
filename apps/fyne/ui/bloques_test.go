@@ -94,6 +94,27 @@ func TestLaColumnaMideLosParrafosAnidadosAlAnchoDisponible(t *testing.T) {
 	}
 }
 
+// Con Tope, la columna centrada no deja salirse a ningún hijo: el más ancho que ella se
+// queda con su ancho, desde el borde, y el que cabe sigue a su mínimo y en el centro.
+//
+// VISTO EN ROJO (2026-12-07) sin aplicar Tope en Layout: «el ancho se sale: x=-25,
+// ancho 150 en 100».
+func TestLaColumnaCentradaConTopeNoDejaSalirANingunHijo(t *testing.T) {
+	ancho, estrecho := cajaDePrueba(150, 10), cajaDePrueba(40, 10)
+	col := container.New(Columna{Hueco: 4, Encaja: true, Tope: true}, ancho, estrecho)
+	col.Resize(fyne.NewSize(100, 24))
+	if p, m := ancho.Position(), ancho.Size(); p.X != 0 || m.Width != 100 {
+		t.Errorf("el ancho se sale: x=%v, ancho %v en 100", p.X, m.Width)
+	}
+	if p, m := estrecho.Position(), estrecho.Size(); p.X != 30 || m.Width != 40 || p.Y != 14 {
+		t.Errorf("el estrecho no sigue centrado a su mínimo: %v, %v", p, m)
+	}
+	// El mínimo de la columna no cambia: sigue siendo el del hijo más ancho.
+	if m := col.MinSize(); m != fyne.NewSize(150, 24) {
+		t.Errorf("el mínimo cambió: %v", m)
+	}
+}
+
 func TestLaRejillaMideElTextoAlAnchoDeCadaColumna(t *testing.T) {
 	objetos := make([]fyne.CanvasObject, 0, 4)
 	for range 4 {

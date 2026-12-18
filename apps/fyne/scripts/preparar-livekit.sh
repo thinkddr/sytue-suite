@@ -42,7 +42,7 @@ fuente="$tmp/source/github.com/livekit/server-sdk-go/v2@v${version}"
 (cd "$fuente" && patch --batch --forward --fuzz=0 -p1 < "$parche")
 sed -i.bak \
   -e 's|github.com/google/cel-go v0\.[0-9.]*|github.com/google/cel-go v0.31.0|' \
-  -e 's|golang.org/x/net v0\.[0-9.]*|golang.org/x/net v0.61.0|' \
+  -e 's|golang.org/x/net v0\.[0-9.]*|golang.org/x/net v0.64.0|' \
   "$fuente/go.mod"
 rm -f "$fuente/go.mod.bak"
 printf '%s %s\n' "$sha" "$huella" > "$fuente/.sytue-source"

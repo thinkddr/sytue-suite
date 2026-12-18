@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-ical"
+
+	domain "git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 )
 
 // AmendMode es el tipo de recorte aplicado al maestro de una serie.
@@ -162,7 +164,7 @@ func zonaDelInicio(master *ical.Component) *time.Location {
 	if tz == "" {
 		return nil
 	}
-	loc, err := time.LoadLocation(tz)
+	loc, err := domain.CargarZona(tz)
 	if err != nil {
 		return nil
 	}

@@ -175,8 +175,9 @@ var eleccion struct {
 func ElegirColor(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.color = nombre
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirApp dice de qué producto es esta app, con su clave de catálogo ("mail",
@@ -185,8 +186,9 @@ func ElegirColor(nombre string) bool {
 func ElegirApp(clave string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.app = clave
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // AppElegida devuelve el producto elegido, también cuando el color actual es fijo.
@@ -201,8 +203,9 @@ func AppElegida() string {
 func ElegirForma(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.carril = nombre == FormaCarril
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirCromo fija el cromo: "papel", o cualquier otra cosa —"" incluido— para el de
@@ -211,8 +214,9 @@ func ElegirForma(nombre string) bool {
 func ElegirCromo(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.papel = nombre == CromoPapel
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirMasContraste aplica, o quita, el bloque `@media (prefers-contrast: more)` de las
@@ -222,8 +226,9 @@ func ElegirCromo(nombre string) bool {
 func ElegirMasContraste(si bool) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.masContraste = si
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // EsMasContraste dice si está en vigor el bloque de «más contraste».
@@ -268,13 +273,23 @@ func enLaHoja(p pedido) pedido {
 	return p
 }
 
-// ponerEnVigor resuelve el juego de lo elegido. Va con el cerrojo cogido. Antes del
-// primer color no resuelve nada —lo hará vigente con lo elegido entonces—, y lo que había
-// «en vigor» era el de la casa.
-func ponerEnVigor() bool {
+// Huella identifica lo elegido en vigor —color, forma, cromo y contraste—: con dos
+// huellas iguales todo se pinta igual. Se compara con ==.
+type Huella struct{ j *juego }
+
+// HuellaEnVigor es la huella de lo que hay en vigor. Cambia con cada Elegir… que cambia
+// algo, así que le sirve a quien guarda algo ya pintado para saber si sigue valiendo
+// (las filas del historial de Rooms).
+func HuellaEnVigor() Huella { return Huella{vigente()} }
+
+// ponerEnVigor resuelve el juego de lo elegido; `antes` es lo elegido antes de este
+// cambio. Va con el cerrojo cogido. Antes del primer color no resuelve nada —lo hará
+// vigente con lo elegido entonces—, y lo que habría «en vigor» es lo de `antes`: elegir
+// dos veces lo mismo no cambia nada, también antes de pintar.
+func ponerEnVigor(antes pedido) bool {
 	p := enLaHoja(eleccion.pedido)
 	if enVigor.Load() == nil {
-		return p != pedido{}
+		return p != enLaHoja(antes)
 	}
 	j := juegoDel(p)
 	return enVigor.Swap(j) != j
@@ -309,7 +324,7 @@ func Color(name string, v Variant) color.NRGBA {
 // `surface` que `Color` les hace a los bordes.
 //
 // Existe para el borde que NO se pinta sobre la superficie sino sobre el cromo de
-// tinta: el filete de la barra y el del lateral. En la web son `rgba(tinta, .12)`
+// tinta: el filete de la barra y el del lateral. En la web son un `rgba` de tinta
 // compuesto sobre su propio fondo —en claro, tinta sobre tinta, invisible—, y el
 // aplanado sobre blanco los convertía en una raya clara que partía barra y lateral.
 // Quien lo use compone con `SobreSRGB` sobre el fondo que tenga debajo.
@@ -814,14 +829,69 @@ func expandir(decl map[string]string, valor string, prof int) (string, error) {
 // escribe un navegador en el contenido de la gente, y ahí hay que entenderlos; en
 // `colors.css`, en cambio, siguen siendo un error (`TestLaHojaIlegibleNoArranca`), porque
 // esa hoja la escribimos nosotros y la queremos en una sola forma.
+// coloresCSSNombrados son los nombres de color estándar de CSS más habituales en correos
+// y documentos HTML externos (en `colors.css` siguen sin admitirse: ver ParseColor).
+var coloresCSSNombrados = map[string]color.NRGBA{
+	"black":       {R: 0x00, G: 0x00, B: 0x00, A: 0xff},
+	"white":       {R: 0xff, G: 0xff, B: 0xff, A: 0xff},
+	"red":         {R: 0xff, G: 0x00, B: 0x00, A: 0xff},
+	"green":       {R: 0x00, G: 0x80, B: 0x00, A: 0xff},
+	"blue":        {R: 0x00, G: 0x00, B: 0xff, A: 0xff},
+	"yellow":      {R: 0xff, G: 0xff, B: 0x00, A: 0xff},
+	"orange":      {R: 0xff, G: 0xa5, B: 0x00, A: 0xff},
+	"purple":      {R: 0x80, G: 0x00, B: 0x80, A: 0xff},
+	"pink":        {R: 0xff, G: 0xc0, B: 0xcb, A: 0xff},
+	"brown":       {R: 0xa5, G: 0x2a, B: 0x2a, A: 0xff},
+	"gray":        {R: 0x80, G: 0x80, B: 0x80, A: 0xff},
+	"grey":        {R: 0x80, G: 0x80, B: 0x80, A: 0xff},
+	"silver":      {R: 0xc0, G: 0xc0, B: 0xc0, A: 0xff},
+	"darkgray":    {R: 0xa9, G: 0xa9, B: 0xa9, A: 0xff},
+	"darkgrey":    {R: 0xa9, G: 0xa9, B: 0xa9, A: 0xff},
+	"dimgray":     {R: 0x69, G: 0x69, B: 0x69, A: 0xff},
+	"dimgrey":     {R: 0x69, G: 0x69, B: 0x69, A: 0xff},
+	"lightgray":   {R: 0xd3, G: 0xd3, B: 0xd3, A: 0xff},
+	"lightgrey":   {R: 0xd3, G: 0xd3, B: 0xd3, A: 0xff},
+	"whitesmoke":  {R: 0xf5, G: 0xf5, B: 0xf5, A: 0xff},
+	"gainsboro":   {R: 0xdc, G: 0xdc, B: 0xdc, A: 0xff},
+	"navy":        {R: 0x00, G: 0x00, B: 0x80, A: 0xff},
+	"teal":        {R: 0x00, G: 0x80, B: 0x80, A: 0xff},
+	"aqua":        {R: 0x00, G: 0xff, B: 0xff, A: 0xff},
+	"cyan":        {R: 0x00, G: 0xff, B: 0xff, A: 0xff},
+	"lime":        {R: 0x00, G: 0xff, B: 0x00, A: 0xff},
+	"maroon":      {R: 0x80, G: 0x00, B: 0x00, A: 0xff},
+	"olive":       {R: 0x80, G: 0x80, B: 0x00, A: 0xff},
+	"fuchsia":     {R: 0xff, G: 0x00, B: 0xff, A: 0xff},
+	"magenta":     {R: 0xff, G: 0x00, B: 0xff, A: 0xff},
+	"gold":        {R: 0xff, G: 0xd7, B: 0x00, A: 0xff},
+	"coral":       {R: 0xff, G: 0x7f, B: 0x50, A: 0xff},
+	"crimson":     {R: 0xdc, G: 0x14, B: 0x3c, A: 0xff},
+	"tomato":      {R: 0xff, G: 0x63, B: 0x47, A: 0xff},
+	"salmon":      {R: 0xfa, G: 0x80, B: 0x72, A: 0xff},
+	"indigo":      {R: 0x4b, G: 0x00, B: 0x82, A: 0xff},
+	"violet":      {R: 0xee, G: 0x82, B: 0xee, A: 0xff},
+	"darkblue":    {R: 0x00, G: 0x00, B: 0x8b, A: 0xff},
+	"darkgreen":   {R: 0x00, G: 0x64, B: 0x00, A: 0xff},
+	"darkred":     {R: 0x8b, G: 0x00, B: 0x00, A: 0xff},
+	"lightblue":   {R: 0xad, G: 0xd8, B: 0xe6, A: 0xff},
+	"lightgreen":  {R: 0x90, G: 0xee, B: 0x90, A: 0xff},
+	"royalblue":   {R: 0x41, G: 0x69, B: 0xe1, A: 0xff},
+	"dodgerblue":  {R: 0x1e, G: 0x90, B: 0xff, A: 0xff},
+	"steelblue":   {R: 0x46, G: 0x82, B: 0xb4, A: 0xff},
+	"slategray":   {R: 0x70, G: 0x80, B: 0x90, A: 0xff},
+	"slategrey":   {R: 0x70, G: 0x80, B: 0x90, A: 0xff},
+	"forestgreen": {R: 0x22, G: 0x8b, B: 0x22, A: 0xff},
+	"seagreen":    {R: 0x2e, G: 0x8b, B: 0x57, A: 0xff},
+	"beige":       {R: 0xf5, G: 0xf5, B: 0xdc, A: 0xff},
+	"ivory":       {R: 0xff, G: 0xff, B: 0xf0, A: 0xff},
+	"linen":       {R: 0xfa, G: 0xf0, B: 0xe6, A: 0xff},
+}
+
 func ParseColor(s string) (color.NRGBA, bool) {
 	s = strings.TrimSpace(s)
-	switch {
-	case strings.EqualFold(s, "black"):
-		return color.NRGBA{A: 0xff}, true
-	case strings.EqualFold(s, "white"):
-		return color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, true
-	case len(s) == 4 && s[0] == '#': // `#abc` es `#aabbcc`
+	if c, ok := coloresCSSNombrados[strings.ToLower(s)]; ok {
+		return c, true
+	}
+	if len(s) == 4 && s[0] == '#' { // `#abc` es `#aabbcc`
 		s = string([]byte{'#', s[1], s[1], s[2], s[2], s[3], s[3]})
 	}
 	c, err := parseColor(s)

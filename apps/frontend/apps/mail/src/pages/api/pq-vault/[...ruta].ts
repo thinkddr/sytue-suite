@@ -1,15 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-// La bóveda post-cuántica del correo (ADR 0087, entrega 4). Detrás del conmutador
-// de despliegue: con SYTUE_MAIL_BOVEDA distinto de `activado` la ruta no existe.
-import type { APIRoute } from 'astro';
-import { rutaBovedaPq, serverEnv } from '@sytue/auth/server';
+// La bóveda post-cuántica del correo (ADR 0087, entrega 4). Se sirve siempre, como
+// en el resto de las apps: el conmutador SYTUE_MAIL_BOVEDA decide quién ENTRA en la
+// bóveda (las altas y el traspaso), no quién la abre. Con la ruta detrás de él,
+// apagarlo dejaba sin correo a quien ya lo tenía en la bóveda.
+import { rutaBovedaPq } from '@sytue/auth/server';
 import { bff } from '../../../lib/bff.js';
-import { correoSobreBoveda } from '../../../client/almacenCorreo.js';
 export const prerender = false;
-const boveda = rutaBovedaPq({ bff, env: import.meta.env, product: 'mail' });
-export const GET: APIRoute = (ctx) =>
-  correoSobreBoveda(serverEnv(import.meta.env).SYTUE_MAIL_BOVEDA)
-    ? boveda(ctx)
-    : new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+export const GET = rutaBovedaPq({ bff, env: import.meta.env, product: 'mail' });
 export const PUT = GET;
 export const POST = GET;

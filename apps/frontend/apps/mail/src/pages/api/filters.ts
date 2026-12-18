@@ -9,6 +9,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { MailFilterInput } from '@sytue/api-clients/mail';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 
@@ -16,7 +17,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const filters = await jmapClient(session.accessToken).listFilters();
     return json({ filters });
@@ -32,7 +33,7 @@ interface Payload extends MailFilterInput {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   const client = jmapClient(session.accessToken);

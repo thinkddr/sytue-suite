@@ -99,7 +99,7 @@ func (r *enlaceRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *enlaceRenderer) Destroy()                     {}
 
 // Layout centra el rótulo y pone el subrayado a un píxel bajo la línea base, que es
-// donde lo deja el navegador con `text-underline-offset: auto` en Figtree.
+// donde lo deja el navegador con `text-underline-offset: auto` en la letra de la interfaz.
 func (r *enlaceRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	esc := r.e.escalon()

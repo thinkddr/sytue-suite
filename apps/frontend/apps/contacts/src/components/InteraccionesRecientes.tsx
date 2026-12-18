@@ -69,7 +69,9 @@ export function InteraccionesRecientes({
       <CardHeader>
         <CardTitle>{t('detail.interactionsTitle')}</CardTitle>
       </CardHeader>
-      <div class="px-4 pb-4 sm:px-6" aria-live="polite" aria-busy={estado.fase === 'cargando'}>
+      {/* `py-3`, el de las filas de la tarjeta de arriba: con solo `pb-4` el aviso de
+          «no hay nada» iba pegado al filete de la cabecera. */}
+      <div class="px-4 py-3 sm:px-6" aria-live="polite" aria-busy={estado.fase === 'cargando'}>
         {estado.fase === 'cargando' ? (
           <p class="text-text-subtle text-sm">{t('detail.interactionsLoading')}</p>
         ) : estado.fase === 'error' ? (

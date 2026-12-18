@@ -5,15 +5,23 @@ package certipdf
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"image"
 	"io"
 	"maps"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -153,14 +161,14 @@ func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 		t.Fatalf("hay %d capítulos; la web enseña dos", len(tramos))
 	}
 	cerca(t, "el primer capítulo y", absoluta(tramos[0]).Y, 446)
-	casiTexto(t, "el primer capítulo ancho", tramos[0].Size().Width, 143.07813)
-	casiTexto(t, "el segundo capítulo x", absoluta(tramos[1]).X, 532.07813)
+	casiTexto(t, "el primer capítulo ancho", tramos[0].Size().Width, 142.85625)
+	casiTexto(t, "el segundo capítulo x", absoluta(tramos[1]).X, 531.85626)
 	cerca(t, "el capítulo alto", tramos[0].Size().Height, 26)
 	bot := botonesDe(objs)
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
-	}{{"Cancelar", 721.609, 88.406}, {"Aplicar", 818.016, 76.984}} {
+	}{{"Cancelar", 719.281, 89.422}, {"Aplicar", 816.703, 78.297}} {
 		a := bot[b.texto]
 		if a == nil {
 			t.Fatalf("no está «%s» en el pie", b.texto)
@@ -209,12 +217,12 @@ func TestCapasSeColocaComoEnLaWeb(t *testing.T) {
 	if !ok {
 		t.Fatal("no está el selector")
 	}
-	cerca(t, "el selector y", absoluta(s).Y, 332.5)
-	cerca(t, "el selector alto", s.Size().Height, 31)
+	cerca(t, "el selector y", absoluta(s).Y, 331.5)
+	cerca(t, "el selector alto", s.Size().Height, 33)
 	cerca(t, "el selector ancho", s.Size().Width, 510)
 	e, _ := primero[*ui.Entrada](objs)
-	cerca(t, "el texto y", absoluta(e).Y, 395.5)
-	cerca(t, "«Aplicar» y", absoluta(botonesDe(objs)["Aplicar"]).Y, 504.5)
+	cerca(t, "el texto y", absoluta(e).Y, 396.5)
+	cerca(t, "«Aplicar» y", absoluta(botonesDe(objs)["Aplicar"]).Y, 505.5)
 
 	k := &dialogoCapas{a: p.dialogo, op: "marca-agua"}
 	k.vista(516)
@@ -248,20 +256,23 @@ func TestProtegerSeColocaComoEnLaWeb(t *testing.T) {
 	}
 	// El DOM medido conserva el cuerpo completo, incluso debajo de su zona de scroll.
 	// Re-medido el 2026-10-17 con «Cancelar»/«Aplicar» en el pie (medir-certipdf.mjs,
-	// contra el mismo arnés en main): lo que iba debajo de esa fila sube 46.
-	for i, y := range []float32{148.40625, 232.40625, 571.40625, 621.40625, 671.40625, 721.40625} {
+	// contra el mismo arnés en main): lo que iba debajo de esa fila sube 46. Desde el
+	// 2026-12-06 el formulario empieza por la tira «Con contraseña | Con certificado»,
+	// la misma de Comparar (medida en Chromium el 2026-10-04: 24 + pb-2 + borde + gap-3
+	// = 45): todo el cuerpo baja 45 y el pie no se mueve.
+	for i, y := range []float32{193.40625, 277.40625, 616.40625, 666.40625, 716.40625, 766.40625} {
 		cerca(t, "el campo y", absoluta(entradas[i]).Y, y)
 		cerca(t, "el campo ancho", entradas[i].Size().Width, 510)
 	}
-	for i, c := range []struct{ x, y float32 }{{385, 296.40625}, {456.45313, 296.40625}, {550.25, 296.40625}, {608.85938, 296.40625}, {672.32813, 296.40625}, {385, 320.40625}} {
+	for i, c := range []struct{ x, y float32 }{{385, 341.40625}, {459.5, 341.40625}, {551.859, 341.40625}, {610.734, 341.40625}, {673.984, 341.40625}, {385, 365.40625}} {
 		casiTexto(t, "la casilla x", absoluta(casillas[i]).X, c.x)
 		cerca(t, "la casilla y", absoluta(casillas[i]).Y, c.y)
 	}
 	acc := accionesDe(objs)
 	cerca(t, "«Aplicar» y", absoluta(botonesDe(objs)["Aplicar"]).Y, 688.59375)
-	cerca(t, "«Quitar los metadatos» y", absoluta(acc["Quitar los metadatos"][0]).Y, 489.40625)
-	casiTexto(t, "«Quitar los metadatos» ancho", acc["Quitar los metadatos"][0].Size().Width, 130.25)
-	cerca(t, "«Guardar las propiedades» y", absoluta(acc["Guardar las propiedades"][0]).Y, 791.40625)
+	cerca(t, "«Quitar los metadatos» y", absoluta(acc["Quitar los metadatos"][0]).Y, 534.40625)
+	casiTexto(t, "«Quitar los metadatos» ancho", acc["Quitar los metadatos"][0].Size().Width, 130.609)
+	cerca(t, "«Guardar las propiedades» y", absoluta(acc["Guardar las propiedades"][0]).Y, 836.40625)
 	if entradas[0].Texto() != "" || entradas[1].Texto() != "" || entradas[2].Texto() != "Contrato" {
 		t.Error("las contraseñas empiezan vacías y el título es el del documento")
 	}
@@ -288,6 +299,66 @@ func TestProtegerMandaLoDeLaWeb(t *testing.T) {
 	}
 }
 
+// TestProtegerConCertificadoMandaLoDeLaWeb: en el modo «con certificado» van los
+// certificados en PEM y los permisos, sin contraseñas (el motor rechaza las dos cosas a
+// la vez); sin destinatarios «Aplicar» está apagado, y el mismo certificado en PEM y en
+// DER es UN destinatario.
+func TestProtegerConCertificadoMandaLoDeLaWeb(t *testing.T) {
+	p, w, _ := dialogoDePrueba(t, DialogoProteger)
+	defer w.Close()
+	d := nuevoDialogoProteger(p.dialogo)
+	d.modo = "certificado"
+	d.vista(516)
+	if p.dialogo.botonAplicar == nil || !p.dialogo.botonAplicar.Inerte {
+		t.Fatal("sin destinatarios se puede aplicar")
+	}
+	cert := certificadoDePrueba(t)
+	enPEM, ok := certificadosEnPEM(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
+	enDER, okDER := certificadosEnPEM(cert.Raw)
+	if !ok || !okDER || enPEM != enDER {
+		t.Fatalf("PEM y DER del mismo certificado: %v %v", ok, okDER)
+	}
+	conClave := append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte{1, 2, 3}}), cert.Raw...)
+	if _, ok := certificadosEnPEM(conClave); ok {
+		t.Error("una clave privada seguida de basura pasó por certificado")
+	}
+	if _, ok := certificadosEnPEM([]byte("hola")); ok {
+		t.Error("«hola» pasó por certificado")
+	}
+	d.anadirDestinatarios([]destinatario{{"ana.pem", enPEM}, {"ana.cer", enDER}}, "notas.txt")
+	d.vista(516)
+	if len(d.destinatarios) != 1 || d.noEsCertificado != "notas.txt" || p.dialogo.botonAplicar.Inerte {
+		t.Fatalf("destinatarios %d, no era %q, apagado %v", len(d.destinatarios), d.noEsCertificado, p.dialogo.botonAplicar.Inerte)
+	}
+	d.usuario.PonerTexto("no-viaja")
+	c := d.cambioProteger()
+	if !maps.Equal(c.Campos, map[string]string{"certificados": enPEM, "permisos": "imprimir,copiar,modificar,anotar,rellenar,ensamblar"}) || c.Op != "proteger" {
+		t.Errorf("proteger con certificado manda %+v", c)
+	}
+}
+
+// certificadoDePrueba es un certificado cualquiera: aquí solo se mira su forma.
+func certificadoDePrueba(t *testing.T) *x509.Certificate {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plantilla := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Ana"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, plantilla, plantilla, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert
+}
+
 // TestCompararSeColocaComoEnLaWeb: Modal lg de 720 en Chromium con Figtree cargada y
 // raíz de 16 px. El campo flex-1 mide 584,20313×32 y Comparar se estira a su alto.
 // Con el resultado del mismo fixture, la ficha de página 2 se recentra y las líneas
@@ -304,12 +375,12 @@ func TestCompararSeColocaComoEnLaWeb(t *testing.T) {
 	// Modal lg de 720, border y px-6: empieza en 280 + 1 + 24.
 	cerca(t, "el campo x", absoluta(e).X, 305)
 	cerca(t, "el campo y", absoluta(e).Y, 455)
-	casiTexto(t, "el campo ancho", e.Size().Width, 584.20313)
+	casiTexto(t, "el campo ancho", e.Size().Width, 583.656)
 	b := accionesDe(objs)["Comparar"]
 	if len(b) != 1 {
 		t.Fatal("no está «Comparar»")
 	}
-	casiTexto(t, "«Comparar» x", absoluta(b[0]).X, 897.20313)
+	casiTexto(t, "«Comparar» x", absoluta(b[0]).X, 896.656)
 	cerca(t, "«Comparar» alto", b[0].Size().Height, 32)
 
 	c := p.dialogo
@@ -434,25 +505,25 @@ func TestHerramientasSeColocaComoEnLaWeb(t *testing.T) {
 	if len(selectores) != 3 || len(entradas) != 3 {
 		t.Fatalf("hay %d selectores y %d campos; la web pone tres y tres", len(selectores), len(entradas))
 	}
-	for i, y := range []float32{154.40625, 525.40625, 819.40625} {
+	for i, y := range []float32{154.40625, 527.4, 823.4} {
 		cerca(t, "el selector y", absoluta(selectores[i]).Y, y)
 	}
 	casiTexto(t, "el selector de formato ancho", selectores[2].Size().Width, 70)
-	for i, y := range []float32{328.40625, 604.40625, 1057.40625} {
+	for i, y := range []float32{330.40002, 608.4, 1063.4} {
 		cerca(t, "el campo y", absoluta(entradas[i]).Y, y)
 	}
-	casiTexto(t, "el idioma ancho", entradas[2].Size().Width, 555.28125)
+	casiTexto(t, "el idioma ancho", entradas[2].Size().Width, 554.188)
 	acc := accionesDe(objs)
 	for _, b := range []struct {
 		texto       string
 		x, y, ancho float32
 	}{
-		{"Comprimir", 305, 217.40625, 81.46875},
-		{"Recortar", 305, 388.40625, 72.26563},
-		{"Reconocer texto", 305, 664.40625, 113.95313},
-		{"Exportar imágenes", 305, 858.40625, 126.10938},
-		{"Comprobar", 305, 975.40625, 87.14063},
-		{"Declarar PDF/A", 868.28125, 1055.40625, 106.71875},
+		{"Comprimir", 305, 219.40002, 82.203},
+		{"Recortar", 305, 390.40002, 72.26563},
+		{"Reconocer texto", 305, 668.4, 113.359},
+		{"Exportar imágenes", 305, 864.4, 127.062},
+		{"Comprobar", 305, 981.4, 86.438},
+		{"Declarar PDF/A", 867.188, 1061.4, 107.812},
 	} {
 		a := acc[b.texto]
 		if len(a) != 1 {
@@ -507,7 +578,7 @@ func TestFirmarSeColocaComoEnLaWeb(t *testing.T) {
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
-	}{{"A mano", 385, 61.34375}, {"Desde imagen", 450.34375, 96.78125}, {"Con certificado", 551.125, 104.15625}, {"Con mi aplicación oficial", 659.28125, 151.65625}} {
+	}{{"A mano", 385, 61.34375}, {"Desde imagen", 450.656, 96.78125}, {"Con certificado", 552.422, 104.15625}, {"Con mi aplicación oficial", 659.28125, 151.65625}} {
 		a := acc[b.texto]
 		if len(a) != 1 {
 			t.Fatalf("no está la pestaña «%s»", b.texto)
@@ -539,10 +610,10 @@ func TestFirmarSeColocaComoEnLaWeb(t *testing.T) {
 	if pagina == nil || len(casillas) != 2 {
 		t.Fatalf("la fila del recuadro no está: página %v, %d casillas", pagina != nil, len(casillas))
 	}
-	casiTexto(t, "la página x", absoluta(pagina).X, 823.21875)
+	casiTexto(t, "la página x", absoluta(pagina).X, 828.453)
 	cerca(t, "la página y", absoluta(pagina).Y, 413.21094)
 	cerca(t, "la página ancho", pagina.Size().Width, 64)
-	casiTexto(t, "la segunda casilla x", absoluta(casillas[1]).X, 573.01563)
+	casiTexto(t, "la segunda casilla x", absoluta(casillas[1]).X, 574.906)
 	cerca(t, "la primera casilla y", absoluta(casillas[0]).Y, 418.21094)
 	selectorDePosicionComoLaWeb(t, objs, absoluta(pagina).Y+pagina.Size().Height+tema.Espacio(3), 385, 207, 32)
 	ap := botonesDe(objs)["Aplicar"]
@@ -626,7 +697,7 @@ func TestFirmarAlEstrechoEsElDeLaWeb(t *testing.T) {
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
-	}{{"A mano", 24, 50.15625}, {"Desde imagen", 78.15625, 68.25}, {"Con certificado", 150.40625, 78.85938}, {"Con mi aplicación oficial", 233.26563, 102.73438}} {
+	}{{"A mano", 24, 50.891}, {"Desde imagen", 78.891, 68.25}, {"Con certificado", 151.014, 78.85938}, {"Con mi aplicación oficial", 233.764, 102.236}} {
 		a := acc[b.texto]
 		if len(a) != 1 {
 			t.Fatalf("no está la pestaña «%s»", b.texto)
@@ -755,7 +826,8 @@ func TestLosDialogosAlEstrechoSonLosDeLaWeb(t *testing.T) {
 		if len(casillas) != 6 {
 			t.Fatalf("hay %d permisos", len(casillas))
 		}
-		for i, c := range []struct{ x, y float32 }{{24, 298}, {95.45313, 298}, {189.25, 298}, {247.85938, 298}, {24, 322}, {157.20313, 322}} {
+		// +45 desde el 2026-12-06: la tira de modos de arriba (ver TestProtegerSeColocaComoEnLaWeb).
+		for i, c := range []struct{ x, y float32 }{{24, 343}, {98.5, 343}, {190.859, 343}, {249.734, 343}, {24, 367}, {160.531, 367}} {
 			casiTexto(t, "el permiso x", absoluta(casillas[i]).X, c.x)
 			cerca(t, "el permiso y", absoluta(casillas[i]).Y, c.y)
 		}
@@ -766,8 +838,8 @@ func TestLosDialogosAlEstrechoSonLosDeLaWeb(t *testing.T) {
 		e, _ := primero[*ui.Entrada](objs)
 		cerca(t, "el campo x", absoluta(e).X, 24)
 		cerca(t, "el campo y", absoluta(e).Y, 688)
-		casiTexto(t, "el campo ancho", e.Size().Width, 226.20313)
-		casiTexto(t, "«Comparar» x", absoluta(accionesDe(objs)["Comparar"][0]).X, 258.20313)
+		casiTexto(t, "el campo ancho", e.Size().Width, 225.656)
+		casiTexto(t, "«Comparar» x", absoluta(accionesDe(objs)["Comparar"][0]).X, 257.656)
 	})
 	t.Run("herramientas", func(t *testing.T) {
 		_, w, objs := dialogoA(t, DialogoHerramientas, movil)

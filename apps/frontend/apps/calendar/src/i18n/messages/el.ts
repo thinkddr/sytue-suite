@@ -521,4 +521,11 @@ export const el: AppCatalog<typeof en> = {
     'Δεν ήταν δυνατή η αντιγραφή. Επιλέξτε το κείμενο και αντιγράψτε το χειροκίνητα.',
   'availability.textHeader': 'Η διαθεσιμότητά μου ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Εμφάνιση μόνο αυτού του ημερολογίου',
+  'nav.showAll': 'Εμφάνιση όλων των ημερολογίων',
+  'popover.repeatsCustom': 'Επαναλαμβάνεται με προσαρμοσμένο πρόγραμμα',
+  'popover.copyDetails': 'Αντιγραφή λεπτομερειών',
+  'popover.detailsCopied': 'Οι λεπτομέρειες αντιγράφηκαν',
+  'popover.copyFailed': 'Δεν ήταν δυνατή η αντιγραφή των λεπτομερειών.',
+  'popover.emailGuests': 'Αποστολή email στα προσκεκλημένα άτομα',
 };

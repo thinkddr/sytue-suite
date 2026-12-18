@@ -269,7 +269,7 @@ test('el estado de cada pedida es una insignia con el tono que le toca', async (
   ];
   await montar();
   const insignia = (estado: PeticionFirma['status']) =>
-    [...host.querySelectorAll('section .rounded-pill')].find(
+    [...host.querySelectorAll('section .rounded-sm')].find(
       (s) => s.textContent === t(`pdf.signatureRequest.status.${estado}`),
     )!;
   expect(insignia('pendiente').className).toContain('bg-info-bg');

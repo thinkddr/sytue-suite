@@ -134,9 +134,15 @@ test('con `movil`, en ≥768 nada cambia', () => {
   m.quitar();
 });
 
-test('con la topbar, AppShell no pinta su barra de 44: ☰, título y acciones van dentro', () => {
+test('con la topbar directa, AppShell conserva su barra móvil con ☰, título y acciones debajo', () => {
   const m = montar(
-    <Suite>
+    <BarraUnicaContext.Provider value={null}>
+      <TopBar
+        rail
+        brand={<button type="button">marca</button>}
+        center={<i>buscar</i>}
+        actions={<u>cuenta</u>}
+      />
       <AppShell
         topbar={null}
         sidebar={menu}
@@ -146,18 +152,15 @@ test('con la topbar, AppShell no pinta su barra de 44: ☰, título y acciones v
       >
         contenido
       </AppShell>
-    </Suite>,
+    </BarraUnicaContext.Provider>,
   );
-  expect(m.host.querySelector('.sytue-mobilebar')).toBeNull();
-  const header = m.host.querySelector('header')!;
-  // Una sola barra: el ☰ (con su aviso), el mes y «Hoy» están en la topbar.
-  const boton = header.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+  const mobileBar = m.host.querySelector('.sytue-mobilebar')!;
+  expect(mobileBar).not.toBeNull();
+  const boton = mobileBar.querySelector<HTMLButtonElement>('button[aria-controls]')!;
   expect(boton.getAttribute('aria-label')).toBe('Abrir menú, 3 pendientes');
   expect(boton.querySelector('[data-aviso-nav]')).not.toBeNull();
-  expect(header.querySelector('[data-centrado] h1')?.textContent).toBe('noviembre');
-  expect([...header.querySelectorAll('button')].some((b) => b.textContent === 'Hoy')).toBe(true);
-  // El nombre del producto solo se lee sin título de la app (lo esconde `peer-empty`).
-  expect(header.querySelector('[data-centrado]')!.parentElement!.className).toContain('peer');
+  expect(mobileBar.querySelector('h1')?.textContent).toBe('noviembre');
+  expect([...mobileBar.querySelectorAll('button')].some((b) => b.textContent === 'Hoy')).toBe(true);
   // El ☰ sigue abriendo el cajón.
   act(() => boton.click());
   expect(boton.getAttribute('aria-expanded')).toBe('true');
@@ -165,18 +168,18 @@ test('con la topbar, AppShell no pinta su barra de 44: ☰, título y acciones v
   m.quitar();
 });
 
-test('AdminShell también sube su ☰ y su título a la topbar', () => {
+test('AdminShell conserva su barra móvil con ☰ y título', () => {
   const m = montar(
-    <Suite>
+    <BarraUnicaContext.Provider value={null}>
       <AdminShell sidebar={menu} title="Mi unidad">
         contenido
       </AdminShell>
-    </Suite>,
+    </BarraUnicaContext.Provider>,
   );
-  expect(m.host.querySelector('.sytue-mobilebar')).toBeNull();
-  const header = m.host.querySelector('header')!;
-  expect(header.querySelector('button[aria-controls]')).not.toBeNull();
-  expect(header.textContent).toContain('Mi unidad');
+  const mobileBar = m.host.querySelector('.sytue-mobilebar')!;
+  expect(mobileBar).not.toBeNull();
+  expect(mobileBar.querySelector('button[aria-controls]')).not.toBeNull();
+  expect(mobileBar.textContent).toContain('Mi unidad');
   m.quitar();
 });
 
@@ -192,7 +195,7 @@ test('sin topbar que la acoja (nativo), la barra de 44 de siempre', () => {
   m.quitar();
 });
 
-test('la entrada despliega la suite; ✕ y Esc la pliegan y el foco vuelve a la entrada', () => {
+test('la topbar muestra selector y buscador directamente en móvil sin ✕ ni cara plegada', () => {
   const m = montar(
     <Suite aviso="Notificaciones (3 sin leer)">
       <AppShell topbar={null} sidebar={menu} title="Recibidos">
@@ -201,35 +204,11 @@ test('la entrada despliega la suite; ✕ y Esc la pliegan y el foco vuelve a la 
     </Suite>,
   );
   const header = m.host.querySelector('header')!;
-  const marca = (): HTMLElement => header.querySelector<HTMLElement>('.sytue-esquina-marca')!;
-  // Plegada: la cara de la app esconde la suite en el teléfono.
-  expect(marca().parentElement!.className).toContain('max-md:hidden');
-  const entrada = header.querySelector<HTMLButtonElement>('button[aria-label^="Sytue"]')!;
-  expect(entrada.getAttribute('aria-label')).toBe(
-    'Sytue: aplicaciones, búsqueda, avisos y cuenta · Notificaciones (3 sin leer)',
-  );
-  // El punto de la campana, en la entrada.
-  expect(entrada.querySelector('.bg-danger')).not.toBeNull();
-  act(() => entrada.click());
-  expect(marca().parentElement!.className).not.toContain('max-md:hidden');
-  // El foco va a lo primero de la suite (el selector de aplicaciones).
-  expect(document.activeElement?.textContent).toBe('marca');
-  const cerrar = header.querySelector<HTMLButtonElement>(
-    'button[aria-label="Volver a la aplicación"]',
-  )!;
-  act(() => cerrar.click());
-  expect(marca().parentElement!.className).toContain('max-md:hidden');
-  expect(document.activeElement?.getAttribute('aria-label')).toBe(
-    entrada.getAttribute('aria-label'),
-  );
-  // Esc, desde dentro de la barra.
-  act(() => header.querySelector<HTMLButtonElement>('button[aria-label^="Sytue"]')!.click());
-  act(() => {
-    header
-      .querySelector('button')!
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  });
-  expect(marca().parentElement!.className).toContain('max-md:hidden');
+  const marca = header.querySelector<HTMLElement>('.sytue-esquina-marca')!;
+  expect(marca.parentElement!.className).not.toContain('max-md:hidden');
+  expect(header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
+  expect(header.querySelector('button[aria-label^="Sytue"]')).toBeNull();
+  expect(header.textContent).toContain('buscar');
   m.quitar();
 });
 
@@ -261,34 +240,4 @@ test('SectionHeader `repiteLaBarra`: con la barra única, el título solo para e
   const sin = montar(<SectionHeader level={1} title="Contactos" repiteLaBarra />);
   expect(sin.host.querySelector('h1')!.parentElement!.className).not.toContain('sr-only');
   sin.quitar();
-});
-
-// El selector de apps A LA VISTA en la cara de la app del teléfono (2026-11-08): antes
-// solo estaba en la cara de la suite, tras la entrada, y no lo encontraba nadie.
-test('el selector de apps se ve en la cara de la app, justo antes de la entrada', () => {
-  const m = montar(
-    <TopBar
-      rail
-      brand={<b>marca</b>}
-      movil={{
-        titulo: 'Mail',
-        entrada: <span>AG</span>,
-        selector: (
-          <button type="button" data-selector>
-            apps
-          </button>
-        ),
-        alDestinos: () => {},
-      }}
-    />,
-  );
-  const selector = m.host.querySelector('[data-selector]');
-  expect(selector).not.toBeNull();
-  // En el grupo de la derecha de la cara de la app (que en ≥768 no existe)...
-  const grupo = selector!.parentElement!;
-  expect(grupo.className.split(' ')).toContain('col-start-3');
-  expect(grupo.className.split(' ')).toContain('md:hidden');
-  // ...y pegado a la entrada, que es el botón que sigue.
-  expect(selector!.nextElementSibling?.textContent).toBe('AG');
-  m.quitar();
 });

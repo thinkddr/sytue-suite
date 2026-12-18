@@ -36,7 +36,8 @@ import (
 // «Guardar en Drive» es un acto EXPLÍCITO y AVISADO, a propósito: en Drive «Mi unidad»
 // es hoy de toda la organización, así que un adjunto que solo veía el buzón pasa a
 // verlo el tenant entero (`api.Drive.GuardarAdjunto`, que lo explica medido). No pasa
-// nunca solo, y al terminar se dice DÓNDE ha quedado y con qué nombre.
+// nunca solo, y al terminar se dice DÓNDE ha quedado y con qué nombre. En el buzón
+// privado va al Drive de la bóveda de la persona, cifrado (drivecifrado.go).
 
 // Guardador es lo que Sytue Mail le pide a Drive. Lo cumple *api.Drive.
 type Guardador interface {
@@ -176,8 +177,13 @@ func (b *Buzon) guardarEnDrive(m Mensaje, a AdjuntoVisible) {
 		l.Refresh()
 		t := b.P.T
 		if err != nil {
-			b.P.Avisar(ui.AvisoPeligro, t.T("reader.saveToDriveFailed", nil),
-				t.T("reader.saveToDriveFailedDescription", i18n.Vars{"name": nombre}))
+			desc := t.T("reader.saveToDriveFailedDescription", i18n.Vars{"name": nombre})
+			// Si el Drive de la bóveda no abrió por algo que reintentar no arregla (sin la
+			// clave en el dispositivo, el Drive aún sin pasar a la bóveda), se dice eso.
+			if m := b.motivoDrive(err); m != "" {
+				desc = t.T(m, nil)
+			}
+			b.P.Avisar(ui.AvisoPeligro, t.T("reader.saveToDriveFailed", nil), desc)
 			return
 		}
 		b.P.Avisar(ui.AvisoExito, t.T("reader.savedToDrive", nil),
@@ -202,13 +208,15 @@ const (
 	rellenoAdjuntos float32 = 4 * 0.25 * tema.Rem
 	bajoRotuloAdj   float32 = 2 * 0.25 * tema.Rem
 	huecoAdjuntos   float32 = 2 * 0.25 * tema.Rem
-	margenXEnlace   float32 = 3 * 0.25 * tema.Rem
-	margenYEnlace   float32 = 2 * 0.25 * tema.Rem
-	huecoEnlace     float32 = 3 * 0.25 * tema.Rem
-	aireAcciones    float32 = 4 * 0.25 * tema.Rem
-	margenYOriginal float32 = 1.5 * 0.25 * tema.Rem
-	huecoOriginal   float32 = 2 * 0.25 * tema.Rem
-	tallaFlecha     float32 = 16
+	// bajoEnlaceAdjunto es el `gap-y-1` de la fila de un adjunto cuando envuelve.
+	bajoEnlaceAdjunto float32 = 1 * 0.25 * tema.Rem
+	margenXEnlace     float32 = 3 * 0.25 * tema.Rem
+	margenYEnlace     float32 = 2 * 0.25 * tema.Rem
+	huecoEnlace       float32 = 3 * 0.25 * tema.Rem
+	aireAcciones      float32 = 4 * 0.25 * tema.Rem
+	margenYOriginal   float32 = 1.5 * 0.25 * tema.Rem
+	huecoOriginal     float32 = 2 * 0.25 * tema.Rem
+	tallaFlecha       float32 = 16
 )
 
 // AltoEnlaceAdjunto es el enlace de un adjunto: `py-2` y la línea de `text-sm`, con
@@ -234,9 +242,24 @@ func nuevoEnlaceAdjunto(nombre, tamano, rotulo string, alPulsar func()) *enlaceA
 }
 
 // anchoNatural es el enlace sin truncar.
-func (e *enlaceAdjunto) anchoNatural() float32 {
-	return 2*tema.Borde + 2*margenXEnlace + ui.Medir(e.nombre, tema.TextoSM, ui.Normal).Width + huecoEnlace +
-		ui.Medir(e.tamano, tema.TextoSM, ui.Normal).Width + huecoEnlace + tallaFlecha
+func (e *enlaceAdjunto) anchoNatural() float32 { return anchoNaturalAdjunto(e.nombre, e.tamano) }
+
+// anchoNaturalAdjunto es la píldora de un adjunto con su nombre entero: es la única
+// cuenta, la del enlace y la de quien mide el bloque antes de montarlo.
+func anchoNaturalAdjunto(nombre, tamano string) float32 {
+	return 2*tema.Borde + 2*margenXEnlace + ui.Medir(nombre, tema.TextoSM, ui.Normal).Width + huecoEnlace +
+		ui.Medir(tamano, tema.TextoSM, ui.Normal).Width + huecoEnlace + tallaFlecha
+}
+
+// repartoAdjunto es el `flex-wrap` de la fila de un adjunto: con qué ancho se queda el
+// enlace y si «Guardar en Drive» baja de renglón. Va al lado mientras quepa con el
+// nombre ENTERO; si no, baja y el enlace se queda con la fila (y ahí sí trunca lo que
+// no quepa). En línea siempre, en el teléfono el nombre se quedaba en seis letras.
+func repartoAdjunto(natural, drive, util float32) (enlace float32, baja bool) {
+	if natural+huecoAdjuntos+drive <= util {
+		return natural, false
+	}
+	return util, true
 }
 
 func (e *enlaceAdjunto) CreateRenderer() fyne.WidgetRenderer {

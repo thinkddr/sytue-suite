@@ -42,20 +42,24 @@ func (r *Repository) retainedReceipt(ctx context.Context, s storage.AtomicCatalo
 	if err != nil {
 		return receipt, err
 	}
+	return receipt, r.checkRetainedReceipt(receipt)
+}
+
+// checkRetainedReceipt comprueba un recibo ya leído: v2 y con un plan de fuentes que
+// cuadra con la época. Va aparte para quien ya tiene el recibo y necesita saber antes
+// si es v1 (retainedReceiptV2).
+func (r *Repository) checkRetainedReceipt(receipt ImportReceipt) error {
 	if receipt.Kind != migrationKindV2 {
-		return receipt, ErrNotReady
+		return ErrNotReady
 	}
 	items := make([]importItem, len(receipt.Sources))
 	for index, item := range receipt.Sources {
 		items[index].Source = item.Source
 		if !item.Archive.Valid() {
-			return receipt, ErrRecord
+			return ErrRecord
 		}
 	}
-	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
-		return receipt, err
-	}
-	return receipt, nil
+	return checkSourcePlan(r.cfg.MigrationState, items)
 }
 
 // OpenRetainedSource retains the actual repository work lease until the reader
@@ -90,26 +94,7 @@ func (r *Repository) OpenRetainedSource(parent context.Context, wanted storage.S
 		if err != nil {
 			return err
 		}
-		if version.Commit.Content.Kind != "file" {
-			data, err := r.verifyArchive(ctx, s, wanted, selected.Archive)
-			if err != nil {
-				return err
-			}
-			reader := newBodyReader(data)
-			r.retainBodyReader(readerCtx, reader, release)
-			out = reader
-			adopted = true
-			return nil
-		}
-		pointer := version.Commit.Content
-		info, checksum, err := r.cfg.Files.Commitment(ctx, pointer.Reference, version.ObjectID, pointer.RevisionID)
-		if err != nil {
-			return err
-		}
-		if info.Validate(r.cfg.Scope) != nil || info.ObjectID != version.ObjectID || info.RevisionID != pointer.RevisionID || info.SizeBytes != wanted.Size || checksum != wanted.SHA256 {
-			return ErrRecord
-		}
-		reader, err := r.openMIMEReader(ctx, readerCtx, version, wanted.Size)
+		reader, err := r.abrirFuenteResuelta(ctx, readerCtx, wanted, version)
 		if err != nil {
 			return err
 		}
@@ -119,6 +104,34 @@ func (r *Repository) OpenRetainedSource(parent context.Context, wanted storage.S
 		return nil
 	})
 	return out, err
+}
+
+// abrirFuenteResuelta es lo que OpenRetainedSource hace con la versión de wanted ya
+// resuelta en el catálogo (resolveRetainedSourceVersion): de un fichero, comprueba su
+// compromiso (objeto, revisión, tamaño y SHA-256) y lo abre; de un registro, lo lee y
+// lo compara entero (verifyArchiveVersion). No mira el catálogo, así que se puede
+// llamar sin el repositorio cogido: los asuntos de lo retenido se resuelven todos con
+// un catálogo y un recibo, y se leen fuera (retenidosPendientes).
+//
+// readerCtx es la vida del flujo de un MIME grande (openMIMEReader); quien lo abre lo
+// cierra.
+func (r *Repository) abrirFuenteResuelta(ctx, readerCtx context.Context, wanted storage.StreamSourceRow, version storage.ObjectVersion) (*bodyReader, error) {
+	pointer := version.Commit.Content
+	if pointer.Kind != "file" {
+		data, err := r.verifyArchiveVersion(ctx, version, wanted)
+		if err != nil {
+			return nil, err
+		}
+		return newBodyReader(data), nil
+	}
+	info, checksum, err := r.cfg.Files.Commitment(ctx, pointer.Reference, version.ObjectID, pointer.RevisionID)
+	if err != nil {
+		return nil, err
+	}
+	if info.Validate(r.cfg.Scope) != nil || info.ObjectID != version.ObjectID || info.RevisionID != pointer.RevisionID || info.SizeBytes != wanted.Size || checksum != wanted.SHA256 {
+		return nil, ErrRecord
+	}
+	return r.openMIMEReader(ctx, readerCtx, version, wanted.Size)
 }
 
 func selectRetainedSource(receipt ImportReceipt, wanted storage.StreamSourceRow) (*ImportedSource, error) {

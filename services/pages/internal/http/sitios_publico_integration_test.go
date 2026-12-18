@@ -47,7 +47,7 @@ func TestPagesResuelveLaDireccionPorSlug(t *testing.T) {
 		"tienda.sites.otro.example.test": http.StatusNotFound,
 		"sites.example.test":             http.StatusNotFound,
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/eco", nil)
+		req := httptest.NewRequest(http.MethodGet, "/eco", http.NoBody)
 		req.Host = host
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)

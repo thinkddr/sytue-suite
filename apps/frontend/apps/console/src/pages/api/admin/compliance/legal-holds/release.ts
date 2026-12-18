@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { releaseHold, proxyStatus, HOLD_SERVICES } from '../../../../../lib/compliance.js';
 import type { ComplianceService } from '../../../../../lib/compliance.js';
 
@@ -27,8 +28,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
 
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const service = body?.service;

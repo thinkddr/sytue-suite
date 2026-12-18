@@ -19,6 +19,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,6 +58,11 @@ type Inbound struct {
 	// la bóveda (aplazar.go). Sin autoridad no se aplaza nada.
 	autoridad AutoridadCorreo
 	planes    planesDeEntrada
+	// avisos reserva el aviso a la persona de que su correo espera, uno por cuenta y
+	// día (aplazar.go); avisando son los avisos en curso y avisandoAplazada, cuántos.
+	avisos           reservasDeAviso
+	avisando         sync.WaitGroup
+	avisandoAplazada atomic.Int32
 	// authservID firma la cabecera Authentication-Results que el MX antepone
 	// (RFC 8601): el FQDN del MTA.
 	authservID string
@@ -105,11 +111,12 @@ func NewInbound(st *store.Store, objetos *objectstore.Client, resolver auth.Reso
 		privateObjects = objetos
 	}
 	var planes planesDeEntrada
+	var avisos reservasDeAviso
 	if st != nil {
-		planes = st
+		planes, avisos = st, st
 	}
 	return &Inbound{
-		autoridad: cfg.Autoridad, planes: planes,
+		autoridad: cfg.Autoridad, planes: planes, avisos: avisos,
 		store: st, blobs: objetos, privateObjects: privateObjects, resolver: resolver, autoSender: auto, logger: logger,
 		channels:      cfg.Channels,
 		calendario:    cfg.Calendario,
@@ -141,7 +148,8 @@ func (in *Inbound) AuthFailRate(ctx context.Context, ip string) (int, error) {
 	return in.store.AuthFailRate(ctx, ip)
 }
 
-// Resolve comprueba que una dirección es local (anti-relay en RCPT).
+// Resolve comprueba que una dirección es local (anti-relay en RCPT). La de una cuenta
+// suprimida (mail 0047) no lo es: 550, y quien escribe se entera.
 //
 // Una dirección de canal de Sytue Rooms no tiene buzón: se acepta aquí sin consultar la
 // base porque quien decide si el token existe es Rooms, en la entrega. Rechazarla en RCPT
@@ -150,7 +158,7 @@ func (in *Inbound) Resolve(ctx context.Context, address string) (store.ResolvedA
 	if _, ok := in.channels.Token(address); ok {
 		return store.ResolvedAddress{Address: address}, nil
 	}
-	return in.store.LookupAddress(ctx, address)
+	return in.store.LookupRecipient(ctx, address)
 }
 
 // InboundMessage es un mensaje recibido por el MX, pendiente de entregar.
@@ -464,7 +472,8 @@ func (in *Inbound) deliverTo(ctx context.Context, rcpt string, body *inboundBody
 		}
 		return in.channels.PublishReader(ctx, token, seccion(), size)
 	}
-	resolved, err := in.store.LookupAddress(ctx, rcpt)
+	// Como en el RCPT: una cuenta suprimida no recibe (store.LookupRecipient).
+	resolved, err := in.store.LookupRecipient(ctx, rcpt)
 	if err != nil {
 		return err
 	}

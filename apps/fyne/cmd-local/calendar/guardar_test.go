@@ -27,7 +27,7 @@ func serieDeAna(inicio time.Time) string {
 // UNA ocurrencia— se queda al guardar el título nuevo, y quitar después a Luis lo quita de
 // toda la serie.
 func TestGuardarElFormularioConservaLasRespuestasDeEntreMedias(t *testing.T) {
-	repo := abrir(t, t.TempDir(), "calendar", nuevoRepositorio)
+	repo := abrirCalendar(t, nuevoRepositorio)
 	t.Cleanup(repo.Close)
 	ctx := t.Context()
 	cal, err := repo.CreateCalendar(ctx, api.CalendarInput{Name: "c", DisplayName: "Nextcloud", Timezone: "UTC"})

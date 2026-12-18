@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * La rama de Matrix de `MatrixSourceGate.tsx`, bajada al usarla.
+ * La rama de Matrix de `MatrixSourceGate.tsx` (Mail), bajada al usarla.
  *
- * Las apps de la bóveda (ADR 0086) importan `MatrixStorageGate`, que vive junto a la
- * puerta de Matrix. Con `MatrixDeviceGate` y `SuiteMatrix` importados de forma
- * estática, cada app bajaba matrix-js-sdk (~1 MB, ~211 KB en brotli) en su JS inicial
- * aunque nunca abriera Matrix. Aquí la puerta de dispositivos es la misma, con las
- * mismas props, pero su módulo (`matrix-branch.ts`) solo se pide cuando la rama de
- * Matrix se pinta de verdad.
+ * Mail la importa desde `@sytue/shell/vault`, junto a las puertas de la bóveda. Con
+ * `MatrixDeviceGate` y `SuiteMatrix` importados de forma estática, el JS inicial
+ * llevaba matrix-js-sdk (~1 MB, ~211 KB en brotli) antes de saber si hacía falta. Aquí
+ * la puerta de dispositivos es la misma, con las mismas props, pero su módulo
+ * (`matrix-branch.ts`) solo se pide cuando la rama de Matrix se pinta de verdad.
  *
  * Mientras baja se pinta lo mismo que la puerta antes de su bootstrap (el `<main>`
  * vacío), también en el servidor. Si el trozo no llega, el mismo aviso y el mismo
@@ -62,6 +61,11 @@ export function MatrixDeviceGate(props: GateProps): JSX.Element {
       current = false;
     };
   }, [loaded, attempt]);
+  // Sin la rama no hay puerta que avise: se avisa aquí, como ella (`host.failed`).
+  const host = props.host;
+  useEffect(() => {
+    if (failed) host.failed?.();
+  }, [failed, host]);
   if (loaded) return <loaded.MatrixDeviceGate {...props} />;
   const t = props.host.translate ?? createTranslate(props.locale);
   return (

@@ -4,10 +4,16 @@
 package noteshttp
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
+	"git.sytue.eu/sytue/one/services/notes/internal/domain"
 )
 
 // TestLasEscriturasDeUnCuadernoAvisanAQuienesLoVen: cada ruta que escribe el contenido de
@@ -38,5 +44,38 @@ func TestLasEscriturasDeUnCuadernoAvisanAQuienesLoVen(t *testing.T) {
 	}
 	if vistas < 12 {
 		t.Fatalf("solo %d escrituras de cuadernos y notas en server.go", vistas)
+	}
+}
+
+// TestUnCuadernoDeLaOrganizacionAvisaATodaElla: crear un cuaderno de la organización, o
+// dejarlo así al editarlo, suma a toda ella a la señal (2026-12-05), porque quienesVen lo
+// miró antes de escribir; un cuaderno personal, a nadie más. Y las dos rutas lo llaman.
+// Lo que se escribe DENTRO de un cuaderno de la organización (QuienesVenCuaderno y
+// QuienesVenNota) lo cubre TestQuienesVenUnCuadernoYUnaNota, que necesita PostgreSQL.
+//
+// VISTO EN ROJO (2026-12-05) con avisarALaOrganizacion vacía (no avisó a nadie) y sin
+// su llamada en UpdateNotebook.
+func TestUnCuadernoDeLaOrganizacionAvisaATodaElla(t *testing.T) {
+	for vis, quiero := range map[domain.Visibility][]string{
+		domain.VisOrganization: {hubnotify.ATodaLaOrganizacion},
+		domain.VisPersonal:     {},
+	} {
+		r := httptest.NewRequest(http.MethodPut, "/notebooks/x", http.NoBody)
+		ctx, avisados := hubnotify.EscrituraDePrueba(r.Context())
+		avisarALaOrganizacion(r.WithContext(ctx), domain.Notebook{Visibility: vis})
+		if got := avisados(); !slices.Equal(got, quiero) {
+			t.Errorf("un cuaderno %s avisa a %v; quiero %v", vis, got, quiero)
+		}
+	}
+	fuente, err := os.ReadFile("handlers.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"CreateNotebook", "UpdateNotebook"} {
+		_, cuerpo, _ := strings.Cut(string(fuente), "func (h *Handlers) "+f+"(")
+		cuerpo, _, _ = strings.Cut(cuerpo, "\n}\n")
+		if !strings.Contains(cuerpo, "avisarALaOrganizacion(r, nb)") {
+			t.Errorf("%s no avisa a la organización", f)
+		}
 	}
 }

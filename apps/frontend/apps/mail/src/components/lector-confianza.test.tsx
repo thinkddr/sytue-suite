@@ -108,3 +108,26 @@ test('sin poder confiar (buzón de solo lectura) solo queda «Mostrar imágenes�
   expect(boton(host, 'Mostrar imágenes')).toBeDefined();
   expect(boton(host, 'Mostrar siempre las de este remitente')).toBeUndefined();
 });
+
+test('preserva estilos de <head> y atributos de <body> sin !important en el fondo', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const htmlCompleto =
+    '<!doctype html><html><head><style>.btn{background:#16734d;color:#fff}</style></head>' +
+    '<body bgcolor="#111111" style="background-color:#111111;color:#ffffff">' +
+    '<a class="btn" href="https://sytue.eu">Abrir</a></body></html>';
+  act(() =>
+    render(
+      <ThemeProvider>
+        <HtmlBody t={t} emailId="m-full" html={htmlCompleto} />
+      </ThemeProvider>,
+      host,
+    ),
+  );
+  const srcdoc = documento(host);
+  expect(srcdoc).toContain('.btn{background:#16734d;color:#fff}');
+  expect(srcdoc).toContain(
+    '<body bgcolor="#111111" style="background-color:#111111;color:#ffffff">',
+  );
+  expect(srcdoc).not.toContain('background:transparent!important');
+  expect(srcdoc).not.toContain('overflow-wrap:anywhere');
+});

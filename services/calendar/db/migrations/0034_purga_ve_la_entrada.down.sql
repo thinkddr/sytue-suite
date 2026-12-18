@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Deshace 0034: cada guardián de la entrada privada vuelve a rechazar todo DELETE
+-- desde su disparador original, y se quitan las dos políticas, el disparador de la
+-- admisión y las dos funciones de la puerta común. No borra ni reescribe ninguna
+-- fila: solo cierra la puerta.
+--
+-- Y por eso se niega si queda alguna fila en las nueve tablas
+-- (private_ingress_purge_rows_present): sin la puerta, la purga del tenant vuelve a
+-- no verlas y la supresión de una persona ya no puede borrarlas. La negativa es de
+-- la bajada de la pieza, la misma para el Hub (0021) y Mail (0047), con la lista de
+-- tablas en un solo sitio.
+--
+-- En Calendar, esas filas son las inscripciones que la entrada dejaba hacer en
+-- `legacy` mientras estuvo montada: de personas en activo, que Sytue ID no borra
+-- mientras sigan. Con ellas la bajada no se hace; si hay que volver atrás, se
+-- despliega un Calendar que conserve la 0034. Al negarse, golang-migrate deja la
+-- versión en 33 sucia con el esquema aún en la 34: se fuerza la 34
+-- (`migrate force 34`), nunca la 33.
+-- sytue:private-ingress-purge-down-v1

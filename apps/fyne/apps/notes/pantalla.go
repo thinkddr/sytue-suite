@@ -46,7 +46,10 @@ type Pantalla struct {
 	avisoBorradorBloqueado bool // solo se accede en el hilo de la interfaz
 	avisoCapturaBloqueada  bool // solo se accede en el hilo de la interfaz
 	prepararSuite          func(context.Context) context.Context
-	verificarSuite         func(context.Context) error
+	// imagenDelPortapapeles lee la imagen que se pega en el texto; nil es la del sistema
+	// (portapapeles.ImagenPNG). Las pruebas ponen la suya.
+	imagenDelPortapapeles func(context.Context) ([]byte, error)
+	verificarSuite        func(context.Context) error
 	// peticion es la franja de «Pedir acceso de edición» del cuaderno abierto, y
 	// cuadernoDelAviso el del aviso de una petición que atiende su dueño (peticiones.go).
 	peticion         pet.Estado
@@ -220,6 +223,8 @@ type Pantalla struct {
 	comp estadoCompartidas
 	// tareas es la vista «Tareas» (tareas.go).
 	tareas estadoTareas
+	// filtroTareas es lo escrito en su filtro, que sobrevive al cambio de pestaña.
+	filtroTareas filtroDeTareas
 	// ocultarTerminadas quita del cuaderno las tareas hechas o canceladas.
 	ocultarTerminadas bool
 	// Asistir es Sytue AI (`api.IA.Asistir`): con él, el editor lleva el asistente al
@@ -278,8 +283,9 @@ func NuevaPantallaConContexto(parent context.Context, tr *i18n.Translator, l i18
 func nuevaPantalla(parent context.Context, work *colaNotas.LocalWork, tr *i18n.Translator, l i18n.Locale, svc *api.Notes, red *offline.Monitor, win fyne.Window) *Pantalla {
 	// Notepads es una libreta: marco, menú y barra en el fondo de la página, la hoja en
 	// blanco con su filete y los glifos de una sola tinta (el `data-cromo="papel"` de la
-	// web, ADR 0079). Antes de construir nada: los colores se leen al pintar.
-	tema.ElegirCromo(tema.CromoPapel)
+	// web, ADR 0079). El cromo «papel» lo elige quien abre la ventana (`conjunto.Solo`,
+	// Sytue One, `cmd-local/notes`), no la pantalla: es de toda la app, y una sección no
+	// toca el tema global.
 	p := &Pantalla{
 		svc: svc, tr: tr, loc: l, red: red, win: win,
 		lifetime: vidaPantalla{parent: parent, work: work},
@@ -407,6 +413,10 @@ func (p *Pantalla) barraMovil(conPanel, detalle bool) *ui.BarraMovil {
 		p.Repintar()
 	}
 	b.AlVolver = func() {
+		p.cerrarEditor()
+		if p.edicion != nil {
+			return
+		}
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
@@ -517,6 +527,14 @@ func (p *Pantalla) desplazar(o fyne.CanvasObject, libre bool) fyne.CanvasObject 
 	if libre {
 		p.desplazador.Direction = container.ScrollBoth
 	}
+	// Conservar el desplazador no bastaba: lo nuevo aún no tiene tamaño, y con el
+	// contenido más pequeño que la vista Fyne pone el desplazamiento a cero al
+	// refrescar (Scroll.updateOffset). Elegir una nota, que repinta, devolvía la lista
+	// arriba. Se le da ya el tamaño que le dará su Layout.
+	if tam := p.desplazador.Size(); tam.Height > 0 {
+		m := o.MinSize()
+		o.Resize(fyne.NewSize(max(m.Width, tam.Width), max(m.Height, tam.Height)))
+	}
 	p.desplazador.Refresh()
 	refresco := p.refrescoNotas()
 	refresco.Arriba = func() bool { return p.desplazador.Offset.Y <= 0.5 }
@@ -579,6 +597,9 @@ func (p *Pantalla) Repintar() {
 	}
 	p.raiz.Refresh()
 	soltarArboles(viejos, p.conservados()...)
+	if p.win != nil {
+		p.lienzo.devolverFoco(p.win.Canvas())
+	}
 	// En el pintado en que la nota ya está —la de otro cuaderno llega después—, al título.
 	if a := p.ancla; a != "" {
 		if _, ok := p.nota(p.lienzo.Seleccionada); ok {
@@ -1066,12 +1087,18 @@ func (p *Pantalla) enganchar() {
 	l.AlImportar = p.importar
 	l.AlHoy = func() { p.abrirDia(time.Now().Format(time.DateOnly)) }
 	l.AlDia = p.abrirDia
-	// El candado del árbol abre el cuaderno y pide su contraseña (`onUnlock`).
+	// El candado del árbol abre el cuaderno y pide su contraseña (`onUnlock`), y el
+	// candado abierto del cuaderno activo lo bloquea al instante.
 	l.AlDesbloquear = func(c Cuaderno) {
 		if c.ID != p.activo.ID {
 			p.abrirCuaderno(c)
 		}
 		p.desbloquear()
+	}
+	l.AlBloquear = func(c Cuaderno) {
+		if c.ID == p.activo.ID && !p.bloqueado {
+			p.bloquear()
+		}
 	}
 
 	b := p.barra
@@ -1105,6 +1132,7 @@ func (p *Pantalla) enganchar() {
 	b.AlMenu = p.abrirMenu
 	b.AlNuevaNota = p.nuevaNota
 	b.AlAjustes = func() { c := p.activo; p.dialogoAjustes(&c, "") }
+	b.AlAtajos = p.verAtajos
 	b.AlDeshacer = func() { p.iniciar(p.deshacer) }
 	b.AlRehacer = func() { p.iniciar(p.rehacer) }
 	b.AlDesbloquear = p.desbloquear
@@ -1139,6 +1167,8 @@ func (p *Pantalla) enganchar() {
 	p.lienzo.AlEnlace = p.seguirEnlace
 	p.lienzo.Previa = p.previaDe
 	p.lienzo.AlPlegarLista = p.plegarLista
+	p.lienzo.AlMarcarTarea = p.marcarTareaNota
+	p.lienzo.AlCambiarAlto = p.recolocarLienzo
 	p.lienzo.AlEditar = p.abrirEditor
 	p.lienzo.AlMoverLibre = func(n Nota, en fyne.Position) { p.lanzar(func() error { return p.moverLibre(n, en) }) }
 	p.lienzo.AlSoltarEnDia = p.soltarEnDia
@@ -1167,6 +1197,8 @@ func (p *Pantalla) enganchar() {
 	p.busqueda.AlAbrir = p.abrirResultado
 
 	p.fijadas.AlAbrir = p.abrirResultado
+	p.fijadas.ColorDe, p.busqueda.ColorDe = p.colorDeCuaderno, p.colorDeCuaderno
+	p.fijadas.AlReintentar = func() { p.iniciar(p.cargarFijadas) }
 	p.archivo.AlAbrir, p.archivo.EsMio = p.abrirCuaderno, p.esMio
 	p.archivo.AlDesarchivar = func(c Cuaderno) {
 		{
@@ -1185,6 +1217,7 @@ func (p *Pantalla) enganchar() {
 	}
 	p.papelera.AlPurgar = p.purgar
 	p.papelera.AlVaciar = p.vaciarPapelera
+	p.papelera.AlReintentar = func() { p.iniciar(p.cargarPapelera) }
 }
 
 // nuevaNota es «Nueva nota», venga de la barra, del estado vacío, del árbol o de la
@@ -1236,7 +1269,7 @@ func (p *Pantalla) teclaEspecial(e *fyne.KeyEvent) {
 	if e.Name == fyne.KeyEscape {
 		p.cancelarArrastreNota()
 	}
-	if e.Name == fyne.KeyEscape && p.lienzo.Seleccionada != "" && p.hayRed() {
+	if e.Name == fyne.KeyEscape && p.lienzo.Seleccionada != "" {
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
@@ -1317,6 +1350,11 @@ func (p *Pantalla) tecla(r rune) {
 	if r == 'n' && p.vista == VistaCuaderno && !p.bloqueado && p.hayRed() {
 		p.nuevaNota()
 	}
+	// «?» abre la hoja de atajos (atajos_app.go). Esta ranura pisa la de la barra de la
+	// suite, que es la que la abría en las demás apps.
+	if r == '?' {
+		p.verAtajos()
+	}
 }
 
 // atajoDeEstado es la etiqueta y el estado cuyo atajo es esa tecla, si hay una nota
@@ -1337,6 +1375,13 @@ func (p *Pantalla) atajoDeEstado(r rune) (tag, estado string, ok bool) {
 
 func (p *Pantalla) irA(v Vista) {
 	if v == VistaTareas {
+		// Entrar desde otra vista es empezar de cero, como montar `PanelTareas` en la web.
+		if p.vista != VistaTareas {
+			p.filtroTareas.texto = ""
+			if c := p.filtroTareas.campo; c != nil {
+				c.PonerTexto("")
+			}
+		}
 		p.verTareas(api.TareaAbierta)
 		return
 	}
@@ -1353,9 +1398,7 @@ func (p *Pantalla) irA(v Vista) {
 		p.iniciar(p.cargarFijadas)
 	}
 	if v == VistaCompartidas {
-		p.comp.abierta, p.comp.fase = "", Cargando
-		p.Repintar()
-		p.iniciar(p.cargarCompartidas)
+		p.recargarCompartidas()
 	}
 	if v == VistaBusqueda {
 		{
@@ -1373,6 +1416,12 @@ func (p *Pantalla) irA(v Vista) {
 }
 
 func (p *Pantalla) abrirNota(id string) {
+	if p.edicion != nil && p.edicion.nota != id {
+		p.cerrarEditor()
+		if p.edicion != nil {
+			return
+		}
+	}
 	p.lienzo.Seleccionada, p.cajon = id, false
 	p.Repintar()
 	p.escribirSiVacia(id)

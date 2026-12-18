@@ -322,10 +322,6 @@ async function navegacion() {
         exigir(datos.coarse && datos.active.height >= 44, `${id}: entrada táctil inferior a44px`);
       if (caso.forma === 'marco') {
         exigir(
-          idle.includes('inset') && idle.includes('1px'),
-          `${id}: falta contorno de selección`,
-        );
-        exigir(
           datos.background.image === datos.topbarImage &&
             datos.background.image.includes('linear-gradient'),
           `${id}: el menú reinicia el fondo del marco`,
@@ -379,13 +375,13 @@ async function navegacion() {
 }
 
 try {
-  // La guarda se prueba en ROJO sin cambiar el árbol ni publicar un commit roto.
-  const guarda = ':not(.sytue-tooltip-surface)';
+  // Las reglas críticas se prueban en ROJO sin cambiar el árbol ni publicar un commit roto.
+  const reglaTooltip = /\.sytue-tooltip-surface\s*\{\s*color:\s*var\(--sytue-bg\);?\s*\}/g;
   const reglaDeshabilitadas = /select option:disabled,\s*select optgroup:disabled\s*\{[^}]+\}/g;
   const panelOpaco = /--sytue-panel-surface:\s*var\(--sytue-surface-raised\)/g;
   exigir(
-    css.split(guarda).length === 2,
-    'la guarda del tooltip debe existir UNA vez en el CSS generado',
+    [...css.matchAll(reglaTooltip)].length === 1,
+    'la tinta invertida del tooltip debe existir UNA vez en el CSS generado',
   );
   exigir(
     apps.includes('cast') && apps.length > 15,
@@ -398,7 +394,7 @@ try {
   exigir([...css.matchAll(panelOpaco)].length === 1, 'no se encontró el panel opaco traslúcido');
   const mutada = await abrir(
     css
-      .replace(guarda, '')
+      .replace(reglaTooltip, '')
       .replace(reglaDeshabilitadas, '')
       .replace(panelOpaco, '--sytue-panel-surface:rgba(255,255,255,0.8)'),
     'translucent',

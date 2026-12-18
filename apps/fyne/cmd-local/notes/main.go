@@ -7,8 +7,9 @@
 //
 // Comparado con `cmd/notes`: no hay `sesion.Abrir` (ni OIDC ni llavero de sesión), ni
 // `cifrado.NewPrivateApplication` (ni Matrix ni dispositivo verificado). El repositorio
-// de dominio es el MISMO (`apps/nucleo/notes`), abierto sobre el almacén en claro de
-// `local/almacen`, y la pantalla es `notes.NuevaPantalla` con la fachada privada: sin
+// de dominio es el MISMO (`apps/nucleo/notes`), abierto sobre los cuadernos en claro de
+// `local/cuadernos` (SQLite; antes, el almacén de `local/almacen`, que se pasa a ellos
+// la primera vez), y la pantalla es `notes.NuevaPantalla` con la fachada privada: sin
 // `LocalWork` del cifrado, así que el asistente de IA sí se ofrece (N-01, N-09).
 //
 // No se montan: cuadernos cifrados (D-12), compartir, enlace público, «Compartido
@@ -25,7 +26,8 @@
 // Ficheros del equipo (N-06, N-07): «Añadir una imagen del equipo…» o soltar una imagen
 // sobre el cuaderno crea una nota de imagen con la imagen DENTRO (se ve sin red); soltar
 // otro fichero sobre una nota le añade su enlace `file://`, y sobre el cuaderno crea una
-// nota con él. El repositorio se abre con `notes.NewLocal`, que guarda las dos cosas. Las
+// nota con él. El repositorio tiene las reglas de `notes.NewLocal`, que guarda las dos
+// cosas. Las
 // notas de imagen leen lo mismo que Photos (`local/imagenes`): además de PNG, JPEG, GIF y
 // WebP, AVIF, TIFF y BMP (este, guardado en PNG), y HEIC convertida a JPEG con el sistema.
 //
@@ -34,8 +36,9 @@
 // permiso puntual del portero, y queda dentro de la nota; «Volver a cargar la imagen», en
 // el «…» de la nota, la baja otra vez por si ha cambiado en su sitio.
 //
-// Lo «borrado del todo» se va del disco en el acto: tras purgar, el almacén se compacta
-// en segundo plano (`almacen.Recursos.CompactarYa`), y si no puede, al cerrar.
+// Lo «borrado del todo» se va del disco en el acto, sin compactar nada: la base borra
+// sobrescribiendo (`secure_delete`) y vacía su diario WAL poco después de cada escritura
+// (`almacen.Vaciado`).
 package main
 
 import (
@@ -59,15 +62,18 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local/imagenes"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/indice"
 	privateNotes "git.sytue.eu/sytue/one/apps/nucleo/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
 
 // Las mismas medidas que la edición conectada.
@@ -90,19 +96,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// La vida del almacén es la de la app: se cierra con la ventana (l.AlCerrar).
-	ctx := context.Background()
-	repo, rec, err := abrirRepositorio(ctx, l)
-	if err != nil {
-		slog.Error("notes: no se pudo abrir el almacén local", "error", err)
-		os.Exit(1)
-	}
-	svc, err := api.NewNotes("", nil, nil).WithPrivateData(notasLocales{repo, rec})
-	if err != nil {
-		slog.Error("notes", "error", err)
-		os.Exit(1)
-	}
-
 	w := a.NewWindow(a.Metadata().Name)
 	if a.Metadata().Name == "" {
 		w.SetTitle("Sytue Notepads")
@@ -110,15 +103,65 @@ func main() {
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
 
+	// La primera vez con las notas en el almacén de antes, se pasan a los cuadernos
+	// (§5.6, plan B) enseñando cómo va, como Calendar: con 5.000 notas es medio segundo, y
+	// más con imágenes dentro (nucleo/local/cuadernos/migrar.go). La vida de los cuadernos
+	// es la de la app: se cierran con la ventana (l.AlCerrar).
+	if cuadernos.HayQueMigrar(l.Espacio.Rutas.Producto("notes")) {
+		avance := l.PantallaDeMigrar(w, iconos.Notes, texto(l, "migrar"), texto(l, "migrar.texto"), nil)
+		go func() {
+			repo, diario, err := abrirRepositorio(context.Background(), l, avance)
+			fyne.Do(func() {
+				if err != nil {
+					fallanLosCuadernos(l, w, err)
+					return
+				}
+				if err := montar(l, w, tr, repo, diario); err != nil {
+					slog.Error("notes", "error", err)
+					os.Exit(1)
+				}
+			})
+		}()
+		w.ShowAndRun()
+		return
+	}
+	repo, diario, err := abrirRepositorio(context.Background(), l, nil)
+	if err != nil {
+		slog.Error("notes: no se pudieron abrir los cuadernos", "error", err)
+		os.Exit(1)
+	}
+	if err := montar(l, w, tr, repo, diario); err != nil {
+		slog.Error("notes", "error", err)
+		os.Exit(1)
+	}
+	w.ShowAndRun()
+}
+
+// fallanLosCuadernos dice en la ventana que las notas no se pudieron pasar a los
+// cuadernos, y por qué: siguen en el almacén de antes y se vuelve a intentar al abrir.
+func fallanLosCuadernos(l *local.App, w fyne.Window, err error) {
+	slog.Error("notes: no se pudieron abrir los cuadernos", "error", err)
+	w.SetContent(l.Montar(w, iconos.Notes, ui.NuevoVacio(texto(l, "migrar.fallo"), err.Error())))
+}
+
+// montar pone las notas abiertas en la ventana: la pantalla compartida de Notepads con
+// lo que esta edición le añade. diario es el sellado de los borradores (abrirCuadernos).
+func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes.Repository, diario *offline.Store) error {
+	ctx := context.Background()
+	svc, err := api.NewNotes("", nil, nil).WithPrivateData(repo)
+	if err != nil {
+		return err
+	}
+
 	// Sin monitor de red: no hay servicio al que no llegar, y `hayRed` es siempre cierto.
 	p := notes.NuevaPantalla(tr, l.Idioma(), svc, nil, w)
 	// El diario sellado local (D-08) guarda la cola de capturas y los borradores del
 	// editor, como hacía la edición conectada antes del cifrado de extremo a extremo:
 	// un cierre a mitad de escribir no pierde lo escrito.
-	sujeto := rec.Config.Scope.Subject
-	p.Almacen = rec.Config.Journal
-	p.Yo = func() string { return sujeto }
-	p.Org = func() string { return rec.Config.Scope.Tenant }
+	alcance := cuadernos.Alcance(l.Espacio.ID)
+	p.Almacen = diario
+	p.Yo = func() string { return alcance.Subject }
+	p.Org = func() string { return alcance.Tenant }
 	p.Asistir = l.Asistir()
 	l.AlCambiarIA(func() { p.Asistir = l.Asistir() })
 	// Sin cuenta no hay «Compartido conmigo» ni cuadernos cifrados (N-05); la copia de
@@ -191,7 +234,7 @@ func main() {
 		}
 	})
 	l.AlAbrirEnlace(func(u *url.URL) { p.AtenderEnlace(u) })
-	w.ShowAndRun()
+	return nil
 }
 
 // alSoltarFicheros atiende los ficheros soltados en la ventana: un volcado de cuaderno se
@@ -219,57 +262,51 @@ func alSoltarFicheros(l *local.App, p *notes.Pantalla) func(fyne.Position, []fyn
 	}
 }
 
-// abrirRepositorio abre el repositorio de Notepads de la edición conectada, sin tocarlo,
-// sobre el almacén en claro de este equipo.
-func abrirRepositorio(ctx context.Context, l *local.App) (*privateNotes.Repository, *almacen.Recursos, error) {
-	rec, err := l.Almacen(ctx, "notes")
+// abrirRepositorio abre las notas de este equipo (abrirCuadernos) diciendo a avance, si
+// no es nil, cómo va la migración, y apunta cerrarlas con la ventana.
+func abrirRepositorio(ctx context.Context, l *local.App, avance func(almacen.Avance)) (*privateNotes.Repository, *offline.Store, error) {
+	repo, x, diario, err := abrirCuadernos(ctx, l.Espacio.Rutas.Producto("notes"), l.Espacio.ID, avance)
 	if err != nil {
 		return nil, nil, err
 	}
-	// NewLocal: el de la edición conectada, que además guarda las notas de imagen con la
-	// imagen dentro y los enlaces a ficheros del equipo (N-06, N-07).
-	repo, err := privateNotes.NewLocal(rec.Config)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Se cierra ANTES que el almacén: AlCerrar va del último al primero. Y antes, se
-	// espera a la compactación en el acto, que lo refresca.
 	l.AlCerrar(repo.Close)
-	l.AlCerrar(rec.PararCompactar)
-	if err := almacen.Preparar(ctx, repo); err != nil {
-		return nil, nil, err
-	}
-	return repo, rec, nil
+	// La copia de seguridad la copia abierta, sin cerrarla (copia.BaseAbierta); deja de
+	// hacerlo ANTES de que se cierre: AlCerrar va del último al primero.
+	l.AlCerrar(l.Copia.BaseAbierta(x.Ruta(), x.CopiarEnCaliente))
+	return repo, diario, nil
 }
 
-// notasLocales es el repositorio de Notepads con lo que Sytue Office hace al «borrar del
-// todo» (§5.6): compactar el almacén en el acto, en segundo plano, para que lo purgado se
-// vaya del disco sin esperar a cerrar la app. Lo demás es el repositorio tal cual (los
-// métodos suben por la incrustación, también las interfaces opcionales que mira la
-// fachada).
-type notasLocales struct {
-	*privateNotes.Repository
-	rec *almacen.Recursos
-}
-
-// PurgeNote borra la nota para siempre y pide compactar (vaciar la papelera son muchas
-// seguidas: se juntan en una).
-func (n notasLocales) PurgeNote(ctx context.Context, id string) error {
-	err := n.Repository.PurgeNote(ctx, id)
-	if err == nil {
-		n.rec.CompactarYa(n.RefreshPrivateData) //nolint:contextcheck // compacta en segundo plano y vive más que el borrado que la pidió
+// abrirCuadernos abre la base de Notepads de la carpeta dir (`local/cuadernos`, SQLite;
+// la primera vez pasa a ella lo del almacén de antes), el repositorio de la edición
+// conectada sobre ella —con las reglas de `notes.NewLocal`: la nota de imagen con la
+// imagen dentro y los enlaces a ficheros del equipo (N-06, N-07)— y el diario sellado de
+// los borradores, que sigue en la carpeta. El diario se abre DESPUÉS de la base: migrar
+// abre el almacén de antes, que usa ese mismo diario, y lo suelta al acabar.
+func abrirCuadernos(ctx context.Context, dir, sujeto string, avance func(almacen.Avance)) (*privateNotes.Repository, *cuadernos.Cuadernos, *offline.Store, error) {
+	x, err := cuadernos.AbrirCon(ctx, dir, sujeto, cuadernos.Opciones{Avance: avance})
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return err
+	repo, err := x.Repositorio()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	diario, err := almacen.AbrirDiario(ctx, dir)
+	if err != nil {
+		repo.Close() //nolint:contextcheck // cerrar no se cancela
+		return nil, nil, nil, err
+	}
+	return repo, x, diario, nil
 }
 
 // abrirNota busca el cuaderno de la nota id y la abre en él, como el enlace de la suite
 // `/notebooks/<cuaderno>?note=<nota>`. Una nota que ya no está no abre nada.
 func abrirNota(ctx context.Context, repo *privateNotes.Repository, p *notes.Pantalla, id string) {
-	cuadernos, err := repo.ListNotebooks(ctx)
+	libros, err := repo.ListNotebooks(ctx)
 	if err != nil {
 		return
 	}
-	for _, c := range cuadernos {
+	for _, c := range libros {
 		notas, err := repo.ListNotes(ctx, c.ID)
 		if err != nil {
 			continue
@@ -331,6 +368,9 @@ var textos = map[string][2]string{
 	"imagen.anadir":   {"Añadir una imagen de este equipo…", "Add an image from this device…"},
 	"imagen.elegir":   {"Elige una imagen para la nota", "Choose an image for the note"},
 	"imagen.noLeible": {"No se puede leer como imagen o es demasiado grande para una nota. Usa PNG, JPEG, GIF, WebP, AVIF, TIFF o HEIC.", "It can't be read as an image, or it's too big for a note. Use PNG, JPEG, GIF, WebP, AVIF, TIFF or HEIC."},
+	"migrar":          {"Poniendo al día tus notas", "Updating your notes"},
+	"migrar.texto":    {"Sytue Notepads está pasando tus notas a su almacenamiento nuevo, más rápido. Solo se hace una vez, y el de antes se guarda.", "Sytue Notepads is moving your notes to its new, faster storage. This happens only once, and the old one is kept."},
+	"migrar.fallo":    {"No se han podido pasar tus notas al almacenamiento nuevo. Siguen como estaban; se volverá a intentar al abrir Sytue Notepads.", "Your notes could not be moved to the new storage. They are as they were; it will be tried again when you open Sytue Notepads."},
 	"sin.calendar":    {"Sytue Calendar de Sytue Office no está instalada en este equipo.", "Sytue Calendar from Sytue Office is not installed on this device."},
 	"volcado.cifrado": {"Esta copia es de un cuaderno cifrado y Sytue Office no abre cuadernos cifrados. Descífralo en la app donde lo creaste y vuelve a exportarlo.", "This backup is from an encrypted notebook, and Sytue Office does not open encrypted notebooks. Decrypt it in the app where you created it and export it again."},
 }

@@ -111,6 +111,12 @@ type ResultadoPurga struct {
 	Preparado string `json:"prepared,omitempty"`
 	// ObjetosEncolados dice si la base tiene cola de objetos y se dejó la orden.
 	ObjetosEncolados bool `json:"objects_queued,omitempty"`
+	// Absorbidos son los nombres que el tenant absorbió por fusiones terminadas
+	// cuyo prefijo `tenants/<nombre>/` va también en la orden: una fusión mueve las
+	// filas y no los objetos. Los da la admisión de ámbito de la base
+	// (AbsorbidosPorElAmbito) o, en una base sin ella, quien llama
+	// (PurgarTenantConAbsorbidos).
+	Absorbidos []string `json:"absorbed,omitempty"`
 }
 
 // Completa dice si la base ya no guarda ninguna fila del tenant.
@@ -123,13 +129,24 @@ func (r ResultadoPurga) Completa() bool { return len(r.Retenidas) == 0 }
 // así que una tabla se alcanza tanto por su política de fusión como por la de
 // aislamiento. Las tablas de ámbito ligado (scope-bound) se borran con la fusión
 // apagada: su política restrictiva oculta todo cuando `app.merge` está activo,
-// y un DELETE que no ve filas «terminaría» sin borrar nada.
+// y un DELETE que no ve filas «terminaría» sin borrar nada. Y se cuentan como las
+// lee el ensayo de la fusión (contarDelTenant): las que solo ve su dueño no se
+// borran, pero tampoco se dan por borradas.
 //
 // `contratos` se ejecutan los primeros dentro de la transacción: son los que una
 // base exige para escribir y que este paquete no puede conocer sin importar el
 // servicio (el contrato de escritura de Notepads, notesdb.MarkWriteTransaction,
 // que la fusión adopta igual).
 func PurgarTenant(ctx context.Context, db Database, slug string, contratos ...func(context.Context, pgx.Tx) error) (ResultadoPurga, error) {
+	return PurgarTenantConAbsorbidos(ctx, db, slug, nil, contratos...)
+}
+
+// PurgarTenantConAbsorbidos es PurgarTenant con los nombres que el tenant absorbió
+// por fusiones y renombrados terminados, según quien guarda las fusiones (Sytue
+// ID). Solo se usan en una base SIN admisión de ámbito (Cloud, Pages): la que la
+// tiene sabe sus propios absorbidos y no se fía de nadie más. Ver
+// nombresAbsorbidos.
+func PurgarTenantConAbsorbidos(ctx context.Context, db Database, slug string, deID []string, contratos ...func(context.Context, pgx.Tx) error) (ResultadoPurga, error) {
 	res := ResultadoPurga{Filas: map[string]int{}}
 	if !tenancy.ValidSlug(slug) {
 		return res, fmt.Errorf("pg: slug de tenant inválido para purgar: %q", slug)
@@ -151,6 +168,12 @@ func PurgarTenant(ctx context.Context, db Database, slug string, contratos ...fu
 			return err
 		}
 		res.Preparado = nota
+		// Después del gancho, que no la necesita: desde aquí solo se borra. La
+		// entrada privada solo la ve su dueño; con la llave de todo el tenant la
+		// ven y la borran las pasadas de abajo, y nadie más.
+		if err := ArmarPurgaDeEntradaPrivada(ctx, tx, "", slug, ""); err != nil {
+			return err
+		}
 		tablas, err := tablasDelTenant(ctx, tx)
 		if err != nil {
 			return err
@@ -159,11 +182,11 @@ func PurgarTenant(ctx context.Context, db Database, slug string, contratos ...fu
 			return err
 		}
 		if res.Completa() {
-			encolado, err := encolarPurgaDeObjetos(ctx, tx, slug, res.Total > 0)
+			encolado, absorbidos, err := encolarPurgaDeObjetos(ctx, tx, slug, res.Total > 0, deID)
 			if err != nil {
 				return err
 			}
-			res.ObjetosEncolados = encolado
+			res.ObjetosEncolados, res.Absorbidos = encolado, absorbidos
 		}
 		return nil
 	})
@@ -179,11 +202,14 @@ func PurgarTenant(ctx context.Context, db Database, slug string, contratos ...fu
 }
 
 // tablaPurga es una tabla con filas de organización: su columna de tenant
-// (`tenant`, o `org_id` en Sytue Integrations, que guarda el mismo slug) y si es
-// de ámbito ligado.
+// (`tenant`, o `org_id` en Sytue Integrations, que guarda el mismo slug), si es
+// de ámbito ligado y las políticas RESTRICTIVE con que la fusión no la ve entera.
 type tablaPurga struct {
 	nombre, columna string
 	ligada          bool
+	// restrictivas son las de TenantMergeInventory.Restrictivas: con ellas la
+	// tabla no se borra ni se cuenta, se retiene (apartarRestrictivas).
+	restrictivas []string
 }
 
 // tablasDelTenant junta el inventario de la fusión (las tablas con `tenant`) con
@@ -195,14 +221,7 @@ func tablasDelTenant(ctx context.Context, tx pgx.Tx) ([]tablaPurga, error) {
 	if err != nil {
 		return nil, err
 	}
-	ligadas := map[string]bool{}
-	for _, t := range inventario.ScopeBound {
-		ligadas[t] = true
-	}
-	out := make([]tablaPurga, 0, len(inventario.Tables))
-	for _, t := range inventario.Tables {
-		out = append(out, tablaPurga{nombre: t, columna: "tenant", ligada: ligadas[t]})
-	}
+	out := tablasDePurga(inventario)
 	rows, err := tx.Query(ctx, `
 		SELECT c.relname FROM pg_class c
 		JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -225,11 +244,54 @@ func tablasDelTenant(ctx context.Context, tx pgx.Tx) ([]tablaPurga, error) {
 	return out, rows.Err()
 }
 
+// tablasDePurga son las tablas con `tenant` del inventario de la fusión, con el
+// modo en que se borran y las RESTRICTIVE que el juicio de la fusión no aceptó.
+// Lee el inventario y no lo cambia: lo comparten la fusión y la admisión.
+func tablasDePurga(inventario TenantMergeInventory) []tablaPurga {
+	ligadas := map[string]bool{}
+	for _, t := range inventario.ScopeBound {
+		ligadas[t] = true
+	}
+	out := make([]tablaPurga, 0, len(inventario.Tables))
+	for _, t := range inventario.Tables {
+		out = append(out, tablaPurga{nombre: t, columna: "tenant", ligada: ligadas[t], restrictivas: inventario.Restrictivas[t]})
+	}
+	return out
+}
+
+// apartarRestrictivas retiene ENTERA cada tabla con una RESTRICTIVE que esconde
+// filas a la fusión (decisión D2, cabos de la tanda 9; fusion_restrictivas.go), y
+// devuelve las demás para borrarlas.
+//
+// La purga borra y cuenta las tablas no ligadas con `app.merge='on'`, el mismo
+// contexto que el juicio de la fusión. Una RESTRICTIVE que ahí esconde filas las
+// esconde también al DELETE y al count(*): la tabla daría 0 filas, la purga se
+// daría por completa con filas dentro y se mandaría borrar sus objetos. Hoy ninguna
+// lo hace (antes de Rooms 0090 lo hacía `matrix_native_consents`). Desde aquí no se
+// sabe en qué contexto deja ver sus filas, y en la duda no se borra: la tabla no se
+// toca y sale retenida con el nombre de la política aunque no se vea ninguna fila,
+// para que la purga no se dé por completa. Es el mismo juicio que para la fusión,
+// importado del inventario, y lo arregla el servicio que declara la política.
+func apartarRestrictivas(tablas []tablaPurga) (pendientes []tablaPurga, retenidas map[string]string) {
+	retenidas = map[string]string{}
+	for _, t := range tablas {
+		if len(t.restrictivas) > 0 {
+			retenidas[t.nombre] = motivoRestrictivas + strings.Join(t.restrictivas, ", ")
+			continue
+		}
+		pendientes = append(pendientes, t)
+	}
+	return pendientes, retenidas
+}
+
+// motivoRestrictivas es el comienzo del motivo de una tabla que apartarRestrictivas
+// retiene; le sigue el nombre de las políticas.
+const motivoRestrictivas = "una política RESTRICTIVE puede esconder sus filas a la purga, así que no se sabe cuántas quedan y no se ha borrado nada de ella: "
+
 // purgarTablas repite pasadas sobre las tablas con filas del tenant hasta que no
 // queda ninguna o una pasada no borra nada.
 func purgarTablas(ctx context.Context, tx pgx.Tx, slug string, tablas []tablaPurga, res *ResultadoPurga) error {
-	retenidas := map[string]string{}
-	pendientes := append([]tablaPurga(nil), tablas...)
+	pendientes, retenidas := apartarRestrictivas(tablas)
 	for pasada := 0; len(pendientes) > 0 && pasada < pasadasMaxPurga; pasada++ {
 		avance, fallos, err := pasadaDePurga(ctx, tx, slug, pendientes, retenidas, res)
 		if err != nil {
@@ -246,7 +308,9 @@ func purgarTablas(ctx context.Context, tx pgx.Tx, slug string, tablas []tablaPur
 			break
 		}
 	}
-	return anotarRetenidas(ctx, tx, slug, tablas, retenidas, res)
+	return anotarRetenidas(tablas, retenidas, res, func(t tablaPurga) (int, error) {
+		return contarDelTenant(ctx, tx, t, slug)
+	})
 }
 
 // pasadaDePurga intenta borrar cada tabla pendiente una vez. Devuelve cuántas
@@ -301,7 +365,7 @@ func conFilasDelTenant(ctx context.Context, tx pgx.Tx, slug string, tablas []tab
 		if ultima {
 			motivo := fallos[t.nombre]
 			if motivo == "" {
-				motivo = "las filas siguen visibles tras borrarlas (política o disparador)"
+				motivo = motivoSinBorrar(t)
 			}
 			retenidas[t.nombre] = motivo
 		}
@@ -309,19 +373,39 @@ func conFilasDelTenant(ctx context.Context, tx pgx.Tx, slug string, tablas []tab
 	return pendientes, nil
 }
 
+// Los motivos de una tabla que conserva filas sin que nada haya rechazado su
+// DELETE. En una ligada al ámbito las filas se cuentan como las lee el ensayo de la
+// fusión (contarDelTenant) y se borran con la política del tenant: si el recuento ve
+// filas que el borrado no alcanzó, casi siempre es una política que solo deja verlas
+// a su dueño (las de autoridad, publicaciones o recursos de Rooms), y quien decide
+// tiene que saberlo.
+const (
+	motivoSinBorrarGenerico = "las filas siguen visibles tras borrarlas (política o disparador)"
+	motivoLigadaSinBorrar   = "la purga no alcanza estas filas: el ensayo de la fusión las ve, pero una política solo deja borrarlas a su dueño (o un disparador las repone)"
+)
+
+func motivoSinBorrar(t tablaPurga) string {
+	if t.ligada {
+		return motivoLigadaSinBorrar
+	}
+	return motivoSinBorrarGenerico
+}
+
 // anotarRetenidas escribe en el resultado las tablas retenidas que de verdad
-// conservan filas, con cuántas.
-func anotarRetenidas(ctx context.Context, tx pgx.Tx, slug string, tablas []tablaPurga, retenidas map[string]string, res *ResultadoPurga) error {
+// conservan filas, con cuántas. Las de apartarRestrictivas van siempre, aunque
+// `contar` no vea ninguna: lo que no ve puede ser justo lo que la política esconde.
+// Sus Filas son las que se ven, quizá 0, y el motivo lo dice.
+func anotarRetenidas(tablas []tablaPurga, retenidas map[string]string, res *ResultadoPurga, contar func(tablaPurga) (int, error)) error {
 	for _, t := range tablas {
 		motivo, ret := retenidas[t.nombre]
 		if !ret {
 			continue
 		}
-		n, err := contarDelTenant(ctx, tx, t, slug)
+		n, err := contar(t)
 		if err != nil {
 			return err
 		}
-		if n > 0 {
+		if n > 0 || len(t.restrictivas) > 0 {
 			res.Retenidas = append(res.Retenidas, TablaRetenida{Tabla: t.nombre, Filas: n, Motivo: motivo})
 		}
 	}
@@ -348,16 +432,55 @@ func borrarTablaDelTenant(ctx context.Context, tx pgx.Tx, t tablaPurga, slug str
 	return n, sp.Commit(ctx)
 }
 
-func contarDelTenant(ctx context.Context, tx pgx.Tx, t tablaPurga, slug string) (int, error) {
-	return conModo(ctx, tx, slug, t.ligada, func() (int, error) {
+// contarDelTenant dice cuántas filas del tenant conserva una tabla.
+//
+// UNA LIGADA SE CUENTA COMO LA LEE EL ENSAYO DE LA FUSIÓN, no como se borra (revisión
+// de N5, 2026-12-14). El borrado va con la fusión apagada y `app.tenant`, y en ese
+// contexto una tabla ligada que solo deja ver sus filas a su dueño —en Rooms,
+// matrix_storage_authorities, _device_fences, _publications, _vault_handovers y las
+// matrix_resource_*— no enseña ninguna: el DELETE no hacía nada, el recuento daba 0
+// y la purga se daba por completa con las filas dentro, sin que sus guardianes («…
+// is retained») llegaran a dispararse. El ensayo (sytue_scope_merge_preflight) es la
+// lectura que todo contrato ligado declara (lo exige el inventario para dar una tabla
+// por ligada) y que el juicio de las RESTRICTIVE comprueba que pase; con él se ve lo
+// que de verdad queda, y lo que queda sale retenido. Es el mismo juicio que la fusión,
+// importado: no se lee ninguna política nueva.
+func contarDelTenant(ctx context.Context, q Querier, t tablaPurga, slug string) (int, error) {
+	contar := func() (int, error) {
 		var n int
-		err := tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1",
+		err := q.QueryRow(ctx, fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1",
 			pgx.Identifier{t.nombre}.Sanitize(), pgx.Identifier{t.columna}.Sanitize()), slug).Scan(&n)
 		if err != nil {
 			return 0, fmt.Errorf("pg: contar %s: %w", t.nombre, err)
 		}
 		return n, nil
-	})
+	}
+	if !t.ligada {
+		return contar()
+	}
+	return comoElEnsayo(ctx, q, slug, contar)
+}
+
+// comoElEnsayo ejecuta fn con la lectura del ensayo de la fusión sobre `slug` (la de
+// InspectScopeBoundMerge, con el slug como origen y sin destino) y deja después el
+// contexto de la purga: la fusión encendida y el ensayo apagado, sin origen. El
+// origen vacío importa: con él puesto, la llave de la entrada privada
+// (sytue_private_ingress_purging) no abriría y su DELETE no borraría nada. Como en
+// conModo, si fn falla no se restaura: el error deshace la transacción entera.
+func comoElEnsayo(ctx context.Context, q Querier, slug string, fn func() (int, error)) (int, error) {
+	if _, err := q.Exec(ctx, `SELECT set_config('app.merge', 'off', true), set_config('app.merge_preflight', 'on', true),
+		set_config('app.merge_source', $1, true), set_config('app.merge_target', '', true), set_config('app.tenant', $1, true)`, slug); err != nil {
+		return 0, err
+	}
+	n, err := fn()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := q.Exec(ctx, `SELECT set_config('app.merge_preflight', 'off', true), set_config('app.merge_source', '', true),
+		set_config('app.merge', 'on', true)`); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 // conModo ejecuta fn con la fusión apagada si la tabla es de ámbito ligado, y la
@@ -389,18 +512,16 @@ func motivoDeRetencion(pge *pgconn.PgError) string {
 }
 
 // comprobarRetencionLegal detiene la purga si la base tiene retenciones legales
-// (Drive, Mail, Notepads: todas con la misma forma) activas para el tenant.
+// (Drive, Mail, Notepads: todas con la misma forma) activas para el tenant, sean
+// de la organización o de una persona: con la misma lectura que la fusión y la
+// supresión (ActiveLegalHolds), para que no puedan llegar a ver cosas distintas.
 func comprobarRetencionLegal(ctx context.Context, tx pgx.Tx, slug string) error {
-	var hay bool
-	if err := tx.QueryRow(ctx, `SELECT to_regclass('legal_holds') IS NOT NULL`).Scan(&hay); err != nil || !hay {
+	holds, err := ActiveLegalHolds(ctx, tx, slug)
+	if err != nil {
 		return err
 	}
-	var activas int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM legal_holds WHERE tenant = $1 AND released_at IS NULL`, slug).Scan(&activas); err != nil {
-		return fmt.Errorf("pg: leer retenciones legales: %w", err)
-	}
-	if activas > 0 {
-		return &PurgaRetenidaError{Motivo: fmt.Sprintf("%d retenciones legales activas", activas)}
+	if holds.Any() {
+		return &PurgaRetenidaError{Motivo: fmt.Sprintf("%d retenciones legales activas", holds.Activas)}
 	}
 	return nil
 }
@@ -431,22 +552,129 @@ func prepararPurga(ctx context.Context, tx pgx.Tx, slug string) (string, error) 
 // encolarPurgaDeObjetos deja la orden de borrar los objetos del tenant, si la
 // base tiene la cola. `reabrir` vuelve a abrir una orden ya cumplida: esta purga
 // ha borrado filas nuevas, y sus objetos pueden no estar barridos.
-func encolarPurgaDeObjetos(ctx context.Context, tx pgx.Tx, slug string, reabrir bool) (bool, error) {
+//
+// La orden lleva también el prefijo entero de cada nombre que el tenant absorbió
+// por una fusión terminada (D2, tanda 10): las filas llegaron al tenant, pero sus
+// objetos siguen bajo `tenants/<origen>/`, y sin esto se quedaban en el almacén
+// después de la purga. Ninguna otra organización los usa: el origen está retirado
+// y la admisión no le deja escribir más, y todas sus filas pasaron a este tenant,
+// que ya no guarda ninguna en esta base. El trabajador del servicio borra una
+// clave acabada en `/` como prefijo (purgatenant). Devuelve esos nombres.
+//
+// Una base sin admisión (Cloud, Pages) no sabe qué absorbió: los nombres llegan
+// de quien llama (`deID`), y nombresAbsorbidos decide cuáles van.
+func encolarPurgaDeObjetos(ctx context.Context, tx pgx.Tx, slug string, reabrir bool, deID []string) (bool, []string, error) {
 	var hay bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('platform_tenant_purges') IS NOT NULL`).Scan(&hay); err != nil || !hay {
-		return false, err
+		return false, nil, err
 	}
-	_, err := tx.Exec(ctx, `
+	var pendiente bool
+	err := tx.QueryRow(ctx, `
 		INSERT INTO platform_tenant_purges (slug, db_purged_at) VALUES ($1, now())
 		ON CONFLICT (slug) DO UPDATE SET
 		    db_purged_at = now(),
 		    objects_purged_at = CASE WHEN $2 OR platform_tenant_purges.db_purged_at IS NULL
 		                             THEN NULL ELSE platform_tenant_purges.objects_purged_at END,
-		    last_error = CASE WHEN $2 THEN '' ELSE platform_tenant_purges.last_error END`, slug, reabrir)
+		    last_error = CASE WHEN $2 THEN '' ELSE platform_tenant_purges.last_error END
+		RETURNING objects_purged_at IS NULL`, slug, reabrir).Scan(&pendiente)
 	if err != nil {
-		return false, fmt.Errorf("pg: encolar el borrado de objetos: %w", err)
+		return false, nil, fmt.Errorf("pg: encolar el borrado de objetos: %w", err)
 	}
-	return true, nil
+	// Una orden ya cumplida que esta purga no reabre no se vuelve a leer: las
+	// claves se quedarían en la tabla sin nadie que las barriera.
+	if !pendiente {
+		return true, nil, nil
+	}
+	absorbidos, err := nombresAbsorbidos(ctx, tx, slug, deID)
+	if err != nil {
+		return false, nil, fmt.Errorf("pg: nombres absorbidos por el tenant: %w", err)
+	}
+	if len(absorbidos) == 0 {
+		return true, nil, nil
+	}
+	prefijos := make([]string, 0, len(absorbidos))
+	for _, nombre := range absorbidos {
+		prefijos = append(prefijos, tenancy.Tenant{Slug: nombre}.StoragePrefix())
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO platform_tenant_purge_keys (slug, key)
+		SELECT $1, k FROM unnest($2::text[]) k ON CONFLICT DO NOTHING`, slug, prefijos); err != nil {
+		return false, nil, fmt.Errorf("pg: encolar los prefijos absorbidos: %w", err)
+	}
+	return true, absorbidos, nil
+}
+
+// nombresAbsorbidos dice qué nombres absorbidos por `slug` van en su orden de
+// objetos. Con la admisión de ámbito instalada, los suyos (AbsorbidosPorElAmbito):
+// es la base la que sabe qué se fusionó en ella. Sin ella (Cloud y Pages, que tienen
+// cola pero no admisión), los que da quien llama —Sytue ID, que guarda las fusiones
+// y los renombrados— después de limpiarAbsorbidos, y solo los que no tienen NINGUNA
+// fila en ninguna tabla de esta base: si algo sigue a su nombre, sus objetos pueden
+// ser de alguien y no se mandan borrar (en la duda no se borra). Una tabla con una
+// RESTRICTIVE que esconde filas no se puede contar, y deja fuera todos los nombres.
+//
+// Cuenta como la purga (contarDelTenant), que puede cambiar `app.tenant` en una
+// tabla ligada; al terminar lo devuelve al tenant que se purga.
+func nombresAbsorbidos(ctx context.Context, tx pgx.Tx, slug string, deID []string) ([]string, error) {
+	instalada, err := ScopeAdmissionInstalled(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if instalada {
+		return AbsorbidosPorElAmbito(ctx, tx, slug)
+	}
+	candidatos := limpiarAbsorbidos(slug, deID)
+	if len(candidatos) == 0 {
+		return nil, nil
+	}
+	tablas, err := tablasDelTenant(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tablas {
+		if len(t.restrictivas) > 0 {
+			return nil, nil
+		}
+	}
+	var out []string
+	for _, nombre := range candidatos {
+		quedan := false
+		for _, t := range tablas {
+			n, err := contarDelTenant(ctx, tx, t, nombre)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				quedan = true
+				break
+			}
+		}
+		if !quedan {
+			out = append(out, nombre)
+		}
+	}
+	if err := SetTenant(ctx, tx, slug); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// limpiarAbsorbidos deja, de los nombres que llegan de fuera, los que pueden ser el
+// prefijo de otra organización: un slug válido (tenancy.ValidSlug: nada de «/», «..»
+// ni vacío, que harían de `tenants/<nombre>/` otro prefijo), distinto del que se
+// purga (su prefijo ya va con la orden), sin repetir y en orden, para que la orden
+// salga igual en cada intento.
+func limpiarAbsorbidos(slug string, nombres []string) []string {
+	visto := map[string]bool{slug: true}
+	var out []string
+	for _, n := range nombres {
+		if visto[n] || !tenancy.ValidSlug(n) {
+			continue
+		}
+		visto[n] = true
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // EstadoObjetos es cómo va el borrado de objetos de un tenant en una base.

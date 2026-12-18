@@ -11,7 +11,7 @@
  */
 import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
-import { ConnectDevices } from '../components/ConnectDevices';
+import { ConnectDevices, plataformaDe } from '../components/ConnectDevices';
 import type { ClientEndpoints } from '../components/ConnectDevices';
 import { bff, toBffContext, idBaseUrl } from '../lib/auth';
 import { canonicaConOrg, returnToCanonico } from '@sytue/config';
@@ -42,6 +42,10 @@ try {
   endpoints = null;
 }
 const t = useT(Astro.locals.locale);
+// La vuelta de «Volver a entrar» y la del perfil de Apple (D21): abrir el asistente
+// en las instrucciones de la plataforma, y el aviso si el perfil lo pidió.
+const plataforma = plataformaDe(Astro.url.searchParams.get('plataforma'));
+const volverAEntrar = Astro.url.searchParams.get('volver_a_entrar') === '1';
 ---
 
 <AppLayout title={t('page.devices')}>
@@ -50,5 +54,7 @@ const t = useT(Astro.locals.locale);
     locale={Astro.locals.locale}
     email={session.user.email ?? ''}
     endpoints={endpoints}
+    plataforma={plataforma}
+    volverAEntrar={volverAEntrar}
   />
 </AppLayout>

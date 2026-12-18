@@ -80,6 +80,7 @@ export type {
   SelectorDeFicherosProps,
   SelectorDeFicherosTextos,
   PickerItem,
+  PaginaDeFicheros,
 } from './SelectorDeFicheros.js';
 // La revisión de seguridad de una cuenta, pura: Mi cuenta, el portal y el Hub.
 export { ANCLAS, DIAS_SIN_USO, revisionDeCuenta } from './revisionCuenta.js';

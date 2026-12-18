@@ -18,8 +18,10 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 )
@@ -190,5 +192,61 @@ func TestLaPropiaAppNoSePideCerrar(t *testing.T) {
 	esperar(t, w, "cierra estas apps de Sytue Office: Hub")
 	if !slices.Equal(preguntadas, []string{"hub"}) {
 		t.Errorf("pregunta por %v", preguntadas)
+	}
+}
+
+// Calendar también pasó su almacén a SQLite (el almanaque): migrado, Ajustes → Datos lo
+// ofrece, pide cerrar el Hub (que lo lee) y lo borra sin tocar el almanaque.
+// VISTO EN ROJO (2026-12-06): sin la entrada de Calendar en antesDeLaMigracion, no salía
+// «Calendar: lo de antes ocupa» con lo de antes migrado y presente.
+func TestBorrarLosCalendariosDeAntesDesdeAjustes(t *testing.T) {
+	t.Setenv("SYTUE_IDIOMA", "es")
+	l, w := appConDatosDePrueba(t)
+	l.Espacio.ID = "instalacion-1"
+	dir := l.Espacio.Rutas.Producto("calendar")
+	rec, err := almacen.Abrir(context.Background(), dir, "calendar", l.Espacio.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := calendar.New(rec.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := almacen.Preparar(t.Context(), k); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.CreateCalendar(t.Context(), api.CalendarInput{Name: "casa", DisplayName: "Casa", Timezone: "UTC"}); err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+	rec.Cerrar()
+	repo, err := almanaque.AbrirRepositorio(t.Context(), dir, l.Espacio.ID, almanaque.Opciones{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+
+	var preguntadas [][]string
+	antes := abiertasDeLaEdicion
+	abiertasDeLaEdicion = func(cs []string) ([]string, bool) {
+		preguntadas = append(preguntadas, cs)
+		return nil, true
+	}
+	t.Cleanup(func() { abiertasDeLaEdicion = antes })
+	fyne.DoAndWait(func() { w.SetContent(l.ajustesDatos(w)) })
+	esperar(t, w, "Calendar: lo de antes ocupa")
+	pulsarBoton(t, w, "Borrar los datos de antes de la migración")
+	esperar(t, w, "Se borrarán los datos de Calendar de antes de la migración")
+	pulsarBoton(t, w, "Borrar")
+	esperar(t, w, "Calendar: datos de antes borrados")
+	if len(preguntadas) != 1 || !slices.Equal(preguntadas[0], []string{"calendar", "hub"}) {
+		t.Errorf("pregunta por %v", preguntadas)
+	}
+	if almacen.EsAlmacen(dir) {
+		t.Error("el almacén de antes sigue")
+	}
+	cals, err := repo.List(t.Context())
+	if err != nil || len(cals) != 1 || cals[0].DisplayName != "Casa" {
+		t.Fatalf("el almanaque después de borrar: %v, %v", cals, err)
 	}
 }

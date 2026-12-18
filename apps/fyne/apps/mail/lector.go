@@ -5,6 +5,7 @@ package mail
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -141,6 +142,21 @@ type Lector struct {
 	// AlDesplegar pide el cuerpo de un mensaje al desplegar su tarjeta: la web lo baja
 	// bajo demanda (`getMessageBody` al expandir), y aquí igual.
 	AlDesplegar func(id string)
+
+	// telefono es la VENTANA por debajo de `sm:` (640): lo pone el renderer antes de
+	// montar la barra. Ahí el triaje va sin hueco y «Etiquetar» y «Mover a» sin galón.
+	telefono bool
+	// desplaza es el desplazador del hilo, que pone el renderer (ver pagina).
+	desplaza *container.Scroll
+}
+
+// pagina es el desplazador del hilo, o nil si aún no se ha pintado: se lleva la rueda
+// vertical que cae en un `<pre>` de un correo, que se desplaza de lado (notes.Prosa).
+func (l *Lector) pagina() fyne.Scrollable {
+	if l.desplaza == nil {
+		return nil
+	}
+	return l.desplaza
 }
 
 // Respuesta es el modo con el que se abre el redactor.
@@ -193,16 +209,23 @@ func (x *Lector) cuerpoDe(id string) (Cuerpo, bool) {
 }
 
 // tintaBoton es el token del rótulo de cada variante, que es el color del glifo
-// (`currentColor` en la web): `text-primary-text` en el fantasma y `on-primary` sobre
-// el relleno de marca, que el secundario también lleva. El de peligro es blanco
+// (`currentColor` en la web): `text-primary-text` en el fantasma, `text-text` en el
+// secundario y `on-primary` sobre el relleno de marca. El de peligro es blanco
 // (`text-white` en Button.tsx), como su rótulo en `ui.Boton`.
+//
+// El secundario llevó `on-primary` mientras fue el relleno primario con borde; desde
+// que es de CONTORNO (`bg-surface text-text`, 2026-11-24) esa tinta era blanco sobre
+// blanco: «Responder a todos» y «Reenviar» salían sin glifo, y en el teléfono —donde
+// solo llevan el glifo— eran dos cajas vacías.
 func tintaBoton(v ui.Variante) string {
 	switch v {
 	case ui.Fantasma:
 		return "primary-text"
 	case ui.Peligro:
 		return "neutral-0"
-	case ui.Primario, ui.Secundario:
+	case ui.Secundario:
+		return "text"
+	case ui.Primario:
 	}
 	return "on-primary"
 }
@@ -221,10 +244,14 @@ func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 
 	r.hilo = &hiloLayout{}
 	r.pila = container.New(r.hilo)
+	// «Expandir todo / Plegar todo»: `flex justify-end` encima de las tarjetas.
+	r.plegar = ui.NuevoBoton("", r.alternarTodas).Con(ui.Fantasma, ui.TallaSM)
+	r.filaPlegar = container.New(extremos{}, canvas.NewRectangle(color.NRGBA{}), r.plegar)
 	// Con el hueco del «+» de Redactar al final: en escritorio flota sobre el lector, y sin
 	// él el final del último mensaje se quedaba debajo (`sytue-reserva-flotante` en
 	// MessageReader.tsx).
 	r.desplaza = container.NewVScroll(ui.ConReservaFlotante(r.pila))
+	x.desplaza = r.desplaza
 	r.vacio = ui.NuevoVacio("", "")
 	r.Refresh()
 	return r
@@ -250,10 +277,14 @@ type lectorRenderer struct {
 	franjas []*fyne.Container
 	// nav son los botones «Más reciente»/«Más antigua» de la fila del asunto; nil
 	// sin `AlNavegar`. Se rehacen con la barra (su estado va en `claveBarra`).
-	nav        *fyne.Container
-	clave      string
-	hilo       *hiloLayout
-	pila       *fyne.Container
+	nav   *fyne.Container
+	clave string
+	hilo  *hiloLayout
+	pila  *fyne.Container
+	// plegar es «Expandir todo / Plegar todo», en su fila (filaPlegar) encima de las
+	// tarjetas de un hilo de más de un mensaje.
+	plegar     *ui.Boton
+	filaPlegar *fyne.Container
 	desplaza   *container.Scroll
 	vacio      *ui.Vacio
 	marcaVacio marcaVacio // con qué se pintó `vacio`
@@ -265,12 +296,45 @@ type lectorRenderer struct {
 	ancho  float32
 }
 
+// MargenDelLector y RellenoDelLector son el `px-4 py-4 sm:px-6 sm:py-5` de la cabecera
+// (y el `px-4 sm:px-6` del hilo): en el teléfono —la ventana por debajo de `sm:`, 640—
+// el canalón es el de la lista, 16, y no 24. Con 24 por lado a la barra no le cabían
+// sus botones y se partía en más filas antes de ver el mensaje.
+func MargenDelLector(ventana float32) float32 {
+	if ventana < ui.CorteSM {
+		return tema.Espacio(4)
+	}
+	return MargenLector
+}
+
+// RellenoDelLector es el `py-4 sm:py-5`; ver MargenDelLector.
+func RellenoDelLector(ventana float32) float32 {
+	if ventana < ui.CorteSM {
+		return tema.Espacio(4)
+	}
+	return RellenoLector
+}
+
+// BajoAsuntoLector es el `gap-y-0.5` entre el asunto y la cuenta de mensajes cuando
+// esta va DEBAJO (en el teléfono).
+const BajoAsuntoLector float32 = 0.5 * 0.25 * tema.Rem
+
+// cuentaDebajo dice si la cuenta de mensajes va bajo el asunto y no a su lado: en el
+// teléfono (`row-start-2` por debajo de `sm:`). En línea le quitaba al asunto un tercio
+// del ancho y lo partía en tres renglones de dos palabras.
+func (r *lectorRenderer) cuentaDebajo() bool {
+	return r.cuenta.Visible() && r.ventana() < ui.CorteSM
+}
+
+// ventana es el ancho de la ventana, o el del lector si aún no tiene lienzo.
+func (r *lectorRenderer) ventana() float32 { return ventana(r.x, r.ancho) }
+
 // lineasAsunto reparte el asunto. El `h2` de la web PARTE en líneas
-// (`[overflow-wrap:anywhere]`, `min-w-0 flex-1`) y no trunca: un asunto largo se lee
+// (`[overflow-wrap:anywhere]`, `min-w-0`) y no trunca: un asunto largo se lee
 // entero en la cabecera del hilo, que es justo donde se va a buscar.
 func (r *lectorRenderer) lineasAsunto(ancho float32) []string {
-	cabe := ancho - 2*MargenLector
-	if r.cuenta.Visible() {
+	cabe := ancho - 2*MargenDelLector(r.ventana())
+	if r.cuenta.Visible() && !r.cuentaDebajo() {
 		cabe -= ui.MedidaRotulo(r.cuenta).Width + HuecoAcciones
 	}
 	if r.nav != nil {
@@ -279,11 +343,16 @@ func (r *lectorRenderer) lineasAsunto(ancho float32) []string {
 	return repartirPre(r.x.asunto(), ui.EscalonTitulo(3), ui.PesoTitulo(3), cabe)
 }
 
-// AltoCabeceraLector es el alto de la banda del asunto: `py-5`, la fila del asunto, el
-// `mt-4`, las filas de la barra, y con etiquetas el `mt-3` y sus filas de chips; el
-// `border-b` va dentro. Hoja.
+// AltoCabeceraLector es el alto de la banda del asunto en escritorio: `py-5`, la fila
+// del asunto, el `mt-4`, las filas de la barra, y con etiquetas el `mt-3` y sus filas de
+// chips; el `border-b` va dentro. Hoja.
 func AltoCabeceraLector(lineas int, nav, barra, chips float32) float32 {
-	alto := 2*RellenoLector + AltoAsuntoLector(lineas, nav) + AireAcciones + barra + tema.Borde
+	return altoCabecera(RellenoLector, AltoAsuntoLector(lineas, nav), barra, chips)
+}
+
+// altoCabecera es AltoCabeceraLector con el relleno y el bloque del asunto ya medidos.
+func altoCabecera(relleno, asunto, barra, chips float32) float32 {
+	alto := 2*relleno + asunto + AireAcciones + barra + tema.Borde
 	if chips > 0 {
 		alto += AireChipsLector + chips
 	}
@@ -295,6 +364,16 @@ func AltoCabeceraLector(lineas int, nav, barra, chips float32) float32 {
 // y no el de la línea: 28 contra los 24,5 de una línea).
 func AltoAsuntoLector(lineas int, nav float32) float32 {
 	return max(float32(max(lineas, 1))*ui.EscalonTitulo(3).Linea, nav)
+}
+
+// altoAsunto es el bloque del asunto tal como se pinta: su fila y, en el teléfono, la
+// cuenta de mensajes debajo.
+func (r *lectorRenderer) altoAsunto(lineas int) float32 {
+	alto := AltoAsuntoLector(lineas, r.altoNav())
+	if r.cuentaDebajo() {
+		alto += BajoAsuntoLector + tema.TextoSM.Linea
+	}
+	return alto
 }
 
 func (r *lectorRenderer) MinSize() fyne.Size {
@@ -309,9 +388,9 @@ func (r *lectorRenderer) altoNav() float32 {
 	return r.nav.MinSize().Height
 }
 
-// altos son los de la barra y los chips repartidos a lo que les deja el `px-6`.
+// altos son los de la barra y los chips repartidos a lo que les deja el canalón.
 func (r *lectorRenderer) altos(ancho float32) (barra, chips float32) {
-	util := max(ancho-2*MargenLector, 0)
+	util := max(ancho-2*MargenDelLector(r.ventana()), 0)
 	barra = ui.AltoFlujo(r.barra, util)
 	if r.chips != nil {
 		chips = ui.AltoFlujo(r.chips, util)
@@ -329,55 +408,61 @@ func (r *lectorRenderer) Layout(t fyne.Size) {
 		centrarVacio(r.vacio, fyne.NewPos(0, 0), t)
 		return
 	}
+	margen, relleno := MargenDelLector(r.ventana()), RellenoDelLector(r.ventana())
 	lineas := r.lineasAsunto(t.Width)
 	r.ponerTitulo(lineas)
 	altoBarra, altoChips := r.altos(t.Width)
-	util := max(t.Width-2*MargenLector, 0)
-	alto := AltoCabeceraLector(len(lineas), r.altoNav(), altoBarra, altoChips) + AltoFranjas(r.franjas, util)
+	util := max(t.Width-2*margen, 0)
+	alto := altoCabecera(relleno, r.altoAsunto(len(lineas)), altoBarra, altoChips) + AltoFranjas(r.franjas, util)
 	r.banda.Move(fyne.NewPos(0, 0))
 	r.banda.Resize(fyne.NewSize(t.Width, alto))
 	r.filete.Move(fyne.NewPos(0, alto-tema.Borde))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 
 	for i, l := range r.titulo {
-		ui.ColocarTexto(l, ui.EscalonTitulo(3), MargenLector, RellenoLector+float32(i)*ui.EscalonTitulo(3).Linea)
+		ui.ColocarTexto(l, ui.EscalonTitulo(3), margen, relleno+float32(i)*ui.EscalonTitulo(3).Linea)
 	}
-	derecha := t.Width - MargenLector
+	derecha := t.Width - margen
 	if r.nav != nil {
 		// `self-start`: arriba del todo, a la derecha de la cuenta.
 		m := r.nav.MinSize()
 		r.nav.Resize(m)
-		r.nav.Move(fyne.NewPos(derecha-m.Width, RellenoLector))
+		r.nav.Move(fyne.NewPos(derecha-m.Width, relleno))
 		derecha -= m.Width + HuecoAcciones
 	}
 	if r.cuenta.Visible() {
-		// `items-baseline`: la cuenta se apoya en la línea base de la PRIMERA línea
-		// del asunto, no en el fondo de su caja.
 		m := ui.MedidaRotulo(r.cuenta)
 		r.cuenta.Resize(m)
-		r.cuenta.Move(fyne.NewPos(derecha-m.Width,
-			RellenoLector+lineaBase(ui.EscalonTitulo(3), ui.PesoTitulo(3))-lineaBase(tema.TextoSM, ui.Normal)))
+		if r.cuentaDebajo() {
+			// En el teléfono, bajo el asunto y en su misma columna.
+			r.cuenta.Move(fyne.NewPos(margen, relleno+AltoAsuntoLector(len(lineas), r.altoNav())+BajoAsuntoLector))
+		} else {
+			// `items-baseline`: la cuenta se apoya en la línea base de la PRIMERA línea
+			// del asunto, no en el fondo de su caja.
+			r.cuenta.Move(fyne.NewPos(derecha-m.Width,
+				relleno+lineaBase(ui.EscalonTitulo(3), ui.PesoTitulo(3))-lineaBase(tema.TextoSM, ui.Normal)))
+		}
 	}
 
-	y := RellenoLector + AltoAsuntoLector(len(lineas), r.altoNav()) + AireAcciones
-	r.barra.Move(fyne.NewPos(MargenLector, y))
+	y := relleno + r.altoAsunto(len(lineas)) + AireAcciones
+	r.barra.Move(fyne.NewPos(margen, y))
 	r.barra.Resize(fyne.NewSize(util, altoBarra))
 	y += altoBarra
 	for _, f := range r.franjas {
 		h := franjaLayout{}.alto(f.Objects, util)
 		y += AireChipsLector
-		f.Move(fyne.NewPos(MargenLector, y))
+		f.Move(fyne.NewPos(margen, y))
 		f.Resize(fyne.NewSize(util, h))
 		y += h
 	}
 	if r.chips != nil {
-		r.chips.Move(fyne.NewPos(MargenLector, y+AireChipsLector))
+		r.chips.Move(fyne.NewPos(margen, y+AireChipsLector))
 		r.chips.Resize(fyne.NewSize(util, altoChips))
 	}
 
 	// El `py-6 px-6` va DENTRO del desplazamiento (`overflow-y-auto` con su relleno):
 	// el hilo se desliza hasta el borde de la cabecera, no hasta 21 px antes.
-	r.hilo.margen, r.hilo.ancho = margenHilo(ventana(r.x, t.Width)), t.Width
+	r.hilo.margen, r.hilo.vertical, r.hilo.ancho = margenHilo(r.ventana()), cuerpoHilo(r.ventana()), t.Width
 	r.desplaza.Move(fyne.NewPos(0, alto))
 	r.desplaza.Resize(fyne.NewSize(t.Width, max(t.Height-alto, 0)))
 	r.pila.Refresh()
@@ -422,6 +507,7 @@ func (r *lectorRenderer) montar() {
 func (r *lectorRenderer) ponerBarra() {
 	x := r.x
 	angosta := estrecha(x, r.ancho)
+	x.telefono = r.ventana() < ui.CorteSM
 	if k := x.claveBarra(angosta); k != r.clave || r.objetos == nil {
 		r.clave = k
 		r.barra = x.barra(angosta)
@@ -435,7 +521,8 @@ func (r *lectorRenderer) ponerBarra() {
 func (r *lectorRenderer) Refresh() {
 	x := r.x
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// La hoja y no `bg`: sobre papel, `bg` es el gris del lienzo dentro de la hoja blanca.
+	// La hoja y no `bg` a secas: sobre papel valen lo mismo, pero donde la hoja lleva su
+	// propio color (el Marco de color del traslúcido) `bg` es una mancha dentro de ella.
 	r.fondo.FillColor = tema.Color(ui.FondoHoja(), v)
 	r.banda.FillColor = tema.Color("surface", v)
 	r.filete.FillColor = tema.Color("border", v)
@@ -487,19 +574,70 @@ func (r *lectorRenderer) Refresh() {
 func (r *lectorRenderer) rehacerHilo() {
 	c := r.x.Conversacion
 	if r.hiloID == c.HiloID && r.nHilo == len(c.Mensajes) {
-		for i, o := range r.pila.Objects {
-			if t, ok := o.(*TarjetaMensaje); ok {
-				t.Mensaje = c.Mensajes[len(c.Mensajes)-1-i] // el triaje optimista cambia el sobre
-			}
+		for i, t := range r.tarjetas() {
+			t.Mensaje = c.Mensajes[len(c.Mensajes)-1-i] // el triaje optimista cambia el sobre
 		}
+		r.rotularPlegar()
 		return
 	}
 	r.hiloID, r.nHilo = c.HiloID, len(c.Mensajes)
 	r.pila.Objects = nil
+	if len(c.Mensajes) > 1 {
+		r.pila.Add(r.filaPlegar)
+	}
 	for i := len(c.Mensajes) - 1; i >= 0; i-- {
 		r.pila.Add(nuevaTarjetaMensaje(r.x, c.Mensajes[i], i == 0))
 	}
+	r.rotularPlegar()
 	r.desplaza.ScrollToTop()
+}
+
+// tarjetas son las del hilo montado, en orden de lectura.
+func (r *lectorRenderer) tarjetas() []*TarjetaMensaje {
+	out := make([]*TarjetaMensaje, 0, len(r.pila.Objects))
+	for _, o := range r.pila.Objects {
+		if t, ok := o.(*TarjetaMensaje); ok {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (r *lectorRenderer) todasAbiertas() bool {
+	for _, t := range r.tarjetas() {
+		if !t.Expandida {
+			return false
+		}
+	}
+	return true
+}
+
+// rotularPlegar pone el rótulo de lo que hará el botón: con todas abiertas, plegarlas;
+// si no, abrirlas. Plegar una a mano lo devuelve a «Expandir todo».
+func (r *lectorRenderer) rotularPlegar() {
+	clave := "reader.expandAll"
+	if r.todasAbiertas() {
+		clave = "reader.collapseAll"
+	}
+	r.plegar.Texto = r.x.T.T(clave, nil)
+}
+
+// alternarTodas es «Expandir todo / Plegar todo» (MessageReader.tsx). En un hilo largo
+// solo se abre el último mensaje, y leerlo entero era desplegar los demás uno a uno.
+// Las que se abren piden su cuerpo, como al desplegarlas a mano.
+func (r *lectorRenderer) alternarTodas() {
+	abrir := !r.todasAbiertas()
+	for _, t := range r.tarjetas() {
+		if t.Expandida == abrir {
+			continue
+		}
+		t.Expandida = abrir
+		if abrir && r.x.AlDesplegar != nil {
+			r.x.AlDesplegar(t.Mensaje.ID)
+		}
+		t.Refresh()
+	}
+	r.x.Refresh() // el alto del hilo cambia: se recoloca
 }
 
 func (r *lectorRenderer) ponerVacio() {
@@ -554,16 +692,26 @@ func ventana(o fyne.CanvasObject, respaldo float32) float32 {
 	return respaldo
 }
 
-// margenHilo es `px-6 py-6 xl:px-8 2xl:px-10`: los cortes van en px de ventana (1280 y
-// 1536), no en el rem de la suite.
+// margenHilo es `px-4 sm:px-6 xl:px-8 2xl:px-10`: los cortes van en px de ventana (640,
+// 1280 y 1536), no en el rem de la suite.
 func margenHilo(ventana float32) (horizontal float32) {
 	switch {
 	case ventana >= 1536:
 		return tema.Espacio(10)
 	case ventana >= 1280:
 		return tema.Espacio(8)
+	case ventana < ui.CorteSM:
+		return tema.Espacio(4)
 	}
 	return tema.Espacio(6)
+}
+
+// cuerpoHilo es el `py-4 sm:py-6` del hilo.
+func cuerpoHilo(ventana float32) float32 {
+	if ventana < ui.CorteSM {
+		return tema.Espacio(4)
+	}
+	return CuerpoLector
 }
 
 // AnchoHilo es `max-w-[min(100%,clamp(44rem,92cqw,88rem))]` centrado con `mx-auto`: el
@@ -579,11 +727,22 @@ func AnchoHilo(util float32) float32 {
 // `ancho` es el del desplazamiento y lo fija el lector ANTES de que nadie pregunte el
 // mínimo: el alto de una tarjeta depende del ancho al que se reparte su cuerpo, y el
 // `Scroll` pregunta el mínimo del contenido antes de colocarlo.
-type hiloLayout struct{ margen, ancho float32 }
+type hiloLayout struct {
+	margen, ancho float32
+	// vertical es el `py-*` del hilo; 0, el de escritorio (`py-6`).
+	vertical float32
+}
+
+func (h *hiloLayout) relleno() float32 {
+	if h.vertical > 0 {
+		return h.vertical
+	}
+	return CuerpoLector
+}
 
 func (h *hiloLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	ancho := AnchoHilo(max(h.ancho-2*h.margen, 0))
-	alto := 2 * CuerpoLector
+	alto := 2 * h.relleno()
 	for i, o := range objs {
 		if tj, ok := o.(*TarjetaMensaje); ok && ancho > 0 {
 			tj.ancho = ancho
@@ -600,7 +759,7 @@ func (h *hiloLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	util := max(t.Width-2*h.margen, 0)
 	ancho := AnchoHilo(util)
 	x := h.margen + (util-ancho)/2
-	y := CuerpoLector
+	y := h.relleno()
 	for _, o := range objs {
 		if tj, ok := o.(*TarjetaMensaje); ok {
 			tj.ancho = ancho // el alto depende del ancho: el cuerpo se reparte en líneas

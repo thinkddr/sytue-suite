@@ -13,7 +13,9 @@ import (
 	"image/color"
 	"image/png"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -95,5 +97,51 @@ func TestLaImagenDeFueraConSusTopes(t *testing.T) {
 	}
 	if _, err := Imagen(ctx, srv.URL+"/no"); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("un 404 da %v", err)
+	}
+}
+
+// BajarCon usa el cliente de quien llama (aquí, el único que se fía del certificado
+// del servidor de prueba) y le pone los topes de Bajar aunque traiga los suyos: ni su
+// tarro de cookies viaja, ni su CheckRedirect deja saltar fuera de la web.
+//
+// VISTO EN ROJO (2026-12-06): con `copia.Jar, copia.CheckRedirect = nil, soloWeb`
+// quitado, la cookie llega y la redirección a `file:` no da ErrNoWeb.
+func TestBajarConElClienteDeQuienLlama(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Cookies()) > 0 {
+			t.Errorf("le llegan cookies del cliente: %v", r.Cookies())
+		}
+		switch r.URL.Path {
+		case "/salta":
+			http.Redirect(w, r, "file:///etc/passwd", http.StatusFound)
+		default:
+			_, _ = w.Write([]byte("hola"))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	if _, _, err := Bajar(ctx, srv.URL+"/hola", MaxBytes); err == nil {
+		t.Fatal("el cliente de Bajar se fía de un certificado que no es de nadie")
+	}
+	c := srv.Client()
+	tarro, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(srv.URL)
+	tarro.SetCookies(u, []*http.Cookie{{Name: "sesion", Value: "secreta"}})
+	c.Jar = tarro
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
+
+	b, _, err := BajarCon(ctx, c, srv.URL+"/hola", MaxBytes)
+	if err != nil || string(b) != "hola" {
+		t.Fatalf("BajarCon = %q, %v", b, err)
+	}
+	if _, _, err := BajarCon(ctx, c, srv.URL+"/salta", MaxBytes); !errors.Is(err, ErrNoWeb) {
+		t.Fatalf("la redirección a file: da %v", err)
+	}
+	if _, _, err := BajarCon(ctx, c, srv.URL+"/hola", 2); !errors.Is(err, ErrGrande) {
+		t.Fatalf("el tope da %v", err)
 	}
 }

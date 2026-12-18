@@ -2,9 +2,12 @@
 package ajustes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -235,5 +238,90 @@ func TestWorkBrokerExclusiveProofAndCleanupAckAreNotOptional(t *testing.T) {
 				t.Fatal("missing EX proof or unapplied tombstone acknowledged", action, err)
 			}
 		})
+	}
+}
+
+// El intermediario con D10 dice en el registro de cada ámbito si avisa de ese producto
+// al salir (`counted`) y si el descarte por aplicar lo avisó en una salida que llegó a
+// cerrarse (`discard_counted`). Van dentro de `work`, que las apps publicadas leen sin
+// rechazar campos de más (fuera de él sí los rechazan, «unknown-field» arriba). Uno
+// anterior no los manda, y sin ellos la app no cuenta ni borra lo que solo avisa uno
+// nuevo. Un descarte avisado sin descarte por aplicar es una respuesta imposible.
+//
+// VISTO EN ROJO (2026-12-14), sin leer los dos campos: «el intermediario dijo que
+// avisa y no se leyó {2 true 55555555555555555555555555555555 false false false
+// false}»; y sin la comprobación: «un descarte avisado sin descarte por aplicar se dio
+// por bueno».
+func TestWorkBrokerReadsWhatTheBrokerWarnsAbout(t *testing.T) {
+	p, access := brokerFixture()
+	const desecho = "55555555555555555555555555555555"
+	leer := func(work string) (EstadoTrabajoNativo, error) {
+		t.Helper()
+		var envelope map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(brokerResponse(t, "resumir", p, access, &registroTrabajoBroker{})), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		envelope["work"] = json.RawMessage(work)
+		raw, err := json.Marshal(envelope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := readyWorkBroker(func(context.Context, string, string) (string, error) { return string(raw), nil })
+		r, _, err := client.aplicar(t.Context(), "resumir", p)
+		if err != nil {
+			return EstadoTrabajoNativo{}, err
+		}
+		return estadoNativo(r.Trabajo), nil
+	}
+	anterior, err := leer(`{"pending":2,"dirty":true,"discard":"` + desecho + `","discard_applied":false,"all_discard_requested":false}`)
+	if err != nil || anterior.Avisa || anterior.DesechoAvisado {
+		t.Fatal("un intermediario anterior a D10 pasó por uno que avisa", anterior, err)
+	}
+	nuevo, err := leer(`{"pending":2,"dirty":true,"discard":"` + desecho + `","discard_applied":false,"all_discard_requested":false,"counted":true,"discard_counted":true}`)
+	if err != nil || !nuevo.Avisa || !nuevo.DesechoAvisado {
+		t.Fatal("el intermediario dijo que avisa y no se leyó", nuevo, err)
+	}
+	for _, work := range []string{
+		`{"pending":0,"dirty":false,"discard_applied":false,"all_discard_requested":false,"counted":true,"discard_counted":true}`,
+		`{"pending":0,"dirty":false,"discard":"` + desecho + `","discard_applied":true,"all_discard_requested":false,"counted":true,"discard_counted":true}`,
+	} {
+		if _, err := leer(work); !errors.Is(err, ErrProtocoloTrabajoSesion) {
+			t.Fatal("un descarte avisado sin descarte por aplicar se dio por bueno", work, err)
+		}
+	}
+}
+
+// Los nombres con que el intermediario de Android dice qué avisa (D10) son los que lee
+// la app. Si uno cambiara en un lado, la app leería siempre false: no rompería nada,
+// pero D10 quedaría apagado sin que lo viera nadie (las subidas de la bóveda no avisarían
+// al salir desde otra app). Es Java y no se puede importar; se lee el fuente.
+//
+// VISTO EN ROJO (2026-12-14), con «counted» renombrado en SesionProveedor.java: «el
+// registro de un ámbito no manda "counted" con SesionTrabajo.avisa(trabajo)».
+func TestElIntermediarioMandaLoQueLaAppLeeDeD10(t *testing.T) {
+	java, err := os.ReadFile("../../fyne/android/java/eu/sytue/nativo/SesionProveedor.java")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inicio := bytes.Index(java, []byte("private static JSONObject registroTrabajo("))
+	if inicio < 0 {
+		t.Fatal("SesionProveedor.java ya no tiene registroTrabajo")
+	}
+	cuerpo := java[inicio:]
+	fin := bytes.Index(cuerpo, []byte("\n    }\n"))
+	if fin < 0 {
+		t.Fatal("registroTrabajo no termina donde se espera")
+	}
+	cuerpo = cuerpo[:fin]
+	campos := reflect.TypeFor[registroTrabajoBroker]()
+	for campo, regla := range map[string]string{"Avisa": "SesionTrabajo.avisa(trabajo)", "DesechoAvisado": "SesionTrabajo.desechoAvisado(trabajo, marca)"} {
+		f, ok := campos.FieldByName(campo)
+		if !ok {
+			t.Fatal("registroTrabajoBroker ya no tiene", campo)
+		}
+		nombre, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if !bytes.Contains(cuerpo, []byte(`.put("`+nombre+`", `+regla+`)`)) {
+			t.Fatalf("el registro de un ámbito no manda %q con %s", nombre, regla)
+		}
 	}
 }

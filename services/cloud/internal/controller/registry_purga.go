@@ -42,6 +42,26 @@ func (c *Controller) reconcilePurge(ctx context.Context) error {
 			return err
 		}
 	}
+	return c.purgarImagenesDeSlugsPurgados(ctx)
+}
+
+// purgarImagenesDeSlugsPurgados borra las imágenes de los proyectos de una
+// organización que se purgó entera (ADR 0054, mig. 0051). Sus filas ya no existen,
+// así que no pasan por ListProjectsToPurge: el gancho de la purga dejó el slug
+// retenido aparte, y hasta que esto lo marque sigue sin poder usarlo nadie.
+func (c *Controller) purgarImagenesDeSlugsPurgados(ctx context.Context) error {
+	slugs, err := c.store.SlugsPurgadosConImagenes(ctx, purgeBatch)
+	if err != nil {
+		return err
+	}
+	for _, slug := range slugs {
+		if err := c.purgeRepo(ctx, slug); err != nil {
+			return fmt.Errorf("purgar imágenes del slug purgado %s: %w", slug, err)
+		}
+		if err := c.store.MarcarImagenesDeSlugPurgadoBorradas(ctx, slug); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

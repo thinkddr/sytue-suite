@@ -65,14 +65,14 @@ func (r *Repository) reescribir(ctx context.Context, op, kind, id string, cambio
 
 // filaViva lee una fila viva y la decodifica en v. false: no existe o está en la papelera.
 func (r *Repository) filaViva(ctx context.Context, kind, id string, v any) (bool, error) {
-	version, err := r.readyVersion(kind, id)
+	version, err := r.readyVersion(ctx, kind, id)
 	if errors.Is(err, records.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if version.Commit.State != "live" {
+	if version.estado() != "live" {
 		return false, nil
 	}
 	raw, err := r.readJSON(ctx, version)
@@ -118,7 +118,7 @@ func idCompuesto(a, b string) string {
 
 // eachRow recorre las filas de un tipo en cualquier estado, con el suyo.
 func (r *Repository) eachRow(ctx context.Context, kind string, visit func(raw []byte, state string) error) error {
-	versions, err := r.selected(kind)
+	versions, err := r.selected(ctx, kind)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (r *Repository) eachRow(ctx context.Context, kind string, visit func(raw []
 		if err != nil {
 			return err
 		}
-		err = visit(raw, v.Commit.State)
+		err = visit(raw, v.estado())
 		clear(raw)
 		if err != nil {
 			return err

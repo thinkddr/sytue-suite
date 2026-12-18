@@ -79,6 +79,12 @@ type AccionesVistaRapida struct {
 	// DescargarICS guarda el evento como .ics en Descargas (`popover.downloadIcs`). Nil:
 	// sin servicio que lo dé.
 	DescargarICS func()
+	// Copiar deja los detalles en texto plano en el portapapeles (`popover.copyDetails`).
+	// Nil: sin el botón.
+	Copiar func()
+	// Escribir abre el redactor de Mail con los invitados (`popover.emailGuests`). Nil:
+	// sin Mail o sin nadie a quien escribir, y sin el botón.
+	Escribir func()
 	// Notas pide a Notepads las notas que cuelgan del evento; con error, la sección no
 	// sale. AbrirNotas abre una ruta de Notepads y Crecer avisa de que el panel ha
 	// cambiado de alto. Nil: sin Notepads.
@@ -95,39 +101,10 @@ type AccionesVistaRapida struct {
 func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVistaRapida) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	util := AnchoVistaRapida - 2*(rellenoRapida+tema.Borde)
-	titulo := resumenDe(o, p.t("event.untitled", nil))
-
-	// La cabecera: punto, título que parte en líneas y el aspa.
-	aspa := ui.NuevoBoton("", a.Cerrar).Con(ui.Fantasma, ui.TallaSM)
-	aspa.SoloIcono, aspa.Icono, aspa.TamIcono = true, iconos.Cerrar, 16
-	aspa.Rotulo = p.t("common.close", nil)
-	anchoTitulo := util - ladoPuntoRapida - 2*espacio2 - (ui.MedidaBoton("", ui.TallaSM, 0).Height - tema.Espacio(1))
-	cabecera := &cabeceraRapida{
-		punto:  puntoDe(o.Color, ladoPuntoRapida),
-		titulo: ui.NuevoParrafo(titulo, escalonSnug, ui.SemiNegrita, "text", v).A(anchoTitulo),
-		aspa:   aspa,
-	}
-	hijos := []fyne.CanvasObject{container.New(cabecera, cabecera.punto, cabecera.titulo, aspa)}
+	hijos := []fyne.CanvasObject{p.cabeceraVistaRapida(o, util, a, v)}
 
 	// El detalle, sangrado bajo el título.
-	var detalle []fyne.CanvasObject
-	if cuando := p.cuandoDe(o); cuando != "" {
-		detalle = append(detalle, textoXS(cuando, "text-muted", util-SangriaDetalle, 1))
-	}
-	if Disponible(o) {
-		// «Disponible» se dice en el detalle: en la rejilla se ve como cualquier otro.
-		detalle = append(detalle, textoXS(p.t("popover.showsAsFree", nil), "text-muted", util-SangriaDetalle, 1))
-	}
-	if o.Event.Location != "" {
-		detalle = append(detalle, textoXS(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
-	}
-	if o.Event.ConferenceURL != "" {
-		detalle = append(detalle, nuevoBotonUnirse(p.t("popover.join", nil), a.Unirse))
-	}
-	if o.Event.Description != "" {
-		// `sytue-meta line-clamp-3 break-words`.
-		detalle = append(detalle, textoXS(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
-	}
+	detalle := p.detalleVistaRapida(o, util, a.Unirse)
 	if len(detalle) > 0 {
 		hijos = append(hijos, container.New(&sangria{Izq: SangriaDetalle, Arr: espacio2, Hueco: tema.Espacio(1.5)}, detalle...))
 	}
@@ -135,7 +112,14 @@ func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVi
 	// Quién organiza y qué ha contestado cada uno, bajo el detalle (`mt-2.5 pl-[18px]`):
 	// es lo que se mira para saber si la reunión sigue en pie.
 	if inv := p.seccionInvitados(o.Event, util-SangriaDetalle, tema.TextoXS); inv != nil {
-		hijos = append(hijos, container.New(&sangria{Izq: SangriaDetalle, Arr: tema.Espacio(2.5)}, inv))
+		filas := []fyne.CanvasObject{inv}
+		// Escribirles a todos de una vez, sin copiar las direcciones una a una. El `-ml-2`
+		// de la web: el sobre, y no el borde del botón, en la línea de los nombres.
+		if a.Escribir != nil {
+			filas = append(filas, container.New(&sangria{Izq: -espacio2},
+				container.NewHBox(p.botonEscribir(ui.TallaSM, a.Escribir))))
+		}
+		hijos = append(hijos, container.New(&sangria{Izq: SangriaDetalle, Arr: tema.Espacio(2.5), Hueco: tema.Espacio(1.5)}, filas...))
 	}
 
 	// Las notas de Notepads llegan después: su hueco se rellena cuando contesta.
@@ -186,6 +170,72 @@ func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVi
 	return container.New(&anchoFijo{Ancho: util}, container.New(ui.Columna{}, hijos...))
 }
 
+// cabeceraVistaRapida es la cabecera del panel: punto, título que parte en líneas,
+// «Copiar detalles» si lo hay y el aspa.
+func (p *Pantalla) cabeceraVistaRapida(o Ocurrencia, util float32, a AccionesVistaRapida, v tema.Variante) fyne.CanvasObject {
+	titulo := resumenDe(o, p.t("event.untitled", nil))
+	aspa := ui.NuevoBoton("", a.Cerrar).Con(ui.Fantasma, ui.TallaSM)
+	aspa.SoloIcono, aspa.Icono, aspa.TamIcono = true, iconos.Cerrar, 16
+	aspa.Rotulo = p.t("common.close", nil)
+	ladoAspa := ui.MedidaBoton("", ui.TallaSM, 0).Height
+	anchoTitulo := util - ladoPuntoRapida - 2*espacio2 - (ladoAspa - tema.Espacio(1))
+	// «Copiar detalles», junto al aspa: un icono, como en la cabecera de la web.
+	var copiar *ui.Boton
+	if a.Copiar != nil {
+		copiar = ui.NuevoBoton("", a.Copiar).Con(ui.Fantasma, ui.TallaSM)
+		copiar.SoloIcono, copiar.Icono, copiar.TamIcono = true, iconos.Copias, 16
+		copiar.Rotulo = p.t("popover.copyDetails", nil)
+		anchoTitulo -= ladoAspa + espacio2
+	}
+	cabecera := &cabeceraRapida{
+		punto:  puntoDe(o.Color, ladoPuntoRapida),
+		titulo: ui.NuevoParrafo(titulo, escalonSnug, ui.SemiNegrita, "text", v).A(anchoTitulo),
+		aspa:   aspa,
+		copiar: copiar,
+	}
+	objs := []fyne.CanvasObject{cabecera.punto, cabecera.titulo, aspa}
+	if copiar != nil {
+		objs = append(objs, copiar)
+	}
+	return container.New(cabecera, objs...)
+}
+
+// detalleVistaRapida son las líneas del detalle, sangradas bajo el título: cuándo,
+// repetición, «Disponible», lugar, calendario, «Unirse» y descripción.
+func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func()) []fyne.CanvasObject {
+	var detalle []fyne.CanvasObject
+	if cuando := p.cuandoDe(o); cuando != "" {
+		detalle = append(detalle, textoXS(cuando, "text-muted", util-SangriaDetalle, 1))
+	}
+	if rep := p.repeticionDe(o); rep != "" {
+		// La repetición matiza el «cuándo»: va justo después.
+		detalle = append(detalle, lineaConGlifo(iconos.Rotar, 12, textoXS(rep, "text-muted", util-SangriaDetalle, 1), true))
+	}
+	if Disponible(o) {
+		// «Disponible» se dice en el detalle: en la rejilla se ve como cualquier otro.
+		detalle = append(detalle, textoXS(p.t("popover.showsAsFree", nil), "text-muted", util-SangriaDetalle, 1))
+	}
+	if o.Event.Location != "" {
+		detalle = append(detalle, textoXS(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
+	}
+	if cal := p.nombreCalendarioDe(o); cal != "" {
+		detalle = append(detalle, lineaConGlifo(iconos.Calendario, 12, textoXS(cal, "text-muted", util-SangriaDetalle, 1), true))
+	}
+	if o.Event.ConferenceURL != "" {
+		detalle = append(detalle, nuevoBotonUnirse(p.t("popover.join", nil), unirse))
+	}
+	if o.Event.Description != "" {
+		// `sytue-meta line-clamp-3 break-words`.
+		detalle = append(detalle, textoXS(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
+	}
+	return detalle
+}
+
+// botonEscribir es «Escribir a las personas invitadas»: fantasma, con el sobre.
+func (p *Pantalla) botonEscribir(talla ui.Talla, alPulsar func()) *ui.Boton {
+	return ui.NuevoBoton(p.t("popover.emailGuests", nil), alPulsar).Con(ui.Fantasma, talla).ConIcono(iconos.Correo, 16)
+}
+
 // botonICS es «Descargar .ics» de EventPopover: fantasma, con su flecha, para que no
 // compita con «Editar».
 func botonICS(rotulo string, alPulsar func()) *ui.Boton {
@@ -232,6 +282,8 @@ type cabeceraRapida struct {
 	punto  fyne.CanvasObject
 	titulo *ui.Parrafo
 	aspa   *ui.Boton
+	// copiar va a la izquierda del aspa, con el `gap-2` entre los dos; nil, sin él.
+	copiar *ui.Boton
 }
 
 func (c *cabeceraRapida) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -243,11 +295,17 @@ func (c *cabeceraRapida) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.punto.Move(fyne.NewPos(0, tema.Espacio(1)))
 	c.punto.Resize(fyne.NewSize(ladoPuntoRapida, ladoPuntoRapida))
 	lado := c.aspa.MinSize().Height
-	c.aspa.Move(fyne.NewPos(t.Width-lado+tema.Espacio(1), -espacio0p5))
+	derecha := t.Width - lado + tema.Espacio(1)
+	c.aspa.Move(fyne.NewPos(derecha, -espacio0p5))
 	c.aspa.Resize(fyne.NewSize(lado, lado))
+	if c.copiar != nil {
+		derecha -= espacio2 + lado
+		c.copiar.Move(fyne.NewPos(derecha, -espacio0p5))
+		c.copiar.Resize(fyne.NewSize(lado, lado))
+	}
 	x := ladoPuntoRapida + espacio2
 	c.titulo.Move(fyne.NewPos(x, 0))
-	c.titulo.Resize(fyne.NewSize(max(t.Width-x-espacio2-lado+tema.Espacio(1), 0), c.titulo.MinSize().Height))
+	c.titulo.Resize(fyne.NewSize(max(derecha-espacio2-x, 0), c.titulo.MinSize().Height))
 }
 
 // puntoDe es un punto redondo de color.

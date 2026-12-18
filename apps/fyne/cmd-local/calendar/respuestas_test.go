@@ -12,9 +12,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/agenda"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 )
 
@@ -92,7 +90,7 @@ func TestCalendarRecogeLasRespuestasDeMail(t *testing.T) {
 // «Añadir Google Meet» o «Reunión de Teams»: lo pedido en el formulario marca el evento al
 // guardarlo, solo en el calendario del proveedor que lo crea y si se pidió hace poco.
 func TestLaReunionPedidaMarcaElEvento(t *testing.T) {
-	repo := abrir(t, t.TempDir(), "calendar", func(r *almacen.Recursos) (*privateCalendar.Repository, error) { return privateCalendar.New(r.Config) })
+	repo := abrirCalendar(t, sinOpciones)
 	t.Cleanup(repo.Close)
 	ctx := t.Context()
 	google, err := repo.CreateCalendar(ctx, api.CalendarInput{Name: "g", DisplayName: "Ana (Google)", Timezone: "UTC"})

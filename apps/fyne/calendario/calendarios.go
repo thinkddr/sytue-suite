@@ -34,6 +34,17 @@ func (a *App) menuCalendario(c api.Calendar, disparador fyne.CanvasObject) {
 		return ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, func() { m.Cerrar(); alPulsar() })
 	}
 	var elems []fyne.CanvasObject
+	// Ver: aislar este calendario o volver a verlos todos. «Solo este» no sale si ya es
+	// el único a la vista, ni «Todos» si no falta ninguno.
+	if unico, falta, conocido := a.verCalendarios(c.ID); conocido && (!unico || falta) {
+		if !unico {
+			elems = append(elems, elemento("nav.showOnly", func() { a.mostrarSolo(c.ID) }))
+		}
+		if falta {
+			elems = append(elems, elemento("nav.showAll", func() { a.mostrarSolo("") }))
+		}
+		elems = append(elems, ui.NuevoSeparadorMenu())
+	}
 	if c.ReadOnly {
 		elems = append(elems, elemento("cal.refresh", func() { a.refrescar(c) }), ui.NuevoSeparadorMenu())
 	}

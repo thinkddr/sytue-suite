@@ -594,4 +594,11 @@ export const lt: AppCatalog<typeof en> = {
     'Nukopijuoti nepavyko. Pažymėkite tekstą ir nukopijuokite jį rankiniu būdu.',
   'availability.textHeader': 'Mano laisvas laikas ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Rodyti tik šį kalendorių',
+  'nav.showAll': 'Rodyti visus kalendorius',
+  'popover.repeatsCustom': 'Kartojasi pagal pasirinktinį tvarkaraštį',
+  'popover.copyDetails': 'Kopijuoti informaciją',
+  'popover.detailsCopied': 'Informacija nukopijuota',
+  'popover.copyFailed': 'Nepavyko nukopijuoti informacijos.',
+  'popover.emailGuests': 'Rašyti pakviestiems asmenims',
 };

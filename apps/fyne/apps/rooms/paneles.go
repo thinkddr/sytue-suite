@@ -980,8 +980,8 @@ func (p *PildoraCargando) MinSize() fyne.Size {
 // CreateRenderer compone la sombra, la caja y el texto.
 func (p *PildoraCargando) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p.sombra = ui.NuevaSombra(tema.SombraSM, tema.RadioPill)
-	p.caja = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioPill)
+	p.sombra = ui.NuevaSombra(tema.SombraSM, tema.RadioSM)
+	p.caja = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioSM)
 	p.texto = ui.Texto(p.Texto, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
 	objs := append([]fyne.CanvasObject{p.sombra.Objeto()}, p.caja.Objetos()...)
 	return &pildoraCargandoRenderer{p: p, objetos: append(objs, p.texto)}

@@ -10,6 +10,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { loadUserSessions, revokeUserSessions, proxyStatus } from '../../../../../lib/admin.js';
 
 export const prerender = false;
@@ -21,19 +22,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function unauthorized(guard: Response): Response {
-  return json(
-    { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-    guard.status === 403 ? 403 : 401,
-  );
-}
-
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), {
     roles: ['admin', 'owner'],
     perms: ['users.read', 'users.manage'],
   });
-  if (guard instanceof Response) return unauthorized(guard);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id;
   if (!id) return json({ error: 'bad_request' }, 400);
   try {
@@ -48,7 +42,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['users.read', 'users.manage'],
   });
-  if (guard instanceof Response) return unauthorized(guard);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id;
   if (!id) return json({ error: 'bad_request' }, 400);
   try {

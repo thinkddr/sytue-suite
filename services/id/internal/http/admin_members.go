@@ -231,7 +231,8 @@ func (s *Server) handleAdminRemoveMember(w http.ResponseWriter, r *http.Request)
 			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("You cannot remove the last administrator of the organisation."))
 			return
 		}
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		// Quitar de la organización sigue esperando a Rooms (RemoveMembership).
+		httpx.Fail(w, r, errorDeRevocacion(err))
 		return
 	}
 	_ = s.store.Audit(ctx, nil, auditEntry(c.Subject, org.ID, "org.member.removed", id, r))

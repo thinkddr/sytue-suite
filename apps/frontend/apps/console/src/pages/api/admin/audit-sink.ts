@@ -12,6 +12,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { loadAuditSink, saveAuditSink, deleteAuditSink, proxyStatus } from '../../../lib/admin.js';
 
 export const prerender = false;
@@ -34,7 +35,7 @@ async function guard(ctx: Parameters<APIRoute>[0]) {
 
 export const GET: APIRoute = async (ctx) => {
   const g = await guard(ctx);
-  if (g instanceof Response) return json({ error: 'forbidden' }, g.status === 403 ? 403 : 401);
+  if (g instanceof Response) return rechazoDeLaGuarda(g);
   // Sin destino configurado devuelve null, que NO es un fallo: es el estado
   // inicial de toda organización.
   const sink = await loadAuditSink(g.session);
@@ -43,7 +44,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const PUT: APIRoute = async (ctx) => {
   const g = await guard(ctx);
-  if (g instanceof Response) return json({ error: 'forbidden' }, g.status === 403 ? 403 : 401);
+  if (g instanceof Response) return rechazoDeLaGuarda(g);
   // El cuerpo lo valida el servicio (URL https, sin direcciones internas); aquí
   // solo se le da forma para no propagar un `any` hasta la llamada.
   const body = (await ctx.request.json().catch(() => ({}))) as {
@@ -61,7 +62,7 @@ export const PUT: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const g = await guard(ctx);
-  if (g instanceof Response) return json({ error: 'forbidden' }, g.status === 403 ? 403 : 401);
+  if (g instanceof Response) return rechazoDeLaGuarda(g);
   try {
     await deleteAuditSink(g.session);
     return json({ ok: true });

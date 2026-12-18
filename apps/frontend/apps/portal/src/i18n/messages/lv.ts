@@ -92,6 +92,7 @@ export const lv: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app} paziņojumi pēc veida',
   'inbox.prefsKindCritical': 'Vienmēr ieslēgti: tiem nepieciešama jūsu rīcība',
   'inbox.prefsKind.messages': 'Jauni e-pasti',
+  'inbox.prefsKind.heldMail': 'Pasts, kas gaida pārvietošanu uz glabātuvi',
   'inbox.prefsKind.directMessages': 'Tiešās ziņas',
   'inbox.prefsKind.mentions': 'Pieminējumi',
   'inbox.prefsKind.invitations': 'Uzaicinājumi',
@@ -238,6 +239,9 @@ export const lv: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Lietotnes paroli neizdevās izveidot',
   'devices.oneClick.failBody':
     'Mēģiniet vēlreiz pēc brīža. Paroli varat izveidot arī sadaļā Mans konts.',
+  'devices.reauth.body':
+    'Tādējādi tiek izveidota jauna lietotnes parole, un to var izdarīt tikai piecu minūšu laikā pēc pierakstīšanās. Pierakstieties vēlreiz un mēģiniet atkārtoti.',
+  'devices.reauth.action': 'Pierakstīties vēlreiz',
   'devices.oneClick.onceTitle': 'Nokopēta. Tā tiek parādīta tikai šoreiz',
   'devices.oneClick.onceBody':
     'Ielīmējiet to vietā, kur programma prasa paroli. Ja to pazaudējat, atsauciet to sadaļā Mans konts un izveidojiet jaunu.',
@@ -734,7 +738,7 @@ export const lv: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kods vai drošības atslēga papildus parolei neielaiž citus.',
   'firstSteps.recovery.title': 'Pievienojiet konta atkopšanas veidu',
   'firstSteps.recovery.body':
-    'Vēl viena e-pasta adrese vai mobilā tālruņa numurs, lai atgrieztos, ja aizmirstat paroli.',
+    'Piekļuves atslēga vai e-pasta adrese ārpus Sytue, lai atgrieztos, ja aizmirstat paroli.',
   'firstSteps.photo.title': 'Pievienojiet profila fotoattēlu',
   'firstSteps.photo.body': 'Lai kolēģi jūs atpazītu e-pastā, tērzēšanā un sapulcēs.',
   'firstSteps.install.title': 'Instalējiet Sytue One',
@@ -758,6 +762,8 @@ export const lv: AppCatalog<typeof en> = {
   'search.partial':
     'Nav atbildes: {sources}. Tāpēc daži rezultāti var trūkt. Mēģiniet vēlreiz pēc brīža.',
   'search.partialJoin': ' un ',
+  'recent.onDevice':
+    'Šeit netiek rādīts: {sources}. Aktivitāte ir šifrēta jūsu ierīcēs; to redzēsiet attiecīgajā lietotnē.',
   'search.showing': 'Rāda {count} no {total} rezultātiem.',
   'search.loadMore': 'Ielādēt vairāk rezultātu',
   'search.loadMoreFailed': 'Neizdevās ielādēt vairāk rezultātu. Mēģiniet vēlreiz.',

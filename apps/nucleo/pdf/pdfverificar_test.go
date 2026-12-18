@@ -30,6 +30,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -653,5 +654,37 @@ func TestVerificarSinAtributosYSerieNegativa(t *testing.T) {
 	f = FirmaVerificada{Motivos: []string{MotivoSinAtributos, MotivoSerieNegativa}}
 	if v := f.cerrar().Veredicto; v != VeredictoInvalida {
 		t.Errorf("serie negativa: veredicto %q, quería inválida", v)
+	}
+}
+
+// Un formulario con derechos de uso de Adobe (/Perms /UR3 en el catálogo) trae
+// en línea el /ByteRange de esa firma, y el anexo incremental copia el catálogo.
+// Se escribía en el primero que aparecía: el de UR3, que se rompía, o no cabía
+// y la firma fallaba (issue6127.pdf de pdf.js).
+func TestFirmarNoTocaElByteRangeDeLosDerechosDeUso(t *testing.T) {
+	e := nuevoEscenario(t)
+	ana := e.firmantes.emitir(t, "Ana Pérez", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	const ur3 = "/ByteRange [ 0 1529 13929 687188 ]"
+	contenido := "BT /F1 12 Tf 10 50 Td (hola) Tj ET"
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /Perms << /UR3 << /Type /Sig /Filter /Adobe.PPKLite ` +
+			`/SubFilter /adbe.pkcs7.detached ` + ur3 + ` /Contents <3082> >> >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R ` +
+			`/Resources << /Font << /F1 5 0 R >> >> >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(contenido), contenido),
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	}
+	doc, err := LeerPDF(pdfMinimo(t, `<< /Size 6 /Root 1 0 R >>`, objs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := firmarPara(t, doc, ana, nil)
+	if n := len(regexp.MustCompile(`/ByteRange \[\s*0 1529 13929 687188\s*\]`).FindAll(pdf, -1)); n != 2 {
+		t.Errorf("el /ByteRange de UR3 debería seguir igual en el original y en el anexo: %d de 2", n)
+	}
+	f := unaFirma(t, verificar(t, pdf, e.opciones(time.Time{})))
+	if f.Veredicto != VeredictoValida {
+		t.Fatalf("veredicto %q, motivos %v", f.Veredicto, f.Motivos)
 	}
 }

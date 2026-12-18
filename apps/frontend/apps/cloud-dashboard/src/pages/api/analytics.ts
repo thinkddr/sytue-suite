@@ -24,6 +24,7 @@ import {
 } from '../../lib/analytics.js';
 import { loadProject, loadDomains, httpErrorInfo } from '../../lib/cloud.js';
 import type { SytueSession } from '@sytue/auth';
+import { respuestaSinSesion } from '@sytue/auth/server';
 
 export const prerender = false;
 
@@ -40,7 +41,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   if (!analyticsBaseUrl()) return json({ error: 'analytics_not_configured' }, 503);
 
   let body: {

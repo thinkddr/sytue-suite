@@ -39,8 +39,43 @@ type ProgresoServicio struct {
 	// Error del último intento.
 	Error string `json:"error,omitempty"`
 	// EsperaObjetos: la base está vacía y el servicio aún no ha borrado sus objetos.
-	EsperaObjetos bool       `json:"waiting_objects,omitempty"`
-	Actualizado   *time.Time `json:"updated_at,omitempty"`
+	EsperaObjetos bool `json:"waiting_objects,omitempty"`
+	// FuentesSoltadas: fuentes de quien se va soltadas al purgar (D6), sumadas
+	// de los intentos que confirmaron.
+	FuentesSoltadas int `json:"released_sources,omitempty"`
+	// FuentesSinSoltar: las que el último intento confirmado no pudo soltar y por qué (una
+	// base sin la función, la valla de admisión). No retienen la purga por sí
+	// solas; lo que la retiene sale en Retenido.
+	FuentesSinSoltar string `json:"unreleased_sources,omitempty"`
+	// CapturasMuertas: filas de capturas de épocas ya soltadas (y preflights de
+	// Photos abandonados) borradas al purgar, sumadas de los intentos que
+	// confirmaron (D2, tanda 2).
+	CapturasMuertas int `json:"dead_captures_purged,omitempty"`
+	// CapturasSinBorrar: dónde el último intento confirmado no pudo borrarlas y por
+	// qué. Como FuentesSinSoltar, no retienen la purga por sí solas.
+	CapturasSinBorrar string `json:"dead_captures_left,omitempty"`
+	// CorreoPrivado: filas de lo privado de Mail (fila de estado, captura, envíos
+	// privados y entrada privada) borradas al purgar, sumadas de los intentos que
+	// confirmaron (H1). Sin esto la purga de Mail se quedaba retenida con PTP01.
+	CorreoPrivado int `json:"private_mail_purged,omitempty"`
+	// EnviosCancelados: filas de la cola de salida de cuentas congeladas que se
+	// cancelaron antes de borrar su fila de estado, para que no salieran (D27).
+	EnviosCancelados int `json:"frozen_sends_cancelled,omitempty"`
+	// EnviosPrivadosSinTerminar: envíos privados con destinatarios aún por mandar
+	// que se borraron con lo demás.
+	EnviosPrivadosSinTerminar int `json:"unfinished_private_sends_purged,omitempty"`
+	// CorreoPrivadoSinBorrar: por qué el último intento no pudo borrar lo privado de
+	// Mail. A diferencia de CapturasSinBorrar, sí impide dar la base por vacía: la
+	// entrada privada solo la ve su dueña, así que la purga del tenant la dejaría
+	// atrás sin enterarse.
+	CorreoPrivadoSinBorrar string `json:"private_mail_left,omitempty"`
+	// Absorbidos: los nombres que la organización absorbió por fusiones terminadas
+	// y cuyo prefijo `tenants/<nombre>/` se mandó barrer con el suyo (pg.PurgarTenant,
+	// D2 tanda 10). En una base con admisión de ámbito, las fusiones anteriores al
+	// 2026-11-26 no salen: no dejaron rastro en ella. En una sin admisión (Cloud,
+	// Pages) salen de Sytue ID (NombresAbsorbidos, tanda 11).
+	Absorbidos  []string   `json:"absorbed,omitempty"`
+	Actualizado *time.Time `json:"updated_at,omitempty"`
 }
 
 // PurgaDeTenant es una fila de la cola.
@@ -53,6 +88,9 @@ type PurgaDeTenant struct {
 	Intentos    int
 	UltimoError string
 	Progreso    map[string]ProgresoServicio
+	// Absorbidos no se guarda en la cola: lo llena el barrido en cada intento
+	// (NombresAbsorbidos), para las bases sin admisión de ámbito.
+	Absorbidos []string
 }
 
 // EncolarPurgaDeTenant deja la organización en la cola. Idempotente: una que ya
@@ -96,6 +134,43 @@ func (s *Store) ReclamarPurgasDeTenant(ctx context.Context, limite int, arriendo
 		out = append(out, p)
 	}
 	return out, errf("ReclamarPurgasDeTenant.rows", rows.Err())
+}
+
+// PurgaTerminada es una purga de organización ya cerrada, para el relleno de la
+// entrada privada.
+type PurgaTerminada struct {
+	OrgID string
+	Slug  string
+	// SlugVigente: la organización purgada sigue teniendo el slug que se purgó, y
+	// por tanto nadie más lo tiene (organizations.slug es único). Si se renombró
+	// después (rename-org), ese slug podría ser hoy de otra organización.
+	SlugVigente bool
+}
+
+// PurgasDeTenantTerminadas lista, de `lote` en `lote` y con el org_id de la última
+// como cursor, las purgas de organización ya cerradas.
+func (s *Store) PurgasDeTenantTerminadas(ctx context.Context, despues string, lote int) ([]PurgaTerminada, error) {
+	if despues == "" {
+		despues = "00000000-0000-0000-0000-000000000000"
+	}
+	rows, err := s.DB().Query(ctx, `
+		SELECT tp.org_id::text, tp.slug, coalesce(o.slug = tp.slug, false)
+		FROM tenant_purges tp LEFT JOIN organizations o ON o.id = tp.org_id
+		WHERE tp.completed_at IS NOT NULL AND tp.org_id > $1::uuid
+		ORDER BY tp.org_id LIMIT $2`, despues, lote)
+	if err != nil {
+		return nil, errf("PurgasDeTenantTerminadas", err)
+	}
+	defer rows.Close()
+	var out []PurgaTerminada
+	for rows.Next() {
+		var p PurgaTerminada
+		if err := rows.Scan(&p.OrgID, &p.Slug, &p.SlugVigente); err != nil {
+			return nil, errf("PurgasDeTenantTerminadas.scan", err)
+		}
+		out = append(out, p)
+	}
+	return out, errf("PurgasDeTenantTerminadas.rows", rows.Err())
 }
 
 // GuardarPurgaDeTenant escribe el progreso de un intento. Con `completa`, la

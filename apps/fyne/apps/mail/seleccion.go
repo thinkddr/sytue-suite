@@ -367,25 +367,39 @@ func (b *Buzon) etiquetarSeleccion(etiqueta string) {
 	})
 }
 
-// botonVaciar es «Vaciar carpeta» de la cabecera de la lista: un `Button` fantasma
-// `sm` cuyo único hijo es un `<span class="text-danger-text inline-flex gap-1.5">` con
-// la papelera de 14 y el rótulo. El botón de `ui` pone el rótulo en `text` con `gap-2`,
-// así que aquí se pinta el botón SIN rótulo —su caja, su hover y su foco— y el
-// contenido va encima, en primitivas que no se llevan el clic.
-type botonVaciar struct {
+// botonGlifo es un botón de la cabecera de la lista con glifo: un `Button` fantasma
+// `sm` cuyo único hijo es un `<span class="inline-flex gap-1.5">` con el glifo de 14 y
+// el rótulo, en la tinta del botón. El botón de `ui` pone el rótulo en `text` con
+// `gap-2`, así que aquí se pinta el botón SIN rótulo —su caja, su hover y su foco— y
+// el contenido va encima, en primitivas que no se llevan el clic.
+//
+// Son dos: «Vaciar carpeta» (la papelera en `text-danger-text`) y «Marcar todo como
+// leído» (el sobre abierto en la tinta del fantasma, `text-primary-text`).
+type botonGlifo struct {
 	widget.BaseWidget
 	boton  *ui.Boton
 	texto  string
+	tinta  string
 	glifo  *iconos.Dibujo
 	rotulo *canvas.Text
 }
 
-func nuevoBotonVaciar(texto string, alPulsar func()) *botonVaciar {
+func nuevoBotonVaciar(texto string, alPulsar func()) *botonGlifo {
+	return nuevoBotonGlifo(texto, PapeleraD, "danger-text", alPulsar)
+}
+
+// nuevoBotonLeerTodo es «Marcar todo como leído»: `<Glyph name="read" size={14} />`.
+func nuevoBotonLeerTodo(texto string, alPulsar func()) *botonGlifo {
+	return nuevoBotonGlifo(texto, LeidoD, "primary-text", alPulsar)
+}
+
+func nuevoBotonGlifo(texto, d, tinta string, alPulsar func()) *botonGlifo {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	b := &botonVaciar{
+	b := &botonGlifo{
 		texto:  texto,
-		glifo:  Glifo(PapeleraD, tallaGlifoVaciar, "danger-text", v),
-		rotulo: ui.Texto(texto, tema.TextoSM, ui.PesoRotulo, tema.Color("danger-text", v)),
+		tinta:  tinta,
+		glifo:  Glifo(d, tallaGlifoVaciar, tinta, v),
+		rotulo: ui.Texto(texto, tema.TextoSM, ui.PesoRotulo, tema.Color(tinta, v)),
 	}
 	b.boton = ui.NuevoBoton("", alPulsar).Con(ui.Fantasma, ui.TallaSM)
 	b.boton.Rotulo = texto
@@ -399,35 +413,36 @@ const (
 	huecoVaciar      float32 = 1.5 * 0.25 * tema.Rem
 )
 
-// MedidaBotonVaciar es el `px-3` y el contenido: glifo, `gap-1.5` y rótulo.
+// MedidaBotonVaciar es el `px-3` y el contenido: glifo, `gap-1.5` y rótulo. Vale para
+// los dos botones de la cabecera.
 func MedidaBotonVaciar(texto string) fyne.Size {
 	ancho := 2*tema.Espacio(3) + tallaGlifoVaciar + huecoVaciar + ui.Medir(texto, tema.TextoSM, ui.PesoRotulo).Width
 	return fyne.NewSize(ancho, ui.MedidaBoton("", ui.TallaSM, 1).Height)
 }
 
-func (b *botonVaciar) CreateRenderer() fyne.WidgetRenderer {
-	return &botonVaciarRenderer{b: b, objetos: []fyne.CanvasObject{b.boton, b.glifo.Objeto(), b.rotulo}}
+func (b *botonGlifo) CreateRenderer() fyne.WidgetRenderer {
+	return &botonGlifoRenderer{b: b, objetos: []fyne.CanvasObject{b.boton, b.glifo.Objeto(), b.rotulo}}
 }
 
-type botonVaciarRenderer struct {
-	b       *botonVaciar
+type botonGlifoRenderer struct {
+	b       *botonGlifo
 	objetos []fyne.CanvasObject
 }
 
-func (r *botonVaciarRenderer) MinSize() fyne.Size           { return MedidaBotonVaciar(r.b.texto) }
-func (r *botonVaciarRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *botonVaciarRenderer) Destroy()                     {}
-func (r *botonVaciarRenderer) Layout(t fyne.Size) {
+func (r *botonGlifoRenderer) MinSize() fyne.Size           { return MedidaBotonVaciar(r.b.texto) }
+func (r *botonGlifoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *botonGlifoRenderer) Destroy()                     {}
+func (r *botonGlifoRenderer) Layout(t fyne.Size) {
 	r.b.boton.Resize(t)
 	x := tema.Espacio(3)
 	r.b.glifo.Colocar(x, (t.Height-tallaGlifoVaciar)/2, tallaGlifoVaciar)
 	ui.ColocarTexto(r.b.rotulo, tema.TextoSM, x+tallaGlifoVaciar+huecoVaciar, (t.Height-tema.TextoSM.Linea)/2)
 }
 
-func (r *botonVaciarRenderer) Refresh() {
+func (r *botonGlifoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.b.glifo.Tenir("danger-text", v)
-	r.b.rotulo.Color = tema.Color("danger-text", v)
+	r.b.glifo.Tenir(r.b.tinta, v)
+	r.b.rotulo.Color = tema.Color(r.b.tinta, v)
 	for _, o := range r.objetos {
 		o.Refresh()
 	}

@@ -132,7 +132,7 @@ export function DataFlow({
         {cosas.map((c) => (
           <li
             key={c}
-            class="border-border bg-surface text-text rounded-full border px-2 py-0.5 text-xs"
+            class="border-border bg-surface text-text rounded-sm border px-2 py-0.5 text-xs"
           >
             {t(`dataflow.item.${c}`)}
           </li>

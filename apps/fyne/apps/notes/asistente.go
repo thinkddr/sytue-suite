@@ -163,7 +163,7 @@ func (e *EditorNota) aplicarIA(res string, conSeleccion bool) {
 	e.hacer(func() {
 		a, b := e.seleccion()
 		switch {
-		case formato && !conSeleccion:
+		case formato:
 			if e.haySeleccion() {
 				e.cur = e.doc.Borrar(a, b)
 			}

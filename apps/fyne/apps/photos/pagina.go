@@ -319,8 +319,9 @@ func Pagina(v Vista, activa Seccion, alIr func(Seccion), galeria bool, bloques .
 }
 
 // Envolver pone el fondo de la ventana y centra una caja de contenido. Es lo que en la
-// web va dentro de la hoja del AppShell (Marco.tsx), así que el fondo es el de la hoja:
-// con `bg`, sobre papel la página salía gris donde la web es blanca.
+// web va dentro de la hoja del AppShell (Marco.tsx), así que el fondo es el de la hoja y
+// no `bg` a secas: sobre papel valen lo mismo, pero donde la hoja lleva su propio color
+// (el Marco de color del traslúcido) la página saldría de otro gris que ella.
 func Envolver(v Vista, galeria bool, dentro *fyne.Container) *fyne.Container {
 	return envolverSobre(v, ui.FondoHoja(), galeria, dentro)
 }

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -185,6 +186,38 @@ type servicioFalso struct {
 	noAdministra bool
 	// presentacion es la de Diapos que contesta /slides (de cualquier vídeo); nil, ninguna.
 	presentacion *api.CastPresentacion
+	// conv son las conversiones de cualquier vídeo (GET/POST/DELETE /conversions); nil,
+	// los ocho formatos sin ninguna pedida, de un original MOV con sonido. sinSitio
+	// también contesta 507 a pedir una.
+	conv *api.CastConversions
+}
+
+// formatosDePrueba son los ocho de la tabla, en su orden, como los da el servicio.
+func formatosDePrueba() []api.CastFormat {
+	return []api.CastFormat{
+		{Format: "mp4", Extension: ".mp4", Name: "MP4"},
+		{Format: "webm", Extension: ".webm", Name: "WebM"},
+		{Format: "mov", Extension: ".mov", Name: "MOV"},
+		{Format: "mkv", Extension: ".mkv", Name: "MKV", Remux: true},
+		{Format: "gif", Extension: ".gif", Name: "GIF", MaxSeconds: 60},
+		{Format: "mp3", Extension: ".mp3", Name: "MP3", AudioOnly: true},
+		{Format: "m4a", Extension: ".m4a", Name: "M4A", AudioOnly: true},
+		{Format: "opus", Extension: ".opus", Name: "Opus", AudioOnly: true},
+	}
+}
+
+// conversiones es la lista que contesta; se llama con el cerrojo puesto.
+func (s *servicioFalso) conversiones() *api.CastConversions {
+	if s.conv == nil {
+		s.conv = &api.CastConversions{Formats: formatosDePrueba(), Original: api.CastFormat{Extension: ".mov", Name: "MOV"}, HasAudio: true}
+	}
+	return s.conv
+}
+
+// tiposDeMedia son los Content-Type de lo que se baja de /media (el original es MOV).
+var tiposDeMedia = map[string]string{
+	"original": "video/quicktime", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+	".mkv": "video/x-matroska", ".gif": "image/gif", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".opus": "audio/ogg",
 }
 
 func servicioCompleto() *servicioFalso {
@@ -233,6 +266,14 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 			datos, _ := os.ReadFile(fixtureWebM)
 			http.ServeContent(w, r, "720p.webm", time.Time{}, bytes.NewReader(datos))
+		case strings.HasSuffix(ruta, "/original"), strings.Contains(ruta, "/conversions/"):
+			// Las descargas: el original y las conversiones, con su tipo.
+			tipo := tiposDeMedia[path.Ext(ruta)]
+			if strings.HasSuffix(ruta, "/original") {
+				tipo = tiposDeMedia["original"]
+			}
+			w.Header().Set("Content-Type", tipo)
+			http.ServeContent(w, r, "", time.Time{}, strings.NewReader("bytes de "+path.Base(ruta)))
 		default:
 			http.NotFound(w, r)
 		}
@@ -298,6 +339,41 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			},
 			Recommended: []int{1080, 720, 360}, OriginalBytes: tam, DurationMS: ms, Approximate: true,
 		})
+	case strings.HasSuffix(ruta, "/conversions") && r.Method == http.MethodGet:
+		escribir(s.conversiones())
+	case strings.HasSuffix(ruta, "/conversions") && s.sinSitio:
+		w.WriteHeader(http.StatusInsufficientStorage)
+		escribir(map[string]any{"error": map[string]any{"code": "quota_exceeded", "details": map[string]int64{"available_bytes": 2048}}})
+	case strings.HasSuffix(ruta, "/conversions"):
+		var in struct{ Format string }
+		_ = json.Unmarshal(cuerpo, &in)
+		l := s.conversiones()
+		f, ok := l.Formato(in.Format)
+		it, hay := l.Item(in.Format)
+		switch {
+		case !ok:
+			w.WriteHeader(http.StatusBadRequest)
+			escribir(map[string]any{"error": map[string]string{"code": "invalid_format"}})
+		case f.AudioOnly && !l.HasAudio:
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			escribir(map[string]any{"error": map[string]string{"code": api.CastErrNoAudio}})
+		case hay && it.Status != api.CastConversionFailed:
+			escribir(it)
+		default:
+			it = api.CastConversion{Format: in.Format, Status: api.CastConversionPending, UpdatedAt: ahoraFijo}
+			l.Poner(it)
+			w.WriteHeader(http.StatusAccepted)
+			escribir(it)
+		}
+	case strings.Contains(ruta, "/conversions/") && r.Method == http.MethodDelete:
+		l := s.conversiones()
+		if it, hay := l.Item(path.Base(ruta)); hay && it.Status == api.CastConversionRunning {
+			w.WriteHeader(http.StatusConflict)
+			escribir(map[string]any{"error": map[string]string{"code": api.CastErrConversionRunning}})
+			return
+		}
+		l.Quitar(path.Base(ruta))
+		w.WriteHeader(http.StatusNoContent)
 	case strings.HasSuffix(ruta, "/qualities"):
 		if r.Method == http.MethodPut {
 			var in struct{ Qualities []int }

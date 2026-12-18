@@ -28,7 +28,7 @@ func TestConservarAmbos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	primera := seedFile(t, ctx, st, root.ID, "IMG_0001.jpg", 10)
+	primera := seedFile(ctx, t, st, root.ID, "IMG_0001.jpg", 10)
 
 	ambos := store.ConservarAmbos(ctx)
 	segunda, err := st.CreateFile(ambos, store.NewFileRecord{

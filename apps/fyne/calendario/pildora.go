@@ -119,8 +119,11 @@ func estrecha(o fyne.CanvasObject) bool {
 // conHora: la hora de inicio sale solo desde `sm:` (`hidden sm:inline`).
 func (p *pildora) conHora() bool { return !estrecha(p) }
 
-// AccessibilityLabel es el `title` de la web: el resumen del evento.
-func (p *pildora) AccessibilityLabel() string { return p.resumen() }
+// AccessibilityLabel es el `title` de la web: el resumen del evento, con «· No asistirá»
+// si lo he rechazado (va tachado).
+func (p *pildora) AccessibilityLabel() string {
+	return conRechazo(p.resumen(), p.o, p.m.Rechazado)
+}
 
 func (p *pildora) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -248,14 +251,16 @@ func (r *pildoraRenderer) Refresh() {
 		relleno, borde = tema.Color("surface", v), tema.Color("border-strong", v)
 	}
 	r.caja.Pintar(relleno, borde)
-	r.punto.FillColor = r.p.o.Color
+	// Lo que ya pasó, en tenue, y lo rechazado, tachado (`apagados.go`).
+	r.punto.FillColor = tintaPunto(r.p.o, relleno)
 	r.punto.Refresh()
 	r.hora.Color = tema.Color("text-muted", v)
 	r.hora.Refresh()
-	r.texto.Color = tema.Color("text", v)
-	r.texto.Refresh()
-	r.resto.Color = tema.Color("text", v)
-	r.resto.Refresh()
+	for _, tx := range []*canvas.Text{r.texto, r.resto} {
+		tx.Color = tintaTitulo(r.p.o, v)
+		tachar(tx, r.p.o)
+		tx.Refresh()
+	}
 	r.aro.Ver(r.p.Enfocado())
 }
 

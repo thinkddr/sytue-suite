@@ -37,8 +37,8 @@ func TestLasCargasDeCastLatenAUna(t *testing.T) {
 			{3, fyne.NewSize(0, 290.75), fyne.NewSize(233.60002, 12)},
 		}},
 		{"calidades", 600, func(v Vista) fyne.CanvasObject { return SelectorCalidades(v, SelCalidades{}) }, 4, []bloque{
-			{0, fyne.NewSize(0, 43.59375), fyne.NewSize(600, 40)},
-			{3, fyne.NewSize(0, 147.59375), fyne.NewSize(600, 20)},
+			{0, fyne.NewSize(0, 44.90625), fyne.NewSize(600, 40)},
+			{3, fyne.NewSize(0, 148.90625), fyne.NewSize(600, 20)},
 		}},
 		{"directos", 1200, func(v Vista) fyne.CanvasObject { return tarjetaDirectos(v, Emitir{}) }, 2, []bloque{
 			{0, fyne.NewSize(20, 56), fyne.NewSize(1160, 40)},

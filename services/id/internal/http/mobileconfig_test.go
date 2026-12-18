@@ -36,7 +36,7 @@ var profileUser = domain.User{ID: "u-1", Email: "ana@sytue.eu", Name: "Ana Ruiz"
 
 // El perfil debe ser un plist BIEN FORMADO con las tres cuentas y sin secretos.
 func TestBuildAppleProfile(t *testing.T) {
-	got, err := buildAppleProfile(profileCfg(), profileUser, "", "")
+	got, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
 	if err != nil {
 		t.Fatalf("buildAppleProfile: %v", err)
 	}
@@ -92,14 +92,14 @@ func TestBuildAppleProfile(t *testing.T) {
 	}
 
 	// 4) UUID estable por usuario+servicio (reinstalar reemplaza, no duplica).
-	again, err := buildAppleProfile(profileCfg(), profileUser, "", "")
+	again, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
 	if err != nil {
 		t.Fatalf("segunda generación: %v", err)
 	}
 	if string(again) != body {
 		t.Fatal("el perfil no es determinista para el mismo usuario")
 	}
-	otro, err := buildAppleProfile(profileCfg(), domain.User{ID: "u-2", Email: "bea@sytue.eu"}, "", "")
+	otro, err := buildAppleProfile("es", profileCfg(), domain.User{ID: "u-2", Email: "bea@sytue.eu"}, "", "")
 	if err != nil {
 		t.Fatalf("otro usuario: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestBuildAppleProfileConfigErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := profileCfg()
 			tt.mutar(&cfg)
-			if _, err := buildAppleProfile(cfg, profileUser, "", ""); err == nil {
+			if _, err := buildAppleProfile("es", cfg, profileUser, "", ""); err == nil {
 				t.Fatal("se esperaba error de configuración")
 			}
 		})
@@ -224,7 +224,7 @@ func unCertificadoPEM(t *testing.T) (string, []byte) {
 
 func TestPerfilLlevaLaAutoridadSMIME(t *testing.T) {
 	pemTexto, der := unCertificadoPEM(t)
-	got, err := buildAppleProfile(profileCfg(), profileUser, pemTexto, "")
+	got, err := buildAppleProfile("es", profileCfg(), profileUser, pemTexto, "")
 	if err != nil {
 		t.Fatalf("buildAppleProfile: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestPerfilSinAutoridadSaleIgual(t *testing.T) {
 	// sus tres cuentas: configurar el correo no puede depender de que la firma
 	// esté montada.
 	for _, entrada := range []string{"", "no soy un pem", "-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\n"} {
-		got, err := buildAppleProfile(profileCfg(), profileUser, entrada, "")
+		got, err := buildAppleProfile("es", profileCfg(), profileUser, entrada, "")
 		if err != nil {
 			t.Fatalf("buildAppleProfile(%q): %v", entrada, err)
 		}
@@ -281,7 +281,7 @@ func TestDerDelPEMSaltaLoQueNoEsCertificado(t *testing.T) {
 // TestElPerfilConClaveNoPideNada: con la contraseña de aplicación dentro, las tres
 // cuentas la llevan y el sistema no pide ninguna al instalar; sin ella, no va ninguna.
 func TestElPerfilConClaveNoPideNada(t *testing.T) {
-	con, err := buildAppleProfile(profileCfg(), profileUser, "", "abcd-efgh-ijkm-npqr-stuv")
+	con, err := buildAppleProfile("es", profileCfg(), profileUser, "", "abcd-efgh-ijkm-npqr-stuv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestElPerfilConClaveNoPideNada(t *testing.T) {
 	if strings.Count(string(con), "abcd-efgh-ijkm-npqr-stuv") != 4 {
 		t.Errorf("la clave va %d veces, y son cuatro campos", strings.Count(string(con), "abcd-efgh-ijkm-npqr-stuv"))
 	}
-	sin, err := buildAppleProfile(profileCfg(), profileUser, "", "")
+	sin, err := buildAppleProfile("es", profileCfg(), profileUser, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

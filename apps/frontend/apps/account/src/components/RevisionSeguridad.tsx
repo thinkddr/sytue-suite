@@ -3,9 +3,10 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * «Revisión de seguridad»: lo primero de Mi cuenta. Resume en una tarjeta lo que
- * conviene arreglar (sin segundo factor, sin forma de recuperar la cuenta,
- * sesiones en otros equipos, credenciales olvidadas) y lleva con un enlace a la
- * sección que lo resuelve. Si todo está bien, una sola línea que lo dice.
+ * conviene arreglar (sin segundo factor, sin forma de volver a entrar si se olvida
+ * la contraseña, sesiones en otros equipos, credenciales olvidadas) y lleva con un
+ * enlace a la sección que lo resuelve. Si todo está bien, una sola línea que lo
+ * dice. No se puede ocultar: lo que avisa sigue ahí hasta que se arregla.
  *
  * El criterio es `revisionDeCuenta` de `@sytue/shell` —el mismo que usarán el
  * portal y el Hub—; aquí solo se trae y se pinta. Las lecturas son las PRIMERAS
@@ -17,20 +18,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon, marcarAppLista } from '@sytue/ui';
 import { revisionDeCuenta, type ClaveRevision, type PuntoRevision } from '@sytue/shell';
 import type { AccountMessageKey, T } from '../i18n/index.js';
-import { primeraLectura } from '../lib/primeraLectura.js';
+import { leerPrimera as leer } from '../lib/primeraLectura.js';
 import { FilasCargando } from './FilasCargando.js';
-
-/** El cuerpo JSON de una lectura, o `null` si no llegó: la revisión lo omite. */
-async function leer<V>(url: string, campo?: string): Promise<V | null> {
-  try {
-    const res = await primeraLectura(url);
-    if (!res.ok) return null;
-    const cuerpo = (await res.json()) as Record<string, unknown>;
-    return (campo ? (cuerpo[campo] ?? []) : cuerpo) as V;
-  } catch {
-    return null;
-  }
-}
 
 const ACCION: Record<ClaveRevision, AccountMessageKey> = {
   dos_pasos: 'checkup.turn_on',
@@ -47,7 +36,11 @@ export function RevisionSeguridad({ t }: { t: T }): JSX.Element | null {
     let vivo = true;
     void (async () => {
       const [me, passkeys, sesiones, dispositivos, contrasenasApp] = await Promise.all([
-        leer<{ mfa_enabled?: boolean; recovery_email?: string; phone?: string }>('/api/me'),
+        leer<{
+          mfa_enabled?: boolean;
+          recovery_email?: string;
+          recoverable_without_signin?: boolean;
+        }>('/api/me'),
         leer<unknown[]>('/api/passkeys', 'credentials'),
         leer<{ current?: boolean }[]>('/api/sessions', 'sessions'),
         leer<{ trusted?: boolean; current?: boolean; last_seen?: string }[]>(

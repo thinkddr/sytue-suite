@@ -100,6 +100,8 @@ func TestTrabajoDeCalidadesQuitaYLibera(t *testing.T) {
 		alm.poner(acme, pref+"hls/"+q+"/seg_00000.m4s", "video/iso.segment", make([]byte, 300))
 		alm.poner(acme, pref+"webm/"+q+".webm", "video/webm", make([]byte, 200))
 	}
+	// Una conversión no cuenta en lo medido: la store suma las listas al terminar.
+	alm.poner(acme, pref+"conversions/mp4.mp4", "video/mp4", make([]byte, 5000))
 	v.BytesOriginal, v.BytesTotal = 1000, 99999
 	j := cola.encolar(v, domain.JobQualities, "")
 	senal := &senalFalsa{}
@@ -125,7 +127,7 @@ func TestTrabajoDeCalidadesQuitaYLibera(t *testing.T) {
 			t.Errorf("%s tenía que borrarse", k)
 		}
 	}
-	for _, k := range []string{"webm/720p.webm", "hls/720p/seg_00000.m4s", "original"} {
+	for _, k := range []string{"webm/720p.webm", "hls/720p/seg_00000.m4s", "original", "conversions/mp4.mp4"} {
 		if _, _, ok := alm.leer(acme, pref+k); !ok {
 			t.Errorf("%s tenía que quedarse", k)
 		}

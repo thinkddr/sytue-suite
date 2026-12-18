@@ -41,6 +41,8 @@ import type {
   QueryRemoveRowsStep,
 } from './types';
 import type { QueryTable } from './sheets/querytransform';
+import { codigoDeError } from '@sytue/api-clients';
+import { SIN_SESION } from '@sytue/auth';
 import { editorT } from '../i18n';
 
 /* ---------- Tipos espejo del backend (services/docs/internal/connectors) ---------- */
@@ -1004,7 +1006,7 @@ export function sanitizeExternalTable(raw: unknown): ExternalTable | null {
 /** Mensaje legible a partir del código de error del BFF o del backend. */
 export function dataQueryErrorMessage(code?: string): string {
   switch (code) {
-    case 'unauthenticated':
+    case SIN_SESION:
       return editorT()('extdata.msg.unauth');
     case 'bad_request':
     case 'invalid_request':
@@ -1040,9 +1042,15 @@ export function errorMessageFrom(raw: unknown, fallbackCode?: string): string {
     const e = (raw as { error?: unknown }).error;
     if (typeof e === 'string') return dataQueryErrorMessage(e);
     // No estar en la lista de la conexión (NEG-06) o no ser su creador lo dice la
-    // interfaz en el idioma de quien consulta.
+    // interfaz en el idioma de quien consulta. Y la sesión caída: el BFF la contesta con
+    // el sobre (`respuestaSinSesion`, D25), cuyo `message` va en inglés y no es del
+    // backend; se dice con el texto de volver a entrar.
     const code = errorCodeFrom(raw);
-    if (code === 'connection_not_allowed' || code === 'connection_owner_only') {
+    if (
+      code === 'connection_not_allowed' ||
+      code === 'connection_owner_only' ||
+      code === SIN_SESION
+    ) {
       return dataQueryErrorMessage(code);
     }
     if (e && typeof e === 'object') {
@@ -1057,14 +1065,7 @@ export function errorMessageFrom(raw: unknown, fallbackCode?: string): string {
 
 /** Código de error del sobre: `{error:'code'}` (BFF) o `{error:{code}}` (backend). */
 function errorCodeFrom(raw: unknown): string {
-  if (!raw || typeof raw !== 'object') return '';
-  const e = (raw as { error?: unknown }).error;
-  if (typeof e === 'string') return e;
-  if (e && typeof e === 'object') {
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === 'string') return code;
-  }
-  return '';
+  return codigoDeError(raw) ?? '';
 }
 
 /** `message` del sobre del backend (español, apto para el usuario); '' si no hay. */
@@ -1098,7 +1099,7 @@ export interface QueryAdvice {
  */
 function gatewayErrorAdvice(code: string, raw: unknown): QueryAdvice {
   switch (code) {
-    case 'unauthenticated':
+    case SIN_SESION:
     case '401':
       return {
         title: editorT()('extdata.adv.session.title'),
@@ -1164,7 +1165,7 @@ export function queryErrorAdvice(raw: unknown, status: number, kind: ConnKind): 
   }
   const rest = kind === 'rest';
   switch (errorCodeFrom(raw) || String(status)) {
-    case 'unauthenticated':
+    case SIN_SESION:
     case '401':
       return {
         title: editorT()('extdata.adv.session.title'),

@@ -20,12 +20,35 @@ package sesion
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+// productosConDiarioBoveda son los productos cuyo trabajo guarda una app en su diario
+// de la bóveda (DiarioBoveda): Drive, el de la app Drive y el de sus consumidoras
+// (Photos, PDF, la ofimática, «Guardar en Drive» y «Adjuntar de Drive» de Mail), y
+// Mail, que va sobre la bóveda desde la 0087. Es la lista que el intermediario de
+// Android cuenta, con la de Matrix, en SesionTrabajo.PRODUCTOS_CON_DIARIO.
+var productosConDiarioBoveda = []string{"drive", "mail"}
+
+// ProductoConDiarioBoveda dice si las apps nativas guardan trabajo de `product` en su
+// diario de la bóveda. DiarioBoveda no abre el de ningún otro: lo que escribiera no lo
+// contaría ni lo borraría el intermediario de Android al salir desde otra app.
+func ProductoConDiarioBoveda(product string) bool {
+	return storage.Product(product) && slices.Contains(productosConDiarioBoveda, product)
+}
+
+// ProductoConDiario dice si las apps nativas de `product` escriben un diario en el
+// dispositivo, el de Matrix o el de la bóveda: lo que el intermediario de Android cuenta
+// antes de dejar salir (SesionTrabajo.PRODUCTOS_CON_DIARIO, que
+// TestElIntermediarioCuentaLosMismosDiariosQueGo compara con esta).
+func ProductoConDiario(product string) bool {
+	return ProductoConMatrix(product) || ProductoConDiarioBoveda(product)
+}
 
 // directorioDiarioBoveda es el diario de la bóveda de una app instalada.
 func directorioDiarioBoveda(app string) (string, error) {
@@ -39,6 +62,24 @@ func directorioDiarioBoveda(app string) (string, error) {
 	return filepath.Join(base, "private-work", app, "pq-vault"), nil
 }
 
+// directorioDiarioBovedaConjunto es el diario de la bóveda de la sección `app` cuando
+// corre dentro del binario conjunto `host` (p. ej. Drive/Photos/CertiPDF dentro de
+// Sytue One, cuyo grupo privado del Keychain es el de `host`, no el de la app suelta).
+func directorioDiarioBovedaConjunto(host, app string) (string, error) {
+	if !storage.Product(host) || !storage.Product(app) || host == app {
+		return "", auth.ErrTrabajoSesion
+	}
+	base, err := ajustes.Carpeta()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "private-work", host, "pq-vault-"+app), nil
+}
+
+// anfitrionesConjunto son los productos cuyos binarios alojan secciones de otros
+// productos (Sytue One y Sytue Mail).
+var anfitrionesConjunto = []string{"hub", "mail"}
+
 // productosDeApp son los productos cuyo trabajo puede guardar una app: el suyo y
 // aquellos de los que es consumidora (photos y certipdf guardan el de Drive).
 func productosDeApp(app string) []string {
@@ -51,16 +92,29 @@ func productosDeApp(app string) []string {
 	return products
 }
 
-// directoriosDiarioBoveda son los diarios de la bóveda de todas las apps. Un
-// directorio que no existe se cuenta como vacío.
+// directoriosDiarioBoveda son los diarios de la bóveda de todas las apps, tanto las
+// sueltas como las secciones dentro de un conjunto. Un directorio que no existe se
+// cuenta como vacío.
 func directoriosDiarioBoveda() ([]almacenPrivado, error) {
-	dirs := make([]almacenPrivado, 0, len(storage.Products()))
-	for _, app := range storage.Products() {
+	products := storage.Products()
+	dirs := make([]almacenPrivado, 0, len(products)*(1+len(anfitrionesConjunto)))
+	for _, app := range products {
 		dir, err := directorioDiarioBoveda(app)
 		if err != nil {
 			return nil, err
 		}
-		dirs = append(dirs, almacenPrivado{ruta: dir, productos: productosDeApp(app), boveda: true})
+		prods := productosDeApp(app)
+		dirs = append(dirs, almacenPrivado{ruta: dir, productos: prods, boveda: true})
+		for _, host := range anfitrionesConjunto {
+			if host == app {
+				continue
+			}
+			cdir, err := directorioDiarioBovedaConjunto(host, app)
+			if err != nil {
+				return nil, err
+			}
+			dirs = append(dirs, almacenPrivado{ruta: cdir, productos: prods, boveda: true})
+		}
 	}
 	return dirs, nil
 }

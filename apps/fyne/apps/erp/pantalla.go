@@ -51,9 +51,11 @@ type Pantalla struct {
 	menu   *Menu
 	lista  *Lista
 	inicio *Bienvenida
-	// paleta es la de la suite: la de la barra en cuanto la hay (`Atajos`) y, en una
-	// pantalla suelta (los guardianes), una propia. Ver paleta.go.
+	// paleta es la de la suite: la de la barra en cuanto la hay (`Atajos`, `UsarPaleta`)
+	// y, en una pantalla suelta (los guardianes) o con otra sección al frente
+	// (`SoltarPaleta`), la propia. Ver paleta.go.
 	paleta      *ui.PaletaDeLaSuite
+	propia      *ui.PaletaDeLaSuite
 	dejarPaleta func()
 	// pantallasPaleta son los destinos fijos del menú, que la paleta ofrece en «Ir a»;
 	// registrosPaleta, lo que contestó el servicio a `consultaRegistros`, y
@@ -127,6 +129,11 @@ type Pantalla struct {
 	// plan de Sytue AI ofrecen «Comprobar en VIES»; solo se llama al pulsarlo. Nil, no se
 	// ofrece: lo de siempre.
 	ComprobarVIES func(ctx context.Context, nif, pais string) (ComprobacionVIES, error)
+	// ComprobarWebCorreo comprueba la web de un contacto (si contesta, adónde lleva y su
+	// título) y si el dominio de cada uno de sus correos recibe correo (webcorreo.go). Con
+	// él, la ficha de un contacto y los contactos nuevos del plan de Sytue AI ofrecen
+	// «Comprobar la web y el correo»; solo se llama al pulsarlo. Nil, no se ofrece.
+	ComprobarWebCorreo func(ctx context.Context, web string, correos []string) ComprobacionWebCorreo
 	// verifactu es el estado de VERI*FACTU de la tarjeta de las facturas de cliente;
 	// nil, no se sabe (y no se pinta).
 	verifactu   *api.ERPEstadoVerifactu
@@ -207,7 +214,8 @@ func NuevaPantalla(tr *i18n.Translator, svc *api.ERP, red *offline.Monitor) *Pan
 		tpv:     NuevoTPV(tr),
 	}
 	p.enganchar()
-	p.usarPaleta(ui.NuevaPaletaDeLaSuite(tr))
+	p.propia = ui.NuevaPaletaDeLaSuite(tr)
+	p.usarPaleta(p.propia)
 	return p
 }
 
@@ -1078,16 +1086,18 @@ func (p *Pantalla) cargarEstadisticas(modelo string) {
 // Atajos engancha el teclado de la web al lienzo de la ventana: «/» lleva al buscador
 // de la lista, «n» abre una ficha nueva y «?» enseña todos los atajos (`atajos.go`).
 //
-// ⌘K es de la barra, que abre la paleta de la SUITE: el ERP le pone sus capas
-// (`usarPaleta`) en vez de tener la suya, igual que en la web.
+// ⌘K es de la barra, que abre la paleta de la SUITE (`pa`, la de `BarraSuite.Paleta`): el
+// ERP le pone sus capas (`usarPaleta`) en vez de tener la suya, igual que en la web. Se
+// le da la paleta y no la barra porque la barra no es suya: dentro de un conjunto
+// (`apps/fyne/conjunto`) es de todas las secciones. Sin ella (nil), la propia.
 //
 // Las teclas sueltas van por `SetOnTypedRune`, que Fyne solo dispara cuando NO hay
 // nada enfocado: es exactamente `esAtajoDeApp` de la web —teclear «/» en el nombre de
 // un cliente no puede saltar al buscador—.
-func (p *Pantalla) Atajos(c fyne.Canvas, b *ui.BarraSuite) {
+func (p *Pantalla) Atajos(c fyne.Canvas, pa *ui.PaletaDeLaSuite) {
 	p.lienzo = c
-	if b != nil {
-		p.usarPaleta(b.Paleta())
+	if pa != nil {
+		p.usarPaleta(pa)
 	} else {
 		p.paleta.EnLienzo(c)
 	}

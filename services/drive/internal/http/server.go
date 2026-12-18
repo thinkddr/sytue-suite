@@ -118,6 +118,8 @@ func NewRouter(d Deps) http.Handler {
 		h.pqVault = d.Service
 		if d.Service.PrivateStorageAvailable() {
 			h.migration = d.Service
+			// El mismo aviso que deja soltar la fuente, cuando la suelta vaciar (D17).
+			h.avisar = d.Service.Hub().Send
 		}
 	}
 	// La señal de cambios (hubnotify.TrasEscribir) de lo que se escribe por la API y
@@ -148,6 +150,7 @@ func NewRouter(d Deps) http.Handler {
 		api.Post("/private-storage/migration", h.BeginPrivateStorageMigration)
 		api.Get("/private-storage/migration/{epoch}/rows", h.PrivateStorageSourcePage)
 		api.Get("/private-storage/migration/{epoch}/blobs/{kind}/{source}", h.PrivateStorageSourceBlob)
+		api.Get("/private-storage/server-items", h.ServerItems)
 		// «Soltar la fuente» (ADR 0086): la salida de quien vació la bóveda de su Drive.
 		if h.migration != nil {
 			soltarfuente.Montar(api, soltarfuente.Config{Product: "drive", Soltar: d.Service.ReleasePrivateStorage, Avisar: d.Service.Hub().Send})

@@ -40,6 +40,9 @@ type captureMailer struct {
 	scopeActor     string
 	scopeMotivo    string
 	scopeConcedido bool
+	// Peticiones de copia RGPD: a quién, de qué organización y con qué enlace.
+	copiaTo, copiaOrg, copiaLink string
+	copiaFalla                   error
 }
 
 func (m *captureMailer) SendPasswordReset(_ context.Context, _, link string) error {
@@ -68,6 +71,16 @@ func (m *captureMailer) SendPlatformScopeChange(_ context.Context, to, sujeto, a
 }
 
 func (m *captureMailer) SendVaultKeyReset(_ context.Context, to, producto string, generacion int64) error {
+	return nil
+}
+
+func (m *captureMailer) SendDataCopyRequest(_ context.Context, to, org, link string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.copiaFalla != nil {
+		return m.copiaFalla
+	}
+	m.copiaTo, m.copiaOrg, m.copiaLink = to, org, link
 	return nil
 }
 

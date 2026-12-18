@@ -406,8 +406,10 @@ func TestCadenaDeFirmasEnLaBase(t *testing.T) {
 	st := store.New(h.Pool)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	fila := func(dest string) store.PeticionFirma {
-		return store.PeticionFirma{Solicitante: "ana", SolicitanteNombre: "Ana", Destinatario: dest,
-			Fichero: "f1", Ruta: "/PDF/a.pdf", RecordarDias: 2}
+		return store.PeticionFirma{
+			Solicitante: "ana", SolicitanteNombre: "Ana", Destinatario: dest,
+			Fichero: "f1", Ruta: "/PDF/a.pdf", RecordarDias: 2,
+		}
 	}
 	if _, err := st.CrearCadenaFirma(acme, []store.PeticionFirma{fila("irati")}); err == nil {
 		t.Error("una cadena de una")

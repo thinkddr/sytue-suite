@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -136,7 +137,7 @@ func TestCipherBlobPersistsOnlyCiphertext(t *testing.T) {
 	if _, err = svc.PutCipherBlob(owner, scope.Product, block.Blob.ID, int64(len(ciphertext)), bytes.NewReader(ciphertext)); !errors.Is(err, service.ErrCipherBlobMissing) {
 		t.Fatalf("retry missing ciphertext: got %v, want ErrCipherBlobMissing", err)
 	}
-	if _, err = rawS3.StatObject(ctx, bucket, tenant.StoragePrefix()+saved.StorageKey, minio.StatObjectOptions{}); err == nil || minio.ToErrorResponse(err).StatusCode != 404 {
+	if _, err = rawS3.StatObject(ctx, bucket, tenant.StoragePrefix()+saved.StorageKey, minio.StatObjectOptions{}); err == nil || minio.ToErrorResponse(err).StatusCode != http.StatusNotFound {
 		t.Fatal("retry recreated a missing object or provider failed:", err)
 	}
 	// Restore the exact committed ciphertext to make the deletion assertion
@@ -150,7 +151,7 @@ func TestCipherBlobPersistsOnlyCiphertext(t *testing.T) {
 	if err = svc.DeleteCipherBlob(owner, scope.Product, block.Blob.ID); err != nil {
 		t.Fatal("delete ciphertext:", err)
 	}
-	if _, err = rawS3.StatObject(ctx, bucket, tenant.StoragePrefix()+saved.StorageKey, minio.StatObjectOptions{}); err == nil || minio.ToErrorResponse(err).StatusCode != 404 {
+	if _, err = rawS3.StatObject(ctx, bucket, tenant.StoragePrefix()+saved.StorageKey, minio.StatObjectOptions{}); err == nil || minio.ToErrorResponse(err).StatusCode != http.StatusNotFound {
 		t.Fatal("provider did not confirm object absence after deletion:", err)
 	}
 	if exists, err := rawS3.BucketExists(ctx, bucket); err != nil || !exists {

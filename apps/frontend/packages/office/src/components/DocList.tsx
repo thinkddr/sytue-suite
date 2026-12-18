@@ -258,6 +258,40 @@ export function vistaSinRed(
   return out;
 }
 
+/**
+ * sinNadaQueFiltrar — la biblioteca vacía de verdad: cargada, sin fallo, sin un documento
+ * y sin filtro puesto ni a medio escribir. Ahí los selectores, «Destacados» y el buscador
+ * no tienen nada sobre lo que actuar y la portada no los pinta; con cualquier filtro se
+ * quedan, que es con lo que se sale del vacío.
+ */
+export function sinNadaQueFiltrar(v: {
+  docs: readonly unknown[] | null;
+  error: boolean;
+  q: string;
+  escrito: string;
+  scope: AlcanceLista;
+  starred: boolean;
+}): boolean {
+  return (
+    v.docs !== null &&
+    v.docs.length === 0 &&
+    !v.error &&
+    !v.q &&
+    !v.escrito &&
+    !v.scope &&
+    !v.starred
+  );
+}
+
+/**
+ * altoEsqueleto — lo que mide la tesela de carga: lo mismo que la tesela que llega. En
+ * fila reserva las dos líneas del título (186); en la columna única del teléfono, una
+ * (164). A 164 siempre, la rejilla daba un salto de 22 px por fila al cargar.
+ */
+export function altoEsqueleto(cols: number): string {
+  return cols > 1 ? '186px' : '164px';
+}
+
 /** Página tal y como la responde el BFF (GET /api/documents). */
 interface DocPage {
   documents?: DocumentMeta[];
@@ -1125,6 +1159,15 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
 
   const gridCols = 'grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4';
 
+  const sinFiltros = sinNadaQueFiltrar({
+    docs,
+    error,
+    q: applied,
+    escrito: query,
+    scope,
+    starred: starredOnly,
+  });
+
   return (
     // Un solo viewport para TODA la portada. El virtualizador observa este scroll
     // desde su posición bajo las plantillas; Recientes no crea una segunda ventana.
@@ -1324,53 +1367,63 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
               {nextCursor ? '+' : ''}
             </Badge>
           ) : null}
-          {/* «Míos / Compartidos conmigo» y el orden: selectores nativos (teclado y
-              lector de pantalla de serie). Con poco ancho la fila se parte en dos. */}
-          <div class="ml-auto flex items-center gap-2">
-            <Select
-              size="md"
-              value={scope}
-              aria-label={t('list.scope.label')}
-              onChange={(e) => setScope(e.currentTarget.value as AlcanceLista)}
-            >
-              <option value="">{t('list.scope.all')}</option>
-              <option value="mine">{t('list.scope.mine')}</option>
-              <option value="shared">{t('list.scope.shared')}</option>
-            </Select>
-            <Select
-              size="md"
-              value={sort}
-              aria-label={t('list.sort.label')}
-              onChange={(e) => setSort(e.currentTarget.value as DocListSort)}
-            >
-              <option value="updated">{t('list.sort.updated')}</option>
-              <option value="title">{t('list.sort.title')}</option>
-            </Select>
-          </div>
-          <button
-            type="button"
-            class={cx(
-              'sytue-focus-ring rounded-control inline-flex h-8 shrink-0 items-center gap-1.5 border px-2.5 text-sm font-medium transition-colors duration-150',
-              starredOnly
-                ? 'border-border-strong bg-selected text-text'
-                : 'border-border bg-surface text-text-muted hover:bg-bg-subtle hover:text-text',
-            )}
-            aria-pressed={starredOnly}
-            onClick={() => setStarredOnly((v) => !v)}
-          >
-            <Glyph name="star" size={14} filled={starredOnly} />
-            {t('list.filter.starred')}
-          </button>
-          <div class="w-64 max-w-[60%]">
-            <Input
-              type="search"
-              value={query}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t('list.filter.placeholder')}
-              aria-label={t('list.filter.label')}
-              leadingIcon={<Icon name="search" size={16} />}
-            />
-          </div>
+          {/* Sin ningún documento y sin filtro puesto no hay nada que filtrar: los cuatro
+              controles sobre «Aún no tienes documentos» eran cromo que no hacía nada. */}
+          {sinFiltros ? null : (
+            <>
+              {/* «Míos / Compartidos conmigo» y el orden: selectores nativos (teclado y
+                  lector de pantalla de serie). Con poco ancho la fila se parte en dos. */}
+              <div class="ml-auto flex items-center gap-2">
+                <Select
+                  size="md"
+                  value={scope}
+                  aria-label={t('list.scope.label')}
+                  onChange={(e) => setScope(e.currentTarget.value as AlcanceLista)}
+                >
+                  <option value="">{t('list.scope.all')}</option>
+                  <option value="mine">{t('list.scope.mine')}</option>
+                  <option value="shared">{t('list.scope.shared')}</option>
+                </Select>
+                <Select
+                  size="md"
+                  value={sort}
+                  aria-label={t('list.sort.label')}
+                  onChange={(e) => setSort(e.currentTarget.value as DocListSort)}
+                >
+                  <option value="updated">{t('list.sort.updated')}</option>
+                  <option value="title">{t('list.sort.title')}</option>
+                </Select>
+              </div>
+              {/* Del alto de los campos de su fila (36, y 44 con el dedo): a 32 quedaba
+                  descolgado entre dos selectores y un buscador más altos. */}
+              <button
+                type="button"
+                class={cx(
+                  'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-1.5 border px-2.5 text-sm font-medium transition-colors duration-150 pointer-coarse:h-11',
+                  starredOnly
+                    ? 'border-border-strong bg-selected text-text'
+                    : 'border-border bg-surface text-text-muted hover:bg-bg-subtle hover:text-text',
+                )}
+                aria-pressed={starredOnly}
+                onClick={() => setStarredOnly((v) => !v)}
+              >
+                <Glyph name="star" size={14} filled={starredOnly} />
+                {t('list.filter.starred')}
+              </button>
+              {/* En el teléfono llena lo que deja «Destacados» y acaba en el margen, como
+                  los selectores de encima; con el 60 % de antes se quedaba 18 px corto. */}
+              <div class="min-w-0 flex-1 sm:w-64 sm:max-w-[60%] sm:flex-none">
+                <Input
+                  type="search"
+                  value={query}
+                  onInput={(e) => setQuery(e.currentTarget.value)}
+                  placeholder={t('list.filter.placeholder')}
+                  aria-label={t('list.filter.label')}
+                  leadingIcon={<Icon name="search" size={16} />}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div ref={listAreaRef}>
@@ -1378,7 +1431,7 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
             <div class={gridCols} aria-busy="true">
               <span class="sr-only">{t('list.loading')}</span>
               {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} height="164px" class="rounded-lg" />
+                <Skeleton key={i} height={altoEsqueleto(cols)} class="rounded-lg" />
               ))}
             </div>
           ) : error ? (

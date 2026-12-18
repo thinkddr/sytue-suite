@@ -16,12 +16,7 @@ import {
 import { ToastProvider, useToast } from '@sytue/ui';
 import type { StorageRootService } from '@sytue/config/matrix';
 import { MatrixDeviceGate, type MatrixGateHost } from './MatrixDeviceGate.js';
-import {
-  MatrixSourceGate,
-  MatrixStorageGate,
-  type MatrixSourceGateHost,
-} from './MatrixSourceGate.js';
-import { MatrixStorageFixtureContext } from './storage-fixture-context.js';
+import { MatrixSourceGate, type MatrixSourceGateHost } from './MatrixSourceGate.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 const actor = '11111111-1111-4111-8111-111111111111';
@@ -66,6 +61,12 @@ function button(text: string): HTMLButtonElement {
   const element = findButton(text);
   if (!element) throw new Error('missing button ' + text);
   return element;
+}
+/** Adónde mandó «Entrar» (el último `location.assign`), como URL. */
+function signInDestination(assign: { mock: { calls: unknown[][] } }): URL {
+  const destino = assign.mock.calls.at(-1)?.[0];
+  if (typeof destino !== 'string') throw new Error('no fue a entrar');
+  return new URL(destino, 'https://drive.sytue.test');
 }
 function PrivateNotice() {
   const { notify } = useToast();
@@ -119,7 +120,6 @@ function custodyFixture(account: Account) {
     /** The account was left half set up: its key opens, but there is nothing to recover. */
     halfSetUp: false,
     subjects: [] as string[],
-    signIns: [] as { returnTo: string; older: string }[],
   };
   const custody: MatrixKeyCustody = {
     state: async (keyIDs) => {
@@ -169,10 +169,8 @@ function custodyFixture(account: Account) {
       return true;
     },
     legacyRecoveryKey: async () => control.legacy,
-    signInURL: (returnTo, older) => {
-      control.signIns.push({ returnTo, older });
-      return '/drive/auth/login?unlock=1';
-    },
+    // La app desde la que se vuelve a entrar: la URL la arma la puerta (rutaDeLogin).
+    base: '/drive',
   };
   return { custody, wrappers, log, control };
 }
@@ -525,10 +523,14 @@ test('without an unlock key in this browser the only way out is signing in to Sy
     expect(findButton('action.retry')).toBeUndefined();
     expectNothingAsked();
     await act(() => button('matrix.signIn').click());
-    expect(assign).toHaveBeenCalledWith('/drive/auth/login?unlock=1');
-    expect(f.vault.control.signIns).toEqual([
-      { returnTo: window.location.pathname + window.location.search, older: '' },
-    ]);
+    expect(assign).toHaveBeenCalledTimes(1);
+    const destino = signInDestination(assign);
+    expect(destino.pathname).toBe('/drive/auth/login');
+    expect(destino.searchParams.get('unlock')).toBe('1');
+    expect(destino.searchParams.get('returnTo')).toBe(
+      window.location.pathname + window.location.search,
+    );
+    expect(destino.searchParams.has('legacy')).toBe(false);
   } finally {
     assign.mockRestore();
     await f.unmount();
@@ -547,7 +549,9 @@ test('an ADR 0082 wrapper opens once with what Sytue ID computed, and moves to t
     await f.mount();
     await until(() => findButton('matrix.signIn') !== undefined);
     await act(() => button('matrix.signIn').click());
-    expect(f.vault.control.signIns[0]?.older).toBe('p.SALT');
+    // VISTO EN ROJO (2026-12-14): armando la URL sin `legado`, «Expected: "p.SALT",
+    // Received: null»: Sytue ID no habría vuelto a cerrar el envoltorio viejo.
+    expect(signInDestination(assign).searchParams.get('legacy')).toBe('p.SALT');
     await f.unmount();
     // Back from the Sytue ID sign-in: opened and wrapped the new way, nothing asked.
     const g = fixture();
@@ -580,7 +584,6 @@ test('a device verified under ADR 0082 moves to the unlock key with the key it a
   });
   // Nothing was opened through Sytue ID and nobody was sent to sign in.
   expect(f.vault.log).not.toContain('unwrap password');
-  expect(f.vault.control.signIns).toEqual([]);
   expect(findButton('matrix.signIn')).toBeUndefined();
   await until(() => document.querySelector('[data-private="true"]') !== null);
   expectNothingAsked();
@@ -614,7 +617,7 @@ test('an unverified device that opens an ADR 0082 wrapper from its own cache mov
   await f.mount();
   await until(() => f.vault.wrappers.has('sytue-id'));
   expect(f.devices[0]!.state.recovered).toBe(true);
-  expect(f.vault.control.signIns).toEqual([]);
+  expect(findButton('matrix.signIn')).toBeUndefined();
   expectNothingAsked();
   await f.unmount();
 });
@@ -692,7 +695,7 @@ test('an account set up the v3.20.3 way, whose key only this device keeps, opens
     expect(f.vault.wrappers.get('sytue-id')?.keyID).toBe('KEY1');
     expect(f.vault.log).toEqual(['wrap KEY1 hasKey=true']);
     expect(document.body.textContent).not.toContain('matrix.unknownKey');
-    expect(f.vault.control.signIns).toEqual([]);
+    expect(findButton('matrix.signIn')).toBeUndefined();
     expectNothingAsked();
     expectNoKeyRendered();
   } finally {
@@ -862,6 +865,75 @@ test('a transient application failure retries import without requesting a new re
     await until(() => f.root.querySelector('[data-private]') !== null);
     expect(attempts).toBe(2);
     expect(document.querySelector('input[type=password]')).toBeNull();
+  } finally {
+    await f.unmount();
+  }
+});
+
+// Mail, cuando fue por Matrix porque no pudo leer dónde está el correo, necesita saber
+// que Matrix se quedó en su fallo para ofrecer volver a preguntarlo (`host.failed`).
+// La otra pestaña no es ese fallo: su aviso ya dice qué hacer.
+//
+// VISTO EN ROJO (2026-12-06), sin llamar a mano a `host.failed`: «Expected: 1
+// Received: 0»; y contando a mano la otra pestaña como fallo: «Expected: 0 Received: 1».
+test('the host hears when the gate is left on its failure, and not for another tab', async () => {
+  const f = fixture();
+  let failures = 0;
+  let attempts = 0;
+  f.host.failed = () => failures++;
+  f.host.prepare = async () => {
+    if (++attempts === 1) throw new Error('synthetic transient source');
+  };
+  try {
+    await f.mount();
+    await until(() => findButton('action.retry')?.disabled === false);
+    expect(failures).toBe(1);
+    await act(() => button('action.retry').click());
+    await until(() => f.root.querySelector('[data-private]') !== null);
+    expect(failures).toBe(1);
+  } finally {
+    await f.unmount();
+  }
+  const tab = fixture();
+  let tabFailures = 0;
+  tab.host.failed = () => tabFailures++;
+  tab.host.prepare = async () => {
+    throw new MatrixSecurityError('locked');
+  };
+  try {
+    await tab.mount();
+    await until(() => tab.root.textContent?.includes('matrix.tab') ?? false);
+    expect(tabFailures).toBe(0);
+  } finally {
+    await tab.unmount();
+  }
+});
+
+// Con Matrix ya abierto, un fallo de la verificación (una petición que el otro lado
+// cancela, «No coinciden», volver a comprobar la confianza) se queda en el candado: no
+// es el fallo de apertura. Si avisara a quien monta la puerta, Mail en la duda
+// desmontaría el correo abierto —y lo que se estuviera escribiendo— para preguntar a
+// Rooms otra vez.
+//
+// VISTO EN ROJO (2026-12-06), avisando sin mirar si la puerta llegó a abrir:
+// «Expected: 0 Received: 1».
+test('a failure after the gate opened stays in the lock and does not tell the host', async () => {
+  const f = fixture();
+  let failures = 0;
+  f.host.failed = () => failures++;
+  try {
+    await f.mount();
+    await until(() => f.root.querySelector('[data-private]') !== null);
+    const opened = f.devices[0]!.instance as unknown as { trusted: () => Promise<boolean> };
+    opened.trusted = async () => {
+      throw new Error('synthetic verification refresh');
+    };
+    await act(() => {
+      window.dispatchEvent(new Event('sytue-matrix-verification-required'));
+    });
+    await until(() => document.body.textContent?.includes('matrix.failed') === true);
+    expect(failures).toBe(0);
+    expect(f.root.querySelector('[data-private]')?.textContent).toBe(actor);
   } finally {
     await f.unmount();
   }
@@ -1245,78 +1317,5 @@ test('bootstrap failure with MatrixSecurityError(login) surfaces a retryable err
     expect(calls).toBe(2);
   } finally {
     await f.unmount();
-  }
-});
-
-test('MatrixStorageGate prepares canonical v2 device storage without mounting a legacy v1 gate', async () => {
-  const root = document.createElement('div');
-  document.body.appendChild(root);
-  const v2: MatrixBootstrap = {
-    ...bootstrap(),
-    storage_product: 'notes',
-    storage_identity_version: 2,
-    matrix_user_id: '@sytue_storage_notes_synthetic-org_' + actor + ':matrix.example',
-  };
-  const deviceCalls: Array<{ basePath?: string }> = [];
-  let legacyCalls = 0;
-  let closed = false;
-  const syntheticClient = {
-    bootstrap: v2,
-    client: {
-      on: () => {},
-      secretStorage: { hasKey: async () => true, getDefaultKeyId: async () => null },
-    },
-    get isClosed() {
-      return closed;
-    },
-    trusted: async () => true,
-    devices: async () => [],
-    unverifiedRecipients: async () => [],
-    canVerifyUser: () => true,
-    heldRecoveryKey: async () => null,
-    prepareDeviceStorage: async (options: { basePath?: string }) => {
-      deviceCalls.push(options);
-    },
-    preparePrivateStorage: async () => {
-      legacyCalls++;
-      throw new Error('legacy_gate_must_not_run');
-    },
-    close: () => {
-      closed = true;
-    },
-    closeAndDrain: async () => {
-      closed = true;
-    },
-    forget: async () => {
-      closed = true;
-    },
-  } as unknown as SuiteMatrix;
-  try {
-    await act(() => {
-      render(
-        <ToastProvider>
-          <MatrixStorageFixtureContext.Provider
-            value={() => ({
-              bootstrap: async () => v2,
-              open: async () => syntheticClient,
-            })}
-          >
-            <MatrixStorageGate actor={actor} tenant="synthetic-org" locale="en" product="notes">
-              {(client) => <p data-storage-ready="true">{client.bootstrap.matrix_user_id}</p>}
-            </MatrixStorageGate>
-          </MatrixStorageFixtureContext.Provider>
-        </ToastProvider>,
-        root,
-      );
-    });
-    await until(() => root.querySelector('[data-storage-ready]') !== null);
-    expect(root.querySelector('[data-storage-ready]')?.textContent).toBe(v2.matrix_user_id);
-    expect(deviceCalls).toEqual([{ basePath: '/notes' }]);
-    expect(legacyCalls).toBe(0);
-  } finally {
-    await act(() => {
-      render(null, root);
-    });
-    root.remove();
   }
 });

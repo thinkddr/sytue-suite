@@ -20,7 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/services/docs/internal/store"
 )
 
-func persistOriginalBootstrapCurrent(t testing.TB, ctx context.Context, st *store.Store, b resourcetest.BootstrapFixture, source resource.OriginalBootstrapSource, registry *resourcetest.SessionSource) (resource.VerifiedBootstrapPlan, *resourcepg.BootstrapCaptureStore) {
+func persistOriginalBootstrapCurrent(ctx context.Context, t testing.TB, st *store.Store, b resourcetest.BootstrapFixture, source resource.OriginalBootstrapSource, registry *resourcetest.SessionSource) (resource.VerifiedBootstrapPlan, *resourcepg.BootstrapCaptureStore) {
 	t.Helper()
 	manifest, inputs, err := resource.PrepareBootstrapRosterManifest(b.Signed.BootstrapPlan, []resource.BootstrapRosterInput{{Member: b.Roster.Members()[0], Recipient: registry.Record.Recipient}})
 	if err != nil {
@@ -76,7 +76,7 @@ func (v originalPolicyAuthorityVaultFixture) BootstrapPolicyAuthority(ctx contex
 // ORIGINAL Docs freeze/ACL/RLS and accepted SQL rows are real. Registry consent
 // is a production SessionProvider using a synthetic registry witness; Megolm
 // acceptance and the independent vault witness are metadata fixtures here.
-func exerciseAcceptedPolicyRecovery(t testing.TB, ctx context.Context, pool *pg.Pool, capture *resourcepg.BootstrapCaptureStore, b resourcetest.BootstrapFixture, activation resource.VerifiedBootstrapActivation, cap resource.SignedCapability, old *resourcetest.SessionSource) {
+func exerciseAcceptedPolicyRecovery(ctx context.Context, t testing.TB, pool *pg.Pool, capture *resourcepg.BootstrapCaptureStore, b resourcetest.BootstrapFixture, activation resource.VerifiedBootstrapActivation, signedCap resource.SignedCapability, old *resourcetest.SessionSource) {
 	t.Helper()
 	anchor := activation.Anchor()
 	key, planID := b.Signed.Source.Resource, b.Signed.ID
@@ -88,7 +88,7 @@ func exerciseAcceptedPolicyRecovery(t testing.TB, ctx context.Context, pool *pg.
 	if json.Unmarshal(archived.EvidenceBytes(), &descriptor) != nil || len(descriptor.Recipients) != 1 {
 		t.Fatal("original owner roster transcript")
 	}
-	capRaw, err := matrixproof.CanonicalBytes(cap)
+	capRaw, err := matrixproof.CanonicalBytes(signedCap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func exerciseAcceptedPolicyRecovery(t testing.TB, ctx context.Context, pool *pg.
 	}
 	// The original signed owner capability is also pinned in the authenticated
 	// private recovery capsule BEFORE A retires. No Source normal-op row exists.
-	capsule, err := resource.EncodeBootstrapPolicyAnchor(ctx, activation, cap)
+	capsule, err := resource.EncodeBootstrapPolicyAnchor(ctx, activation, signedCap)
 	if err != nil {
 		t.Fatal(err)
 	}

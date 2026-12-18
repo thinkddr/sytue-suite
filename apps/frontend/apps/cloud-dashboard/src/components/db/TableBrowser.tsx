@@ -141,9 +141,14 @@ export default function TableBrowser({
   ];
 
   return (
-    <div class="border-border bg-surface flex min-h-[520px] overflow-hidden rounded-lg border">
-      {/* Lista de tablas */}
-      <div class="border-border bg-surface-sunken flex w-64 shrink-0 flex-col border-r">
+    // En el teléfono la lista va ENCIMA de los datos, a todo el ancho; las dos columnas,
+    // desde `md`. Eran dos columnas siempre, y con los 256 px fijos de la lista a 390 le
+    // quedaban 86 a los datos: el `id` partido en dos renglones y el nombre de la tabla
+    // cortado en «public.c».
+    <div class="border-border bg-surface flex min-h-[520px] flex-col overflow-hidden rounded-lg border md:flex-row">
+      {/* Lista de tablas. Apilada lleva techo y desplaza por dentro: con cuarenta tablas
+          los datos no se van al fondo de la página. */}
+      <div class="border-border bg-surface-sunken flex max-h-60 shrink-0 flex-col border-b md:max-h-none md:w-64 md:border-r md:border-b-0">
         <div class="border-border border-b p-2">
           <Input
             type="search"

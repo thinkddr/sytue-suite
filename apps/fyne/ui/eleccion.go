@@ -302,32 +302,63 @@ func (r *eleccionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *eleccionRenderer) Destroy()                     {}
 
 func (r *eleccionRenderer) Layout(t fyne.Size) {
-	// `items-center`: el cuadradito va centrado en la caja de línea de la etiqueta.
-	y := (t.Height - LadoEleccion) / 2
-	pos := fyne.NewPos(0, y)
+	// El cuadradito va con la PRIMERA línea de la etiqueta (filaDeControl): con una sola
+	// es lo mismo que centrarlo en ella.
+	linea := r.e.escalon().Linea
+	envuelve := r.e.envuelveEn(t.Width)
+	w, alto := float32(0), linea
+	if r.parrafo != nil && envuelve {
+		disp := t.Width - LadoEleccion - HuecoEleccion
+		if r.e.AnchoEtiqueta > 0 {
+			disp = min(disp, r.e.AnchoEtiqueta)
+		}
+		w = max(disp, 1)
+		r.parrafo.Ancho = w
+		alto = AltoParrafo(r.parrafo, w)
+	}
+	yControl, yTexto := filaDeControl(t.Height, LadoEleccion, linea, alto)
+	if r.texto == nil { // sin etiqueta no hay renglón: centrado, como siempre
+		yControl = (t.Height - LadoEleccion) / 2
+	}
+	pos := fyne.NewPos(0, yControl)
 	r.pieza.Colocar(pos)
 	r.aro.ColocarEn(pos, fyne.NewSize(LadoEleccion, LadoEleccion))
-	envuelve := r.e.envuelveEn(t.Width)
 	if r.parrafo != nil {
 		ver(r.parrafo, envuelve)
 		if envuelve {
-			disp := t.Width - LadoEleccion - HuecoEleccion
-			if r.e.AnchoEtiqueta > 0 {
-				disp = min(disp, r.e.AnchoEtiqueta)
-			}
-			w := max(disp, 1)
-			r.parrafo.Ancho = w
-			h := AltoParrafo(r.parrafo, w)
-			r.parrafo.Move(fyne.NewPos(LadoEleccion+HuecoEleccion, (t.Height-h)/2))
-			r.parrafo.Resize(fyne.NewSize(w, h))
+			r.parrafo.Move(fyne.NewPos(LadoEleccion+HuecoEleccion, yTexto))
+			r.parrafo.Resize(fyne.NewSize(w, alto))
 		}
 	}
 	if r.texto != nil {
 		ver(r.texto, !envuelve)
 		if !envuelve {
-			ColocarTexto(r.texto, r.e.escalon(), LadoEleccion+HuecoEleccion, (t.Height-r.e.escalon().Linea)/2)
+			ColocarTexto(r.texto, r.e.escalon(), LadoEleccion+HuecoEleccion, yTexto)
 		}
 	}
+}
+
+// filaDeControl es dónde caen un control y su etiqueta dentro de un hueco de `alto`: el
+// control con la PRIMERA línea de la etiqueta, y el conjunto centrado en el hueco. Es la
+// rejilla de `CON_ETIQUETA` con los márgenes de `PRIMERA_LINEA` en Form.tsx
+// (`content-center`, `items-start` y `mt-[max(0px, …)]`).
+//
+// `lado` es el alto del control (16 la casilla y el radio, 20 el carril del conmutador),
+// `linea` la caja de línea de la etiqueta y `texto` el alto de la etiqueta entera: una
+// línea, o las que se repartan.
+//
+// Hasta el 2026-11-29 el control iba centrado en el bloque entero: con una etiqueta de
+// tres líneas —cualquier «Acepto las condiciones…» en un teléfono— flotaba frente a la
+// segunda, y en una lista de casillas largas no se sabía a qué renglón acompañaba cada
+// una. Con una línea no cambia nada: medio renglón menos medio control es justo el
+// centrado de antes. Y si el control es más alto que el renglón (el carril con
+// `text-xs`), quien baja es el texto.
+func filaDeControl(alto, lado, linea, texto float32) (yControl, yTexto float32) {
+	margenControl := max((linea-lado)/2, 0)
+	margenTexto := max((lado-linea)/2, 0)
+	fila := max(texto+margenTexto, lado+margenControl)
+	arriba := (alto - fila) / 2
+	return arriba + margenControl, arriba + margenTexto
 }
 
 func (r *eleccionRenderer) Refresh() {

@@ -15,10 +15,12 @@
 // Las dos escaleras llevan las mismas calidades: las que eligió quien lo subió,
 // recortadas a lo que el original da (domain.Resolver).
 //
-// Cuatro clases de trabajo: `upload` (todo lo de arriba desde el original),
+// Cinco clases de trabajo: `upload` (todo lo de arriba desde el original),
 // `live_vod` (WebM y póster desde el HLS que grabó el egress, que se queda tal
-// cual), `poster` (solo el fotograma pedido) y `qualities` (poner lo generado al
-// día con lo elegido: generar lo que falta, borrar lo que sobra). Al acabar deja el vídeo `ready`
+// cual), `poster` (solo el fotograma pedido), `qualities` (poner lo generado al
+// día con lo elegido: generar lo que falta, borrar lo que sobra) y `convert` (el
+// original en otro formato para descargarlo, <video_id>/conversions/…, con los
+// argumentos de la edición local). Al acabar deja el vídeo `ready`
 // con sus derivadas y declara la cuota a Drive (§8); si falla, la store decide
 // si se reintenta (tres veces) o el vídeo queda `failed` con el motivo.
 //
@@ -254,6 +256,7 @@ func (w *trabajador) atender(ctx context.Context, j domain.Job) {
 				// El vídeo se borró mientras se procesaba, o el trabajo ya no está
 				// `running`: no hay a quién apuntarle el resultado.
 				registro.Warn("transcoder: el trabajo terminó pero no se pudo anotar", "error", errT)
+				w.retirarConversionSobrante(cctx, v, res.estado, errT)
 				return
 			}
 			if w.servicio != nil {
@@ -282,6 +285,19 @@ func (w *trabajador) atender(ctx context.Context, j domain.Job) {
 	}
 	registro.Warn("transcoder: trabajo fallido", "motivo", motivo, "reintenta", reintenta,
 		"duracion", time.Since(inicio).Round(time.Millisecond).String())
+}
+
+// retirarConversionSobrante borra el fichero de una conversión que la store no
+// quiso (store.ErrVideoCambio: el vídeo ya no está, o la fila ya no lo
+// esperaba). Ninguna fila lo nombra ni cuenta en la cuota; si se quedara, solo
+// se iría con el vídeo.
+func (w *trabajador) retirarConversionSobrante(ctx context.Context, v domain.Video, est store.Estado, err error) {
+	if est.Conversion == nil || est.Conversion.Key == "" || !errors.Is(err, store.ErrVideoCambio) {
+		return
+	}
+	if errD := w.objetos.Delete(ctx, tenancy.Tenant{Slug: v.Tenant}, est.Conversion.Key); errD != nil {
+		w.logger.Warn("transcoder: no se pudo borrar la conversión sobrante", "video", v.ID, "clave", est.Conversion.Key, "error", errD)
+	}
 }
 
 // avisarCambio manda la señal de cambios al dueño del vídeo: el trabajo acabó después

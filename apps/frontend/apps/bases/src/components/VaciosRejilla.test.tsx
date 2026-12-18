@@ -118,3 +118,18 @@ test('un recorte vacío ofrece ver todos los registros, también a quien solo le
   // Añadir sigue al pie: el recorte no es la tabla vacía.
   expect(textos()).toContain('grid.addRecord');
 });
+
+// La ayuda de teclado no dice nada en una pantalla táctil: se queda para el lector
+// (`aria-describedby`) y no ocupa una línea del teléfono, como en la app nativa. Que la
+// tabla no se pueda cambiar, en cambio, se dice siempre. happy-dom no evalúa
+// `pointer-coarse:`: se comprueba la clase que lo hace.
+test('con el dedo la ayuda de teclado no se pinta; el aviso de solo lectura, sí', () => {
+  const ayuda = () => document.getElementById('ayuda-rejilla');
+  montar({ puedeEditar: true, registros: [] });
+  expect(ayuda()?.textContent).toBe('grid.help');
+  expect(ayuda()?.className).toContain('pointer-coarse:sr-only');
+
+  montar({ puedeEditar: false });
+  expect(ayuda()?.textContent).toBe('grid.readOnly');
+  expect(ayuda()?.className).not.toContain('sr-only');
+});

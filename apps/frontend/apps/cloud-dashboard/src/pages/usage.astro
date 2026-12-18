@@ -110,13 +110,16 @@ const planMeta = {
 
 <DashboardLayout title={t('nav.usage')} section="usage" error={loadError}>
   <DemoBanner live={live} locale={locale} error={loadError} />
-  <SectionHeader
-    icon={<Icon name="chart" size={20} />}
-    title={t('nav.usage')}
-    subtitle={t('usage.subtitle')}
-    actions={<Badge tone="primary">{t('billing.planBadge', { plan: planMeta.label })}</Badge>}
-    level={1}
-  />
+  {/* El icono y el distintivo van en RANURAS con nombre, no como props con JSX:
+      en un `.astro` esa expresión no es un vnode de Preact, el componente recibía
+      algo que no sabe pintar y la cabecera salía sin icono (con su hueco) y sin
+      el distintivo del plan. Una ranura sí le llega como contenido. */}
+  <SectionHeader title={t('nav.usage')} subtitle={t('usage.subtitle')} level={1}>
+    <Icon slot="icon" name="chart" size={20} />
+    <Badge slot="actions" tone="primary">
+      {t('billing.planBadge', { plan: planMeta.label })}
+    </Badge>
+  </SectionHeader>
   <div class="cloud-content">
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {usage.map((m) => (

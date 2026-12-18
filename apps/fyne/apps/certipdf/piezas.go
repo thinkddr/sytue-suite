@@ -275,8 +275,8 @@ func (r *tachadoRenderer) Refresh()                     { r.Layout(r.t.Size()) }
 func (r *tachadoRenderer) Layout(s fyne.Size) {
 	w := ui.Truncar(r.texto, r.t.texto, r.t.esc, ui.Normal, s.Width)
 	ui.ColocarTexto(r.texto, r.t.esc, 0, 0)
-	// La raya de `line-through` de Figtree va a media altura de la x: en CSS, la
-	// `strikeout position` de la fuente, ≈0,3 em sobre la línea base.
+	// La raya de `line-through` va a media altura de la x: en CSS, la `strikeout
+	// position` de la fuente, ≈0,3 em sobre la línea base.
 	base := (r.t.esc.Linea+r.t.esc.Tam*0.72)/2 - r.t.esc.Tam*0.3
 	r.raya.Move(fyne.NewPos(0, base))
 	r.raya.Resize(fyne.NewSize(w, max(r.t.esc.Tam*0.05, 1)))
@@ -306,11 +306,12 @@ func (f filaCentrada) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // ---- Cifras tabulares ----
 
-// avanceTabular es el ancho de una cifra con `tabular-nums` en Figtree, en em: 0,623,
-// medido en Chromium e igual para las diez. Las cifras de serie de Figtree son
-// PROPORCIONALES (el «1» mide 0,413 y el «0», 0,641), así que un rango como «1-2» con
-// `tabular-nums` mide 2,6 px más a `text-2xs` que sin él.
-const avanceTabular = 0.623
+// avanceTabular es el ancho de una cifra con `tabular-nums` en IBM Plex Sans, en em: 0,6,
+// igual para las diez y con `tnum` o sin él —las cifras de serie de Plex ya son tabulares
+// (medido en Chromium el 2026-12-06: 7,203 a 12 px y 8,406 a 14)—. Con Figtree eran 0,623,
+// y sus cifras de serie PROPORCIONALES: un rango como «1-2» medía 2,6 px más a `text-2xs`
+// con `tabular-nums` que sin él.
+const avanceTabular = 0.6
 
 // medirTabular es lo que ocupa un texto con `tabular-nums`: cada cifra en su celda y lo
 // demás a su ancho.
@@ -338,8 +339,8 @@ func nuevoRotuloTabular(s string, e tema.Escalon, p ui.Peso, token string) fyne.
 // tabular es un texto con `tabular-nums`: las cifras, centradas cada una en su celda de
 // ancho fijo, como las dibuja la variante tabular de la fuente. Se tiñe y se coloca
 // desde el renderer que lo lleva (el número bajo la hoja, el de la miniatura).
-// ponytail: el «1» sale con la forma proporcional, centrado; la tabular de Figtree es
-// el mismo dibujo, así que solo cambia el hueco.
+// En IBM Plex Sans la cifra de serie y la tabular son el mismo dibujo con el mismo avance,
+// así que centrarla en su celda no la mueve.
 type tabular struct {
 	s      string
 	e      tema.Escalon

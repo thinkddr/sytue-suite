@@ -26,11 +26,18 @@ func (p *PDF) authorizeLocalPDF(ctx context.Context) error {
 }
 
 func localPDFError(status int, code, message string) error {
+	return localFailure(localpdf.OperationFailure{Status: status, Code: code, Message: message})
+}
+
+// localFailure es el cuerpo de httpx de un fallo del motor con sus params (el
+// campo que un formulario no admite), que la pantalla lee con Error.Param.
+func localFailure(failure localpdf.OperationFailure) error {
 	body, _ := json.Marshal(struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}{code, message})
-	return &Error{Status: status, Body: string(body)}
+		Code    string            `json:"code"`
+		Message string            `json:"message"`
+		Params  map[string]string `json:"params,omitempty"`
+	}{failure.Code, failure.Message, failure.Params})
+	return &Error{Status: failure.Status, Body: string(body)}
 }
 
 func (p *PDF) readLocalPDFs(ctx context.Context, clave string, docs ...PDFFichero) ([]*localpdf.PDFDoc, error) {
@@ -117,7 +124,7 @@ func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation
 	out, err := localpdf.ApplyPageOperation(operation, pages, rotation, parsed...)
 	if err != nil {
 		failure := localpdf.DescribeOperationError(err)
-		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+		return PDFRespuesta{}, localFailure(failure)
 	}
 	response := localPDFResponse("application/pdf", out)
 	if len(parsed) == 1 {
@@ -165,6 +172,10 @@ var localRoutes = map[string]localRoute{
 	"/pdf/verify": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		return p.localVerify(ctx, fields, docs...)
 	},
+	"/pdf/ltv": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+		return p.localLTV(ctx, fields, docs...)
+	},
+	"/pdf/certificate": (*PDF).localCertificate,
 	"/pdf/attachment": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		return p.localAttachment(ctx, fields, docs...)
 	},
@@ -197,8 +208,11 @@ var localRoutes = map[string]localRoute{
 }
 
 // localRoutesWithParts son las que reciben ficheros sueltos además del documento: el
-// XFDF, la imagen nueva, la identidad con que se firma o el certificado elegido.
-var localRoutesWithParts = map[string]bool{"/pdf/form": true, "/pdf/edit": true, "/pdf/sign": true, "/pdf/sign/prepare": true}
+// XFDF, la imagen nueva, la identidad con que se firma o el certificado elegido (o
+// con el que se abre un documento cifrado para él).
+var localRoutesWithParts = map[string]bool{
+	"/pdf/form": true, "/pdf/edit": true, "/pdf/sign": true, "/pdf/sign/prepare": true, "/pdf/certificate": true,
+}
 
 func (p *PDF) localMotor(ctx context.Context, route string, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 	run, ok := localRoutes[route]
@@ -234,7 +248,7 @@ func (p *PDF) localView(ctx context.Context, route string, fields map[string]str
 				return PDFRespuesta{}, cancelled
 			}
 			failure := localpdf.DescribeOperationError(err)
-			return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+			return PDFRespuesta{}, localFailure(failure)
 		}
 		response = localPDFResponse(result.ContentType, result.Data)
 		response.Cabecera.Set("X-Content-Type-Options", "nosniff")
@@ -267,7 +281,7 @@ func (p *PDF) localForm(ctx context.Context, fields map[string]string, parts []P
 	result, err := localpdf.ApplyFormOperation(parsed[0], input)
 	if err != nil {
 		failure := localpdf.DescribeOperationError(err)
-		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+		return PDFRespuesta{}, localFailure(failure)
 	}
 	response := localPDFResponse(result.ContentType, result.Data)
 	if imported := localpdf.FormImportedFieldsHeader(result); imported != "" {

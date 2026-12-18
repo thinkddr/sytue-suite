@@ -6,8 +6,8 @@
  * `/api/pdf-aplicar`). Aquí viven los tipos que cruzan la frontera y la
  * conversión de coordenadas, que es lo único con miga de todo el fichero.
  */
-import type { FileVersionPage } from '@sytue/api-clients';
-import type { InformeVerificacion } from './verificacion';
+import { codigoDeError, type FileVersionPage } from '@sytue/api-clients';
+import type { InformeLTV, InformeVerificacion } from './verificacion';
 
 /** Página tal y como la describe el motor. */
 export interface Pagina {
@@ -48,6 +48,42 @@ export interface Campo {
   solo_lectura: boolean;
   varias_lineas?: boolean;
   contrasena?: boolean;
+  /** Lista que admite varias opciones: `valor` son las elegidas, una por línea. */
+  multiple?: boolean;
+  /** Su valor sale de otros campos (un total): el motor lo recalcula al rellenar. */
+  calculado?: boolean;
+  /** Su /DV: lo que deja «Restablecer». Sin él, vacío. */
+  por_defecto?: string;
+  /** En un botón, su acción ResetForm: qué campos vuelve a su valor por defecto. */
+  restablece?: Restablecimiento;
+  /** Lo que pide el guion de pulsaciones, formato o validación del impreso. */
+  formato?: FormatoCampo;
+}
+
+/**
+ * La acción ResetForm: los campos que nombra (todos si no nombra ninguno) o, con
+ * `excepto`, todos menos esos. Un nombre abarca a sus descendientes.
+ */
+export interface Restablecimiento {
+  campos?: string[];
+  excepto?: boolean;
+}
+
+/**
+ * Lo que un campo pide, leído de sus guiones por el motor: con qué se le enseña un
+ * ejemplo y con qué se avisa al vuelo. Quien decide al guardar es el motor.
+ */
+export interface FormatoCampo {
+  /** `fecha`, `hora`, `numero`, `porcentaje`, `mascara` o `especial`. */
+  clase?: string;
+  /** El patrón de Acrobat tal cual («dd/mm/yyyy», «99999999A»). */
+  patron?: string;
+  /** Un valor que se admite, y cómo se ve si el formato lo cambia. */
+  ejemplo?: string;
+  /** Expresión regular que todo valor admitido cumple (necesaria, no suficiente). */
+  admite?: string;
+  minimo?: number;
+  maximo?: number;
 }
 
 export interface FirmaLeida {
@@ -131,6 +167,43 @@ export interface Adjunto {
   tipo?: string;
   /** Página donde está pegado, o -1 si cuelga del documento entero. */
   pagina: number;
+  /** En un Portfolio: la ruta de su carpeta («» en la raíz)… */
+  carpeta?: string;
+  /** …y lo que dice de él cada columna, por su clave en `Portfolio.columnas`. */
+  valores?: Record<string, string>;
+  /**
+   * Cuál de los que se llaman igual es (0, el primero, no viene): en una cartera
+   * puede haber un `informe.pdf` en cada carpeta. Con el nombre, pide este y no otro.
+   */
+  cual?: number;
+}
+
+/** Una columna de la lista de un Portfolio (`/Collection /Schema`). */
+export interface ColumnaPortfolio {
+  clave: string;
+  nombre: string;
+  /**
+   * `texto`, `fecha` y `numero` son del documento; `nombre`, `descripcion`,
+   * `modificado`, `creado`, `tamano` y `comprimido`, del fichero. Las fechas
+   * llegan como las escribió el documento y sin zona («2025-03-01T12:00:00») y
+   * los números con punto: se escriben aquí, en el idioma.
+   */
+  tipo: string;
+}
+
+/**
+ * Un PDF cuyo contenido son los ficheros que lleva dentro (`/Collection`): su
+ * página es una portada, y esto dice cómo enseñar sus adjuntos.
+ */
+export interface Portfolio {
+  /** `detalles`, `iconos` u `oculta` (se abre el documento inicial). */
+  vista: string;
+  /** El `nombre` y el `cual` del adjunto que se abre al empezar. */
+  inicial?: string;
+  inicial_cual?: number;
+  columnas?: ColumnaPortfolio[] | null;
+  /** Todas las carpetas, la raíz («») la primera; también las vacías. */
+  carpetas: string[];
 }
 
 export interface Contenido {
@@ -139,8 +212,13 @@ export interface Contenido {
   indice: Marcador[] | null;
   enlaces: Enlace[] | null;
   adjuntos: Adjunto[] | null;
+  /** Solo si el documento es un Portfolio: cómo enseñar sus adjuntos. */
+  portfolio?: Portfolio | null;
   anotaciones: AnotacionLeida[] | null;
   campos: Campo[] | null;
+  /** Clase de formulario XFA: en uno dinámico las páginas se componen de la
+   *  plantilla con sus datos y `campos` son los de esa plantilla. Vacío si no es XFA. */
+  xfa?: '' | 'hibrido' | 'dinamico';
   firmas: FirmaLeida[] | null;
   cifrado: boolean;
   permisos: Permisos;
@@ -241,9 +319,22 @@ export function invalidaFirmas(e: unknown): boolean {
   return e instanceof ErrorPDF && e.codigo === 'pdf_invalidates_signatures';
 }
 
+/** `true` si en la zona a censurar hay una imagen que solo se puede quitar entera. */
+export function imagenIlegibleAlCensurar(e: unknown): boolean {
+  return e instanceof ErrorPDF && e.codigo === 'pdf_redaction_unreadable_image';
+}
+
 /** `true` si el documento pide una contraseña que aún no tenemos. */
 export function pideContrasena(e: unknown): boolean {
   return e instanceof ErrorPDF && e.codigo === 'pdf_password_required';
+}
+
+/**
+ * `true` si el documento está cifrado PARA un certificado (Adobe.PubSec): no hay
+ * contraseña que valga, se abre con el `.p12` de uno de sus destinatarios.
+ */
+export function pideCertificado(e: unknown): boolean {
+  return e instanceof ErrorPDF && e.codigo === 'pdf_certificate_required';
 }
 
 async function pedir<T>(url: string, cuerpo: unknown): Promise<T> {
@@ -260,16 +351,19 @@ async function pedir<T>(url: string, cuerpo: unknown): Promise<T> {
     try {
       const j = (await res.json()) as {
         message?: string;
-        code?: string;
-        error?: string;
+        error?: string | { message?: string };
         details?: Record<string, string>;
       };
-      mensaje = j.message ?? j.error ?? mensaje;
+      // `error` puede ser el texto del BFF o el sobre de httpx (el 401 sin sesión,
+      // `respuestaSinSesion`): un objeto aquí acababa como «[object Object]».
+      const delSobre = typeof j.error === 'object' ? j.error?.message : j.error;
+      mensaje = j.message ?? delSobre ?? mensaje;
       detalles = j.details;
       // `error` del BFF («download_failed», «too_large») también es un CÓDIGO, no
       // un texto: sin recogerlo aquí acababa impreso tal cual en la pantalla del
-      // usuario, que es lo que hacía antes.
-      codigo = j.code ?? j.error;
+      // usuario, que es lo que hacía antes. Y del sobre, su `code`: sin él, la sesión
+      // caída no decía «vuelve a entrar» (`pdf.error.session`).
+      codigo = codigoDeError(j);
     } catch {
       // respuesta sin JSON: se queda el mensaje genérico
     }
@@ -563,6 +657,13 @@ export const api = {
   contenido: (path: string, clave?: string) =>
     pedir<Contenido>('/api/pdf', { path, op: 'contenido', clave }),
 
+  /**
+   * Abre con un certificado un PDF cifrado para él. `pkcs12` es el `.p12` en base64;
+   * lo que vuelve es la ficha que se manda después como `clave`, en vez de él.
+   */
+  certificado: (path: string, pkcs12: string, clavePkcs12: string) =>
+    pedir<{ clave: string }>('/api/pdf', { path, op: 'certificado', pkcs12, clavePkcs12 }),
+
   /** Dibuja un LOTE de páginas: «1-4». Devuelve número de página → SVG. */
   render: (path: string, paginas: string, escala: number, clave?: string) =>
     pedir<{ paginas: Record<string, string>; total: number }>('/api/pdf', {
@@ -651,11 +752,11 @@ export const api = {
     }),
 
   /** Saca un fichero incrustado. Devuelve el binario tal cual llega. */
-  adjunto: async (path: string, nombre: string, clave?: string): Promise<Blob> => {
+  adjunto: async (path: string, nombre: string, clave?: string, cual?: number): Promise<Blob> => {
     const r = await fetch('/api/pdf', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path, op: 'adjunto', nombre, clave }),
+      body: JSON.stringify({ path, op: 'adjunto', nombre, clave, cual }),
     });
     if (!r.ok) throw new ErrorPDF('pdf_failed', 'pdf_failed', r.status);
     return await r.blob();
@@ -675,10 +776,16 @@ export const api = {
       camposImportados?: number;
       /** Fragmentos cambiados por un reemplazo. */
       reemplazos?: number;
+      /** Letras del texto editado que salieron con la fuente de sustitución. */
+      letrasSustituidas?: number;
+      /** Imágenes que una censura quitó enteras, tras confirmarlo. */
+      imagenesQuitadas?: number;
       /** El documento lleva XMP: el cambio de propiedades puede no verse. */
       metadatosXmp?: boolean;
       /** Era PDF/A: «perdido» si el cambio no cumplía y se quitó la marca, «rebajado» si bajó de «a» a «b». */
       pdfa?: 'perdido' | 'rebajado';
+      /** Lo reunido al añadir la validación a largo plazo (`validacion`). */
+      ltv?: InformeLTV;
     }>('/api/pdf-aplicar', cuerpo),
 };
 

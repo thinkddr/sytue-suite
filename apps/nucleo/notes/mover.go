@@ -223,19 +223,20 @@ func (r *Repository) ArchiveNotebook(parent context.Context, id string, archivar
 // título, contenido, datos ni enlaces, con `purged_at`, y la papelera deja de listarla.
 // La fila no desaparece (otras notas de la papelera pueden apuntarla como grupo).
 //
-// ponytail: el historial del almacén en claro conserva las versiones anteriores hasta
-// que se compacte (§5.6); el borrado es el de lo que se ve, no el del disco.
+// En el motor (y en el almacén en claro de antes de Sytue Office) el historial conserva
+// las versiones anteriores hasta que se compacte (§5.6); sobre filas (local/cuadernos)
+// se sobrescribe en la base y lo de antes se va de su diario poco después.
 func (r *Repository) PurgeNote(parent context.Context, id string) error {
 	ctx, done, err := r.start(parent)
 	if err != nil {
 		return err
 	}
 	defer done()
-	version, err := r.readyVersion("note", id)
+	version, err := r.readyVersion(ctx, "note", id)
 	if err != nil {
 		return err
 	}
-	if version.Commit.State != "trash" {
+	if version.estado() != "trash" {
 		return ErrNotFound
 	}
 	ahora := time.Now().UTC()

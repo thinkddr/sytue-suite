@@ -185,9 +185,11 @@ func TestLaCopiaEnFondoAbreLaBovedaConLaClaveDelDispositivo(t *testing.T) {
 }
 
 // TestLaCopiaSigueEnCuantoSeAbreElDriveCifrado: con la app abierta, la ronda que se
-// paró porque el Drive cifrado estaba cerrado sigue en cuanto se abre, sin esperar a la
-// ronda siguiente; y la que dejó esperando la copia con la app cerrada, también.
+// paró porque el Drive cifrado no abrió en lo que espera la subida sigue en cuanto se
+// abre, sin esperar a la ronda siguiente; y la que dejó esperando la copia con la app
+// cerrada, también.
 func TestLaCopiaSigueEnCuantoSeAbreElDriveCifrado(t *testing.T) {
+	plazoDriveCifrado(t, 10*time.Millisecond)
 	g, servidor := nuevaGaleria(t), &driveFalso{}
 	g.poner("1", "IMG_0001.JPG", "uno", tomaCopia)
 	a := appConCopia(t, g, servidor)

@@ -650,7 +650,10 @@ func TestLosBotonesDelCarrilSonPerfiles(t *testing.T) {
 		v.Resize(fyne.NewSize(238, 32))
 		img := v.Canvas().Capture()
 		v.Close()
-		r, g, b, _ := img.At(img.Bounds().Dx()/16+4, img.Bounds().Dy()/2).RGBA()
+		// A 6 px del borde izquierdo: dentro del perfil y antes del `px-3` donde empieza
+		// el rótulo. Se muestreaba más adentro, entre dos letras, y con otra letra (ADR
+		// 0090) el punto caía sobre un glifo.
+		r, g, b, _ := img.At(img.Bounds().Dx()*6/238, img.Bounds().Dy()/2).RGBA()
 		if dif(r>>8, uint32(carril.R))+dif(g>>8, uint32(carril.G))+dif(b>>8, uint32(carril.B)) > 6 {
 			t.Errorf("%s: el interior pinta (%d,%d,%d) y el velo sobre el carril es (%d,%d,%d)", nombre, r>>8, g>>8, b>>8,
 				carril.R, carril.G, carril.B)
@@ -720,10 +723,10 @@ func TestEnElTelefonoElMenuVaEnLaBarraDeLaSuite(t *testing.T) {
 		t.Fatal("a 390 no hay barra móvil")
 	}
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	if y, alto := donde(movil).Y, movil.Size().Height; y != 0 || alto != ui.AltoBarraSuite() {
-		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero arriba del todo y %v, la de la suite", y, alto, ui.AltoBarraSuite())
+	if y, alto := donde(movil).Y, movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
+		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
 	}
-	if y := donde(p.scrollMain).Y; y != ui.AltoBarraSuite() {
-		t.Errorf("la vista empieza en y=%v; quiero justo bajo la barra única (%v)", y, ui.AltoBarraSuite())
+	if y := donde(p.scrollMain).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
+		t.Errorf("la vista empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
 	}
 }

@@ -20,6 +20,7 @@ import {
   InlineHelp,
   Input,
   Modal,
+  Select,
   Table,
   type useToast,
   EmptyState,
@@ -27,6 +28,7 @@ import {
 import type { ConsoleMessageKey as MessageKey, T } from '../i18n/index.js';
 import type { PlatformMember, PlatformOrg } from '../lib/platform.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
+import { SIN_ROOMS, motivoSinRooms } from '../lib/sin-rooms.js';
 
 type Toast = ReturnType<typeof useToast>;
 
@@ -48,11 +50,11 @@ function pedir(path: string, body?: unknown): Promise<Response> {
 }
 
 /** Qué decir cuando Sytue ID dice que no (sus mensajes vienen en inglés). */
-async function motivoDelRechazo(res: Response, t: T): Promise<string> {
+export async function motivoDelRechazo(res: Response, t: T): Promise<string> {
   const c = (await res.json().catch(() => ({}))) as {
     code?: string;
     message?: string;
-    params?: { orgs?: string };
+    params?: { orgs?: string; approval?: string };
   };
   switch (c.code) {
     case 'insufficient_user_authentication':
@@ -67,6 +69,10 @@ async function motivoDelRechazo(res: Response, t: T): Promise<string> {
       return t('platform.members.error.inactive');
     case 'platform_admin':
       return t('platform.members.error.platformAdmin');
+    // Bloquear y dar de baja siguen esperando a Rooms (D1): si no confirma, no
+    // cambia nada. Sin este caso se enseñaba el mensaje en inglés del servidor.
+    case SIN_ROOMS:
+      return motivoSinRooms(c, t, 'persona') ?? t('platform.toast.failed');
     default:
       return c.message || t('platform.toast.failed');
   }
@@ -423,7 +429,9 @@ function AccionDialog({
       {accion.tipo === 'invite' && <p class="sy-hint">{t('platform.members.inviteHelp')}</p>}
       {accion.tipo === 'password' && <p class="sy-hint">{t('platform.members.passwordHint')}</p>}
       {accion.tipo === 'block' && <p class="sy-hint">{t('platform.members.blockHint')}</p>}
-      {accion.tipo === 'delete' && <p class="sy-warning">{t('platform.members.deleteHint')}</p>}
+      {accion.tipo === 'delete' && (
+        <InlineHelp tone="warning">{t('platform.members.deleteHint')}</InlineHelp>
+      )}
 
       {(accion.tipo === 'assign' || accion.tipo === 'invite') && (
         <FieldGroup label={t('platform.col.email')} htmlFor="miembro-email" required>
@@ -446,15 +454,14 @@ function AccionDialog({
       )}
       {accion.tipo === 'password' && (
         <FieldGroup label={t('platform.members.passwordMode')} htmlFor="miembro-modo">
-          <select
+          <Select
             id="miembro-modo"
-            class="sy-select"
             value={modo}
             onChange={(e) => setModo((e.target as HTMLSelectElement).value as typeof modo)}
           >
             <option value="link">{t('platform.members.passwordLink')}</option>
             <option value="temporary">{t('platform.members.passwordTemporary')}</option>
-          </select>
+          </Select>
         </FieldGroup>
       )}
       {accion.tipo === 'delete' && (

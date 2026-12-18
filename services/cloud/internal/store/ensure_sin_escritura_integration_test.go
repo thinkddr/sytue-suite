@@ -26,7 +26,7 @@ import (
 )
 
 // xminOrg devuelve el xmin de la fila de organización del tenant.
-func xminOrg(t *testing.T, ctx context.Context, h *pgtest.Harness, slug string) string {
+func xminOrg(ctx context.Context, t *testing.T, h *pgtest.Harness, slug string) string {
 	t.Helper()
 	var x string
 	err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -47,7 +47,7 @@ func TestEnsureOrganizationNoEscribeCuandoYaExiste(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureOrganization (alta): %v", err)
 	}
-	antes := xminOrg(t, ctx, h, "acme")
+	antes := xminOrg(ctx, t, h, "acme")
 
 	// Diez cargas de la consola.
 	for i := range 10 {
@@ -59,7 +59,7 @@ func TestEnsureOrganizationNoEscribeCuandoYaExiste(t *testing.T) {
 			t.Fatalf("EnsureOrganization #%d devolvió otra organización: %+v", i, got)
 		}
 	}
-	if despues := xminOrg(t, ctx, h, "acme"); despues != antes {
+	if despues := xminOrg(ctx, t, h, "acme"); despues != antes {
 		t.Fatalf("xmin %s -> %s: EnsureOrganization reescribe la fila en cada llamada. "+
 			"Es una tupla muerta y un bloqueo de fila por CADA carga de la consola", antes, despues)
 	}

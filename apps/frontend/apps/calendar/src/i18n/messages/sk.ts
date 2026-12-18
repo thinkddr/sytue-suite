@@ -589,4 +589,11 @@ export const sk: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopírovanie sa nepodarilo. Označte text a skopírujte ho ručne.',
   'availability.textHeader': 'Moja dostupnosť ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Zobraziť iba tento kalendár',
+  'nav.showAll': 'Zobraziť všetky kalendáre',
+  'popover.repeatsCustom': 'Opakuje sa podľa vlastného plánu',
+  'popover.copyDetails': 'Kopírovať podrobnosti',
+  'popover.detailsCopied': 'Podrobnosti skopírované',
+  'popover.copyFailed': 'Podrobnosti sa nepodarilo skopírovať.',
+  'popover.emailGuests': 'Napísať pozvaným osobám',
 };

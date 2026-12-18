@@ -153,18 +153,16 @@ function arco(
   const n = Math.max(1, Math.ceil(Math.abs(dth) / (Math.PI / 2) - 1e-9));
   const paso = dth / n;
   const t = (4 / 3) * Math.tan(paso / 4);
-  const pt = (a: number, ex: number, ey: number): string => {
-    void a;
-    return `${f(cx + rx * ex * cp - ry * ey * sp)} ${f(cy + rx * ex * sp + ry * ey * cp)}`;
-  };
+  const pt = (ex: number, ey: number): string =>
+    `${f(cx + rx * ex * cp - ry * ey * sp)} ${f(cy + rx * ex * sp + ry * ey * cp)}`;
   const out: string[] = [];
   let a = th1;
   for (let i = 0; i < n; i++) {
     const b = a + paso;
     out.push(
-      `${pt(a, Math.cos(a) - t * Math.sin(a), Math.sin(a) + t * Math.cos(a))} ` +
-        `${pt(b, Math.cos(b) + t * Math.sin(b), Math.sin(b) - t * Math.cos(b))} ` +
-        `${pt(b, Math.cos(b), Math.sin(b))} c`,
+      `${pt(Math.cos(a) - t * Math.sin(a), Math.sin(a) + t * Math.cos(a))} ` +
+        `${pt(Math.cos(b) + t * Math.sin(b), Math.sin(b) - t * Math.cos(b))} ` +
+        `${pt(Math.cos(b), Math.sin(b))} c`,
     );
     a = b;
   }

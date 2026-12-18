@@ -16,8 +16,10 @@
  */
 import type { APIRoute } from 'astro';
 import { HttpError, upstreamStatus, type CreateShareInput } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 import { resolverPersona, resolverPersonas } from '../../lib/directorio';
+import { conCara, subsDePersonas } from '../../lib/caras';
 
 export const prerender = false;
 
@@ -30,7 +32,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   let body: {
     path?: unknown;
@@ -104,7 +106,7 @@ function upstreamMessage(e: unknown): string {
 
 export const GET: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const path = new URL(ctx.request.url).searchParams.get('path');
   if (!path) return json({ error: 'missing_path' }, 400);
@@ -112,24 +114,9 @@ export const GET: APIRoute = async (ctx) => {
   try {
     const shares = await client.listShares(path);
     // Las comparticiones con personas guardan un identificador; aquí se le pone
-    // cara. Sin esto la lista diría «compartido con 8f3a-…», que no le sirve a
-    // nadie para decidir si eso sigue teniendo sentido.
-    const personas = await resolverPersonas(
-      ctx,
-      shares.filter((s) => s.kind === 'user').map((s) => s.subject),
-    );
-    return json({
-      shares: shares.map((s) => {
-        // Un grupo no necesita resolverse: `subject` YA ES su nombre legible
-        // (ver pages/api/groups.ts) — a diferencia de una persona, cuyo `subject`
-        // es un `sub` opaco.
-        if (s.kind === 'group') return { ...s, name: s.subject };
-        const p = personas.get(s.subject);
-        return p
-          ? { ...s, ...(p.email ? { email: p.email } : {}), ...(p.name ? { name: p.name } : {}) }
-          : s;
-      }),
-    });
+    // cara (lib/caras.ts).
+    const personas = await resolverPersonas(ctx, subsDePersonas(shares));
+    return json({ shares: shares.map((s) => conCara(s, personas)) });
   } catch (e) {
     return json({ error: 'list_failed' }, upstreamStatus(e));
   }
@@ -137,7 +124,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const id = new URL(ctx.request.url).searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);

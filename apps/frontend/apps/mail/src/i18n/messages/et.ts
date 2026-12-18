@@ -120,6 +120,7 @@ export const et: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tagasivõtmise aeg on salvestatud',
   'settings.readingSaved': 'Lugemisseaded salvestatud',
+  'settings.onThisDevice': 'Selles seadmes',
   'settings.readingTitle': 'Lugemine',
   'settings.autoAdvanceTitle': 'Pärast arhiveerimist või kustutamist',
   'settings.autoAdvanceDescription': 'Mis avaneb, kui loetav vestlus kaustast lahkub.',
@@ -285,6 +286,12 @@ export const et: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Proovige teisi sõnu või otsige saatja või teema järgi.',
   'list.emptyTitle': '{folder}: sõnumeid pole',
   'list.emptyDescription': 'Saabuvad sõnumid kuvatakse siin. Seni võite ise esimese kirjutada.',
+  'list.inboxEmptyTitle': 'Kõik on tehtud',
+  'list.inboxEmptyDescription': 'Sisendkaustas pole midagi järel. Uued sõnumid ilmuvad siia.',
+  'list.junkEmptyTitle': 'Rämpsposti pole',
+  'list.junkEmptyDescription': 'Rämpspostina näivad sõnumid jõuavad siia, sisendkaustast eemale.',
+  'list.trashEmptyTitle': 'Prügikast on tühi',
+  'list.trashEmptyDescription': 'Kustutatud sõnumid jäävad siia, kuni prügikasti tühjendate.',
   'list.selectConversation': 'Vali vestlus: {subject}',
   'list.unreadPrefix': 'Lugemata. ',
   'list.messagesInThread': { one: 'Lõimes {count} sõnum', other: 'Lõimes {count} sõnumit' },
@@ -405,6 +412,8 @@ export const et: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} kirjutas {name}:',
   'reader.showQuoted': 'Näita tsiteeritud teksti',
   'reader.hideQuoted': 'Peida tsiteeritud tekst',
+  'reader.expandAll': 'Laienda kõik',
+  'reader.collapseAll': 'Ahenda kõik',
   'reader.unknownSender': 'Tundmatu saatja',
   'batch.toolbar': 'Hulgitoimingud',
   'batch.selected': { one: '{count} valitud', other: '{count} valitud' },
@@ -474,6 +483,9 @@ export const et: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Sõnumis mainitakse manust, kuid ühtegi pole lisatud. Kas saata ikkagi?',
   'compose.noAttachmentSend': 'Saada ikkagi',
+  'compose.noSubjectTitle': 'Saatmine ilma teemata',
+  'compose.noSubjectBody': 'Sõnumil pole teemat. Kas saata ikkagi?',
+  'compose.noSubjectSend': 'Saada ikkagi',
   'compose.sendFailed': 'Sõnumit ei õnnestunud saata',
   'compose.sendForbidden':
     'Teie postkast ei saa sellelt aadressilt saata. Kontrollige välja Saatja.',
@@ -484,7 +496,16 @@ export const et: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Kuupäev ja kellaaeg',
   'compose.scheduleFuture': 'Valige tulevane kuupäev ja kellaaeg',
   'compose.scheduled': 'Saatmine ajastatud',
+  'compose.sendAfterMerge':
+    'Organisatsiooni ühendamine on pooleli. Saatmist on palutud ja kiri läheb teele, kui ühendamine on lõppenud. See seade proovib edasi, kuni su post on avatud.',
+  'compose.scheduleAfterMerge':
+    'Organisatsiooni ühendamine on pooleli. Saatmist on palutud selleks ajaks ja see ajastatakse, kui ühendamine on lõppenud. See seade proovib edasi, kuni su post on avatud.',
   'compose.scheduleFailed': 'Saatmist ei õnnestunud ajastada',
+  'compose.sendUnconfirmed': 'Saatmist ei õnnestunud kinnitada',
+  'compose.sendUnconfirmedBody':
+    'Kiri võib olla juba teele läinud. Kui proovid uuesti, ei saadeta seda kaks korda.',
+  'compose.scheduleUnconfirmedBody':
+    'Saatmine võib olla juba ajastatud. Kui proovid uuesti, ei ajastata seda kaks korda.',
   'editor.toolbar': 'Sõnumi vormindus',
   'editor.rule': 'Horisontaaljoon',
   'editor.image': 'Lisa pilt',
@@ -583,6 +604,10 @@ export const et: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'See kaust on tühi.',
   'drive.loadMoreFailed': 'Rohkem faile ei õnnestunud laadida.',
   'drive.footer': "Valige fail, et see Sytue Drive'i lingina manustada.",
+  'drive.footerVault': 'Valige manustamiseks fail. See dekrüpteeritakse selles seadmes.',
+  'drive.vaultSignIn': 'Logige uuesti Sytue ID-sse, et oma krüpteeritud Drive avada.',
+  'drive.vaultPending':
+    "Teie Drive läheb alles üle otspunktkrüpteerimisele. Lõpetamiseks avage see Sytue Drive'is.",
   'scheduled.title': 'Ajastatud saatmised',
   'scheduled.loading': 'Ajastatud saatmiste laadimine',
   'scheduled.loadError': 'Ajastatud saatmisi ei õnnestunud laadida.',
@@ -596,6 +621,42 @@ export const et: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Tühistamiseks on liiga hilja; sõnum on juba teele läinud',
   'scheduled.timeUpdated': 'Aeg uuendatud',
   'scheduled.rescheduleGone': 'Aja muutmiseks on liiga hilja; sõnum on juba teele läinud',
+  'scheduled.skippedTitle': 'Ei saadeta',
+  'scheduled.skippedTraspaso':
+    'Saatmata: see tühistati, kui su post viidi hoidlasse või hoidla tühjendati. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.skippedDudoso':
+    'See võib olla saadetud. Kontrolli saadetud kirju, enne kui selle uuesti kirjutad.',
+  'scheduled.skippedCancelando':
+    'Tühistamisel: siit seda ei saadeta ja see tühistatakse kohe, kui saatmisserver vastab.',
+  'scheduled.skippedNoVale': 'Siit ei saa seda saata.',
+  'scheduled.skippedSalio':
+    'See saadeti enne, kui seda sai tühistada. Seda pole vaja uuesti kirjutada.',
+  'scheduled.skippedDiscard': 'Eemalda loendist',
+  'scheduled.skippedDiscardError': 'Loendist eemaldamine ei õnnestunud. Proovi hiljem uuesti.',
+  'scheduled.skippedNotice': 'Ajastatud saatmistes on midagi üle vaadata.',
+  'scheduled.skippedView': 'Vaata',
+  'scheduled.retainedTitle': 'Serverist, saatmata',
+  'scheduled.retainedBody':
+    'Need olid serveri järjekorras, kui su post viidi hoidlasse, ega lähe ise teele.',
+  'scheduled.retainedSend': 'Saada',
+  'scheduled.retainedConfirmNow': 'See läheb teele kohe.',
+  'scheduled.retainedConfirmAt': 'See läheb teele {date}.',
+  'scheduled.retainedQueued': 'Valmis: see läheb teele määratud ajal.',
+  'scheduled.retainedAlready':
+    'Saatmist on juba palutud, siit või teisest seadmest, ja seda ei saa uuesti paluda.',
+  'scheduled.retainedError': 'Saatmine ebaõnnestus. Proovi hiljem uuesti.',
+  'scheduled.retainedNoLlego':
+    'See ei jõudnud saajateni, kuigi see on saadetud kirjade all, ja seda ei proovita uuesti. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.retainedDudoso':
+    'Pole teada, kas see jõudis saajateni: see, et kiri on saadetud kirjade all, ei tähenda, et see välja läks. Vajaduse korral küsi saajatelt enne, kui selle uuesti kirjutad.',
+  'scheduled.retainedDiscardStarted':
+    'Saatmist on juba palutud, seega seda ei saa eemaldada. Kui see on veel ülal olevas loendis, tühista see seal.',
+  'scheduled.retainedPending':
+    'Saatmist on palutud, kuid seda ei õnnestunud veel kinnitada. See seade proovib edasi, kuni su post on avatud. Näed seda ülal olevas loendis, kus saad selle tühistada.',
+  'scheduled.retainedRemoved':
+    'See eemaldati või tühistati teises seadmes ja seda ei saadeta. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.retainedRemovedDraft':
+    'See eemaldati või tühistati teises seadmes ja seda ei saadeta. See on mustandites, kui seda veel vajad.',
   'labels.title': 'Sildid',
   'labels.whatTitle': 'Mis on silt',
   'labels.whatBody':

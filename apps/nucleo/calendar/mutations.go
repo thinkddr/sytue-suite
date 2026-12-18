@@ -4,6 +4,7 @@ package calendar
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/model"
@@ -49,8 +50,14 @@ func newRow(scope storage.Scope, kind, id string, fields map[string]any) (model.
 }
 
 func (r *Repository) mutate(ctx context.Context, operation string, input any, prepare func(*model.Snapshot) (model.Aggregate, error)) (model.Aggregate, error) {
+	if r.filas != nil {
+		return r.mutarFilas(ctx, prepare)
+	}
+	// hecha es lo que vio y compuso la preparación, si el motor la llamó.
+	var hecha *escritura
 	raw, err := r.core.Mutate(ctx, operation, input, func(ctx context.Context) (string, string, string, []byte, error) {
-		snapshot, err := r.Snapshot(ctx)
+		hecha = nil
+		revision, snapshot, err := r.foto(ctx)
 		if err != nil {
 			return "", "", "", nil, err
 		}
@@ -58,7 +65,8 @@ func (r *Repository) mutate(ctx context.Context, operation string, input any, pr
 		if err != nil {
 			return "", "", "", nil, err
 		}
-		if _, err := snapshot.WithAggregates([]model.Aggregate{a}); err != nil {
+		candidate, err := snapshot.WithAggregates([]model.Aggregate{a})
+		if err != nil {
 			return "", "", "", nil, err
 		}
 		state := "live"
@@ -68,6 +76,9 @@ func (r *Repository) mutate(ctx context.Context, operation string, input any, pr
 			}
 		}
 		raw, err := json.Marshal(a)
+		if err == nil {
+			hecha = &escritura{revision: revision, change: a, candidate: candidate, payload: slices.Clone(raw)}
+		}
 		return a.Kind, a.ID, state, raw, err
 	})
 	if err != nil {
@@ -78,5 +89,6 @@ func (r *Repository) mutate(ctx context.Context, operation string, input any, pr
 	if json.Unmarshal(raw, &result) != nil || result.Validate(r.scope) != nil {
 		return model.Aggregate{}, model.ErrSnapshot
 	}
+	r.anotarEscritura(hecha, raw)
 	return result, nil
 }

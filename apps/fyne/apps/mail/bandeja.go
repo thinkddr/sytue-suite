@@ -5,10 +5,12 @@ package mail
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -108,6 +110,16 @@ type Bandeja struct {
 	// y AlVaciar lo atiende.
 	ConVaciar bool
 	AlVaciar  func()
+	// ConLeerTodo pone «Marcar todo como leído» en la cabecera (una carpeta propia con
+	// no leídos según su contador, que es el de la carpeta entera y no el de la página
+	// cargada), y AlLeerTodo lo atiende. Nunca en resultados de búsqueda.
+	ConLeerTodo bool
+	AlLeerTodo  func()
+	// Rol es el de la carpeta a la vista, propia o de una cuenta externa; vacío en una
+	// búsqueda o una etiqueta. En lo que sale (Enviados, Borradores, Salida) cada fila
+	// dice a quién va (QuienDeLaFila), y Recibidos, Spam y la Papelera tienen su propio
+	// vacío (vaciosPorRol).
+	Rol string
 	// HayMas dice que quedan páginas: al acercarse al final se pide la siguiente
 	// (el centinela de la web). CargandoMas es esa página en camino.
 	HayMas, CargandoMas bool
@@ -241,6 +253,11 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 			b.AlVaciar()
 		}
 	})
+	r.leerTodo = nuevoBotonLeerTodo(b.T.T("list.markAllRead", nil), func() {
+		if b.AlLeerTodo != nil {
+			b.AlLeerTodo()
+		}
+	})
 	r.cabecera = ui.NuevaCabeceraApp(b.encabezado(), r.conteo)
 	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
 	r.busqueda.Ancho = AnchoBusqueda
@@ -265,24 +282,41 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.seleccion = nuevaBarraSeleccion(b.T, b.Lote)
 	r.filtros = b.botonesFiltro()
 
+	// Cada celda es una fila de conversación y, escondido, el pie de «Cargar más», que
+	// solo se ve en la celda de después de la última cuando quedan páginas (pielista.go).
 	var lista *widget.List
 	lista = widget.NewList(
-		func() int { return len(b.Conversaciones) },
+		b.celdas,
 		func() fyne.CanvasObject {
 			f := NuevaFilaConversacion()
 			// La rueda vertical sobre la tira de triaje sigue siendo de la lista.
 			f.AlDesplazarV = func(e *fyne.ScrollEvent) { lista.ScrollToOffset(lista.GetScrollOffset() - e.Scrolled.DY) }
-			return f
+			t := b.T
+			pie := nuevoPieLista(t.T("list.loadingMoreShort", nil), t.T("list.loadingMore", nil), t.T("common.loadMore", nil), func() {
+				if b.AlFinal != nil {
+					b.AlFinal()
+				}
+			})
+			pie.Hide()
+			return container.NewStack(f, pie)
 		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			f, ok := o.(*FilaConversacion)
-			if !ok || i < 0 || i >= len(b.Conversaciones) {
+			f, pie := celdaDe(o)
+			if f == nil || i < 0 || i >= b.celdas() {
 				return
 			}
-			b.rellenar(f, i, b.Conversaciones[i])
 			if b.HayMas && !b.CargandoMas && b.AlFinal != nil && i >= len(b.Conversaciones)-casiAlFinal {
 				fyne.Do(b.AlFinal)
 			}
+			if i == len(b.Conversaciones) {
+				f.Hide()
+				pie.Poner(b.CargandoMas)
+				pie.Show()
+				return
+			}
+			pie.Hide()
+			f.Show()
+			b.rellenar(f, i, b.Conversaciones[i])
 		},
 	)
 	r.lista = lista
@@ -304,6 +338,29 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// celdas es el largo de la lista: las conversaciones y, si quedan páginas, el pie.
+func (b *Bandeja) celdas() int {
+	n := len(b.Conversaciones)
+	if b.HayMas && n > 0 {
+		n++
+	}
+	return n
+}
+
+// celdaDe saca de una celda reciclada su fila y su pie.
+func celdaDe(o fyne.CanvasObject) (*FilaConversacion, *pieLista) {
+	c, ok := o.(*fyne.Container)
+	if !ok || len(c.Objects) != 2 {
+		return nil, nil
+	}
+	f, _ := c.Objects[0].(*FilaConversacion)
+	pie, _ := c.Objects[1].(*pieLista)
+	if f == nil || pie == nil {
+		return nil, nil
+	}
+	return f, pie
+}
+
 // rellenar es el `UpdateItem`: pone en la fila reciclada todo lo que depende del
 // idioma, que es de la app y no del widget.
 func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
@@ -323,9 +380,17 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 		f.Acciones = b.Acciones
 	}
 	f.Chips = EtiquetasDe(c, b.Etiquetas)
+	// Lo buscado se marca en los resultados; fuera de una búsqueda, lo que haya a medio
+	// teclear en la caja no marca nada (el `resalte` de MessageList.tsx).
+	f.Resalte = ""
+	if b.Buscando {
+		f.Resalte = b.Consulta
+	}
+	quien, avatar, correo := QuienDeLaFila(b.T, c.Ultimo, rolSaliente(b.Rol))
+	f.Avatar = avatar
 	f.Logo = nil
-	if b.Logo != nil && len(c.Ultimo.De) > 0 {
-		f.Logo = b.Logo(c.Ultimo.De[0].Correo)
+	if b.Logo != nil && correo != "" {
+		f.Logo = b.Logo(correo)
 	}
 	f.AlAbrir = func() {
 		if b.AlElegir != nil {
@@ -351,7 +416,7 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	if f.Vuelta {
 		f.VueltaTexto = b.T.T("snooze.returned", i18n.Vars{"date": FechaLarga(b.Locale, c.Ultimo.Vuelto.In(time.Local))})
 	}
-	f.Poner(c, NombreVisible(b.T, c.Ultimo.De), asunto, fecha)
+	f.Poner(c, quien, asunto, fecha)
 }
 
 type bandejaRenderer struct {
@@ -363,7 +428,7 @@ type bandejaRenderer struct {
 	busqueda                                   *ui.Entrada
 	opciones                                   *ui.Boton
 	limpiar                                    *ui.Boton
-	vaciar                                     *botonVaciar
+	vaciar, leerTodo                           *botonGlifo
 	seleccion                                  *BarraSeleccion
 	lista                                      *widget.List
 	reserva                                    *ui.ReservaEnLista
@@ -398,9 +463,13 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	r.filete.Resize(fyne.NewSize(tema.Borde, t.Height))
 	dentro := t.Width - tema.Borde
 
+	// Con «Marcar todo como leído» las acciones no caben junto al título y bajan a una
+	// segunda línea (el `flex-wrap` de SectionHeader): la cabecera crece con ellas.
+	r.cabecera.Ancho = dentro
+	altoCab := max(AltoCabeceraLista, r.cabecera.MinSize().Height)
 	r.cabecera.Move(fyne.NewPos(0, 0))
-	r.cabecera.Resize(fyne.NewSize(dentro, AltoCabeceraLista))
-	y := AltoCabeceraLista
+	r.cabecera.Resize(fyne.NewSize(dentro, altoCab))
+	y := altoCab
 
 	// Los botones van con `gap-2` detrás del campo, centrados en la franja
 	// (`items-center`). El campo mide sus 184 mientras quepa; si no, encoge, como el
@@ -459,11 +528,16 @@ func (r *bandejaRenderer) Refresh() {
 		r.conteo.Texto = b.conteo()
 	}
 	verlo(r.conteo, hayConteo)
-	// «Vaciar carpeta» va junto al conteo, y solo donde borrar es definitivo.
-	r.cabecera.Acciones = []fyne.CanvasObject{r.conteo}
-	if hayConteo && b.ConVaciar && !b.Buscando {
-		r.cabecera.Acciones = append(r.cabecera.Acciones, r.vaciar)
+	// «Marcar todo como leído» y «Vaciar carpeta» van junto al conteo, en ese orden;
+	// el segundo, solo donde borrar es definitivo.
+	acciones := []fyne.CanvasObject{r.conteo}
+	if hayConteo && b.ConLeerTodo && !b.Buscando {
+		acciones = append(acciones, r.leerTodo)
 	}
+	if hayConteo && b.ConVaciar && !b.Buscando {
+		acciones = append(acciones, r.vaciar)
+	}
+	r.ponerAccionesCabecera(acciones)
 	verlo(r.limpiar, b.Consulta != "")
 	marcadas := b.CuantasMarcadas()
 	r.marcadas, r.altosAlDia = marcadas, false
@@ -483,6 +557,20 @@ func (r *bandejaRenderer) Refresh() {
 		o.Refresh()
 	}
 	r.Layout(b.Size())
+}
+
+// ponerAccionesCabecera cambia los botones de la cabecera. Cambiar `Acciones` a secas no
+// basta: CabeceraApp arma la lista de lo que pinta al crear su renderer, así que un botón
+// que llegaba después se colocaba (el conteo le hacía sitio) pero no se pintaba ni
+// recibía el clic. Le pasaba a «Vaciar carpeta» al entrar en la Papelera: el hueco
+// estaba y el botón no. Con otras acciones, la cabecera se rehace.
+func (r *bandejaRenderer) ponerAccionesCabecera(acciones []fyne.CanvasObject) {
+	if slices.Equal(acciones, r.cabecera.Acciones) {
+		return
+	}
+	nueva := ui.NuevaCabeceraApp(r.cabecera.Titulo, acciones...)
+	cambiar(r.objetos, r.cabecera, nueva)
+	r.cabecera = nueva
 }
 
 // ajustarAltos le da a cada fila con etiquetas el alto que le piden sus chips, que es
@@ -526,6 +614,7 @@ func (r *bandejaRenderer) ponerVacio() {
 	b, t := r.b, r.b.T
 	var titulo, desc string
 	var accion fyne.CanvasObject
+	marca := ilustracionDeEstado(b.Estado)
 	switch b.Estado {
 	case Error:
 		titulo = t.T("list.errorTitle", nil)
@@ -546,8 +635,10 @@ func (r *bandejaRenderer) ponerVacio() {
 		desc = t.T("forbidden.description", nil)
 	case Vacio:
 		if b.Filtro != FiltroTodas && b.AlFiltrar != nil {
+			// La lupa y no el sobre: no es que no haya correo, es que no se ha encontrado.
 			titulo = t.T("filter.emptyTitle", nil)
 			desc = t.T("filter.emptyDescription", nil)
+			marca = conIlustracion(iconos.VacioBusqueda)
 			accion = ui.NuevoBoton(t.T("filter.showAll", nil), func() { b.AlFiltrar(FiltroTodas) }).
 				Con(ui.Secundario, ui.TallaSM)
 			// Tras el tope de páginas automáticas, seguir buscando lo decide quien mira:
@@ -561,21 +652,41 @@ func (r *bandejaRenderer) ponerVacio() {
 		if b.Buscando {
 			titulo = t.T("list.emptySearchTitle", i18n.Vars{"query": b.Consulta})
 			desc = t.T("list.emptySearchDescription", nil)
+			marca = conIlustracion(iconos.VacioBusqueda)
 			break
 		}
 		titulo = t.T("list.emptyTitle", i18n.Vars{"folder": b.nombre()})
 		desc = t.T("list.emptyDescription", nil)
-		if !b.SoloLectura {
+		redactar := true
+		if propio, hay := vaciosPorRol[b.Rol]; hay {
+			titulo, desc, redactar = t.T(propio.titulo, nil), t.T(propio.desc, nil), propio.redactar
+			marca = conIlustracion(propio.ilus)
+		}
+		if redactar && !b.SoloLectura {
 			boton := ui.NuevoBoton(t.T("nav.compose", nil), b.AlRedactar).Con(ui.Primario, ui.TallaSM)
 			boton.Icono = iconos.Mas // `leadingIcon={<Icon name="plus" />}`
 			accion = boton
 		}
 	case Cargando, Listo:
 	}
-	if nuevo := ponerEstado(r.vacio, &r.marcaVacio, titulo, desc, accion, ilustracionDeEstado(b.Estado)); nuevo != r.vacio {
+	if nuevo := ponerEstado(r.vacio, &r.marcaVacio, titulo, desc, accion, marca); nuevo != r.vacio {
 		cambiar(r.objetos, r.vacio, nuevo)
 		r.vacio = nuevo
 	}
+}
+
+// vaciosPorRol es el vacío de las carpetas que dicen algo propio al quedarse sin nada
+// (`VACIO_POR_ROL` de MessageList.tsx): Recibidos vacío es estar al día, con el dibujo
+// de «hecho»; en Spam y la Papelera «Redactar» no pinta nada —nadie escribe un correo
+// para que acabe ahí—. Las demás llevan el de siempre.
+var vaciosPorRol = map[string]struct {
+	titulo, desc string
+	ilus         iconos.Ilustracion
+	redactar     bool
+}{
+	"inbox": {"list.inboxEmptyTitle", "list.inboxEmptyDescription", iconos.TodoHecho, true},
+	"junk":  {"list.junkEmptyTitle", "list.junkEmptyDescription", iconos.VacioMail, false},
+	"trash": {"list.trashEmptyTitle", "list.trashEmptyDescription", iconos.VacioMail, false},
 }
 
 // Proporciones de las barras del esqueleto, las mismas `width` que escribe la web.

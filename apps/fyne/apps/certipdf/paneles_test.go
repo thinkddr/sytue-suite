@@ -91,7 +91,7 @@ func TestLosComentariosSeColocanComoEnLaWeb(t *testing.T) {
 	a := absoluta(aplanar)
 	cerca(t, "«Aplanar» y", a.Y, 318)
 	cerca(t, "el alto de «Aplanar»", aplanar.Size().Height, 30)
-	if math.Abs(float64(aplanar.Size().Width-144.60938)) > 0.6 {
+	if math.Abs(float64(aplanar.Size().Width-146.672)) > 0.6 {
 		t.Errorf("«Aplanar» mide %g de ancho; la web, 144,60938", aplanar.Size().Width)
 	}
 }

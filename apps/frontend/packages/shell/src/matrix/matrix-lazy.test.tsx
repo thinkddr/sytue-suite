@@ -17,7 +17,7 @@ if (typeof document === 'undefined') GlobalRegistrator.register();
  * ficheros del monorepo. Si matrix-js-sdk o la puerta de dispositivos vuelven a estar
  * aquí, vuelven al JS inicial de cada app.
  */
-function staticGraph(entry: string): Set<string> {
+function staticGraph(entry: string, kinds: readonly string[] = ['import-statement']): Set<string> {
   const transpilers = {
     tsx: new Bun.Transpiler({ loader: 'tsx', trimUnusedImports: true }),
     ts: new Bun.Transpiler({ loader: 'ts', trimUnusedImports: true }),
@@ -31,7 +31,7 @@ function staticGraph(entry: string): Set<string> {
     if (file.includes('/node_modules/') || !/\.(ts|tsx|js|mjs)$/.test(file)) continue;
     const transpiler = file.endsWith('.tsx') ? transpilers.tsx : transpilers.ts;
     for (const item of transpiler.scanImports(readFileSync(file, 'utf8'))) {
-      if (item.kind !== 'import-statement') continue;
+      if (!kinds.includes(item.kind)) continue;
       let resolved: string;
       try {
         resolved = Bun.resolveSync(item.path, dirname(file));
@@ -52,6 +52,31 @@ test('@sytue/shell/vault does not reach matrix-js-sdk or the device gate statica
     [],
   );
   expect(graph.filter((file) => file.endsWith('/offline/src/matrix/client.ts'))).toEqual([]);
+});
+
+test('MatrixStorageGate (the vault apps) does not reach Matrix even through import()', () => {
+  // Desde el 2026-12-06 ninguna app de la bóveda abre Matrix (ADR 0091): su puerta no
+  // tiene rama de Matrix, ni siquiera diferida. Con ella, cada app llevaba en su dist el
+  // trozo de matrix-js-sdk (~1 MB) que solo Mail y Rooms piden.
+  // VISTO EN ROJO (2026-12-13): con la rama de Matrix todavía en la puerta, el recorrido
+  // llegaba a matrix-lazy.tsx, matrix-branch.ts, MatrixDeviceGate.tsx,
+  // offline/src/matrix/client.ts y auth.ts, y a ocho módulos de matrix-js-sdk.
+  const graph = [
+    ...staticGraph(Bun.resolveSync('./MatrixStorageGate.js', import.meta.dir), [
+      'import-statement',
+      'dynamic-import',
+    ]),
+  ];
+  // Que el recorrido leyó de verdad la puerta de la bóveda, y no salió vacío.
+  expect(graph.some((file) => file.endsWith('/matrix/PqVaultGate.tsx'))).toBe(true);
+  expect(
+    graph.filter(
+      (file) =>
+        file.includes('/matrix-js-sdk/') ||
+        /\/(matrix-lazy\.tsx|matrix-branch\.ts|MatrixDeviceGate\.tsx)$/.test(file) ||
+        /\/offline\/src\/matrix\/(client|auth)\.ts$/.test(file),
+    ),
+  ).toEqual([]);
 });
 
 test('the vault entries do not reach the Matrix attachment crypto statically', () => {

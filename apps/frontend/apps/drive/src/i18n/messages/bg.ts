@@ -205,6 +205,9 @@ export const bg: AppCatalog<typeof en> = {
   'files.selection.count': { one: 'Избран: 1', other: 'Избрани: {count}' },
   'files.selection.move': 'Преместване',
   'files.selection.download': 'Изтегляне',
+  'files.zip.tooLarge':
+    'Избраното надхвърля 512 MB и не се побира в ZIP, подготвен в браузъра. Може да се изтегли на части.',
+  'files.zip.failed': 'ZIP файлът не можа да бъде подготвен.',
   'files.selection.trash': 'Кошче',
   'files.selection.clear': 'Изчистване на избора',
   'shortcuts.title': 'Клавишни комбинации',
@@ -243,6 +246,8 @@ export const bg: AppCatalog<typeof en> = {
   'files.loadMore': 'Зареждане на още',
   'files.loadMoreFailed': 'Не можаха да бъдат заредени още файлове.',
   'files.retry': 'Опитайте отново',
+  'files.waiting.hide': 'Скриване',
+  'files.refresh': 'Опресняване',
   'files.cancel': 'Отказ',
   'files.create': 'Създаване',
   'files.error.sessionTitle': 'Сесията изтече',
@@ -721,4 +726,21 @@ export const bg: AppCatalog<typeof en> = {
   'files.type.empty': 'Няма нищо от този тип в тази папка',
   'preview.prev': 'Предишен',
   'preview.next': 'Следващ',
+  'preview.position': '{current} от {total}',
+  'preview.unsupported': 'Няма преглед за този тип файл.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Все още на сървъра',
+  'servidor.subtitle':
+    'Сървърът все още пази и предоставя това: каквото споделяте, каквото е добавено, след като данните ви са шифровани, и каквото се е променило оттогава.',
+  'servidor.shared': 'Споделено',
+  'servidor.changed': 'Променено след шифроването',
+  'servidor.inVault':
+    'Шифрованите ви данни съдържат копие от момента на шифроването; това тук виждат хората, с които го споделяте.',
+  'servidor.link': 'Публична връзка',
+  'servidor.stopSharing': 'Спиране на споделянето',
+  'servidor.stopped': 'Вече не се споделя.',
+  'servidor.stopFailed': 'Споделянето не можа да бъде спряно. Опитайте отново.',
+  'servidor.loadFailed': 'Не можа да се зареди това, което е още на сървъра.',
+  'servidor.back': 'Назад',
 };

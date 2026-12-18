@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
@@ -64,18 +66,41 @@ func (s *Server) BarrerPurgasDeTenant(ctx context.Context) error {
 	if err != nil || len(pend) == 0 {
 		return err
 	}
-	abrir := s.abrirBaseDeServicio
-	if s.basesDeServicio != nil {
-		abrir = s.basesDeServicio
-	}
+	abrir := s.abridor()
 	for _, p := range pend {
-		prog, completa, resumen := purgarTenant(ctx, p, abrir, merge.Services, s.log)
+		// Los nombres que absorbió, para las bases sin admisión de ámbito (Cloud,
+		// Pages): sus objetos siguen bajo esos nombres. Sin ellos este intento no
+		// purga nada y se reintenta con su espera: una base que se vacía deja su
+		// orden de objetos UNA vez, y si saliera sin esos nombres, lo suyo se
+		// quedaría en el almacén para siempre sin que nadie lo viera. Retrasar se ve
+		// (la cola guarda el error y el log lo alerta); olvidarlo, no.
+		absorbidos, err := s.store.NombresAbsorbidos(ctx, p.OrgID)
+		if err != nil {
+			s.log.ErrorContext(ctx, "purga de organización: no se pudieron leer los nombres que absorbió",
+				"org_id", p.OrgID, "tenant", p.Slug, "intentos", p.Intentos, "error", err)
+			// El progreso, tal cual: un mapa vacío y no `null`, que es lo que guarda
+			// la columna de una purga sin empezar.
+			prog := p.Progreso
+			if prog == nil {
+				prog = map[string]store.ProgresoServicio{}
+			}
+			if err := s.store.GuardarPurgaDeTenant(ctx, p.OrgID, prog, false, esperaPurga(p.Intentos),
+				"nombres absorbidos: "+err.Error()); err != nil {
+				return err
+			}
+			continue
+		}
+		p.Absorbidos = absorbidos
+		prog, completa, resumen := purgarTenant(ctx, p, abrir, merge.Services, s.cfg.ReleaseDepartedSources, s.log)
 		espera := esperaObjetos
 		if resumen.fallos > 0 {
 			espera = esperaPurga(p.Intentos)
 		}
 		if err := s.store.GuardarPurgaDeTenant(ctx, p.OrgID, prog, completa, espera, resumen.error()); err != nil {
 			return err
+		}
+		if resumen.correo.Algo() {
+			registrarCorreoPrivado(ctx, s.log, s.auditarConElStore(ctx), p.OrgID, "", p.Slug, pg.DepartedTenantPurge, resumen.correo)
 		}
 		switch {
 		case completa:
@@ -103,13 +128,16 @@ type resumenPurga struct {
 	fallos    int
 	detalles  []string
 	esperando []string
+	// correo es lo que la purga del correo privado de Mail hizo en ESTE intento,
+	// para su auditoría (solo números).
+	correo merge.CorreoPrivadoPurgado
 }
 
 func (r resumenPurga) error() string { return strings.Join(r.detalles, "; ") }
 
 // purgarTenant hace UN intento sobre todas las bases. Devuelve el progreso
 // nuevo y si ya no queda nada en ninguna.
-func purgarTenant(ctx context.Context, p store.PurgaDeTenant, abrir abridorDeBases, servicios []string, log *slog.Logger) (map[string]store.ProgresoServicio, bool, resumenPurga) {
+func purgarTenant(ctx context.Context, p store.PurgaDeTenant, abrir abridorDeBases, servicios []string, soltar bool, log *slog.Logger) (map[string]store.ProgresoServicio, bool, resumenPurga) {
 	prog := make(map[string]store.ProgresoServicio, len(servicios))
 	for k, v := range p.Progreso {
 		prog[k] = v
@@ -121,7 +149,9 @@ func purgarTenant(ctx context.Context, p store.PurgaDeTenant, abrir abridorDeBas
 		if e.Hecho {
 			continue
 		}
-		e = purgarEnServicio(ctx, p.Slug, svc, e, abrir)
+		antes := e
+		e = purgarEnServicioConAbsorbidos(ctx, p.Slug, p.Absorbidos, svc, e, abrir, soltar)
+		r.correo.Sumar(correoDelIntento(antes, e))
 		ahora := time.Now().UTC()
 		e.Actualizado = &ahora
 		prog[svc] = e
@@ -149,8 +179,36 @@ func purgarTenant(ctx context.Context, p store.PurgaDeTenant, abrir abridorDeBas
 	return prog, completa, r
 }
 
+// contratosDePurga son los contratos que la purga corre al empezar en la base
+// `svc`: el de escritura de Notepads, como en la fusión (inocuo en las demás
+// bases y obligatorio para borrar en la suya); con `soltar`, el que suelta las
+// fuentes retenidas del tenant (D6): nadie va a volver a él; y, el último, el que
+// borra lo muerto de esas fuentes (D2, tanda 2), sin lo que la fila de estado ya
+// soltada no se puede borrar (23503). Ninguno de los dos aborta nunca la purga; lo
+// que no pudieron hacer se anota. Sin `soltar` (SYTUE_ID_RELEASE_DEPARTED_SOURCES
+// apagado) no se suelta nada de nadie, como antes de D6; lo muerto se borra igual,
+// porque no suelta nada y nadie lo puede leer en una organización que desaparece.
+//
+// En la base de Mail, purgarEnServicio añade después el que borra lo privado del
+// tenant (contratosDeLaBase, H1): Mail no tiene fuentes que soltar ni reglas de lo
+// muerto, y sin él su fila de estado congelada retenía la purga con PTP01.
+func contratosDePurga(svc, slug string, soltar bool, anotar func(merge.SueltaEnPurga), anotarMuerto func(merge.LoMuertoEnPurga)) []func(context.Context, pgx.Tx) error {
+	contratos := []func(context.Context, pgx.Tx) error{notesdb.MarkWriteTransaction}
+	if soltar {
+		contratos = append(contratos, merge.ContratoSoltarDelTenant(svc, slug, anotar))
+	}
+	return append(contratos, merge.ContratoPurgarLoMuertoDelTenant(svc, slug, anotarMuerto))
+}
+
 // purgarEnServicio avanza la purga en UNA base todo lo que se pueda ahora.
-func purgarEnServicio(ctx context.Context, slug, svc string, e store.ProgresoServicio, abrir abridorDeBases) store.ProgresoServicio {
+func purgarEnServicio(ctx context.Context, slug, svc string, e store.ProgresoServicio, abrir abridorDeBases, soltar bool) store.ProgresoServicio {
+	return purgarEnServicioConAbsorbidos(ctx, slug, nil, svc, e, abrir, soltar)
+}
+
+// purgarEnServicioConAbsorbidos es purgarEnServicio con los nombres que la
+// organización absorbió según Sytue ID (store.NombresAbsorbidos). Solo los usa una
+// base sin admisión de ámbito (pg.PurgarTenantConAbsorbidos).
+func purgarEnServicioConAbsorbidos(ctx context.Context, slug string, absorbidos []string, svc string, e store.ProgresoServicio, abrir abridorDeBases, soltar bool) store.ProgresoServicio {
 	e.Error, e.Retenido, e.EsperaObjetos = "", "", false
 	db, cerrar, err := abrir(ctx, svc)
 	if err != nil {
@@ -165,9 +223,23 @@ func purgarEnServicio(ctx context.Context, slug, svc string, e store.ProgresoSer
 	}
 	defer cerrar()
 	if !e.BaseVacia {
-		// El contrato de escritura de Notepads, como en la fusión: inocuo en las
-		// demás bases y obligatorio para borrar en la suya.
-		res, err := pg.PurgarTenant(ctx, db, slug, notesdb.MarkWriteTransaction)
+		var sueltas []merge.SueltaEnPurga
+		var muertos []merge.LoMuertoEnPurga
+		var correo []merge.CorreoPrivadoEnPurga
+		res, err := pg.PurgarTenantConAbsorbidos(ctx, db, slug, absorbidos, contratosDeLaBase(svc, slug, soltar,
+			func(s merge.SueltaEnPurga) { sueltas = append(sueltas, s) },
+			func(m merge.LoMuertoEnPurga) { muertos = append(muertos, m) },
+			func(c merge.CorreoPrivadoEnPurga) { correo = append(correo, c) })...)
+		if err == nil {
+			// Solo cuenta lo confirmado: si la purga falla, su ROLLBACK deshace
+			// también las sueltas y lo muerto borrado.
+			anotarSueltasEnPurga(&e, sueltas)
+			anotarLoMuertoEnPurga(&e, muertos)
+			if len(res.Absorbidos) > 0 {
+				e.Absorbidos = res.Absorbidos
+			}
+		}
+		anotarCorreoPrivadoEnPurga(&e, correo, err == nil)
 		e.Filas += res.Total
 		var ret *pg.PurgaRetenidaError
 		switch {
@@ -183,6 +255,11 @@ func purgarEnServicio(ctx context.Context, slug, svc string, e store.ProgresoSer
 				partes = append(partes, fmt.Sprintf("%s (%d filas: %s)", t.Tabla, t.Filas, t.Motivo))
 			}
 			e.Retenido = strings.Join(partes, ", ")
+			return e
+		case e.CorreoPrivadoSinBorrar != "":
+			// La entrada privada de Mail solo la ve su dueña: sin su purga, la del
+			// tenant «terminaría» dejándola atrás. Se reintenta con su espera.
+			e.Error = "correo privado sin borrar: " + e.CorreoPrivadoSinBorrar
 			return e
 		}
 		e.BaseVacia = true
@@ -203,6 +280,21 @@ func purgarEnServicio(ctx context.Context, slug, svc string, e store.ProgresoSer
 	return e
 }
 
+// anotarSueltasEnPurga deja en el progreso cuántas fuentes de quien se va se
+// soltaron y qué no se pudo soltar, para que la cola lo enseñe.
+func anotarSueltasEnPurga(e *store.ProgresoServicio, sueltas []merge.SueltaEnPurga) {
+	var fallos []string
+	for _, s := range sueltas {
+		switch {
+		case s.Err != nil:
+			fallos = append(fallos, s.Producto+": "+s.Err.Error())
+		case s.Epoca != uuid.Nil:
+			e.FuentesSoltadas++
+		}
+	}
+	e.FuentesSinSoltar = strings.Join(fallos, "; ")
+}
+
 // esperaPurga es la espera creciente tras un intento fallido: diez minutos,
 // veinte, cuarenta... hasta un día.
 func esperaPurga(intentos int) time.Duration {
@@ -211,6 +303,15 @@ func esperaPurga(intentos int) time.Duration {
 		espera *= 2
 	}
 	return min(espera, esperaMaxPurga)
+}
+
+// abridor es con qué se abren las bases de los servicios: las de producción
+// (abrirBaseDeServicio) o las efímeras de las pruebas (basesDeServicio).
+func (s *Server) abridor() abridorDeBases {
+	if s.basesDeServicio != nil {
+		return s.basesDeServicio
+	}
+	return s.abrirBaseDeServicio
 }
 
 // abrirBaseDeServicio deriva el DSN de la base del servicio del de Sytue ID, como

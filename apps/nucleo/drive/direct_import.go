@@ -61,15 +61,9 @@ func (r *Repository) initializeDirect(ctx context.Context, binding storage.Bindi
 	if found {
 		return r.finishInitialization(ctx, state)
 	}
-	owned, err := r.ownsRetainedSource(binding, state.Epoch)
+	owned, err := r.holdsEpoch(ctx, binding, state, true)
 	if err != nil {
 		return err
-	}
-	if !owned && state.Mode == "frozen" {
-		owned, err = r.adoptPartialImport(ctx, state.Epoch)
-		if err != nil {
-			return err
-		}
 	}
 	if !owned {
 		return refuse("foreign_epoch", ErrNotReady)
@@ -90,10 +84,54 @@ func (r *Repository) initializeDirect(ctx context.Context, binding storage.Bindi
 	return r.finishInitialization(ctx, state)
 }
 
+// RetainedElsewhere dice, sin escribir nada, si Initialize con DirectImport se
+// pararía en «foreign_epoch» (ErrNotReady): la fuente del servidor ya no está en
+// `legacy`, la bóveda no guarda el recibo de su época y esa época no es de este
+// dispositivo (no la empezó él ni la adoptó la persona, ni la bóveda guarda, sin
+// marca de copia, una importación a medias de ella). Es la fuente retenida: la
+// congeló otro —la copia a Matrix de un dispositivo nativo— y la bóveda no tiene de
+// dónde importarla. La decisión es la de Initialize (holdsEpoch), no una copia.
+//
+// Un recibo que no valga (o dos que no cuadren) no es «retenida»: lo dice
+// Initialize, que antes junta las copias repetidas.
+func (r *Repository) RetainedElsewhere(parent context.Context) (bool, error) {
+	if !r.cfg.DirectImport {
+		return false, ErrSource
+	}
+	ctx, done, err := r.start(parent)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	binding, state, ctx, err := r.prepareMigrationState(ctx)
+	if err != nil {
+		return false, err
+	}
+	if state.Mode == "legacy" || len(r.versions(receiptObject(state.Epoch))) > 0 {
+		return false, nil
+	}
+	owned, err := r.holdsEpoch(ctx, binding, state, false)
+	return !owned, err
+}
+
+// holdsEpoch dice si esta bóveda puede seguir con la época de `state`, que no tiene
+// recibo: la empezó este dispositivo, la persona eligió volver a ella, o —con la
+// fuente congelada— la bóveda guarda una importación a medias suya
+// (adoptPartialImport). Con `adopt`, esa última queda adoptada en el diario; sin él,
+// solo se mira.
+func (r *Repository) holdsEpoch(ctx context.Context, binding storage.Binding, state storage.LegacyMigrationState, adopt bool) (bool, error) {
+	owned, err := r.ownsRetainedSource(binding, state.Epoch)
+	if err != nil || owned || state.Mode != "frozen" {
+		return owned, err
+	}
+	return r.adoptPartialImport(ctx, state.Epoch, adopt)
+}
+
 // adoptPartialImport adopta `epoch` cuando la bóveda ya tiene una importación a
 // medias de exactamente esa época (lo que deja la web, otro dispositivo, o este
 // sin su diario, cuando se cortan) y no lleva marca de copia. Es lo que la web
-// hace siempre: terminar la importación de la fuente congelada que encuentra.
+// hace siempre: terminar la importación de la fuente congelada que encuentra. Sin
+// `adopt` no escribe la adopción: solo dice si la haría.
 //
 // Por qué no abre la puerta a nada que antes estuviera cerrado: cada fila que ya
 // está en la bóveda se sigue confirmando contra la fila congelada (y su fichero
@@ -103,7 +141,7 @@ func (r *Repository) initializeDirect(ctx context.Context, binding storage.Bindi
 // lo único que podría dejar filas de esa época con datos más nuevos, lleva su
 // marca en el servidor mientras copia (con ella, se sigue esperando). Una bóveda
 // vacía con una época ajena tampoco se adopta: puede ser la época de Matrix.
-func (r *Repository) adoptPartialImport(ctx context.Context, epoch string) (bool, error) {
+func (r *Repository) adoptPartialImport(ctx context.Context, epoch string, adopt bool) (bool, error) {
 	if !r.partialImportOf(epoch) {
 		return false, nil
 	}
@@ -113,6 +151,9 @@ func (r *Repository) adoptPartialImport(ctx context.Context, epoch string) (bool
 	}
 	if state.Copy != nil {
 		return false, nil
+	}
+	if !adopt {
+		return true, nil
 	}
 	if err := AdoptRetainedSource(r.cfg.Journal, r.cfg.Scope, epoch); err != nil {
 		return false, err

@@ -20,6 +20,7 @@
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { Skeleton, cx } from '@sytue/ui';
+import { REJILLA_ALBUMES, REJILLA_COMPARTIDOS } from '../lib/rejilla.js';
 import { useT } from '@sytue/i18n/preact';
 
 /**
@@ -113,13 +114,7 @@ export function EsqueletoAlbumes({
 }): JSX.Element {
   return (
     <Ocupado>
-      <ul
-        aria-hidden="true"
-        class={cx(
-          'grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]',
-          cuadradas ? 'gap-3' : 'gap-6',
-        )}
-      >
+      <ul aria-hidden="true" class={cuadradas ? REJILLA_COMPARTIDOS : REJILLA_ALBUMES}>
         {Array.from({ length: cuantas }, (_, i) => (
           <li key={i}>
             <div class={cx('rounded-sm', cuadradas ? 'aspect-square' : 'aspect-[4/3]')}>

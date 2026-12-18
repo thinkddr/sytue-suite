@@ -7,6 +7,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
@@ -42,7 +43,7 @@ func TestEditorEsDeSuOrganizacion(t *testing.T) {
 	if len(got.Extensions) != 2 {
 		t.Fatalf("las extensiones no sobrevivieron: %v", got.Extensions)
 	}
-	if _, err := st.GetWopiEditor(otra); err != domain.ErrNotFound {
+	if _, err := st.GetWopiEditor(otra); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal("otra organización vio el editor de Acme")
 	}
 }
@@ -89,7 +90,7 @@ func TestEditorSeResuelveSinSesion(t *testing.T) {
 		t.Fatalf("editor = %+v", e)
 	}
 	// Una organización sin editor no hereda el de otra.
-	if _, err := st.WopiEditorFor(context.Background(), "otra"); err != domain.ErrNotFound {
+	if _, err := st.WopiEditorFor(context.Background(), "otra"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("otra organización = %v, quiero ErrNotFound", err)
 	}
 }
@@ -110,7 +111,7 @@ func TestEditorEnPausaNoSeSirve(t *testing.T) {
 		t.Fatalf("la consola debe seguir viéndolo: %v", err)
 	}
 	// …pero el host WOPI no lo usa.
-	if _, err := st.WopiEditorFor(context.Background(), "acme"); err != domain.ErrNotFound {
+	if _, err := st.WopiEditorFor(context.Background(), "acme"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("un editor en pausa se sirvió igual; err=%v", err)
 	}
 }

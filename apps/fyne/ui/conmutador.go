@@ -224,7 +224,24 @@ func (r *conmutadorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *conmutadorRenderer) Destroy()                     {}
 
 func (r *conmutadorRenderer) Layout(t fyne.Size) {
-	y := (t.Height - AltoCarril) / 2 // `items-center`
+	// El carril va con la PRIMERA línea de la etiqueta (filaDeControl, en eleccion.go);
+	// sin etiqueta o con una sola línea, centrado como siempre.
+	e := r.c.escalon()
+	envuelve := r.c.envuelveEn(t.Width)
+	w, altoTexto := float32(0), e.Linea
+	if r.parrafo != nil && envuelve {
+		disp := t.Width - AnchoCarril - HuecoConmutador
+		if r.c.AnchoEtiqueta > 0 {
+			disp = min(disp, r.c.AnchoEtiqueta)
+		}
+		w = max(disp, 1)
+		r.parrafo.Ancho = w
+		altoTexto = AltoParrafo(r.parrafo, w)
+	}
+	y, yTexto := filaDeControl(t.Height, AltoCarril, e.Linea, altoTexto)
+	if r.texto == nil {
+		y = (t.Height - AltoCarril) / 2
+	}
 	// `ring-1` es una sombra de un píxel POR FUERA del carril, no un borde por dentro:
 	// el carril sigue midiendo 31,5 × 17,5 y el contorno se pinta alrededor.
 	r.contorno.Move(fyne.NewPos(-tema.Borde, y-tema.Borde))
@@ -241,26 +258,17 @@ func (r *conmutadorRenderer) Layout(t fyne.Size) {
 	r.pomo.Resize(fyne.NewSize(LadoPomo, LadoPomo))
 	r.sombra.Ajustar(fyne.NewPos(x, y+MargenPomo), fyne.NewSize(LadoPomo, LadoPomo), tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 
-	envuelve := r.c.envuelveEn(t.Width)
 	if r.parrafo != nil {
 		ver(r.parrafo, envuelve)
 		if envuelve {
-			disp := t.Width - AnchoCarril - HuecoConmutador
-			if r.c.AnchoEtiqueta > 0 {
-				disp = min(disp, r.c.AnchoEtiqueta)
-			}
-			w := max(disp, 1)
-			r.parrafo.Ancho = w
-			h := AltoParrafo(r.parrafo, w)
-			r.parrafo.Move(fyne.NewPos(AnchoCarril+HuecoConmutador, (t.Height-h)/2))
-			r.parrafo.Resize(fyne.NewSize(w, h))
+			r.parrafo.Move(fyne.NewPos(AnchoCarril+HuecoConmutador, yTexto))
+			r.parrafo.Resize(fyne.NewSize(w, altoTexto))
 		}
 	}
 	if r.texto != nil {
 		ver(r.texto, !envuelve)
 		if !envuelve {
-			e := r.c.escalon()
-			ColocarTexto(r.texto, e, AnchoCarril+HuecoConmutador, (t.Height-e.Linea)/2)
+			ColocarTexto(r.texto, e, AnchoCarril+HuecoConmutador, yTexto)
 		}
 	}
 }

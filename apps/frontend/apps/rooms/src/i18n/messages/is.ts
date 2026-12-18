@@ -167,6 +167,13 @@ export const is: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Eyða „{name}“ fyrir alla? Skilaboð hennar verða ekki lengur aðgengileg. Ekki er hægt að afturkalla þetta.',
   'channel.deleteFailed': 'Ekki tókst að eyða rásinni.',
+  'channel.makePrivate': 'Gera rás lokaða',
+  'channel.confirmMakePrivate':
+    'Gera „{name}“ að lokaðri rás? Héðan í frá geta aðeins þau sem eru í henni séð hana og fundið hana í leit; aðrir í teyminu sjá hana ekki lengur og geta ekki gengið í hana. Skilaboðin haldast. Ekki er hægt að gera lokaða rás opna aftur.',
+  'channel.makePrivateFailed': 'Ekki tókst að gera rásina lokaða.',
+  'channel.makePrivateDefault':
+    'Sjálfgefnar rásir teymisins eru áfram opnar: allir sem ganga í teymið bætast í þær.',
+  'channel.nowPrivate': '„{name}“ er nú lokuð: aðeins þau sem eru í henni sjá hana.',
   'dm.delete': 'Eyða spjalli',
   'dm.confirmDelete':
     'Eyða spjallinu við {name}? Því er aðeins eytt hjá þér: hinir halda því. Ef einhver skrifar aftur birtist það á ný, aðeins með nýju skilaboðunum.',

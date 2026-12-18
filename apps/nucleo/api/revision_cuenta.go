@@ -22,6 +22,11 @@ import (
 // La regla de la web se conserva tal cual: un dato que no ha llegado no es un aviso. En
 // Go «no ha llegado» es el puntero o la lista a nil; una lista vacía SÍ ha llegado y dice
 // que no hay ninguna.
+//
+// «Recuperable» es poder volver a ENTRAR tras olvidar la contraseña (ADR 0041): que
+// Sytue ID diga que «olvidé mi contraseña» devuelve el acceso sin entrar
+// (`recoverable_without_signin`), o una passkey. El móvil no cuenta: identifica, pero no
+// recupera. Y el punto habla del acceso, no de los datos cifrados (ADR 0084).
 
 // DiasSinUso es `DIAS_SIN_USO`: pasado este tiempo sin uso, una credencial se da por
 // olvidada.
@@ -59,20 +64,24 @@ type PuntoRevision struct {
 	Cuantos int `json:"cuantos"`
 }
 
-// PerfilRevision es lo que importa de `/me`. HasAvatar es un puntero porque la web
-// distingue «sin foto» de «no se sabe»: un `/me` sin el campo no pide la foto.
+// PerfilRevision es lo que importa de `/me`. HasAvatar y RecoverableWithoutSignin son
+// punteros porque la web distingue «no» de «no se sabe»: un `/me` sin el campo no pide la
+// foto, y uno de un Sytue ID de antes cae al correo de recuperación.
 type PerfilRevision struct {
-	MFAEnabled    bool   `json:"mfa_enabled"`
-	RecoveryEmail string `json:"recovery_email"`
-	Phone         string `json:"phone"`
-	HasAvatar     *bool  `json:"has_avatar"`
+	MFAEnabled               bool   `json:"mfa_enabled"`
+	RecoveryEmail            string `json:"recovery_email"`
+	RecoverableWithoutSignin *bool  `json:"recoverable_without_signin"`
+	HasAvatar                *bool  `json:"has_avatar"`
 }
 
 // PerfilDe saca de la ficha lo que mira la revisión. `has_avatar` lo pone siempre el
 // servicio (`setAvatarFields`), así que aquí sí se sabe.
 func PerfilDe(p Profile) *PerfilRevision {
 	foto := p.HasAvatar
-	return &PerfilRevision{MFAEnabled: p.MFAEnabled, RecoveryEmail: p.RecoveryEmail, Phone: p.Phone, HasAvatar: &foto}
+	return &PerfilRevision{
+		MFAEnabled: p.MFAEnabled, RecoveryEmail: p.RecoveryEmail,
+		RecoverableWithoutSignin: p.RecoverableWithoutSignin, HasAvatar: &foto,
+	}
 }
 
 // DatosRevision es `DatosRevision`: lo que ya han traído `/me`, las passkeys, las
@@ -109,18 +118,36 @@ func olvidada(t, ahora time.Time) bool {
 	return !t.IsZero() && ahora.Sub(t) > DiasSinUso*24*time.Hour
 }
 
+// puntosDeLaCuenta son los dos puntos que salen de `/me` y las passkeys: el segundo
+// factor y la recuperación. Cada uno sale solo si se sabe lo bastante para decidirlo.
+func puntosDeLaCuenta(me *PerfilRevision, passkeys []Passkey) []PuntoRevision {
+	out := []PuntoRevision{}
+	// Una passkey ya es un segundo factor. Si la verificación está apagada y las
+	// passkeys no han llegado, no se sabe si hay segundo factor: no se avisa.
+	if me.MFAEnabled || passkeys != nil {
+		protegida := me.MFAEnabled || len(passkeys) > 0
+		out = append(out, punto(RevisionDosPasos, falta(protegida)))
+	}
+	// Sin el campo, el criterio de siempre sin el móvil: como mucho, un aviso de más.
+	// Si no se recupera sin entrar y no se sabe de las passkeys, el punto no sale.
+	sinEntrar := strings.TrimSpace(me.RecoveryEmail) != ""
+	if me.RecoverableWithoutSignin != nil {
+		sinEntrar = *me.RecoverableWithoutSignin
+	}
+	switch {
+	case sinEntrar:
+		out = append(out, punto(RevisionRecuperacion, 0))
+	case passkeys != nil:
+		out = append(out, punto(RevisionRecuperacion, falta(len(passkeys) > 0)))
+	}
+	return out
+}
+
 // RevisionDeCuenta es `revisionDeCuenta`: los puntos de la revisión, en orden.
 func RevisionDeCuenta(d DatosRevision) []PuntoRevision {
 	out := []PuntoRevision{}
 	if d.Me != nil {
-		// Una passkey ya es un segundo factor. Si la verificación está apagada y las
-		// passkeys no han llegado, no se sabe si hay segundo factor: no se avisa.
-		if d.Me.MFAEnabled || d.Passkeys != nil {
-			protegida := d.Me.MFAEnabled || len(d.Passkeys) > 0
-			out = append(out, punto(RevisionDosPasos, falta(protegida)))
-		}
-		recuperable := strings.TrimSpace(d.Me.RecoveryEmail) != "" || strings.TrimSpace(d.Me.Phone) != ""
-		out = append(out, punto(RevisionRecuperacion, falta(recuperable)))
+		out = append(out, puntosDeLaCuenta(d.Me, d.Passkeys)...)
 	}
 	if d.Sesiones != nil {
 		ajenas := 0

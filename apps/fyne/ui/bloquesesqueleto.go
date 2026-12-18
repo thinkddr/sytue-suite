@@ -36,7 +36,7 @@ type BloquesEsqueleto struct {
 
 	// Rotulo es el `aria-label` del contenedor; vacío es «Cargando» (`ui.loading`).
 	Rotulo string
-	// Tinte es el token de los bloques; vacío es `bg-subtle` (SobreCromo).
+	// Tinte es el token de los bloques; vacío es `skeleton`, TokenEsqueleto (SobreCromo).
 	Tinte string
 
 	contenido fyne.CanvasObject

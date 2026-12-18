@@ -165,9 +165,11 @@ func (r *barraRenderer) Layout(t fyne.Size) {
 }
 
 // Refresh pinta el relleno (un 5 % más oscuro con el ratón encima) y los radios: rectos
-// en los cortes de semana.
+// en los cortes de semana. Lo que ya pasó va mezclado con la superficie y lo rechazado,
+// tachado (`apagados.go`).
 func (r *barraRenderer) Refresh() {
-	c := r.b.t.Item.Color
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	c := rellenoBarra(r.b.t.Item, v)
 	if r.b.encima {
 		c = oscurecer(c, BrilloEncima)
 	}
@@ -182,7 +184,8 @@ func (r *barraRenderer) Refresh() {
 	r.fondo.TopLeftCornerRadius, r.fondo.BottomLeftCornerRadius = izq, izq
 	r.fondo.TopRightCornerRadius, r.fondo.BottomRightCornerRadius = der, der
 	r.fondo.Refresh()
-	r.texto.Color = TintaSobre(r.b.t.Item.Color)
+	r.texto.Color = tintaBarra(r.b.t.Item, v)
+	tachar(r.texto, r.b.t.Item)
 	r.texto.Refresh()
 	r.aro.Ver(r.b.enfocada)
 }

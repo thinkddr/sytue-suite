@@ -8,7 +8,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build ----
-FROM golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c AS build
+FROM golang:1.27.5@sha256:ccd523e6cd65ed286bca5101102192dae1e801ee758c6a9cc4fe2555664e460c AS build
 WORKDIR /src
 
 # Cache de dependencias: copia primero go.mod/go.sum del modulo raiz.

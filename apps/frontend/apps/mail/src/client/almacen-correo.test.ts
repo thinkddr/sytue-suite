@@ -4,6 +4,7 @@ import {
   aprenderRetirada,
   correoSobreBoveda,
   destinoCorreo,
+  destinoSinConmutador,
   elegirAlmacenCorreo,
   olvidarTraspaso,
   pedirTraspaso,
@@ -37,7 +38,7 @@ describe('dónde vive el correo privado (ADR 0087)', () => {
       expect(correoSobreBoveda(v)).toBe(false);
   });
 
-  test('autoridad de la bóveda → bóveda; de Matrix → Matrix; ninguna → bóveda', async () => {
+  test('autoridad de la bóveda → bóveda; de Matrix → Matrix; ninguna → cuenta nueva', async () => {
     const boveda = con(Response.json({ user_id: '@sytue_storage_mail_acme_user-1:sytue-vault' }));
     expect(await elegir(boveda.fetchImpl)).toBe('boveda');
     expect(boveda.pedidos[0]!.url).toBe('https://mail.sytue.eu/mail/api/matrix/storage/authority/');
@@ -52,7 +53,24 @@ describe('dónde vive el correo privado (ADR 0087)', () => {
       await elegir(
         con(Response.json({ code: 'storage_root_enrollment_required' }, { status: 409 })).fetchImpl,
       ),
-    ).toBe('boveda');
+    ).toBe('nueva');
+  });
+
+  // Apagar el conmutador es la vuelta atrás del guion de prueba: decide quién entra
+  // en la bóveda, no quién la abre. Quien ya tiene el correo ahí la sigue abriendo.
+  //
+  // VISTO EN ROJO (2026-12-06), en la puerta (PrivateMailGate.test.tsx): con el
+  // conmutador apagado y la autoridad de la bóveda, «expect(received).not.toBeNull()
+  // Received: null» (se montaba la puerta de Matrix).
+  test('con el conmutador apagado solo la bóveda confirmada abre la bóveda', () => {
+    expect(destinoSinConmutador('boveda')).toBe('boveda');
+    for (const elegido of ['nueva', 'matrix', 'retirada', 'dudoso', 'sinAcceso'] as const)
+      expect(destinoSinConmutador(elegido)).toBe('matrix');
+    // Con el conmutador, la cuenta nueva se da de alta en la bóveda.
+    for (const traspaso of [false, true])
+      for (const seguir of [false, true])
+        for (const retirada of [false, true])
+          expect(destinoCorreo('nueva', traspaso, seguir, retirada)).toBe('boveda');
   });
 
   test('Matrix retirada en Rooms (entrega 5) → «retirada», distinta de cuenta nueva', async () => {
@@ -65,6 +83,25 @@ describe('dónde vive el correo privado (ADR 0087)', () => {
     expect(
       await elegir(
         con(Response.json({ code: 'storage_matrix_retired' }, { status: 503 })).fetchImpl,
+      ),
+    ).toBe('dudoso');
+  });
+
+  // VISTO EN ROJO (2026-12-06), antes de leer el 403: «Expected: "sinAcceso"
+  // Received: "dudoso"».
+  test('sin acceso (el 403 `storage_access_denied`) → «sinAcceso», no la duda', async () => {
+    for (const body of [
+      { code: 'storage_access_denied' },
+      { error: { code: 'storage_access_denied' } },
+    ])
+      expect(await elegir(con(Response.json(body, { status: 403 })).fetchImpl)).toBe('sinAcceso');
+    // Otro 403 (el del BFF, `cross_site`, o uno sin código) sigue siendo la duda.
+    for (const body of [{ code: 'cross_site' }, { error: { code: 'forbidden' } }, {}])
+      expect(await elegir(con(Response.json(body, { status: 403 })).fetchImpl)).toBe('dudoso');
+    // Y el código con otro estado, también.
+    expect(
+      await elegir(
+        con(Response.json({ code: 'storage_access_denied' }, { status: 409 })).fetchImpl,
       ),
     ).toBe('dudoso');
   });
@@ -99,16 +136,41 @@ describe('vaciar y pasar a la bóveda (ADR 0087)', () => {
       expect(destinoCorreo('boveda', false, seguir)).toBe('boveda');
     }
     expect(destinoCorreo('matrix', true)).toBe('traspaso');
-    expect(destinoCorreo('dudoso', true)).toBe('traspaso');
+  });
+
+  // La duda puede ocultar una bóveda que ya es la autoridad y tiene correo (un
+  // traspaso ya registrado que un fallo de red no dejó leer): con ella no se abre
+  // nada que vacíe, ni con un traspaso pedido a medias. `matrix` tampoco vale: lleva
+  // debajo la salida de vaciar.
+  //
+  // VISTO EN ROJO (2026-12-06), con la regla de antes: «Expected to contain:
+  // "matrix" Received: [ "dudoso", "reintentar" ]».
+  test('una respuesta dudosa nunca lleva a vaciar', () => {
+    for (const traspaso of [false, true])
+      for (const seguir of [false, true])
+        for (const retirada of [false, true])
+          expect(['dudoso', 'reintentar']).toContain(
+            destinoCorreo('dudoso', traspaso, seguir, retirada),
+          );
+    expect(destinoCorreo('dudoso', false)).toBe('dudoso');
+    expect(destinoCorreo('dudoso', false, true)).toBe('dudoso');
+    // Un traspaso pedido a medias: «Reintentar», que vuelve a preguntar a Rooms.
+    expect(destinoCorreo('dudoso', true)).toBe('reintentar');
+    expect(destinoCorreo('dudoso', true, false, true)).toBe('reintentar');
+  });
+
+  // VISTO EN ROJO (2026-12-06): «Expected: "sinAcceso" Received: "matrix"».
+  test('sin acceso se explica, pase lo que pase en esta pestaña', () => {
+    for (const traspaso of [false, true])
+      for (const seguir of [false, true])
+        for (const retirada of [false, true])
+          expect(destinoCorreo('sinAcceso', traspaso, seguir, retirada)).toBe('sinAcceso');
   });
 
   test('con correo de Matrix se propone pasar a la bóveda, aunque Matrix abra', () => {
     expect(destinoCorreo('matrix', false)).toBe('elegir');
     // «Seguir con el correo anterior por ahora» en esta pestaña: Matrix, sin volver a proponer.
     expect(destinoCorreo('matrix', false, true)).toBe('matrix');
-    // Ante la duda no se propone vaciar: Matrix, el camino de siempre.
-    expect(destinoCorreo('dudoso', false)).toBe('matrix');
-    expect(destinoCorreo('dudoso', false, true)).toBe('matrix');
   });
 
   test('con Matrix retirada solo queda pasar, y la duda no abre Matrix', () => {
@@ -122,9 +184,8 @@ describe('vaciar y pasar a la bóveda (ADR 0087)', () => {
     // La duda, sabiendo que Matrix está retirada: «Reintentar», nunca Matrix.
     expect(destinoCorreo('dudoso', false, false, true)).toBe('reintentar');
     expect(destinoCorreo('dudoso', false, true, true)).toBe('reintentar');
-    expect(destinoCorreo('dudoso', true, false, true)).toBe('traspaso');
-    // Sin la retirada, lo de antes, exactamente.
-    expect(destinoCorreo('dudoso', false, false, false)).toBe('matrix');
+    // Sin la retirada, la duda va por Matrix sin la salida de vaciar.
+    expect(destinoCorreo('dudoso', false, false, false)).toBe('dudoso');
     expect(destinoCorreo('matrix', false, false, false)).toBe('elegir');
     expect(destinoCorreo('matrix', false, true, false)).toBe('matrix');
   });

@@ -23,6 +23,7 @@ export {
   hasExpectedResponseLengthHeaders,
   validateResponseLengthHeaders,
   bearer,
+  codigoDeError,
   cuerpoDeError,
   upstreamStatus,
 } from './core/http.js';
@@ -114,6 +115,7 @@ export type {
   RawNode,
   RawVersion,
   ShareLink,
+  ServerItem,
   CreateShareInput,
   TrashItem,
 } from './drive/index.js';
@@ -250,6 +252,7 @@ export type {
   NotificationPref,
   NotificationSource,
   Intent,
+  RecentDetail,
 } from './hub/index.js';
 
 // Sytue DevX (cloud.sytue.eu — PaaS control plane)

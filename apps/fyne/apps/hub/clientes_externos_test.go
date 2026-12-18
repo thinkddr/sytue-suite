@@ -73,7 +73,7 @@ func TestDispositivosMideLoQueMideLaWeb(t *testing.T) {
 			encabezado: caja{152, 187.5, 976, 30},
 			primera:    caja{152, 269.5, 378, 113.75},
 			ult:        caja{152, 646.75, 378, 131.625},
-			continuar:  caja{1032.625, 819.375, 95.375, 36},
+			continuar:  caja{1032.0156, 819.375, 95.984375, 36},
 			circulos:   [3]float32{156, 580.65625, 1005.3125},
 		},
 		{
@@ -82,7 +82,7 @@ func TestDispositivosMideLoQueMideLaWeb(t *testing.T) {
 			encabezado: caja{16, 210.25, 358, 60},
 			primera:    caja{16, 344.25, 358, 113.75},
 			ult:        caja{16, 1098.75, 358, 153.625},
-			continuar:  caja{278.625, 1293.375, 95.375, 36},
+			continuar:  caja{278.01562, 1293.375, 95.984375, 36},
 			circulos:   [3]float32{20, 183, 346},
 		},
 		{
@@ -91,7 +91,7 @@ func TestDispositivosMideLoQueMideLaWeb(t *testing.T) {
 			encabezado: caja{16, 210.25, 328, 60},
 			primera:    caja{16, 344.25, 328, 113.75},
 			ult:        caja{16, 1164.625, 328, 171.5},
-			continuar:  caja{248.625, 1377.125, 95.375, 36},
+			continuar:  caja{248.01562, 1377.125, 95.984375, 36},
 			circulos:   [3]float32{20, 168, 316},
 		},
 	}

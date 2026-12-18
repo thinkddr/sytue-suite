@@ -43,7 +43,24 @@ var privateIngressPQV1 []byte
 //go:embed private_ingress_rotation_v1.sql
 var privateIngressRotationV1 []byte
 
+//go:embed private_ingress_purge_v1.sql
+var privateIngressPurgeV1 []byte
+
+//go:embed private_ingress_purge_down_v1.sql
+var privateIngressPurgeDownV1 []byte
+
 const privateIngressMarkerV1 = "-- sytue:private-ingress-v1"
+
+// La purga —la del tenant, o la de una persona en un producto— ve y borra la
+// entrada privada, y solo ella (private_ingress_purge_v1.sql). Subida y bajada van
+// en una migración propia de cada servicio con entrada, después de la DDL de la
+// entrada. Es la ÚNICA pieza que parte sus guardianes: un servicio que necesite
+// borrar su entrada arma la llave (LlaveDePurgaDeEntradaPrivada), no los parte otra
+// vez (TestLaEntradaPrivadaSeParteSoloAqui).
+const (
+	privateIngressPurgeMarkerV1     = "-- sytue:private-ingress-purge-v1"
+	privateIngressPurgeDownMarkerV1 = "-- sytue:private-ingress-purge-down-v1"
+)
 
 func WithPrivateIngressDDL(source fs.FS) fs.FS {
 	return withMigrationDDL(source, append(privateStorageFragments(),
@@ -53,7 +70,9 @@ func WithPrivateIngressDDL(source fs.FS) fs.FS {
 		migrationDDLFragment{marker: "-- sytue:private-ingress-rejections-v1", sql: privateIngressRejectionsV1},
 		migrationDDLFragment{marker: "-- sytue:private-ingress-epoch-v1", sql: privateIngressEpochV1},
 		migrationDDLFragment{marker: "-- sytue:private-ingress-pq-v1", sql: privateIngressPQV1},
-		migrationDDLFragment{marker: "-- sytue:private-ingress-rotation-v1", sql: privateIngressRotationV1})...)
+		migrationDDLFragment{marker: "-- sytue:private-ingress-rotation-v1", sql: privateIngressRotationV1},
+		migrationDDLFragment{marker: privateIngressPurgeMarkerV1, sql: privateIngressPurgeV1},
+		migrationDDLFragment{marker: privateIngressPurgeDownMarkerV1, sql: privateIngressPurgeDownV1, suffix: ".down.sql"})...)
 }
 
 type PrivateIngressConfig struct {

@@ -631,7 +631,15 @@ func (f *filaSugerencia) AccessibilityRole() fyne.AccessibleRole {
 	return fyne.AccessibleRoleButton
 }
 
-func (f *filaSugerencia) Tapped(*fyne.PointEvent) { f.s.elegir() }
+func (f *filaSugerencia) Tapped(*fyne.PointEvent) {
+	if f.e != nil && f.e.zona != nil {
+		f.e.zona.pararSalidaMovil()
+	}
+	f.s.elegir()
+	if f.e != nil && f.e.zona != nil {
+		f.e.reenfocar()
+	}
+}
 
 func (f *filaSugerencia) MouseIn(*desktop.MouseEvent) {
 	if f.alEncima != nil {

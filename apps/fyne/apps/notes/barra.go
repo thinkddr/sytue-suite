@@ -87,6 +87,9 @@ type Barra struct {
 	AlDeshacer     func()
 	AlRehacer      func()
 	AlAjustes      func()
+	// AlAtajos abre la hoja de «?» (atajos_app.go). Nil o en un aparato táctil, sin
+	// teclado al que enseñársela, no sale.
+	AlAtajos func()
 	// AlCompartir es «Compartir con personas» del cuaderno: solo su dueño. Nil: no sale.
 	AlCompartir func()
 	// AlMoverCuaderno es «Mover cuaderno a…» del abierto. Nil: no sale (sin red, de
@@ -302,6 +305,10 @@ func (b *Barra) menuMas() *ui.Menu {
 		es = append(es, ui.NuevoElementoMenu(t("notebook.moveTo", nil), iconos.Ninguno, func() { llamar0(b.AlMoverCuaderno) }))
 	}
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar0(b.AlAjustes) }))
+	// La hoja de «?», también a la vista: quien no sabe que «?» la abre no la encuentra.
+	if b.AlAtajos != nil && !ui.EsTactil() {
+		es = append(es, ui.NuevoSeparadorMenu(), ui.NuevoElementoMenu(t("editor.shortcuts", nil), iconos.Ninguno, b.AlAtajos))
+	}
 	return ui.NuevoMenu(es...)
 }
 

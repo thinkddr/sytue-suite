@@ -302,7 +302,9 @@ func (e *EditorNota) abrirTituloCaja(i int, disparador fyne.CanvasObject) {
 		}
 		return false
 	}
-	em = ui.MostrarPopover(disparador, campo)
+	listo := ui.NuevoBoton(e.tr.T("common.done", nil), aplicar)
+	listo.Talla = ui.TallaSM
+	em = ui.MostrarPopover(disparador, container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, listo))
 	em.Rotulo = e.tr.T("editor.expand", nil)
 }
 
@@ -331,19 +333,25 @@ func fechaTexto(e *EditorNota, f time.Time) string { return i18n.FormatDate(e.tr
 // desplegable: abre su selector. Dice si lo era.
 func (z *zonaEdicion) tocarEspecial(p fyne.Position) bool {
 	e := z.e
-	x, y := p.X-PXZonaEd, p.Y-PYZonaEd
+	pxIzq := z.pxIzq()
+	x, y := p.X-pxIzq, p.Y-PYZonaEd
 	for _, a := range z.maquetado().Adornos {
-		if a.Tipo == adornoCabecera && x >= a.X && x <= a.X+a.An && y >= a.Y && y <= a.Y+a.Al {
-			if x <= a.X+14+tema.Espacio(1.5) && a.caja != nil {
-				// La flecha: si al leer la nota se ve abierto (el `open` de la web), en su
-				// paso de deshacer. Escribiendo se sigue viendo lo de dentro.
-				bloque, abierta := a.Bloque, !a.caja.Abierta
-				e.hacer(func() { e.doc.AbrirCaja(bloque, abierta) })
-				return true
-			}
-			e.abrirTituloCaja(a.Bloque, z.anclaEn(fyne.NewPos(PXZonaEd+a.X, PYZonaEd+a.Y+a.Al)))
+		if a.Tipo != adornoCabecera || x < a.X-pxCaja || x > a.X+a.An+pxCaja || y < a.Y-pyCaja || y > a.Y+a.Al+pyCaja {
+			continue
+		}
+		limiteFlecha := a.X + 24
+		if ui.EsTactil() {
+			limiteFlecha = a.X + max(float32(24), ui.SueloTactilBarra-pxCaja)
+		}
+		if x <= limiteFlecha && a.caja != nil {
+			// La flecha: si al leer la nota se ve abierto (el `open` de la web), en su
+			// paso de deshacer. Escribiendo se sigue viendo lo de dentro.
+			bloque, abierta := a.Bloque, !a.caja.Abierta
+			e.hacer(func() { e.doc.AbrirCaja(bloque, abierta) })
 			return true
 		}
+		e.abrirTituloCaja(a.Bloque, z.anclaEn(fyne.NewPos(pxIzq+a.X, PYZonaEd+a.Y+a.Al)))
+		return true
 	}
 	q, ok := z.posEn(p)
 	if !ok {

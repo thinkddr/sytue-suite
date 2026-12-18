@@ -190,6 +190,9 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"sanear":             {ruta: "/pdf/protect", motor: "sanear", siempreCopia: true},
 	"metadatos":          {ruta: "/pdf/protect", motor: "metadatos", campoDatos: "metadatos"},
 	"redactar":           {ruta: "/pdf/protect", motor: "redactar", campoDatos: "areas", siempreCopia: true},
+	// Validación a largo plazo: ANEXA al documento firmado, no toca lo firmado, así
+	// que sobrescribe como anotar; Drive guarda la versión de antes.
+	"validacion":         {ruta: "/pdf/ltv"},
 	"firmar":             {ruta: "/pdf/sign", motor: "dibujada", campoDatos: "firma", siempreCopia: true},
 	"firmar-certificado": {ruta: "/pdf/sign", motor: "certificado", campoDatos: "firma", siempreCopia: true},
 	"paginas":            {ruta: "/pdf/pages", siempreCopia: true},

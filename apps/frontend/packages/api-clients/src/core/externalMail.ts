@@ -190,6 +190,8 @@ export interface ExternalMailAttachment {
   type: string;
   size?: number;
   content_base64?: string;
+  cid?: string;
+  inline?: boolean;
 }
 export interface ExternalMailMessage {
   id: string;

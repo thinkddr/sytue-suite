@@ -61,3 +61,61 @@ func PrefijoIVA(pais string) string {
 	}
 	return pais
 }
+
+// prefijosIVA son los prefijos con que empieza un NIF-IVA de la Unión: los
+// códigos de sus Estados, con EL en lugar de GR.
+var prefijosIVA = func() map[string]bool {
+	m := map[string]bool{}
+	for p := range miembrosUE {
+		m[PrefijoIVA(p)] = true
+	}
+	return m
+}()
+
+// NIFComparable es la forma de un NIF con la que se decide si dos organizaciones
+// son la misma empresa: solo letras y cifras, en mayúsculas (sin espacios,
+// guiones ni puntos), y SIEMPRE con su país delante. El prefijo de país de la
+// Unión es opcional al escribirlo: si falta, se pone el del país de la
+// organización, así que «B12345678», «b-12.345.678» y «ESB12345678» de una
+// organización española dan las tres «ESB12345678».
+//
+// El código ISO del PROPIO país escrito delante también es opcional, aunque no sea
+// el prefijo del IVA: «GR123456789» de una organización griega es su NIF-IVA
+// «EL123456789», y «GB123456789» de una británica da lo mismo que «123456789»:
+// «GB:123456789» (fuera de la Unión, con «:», ver abajo). Solo si lo que
+// sigue empieza por una cifra: en Suiza «CHE» es parte del número, y quitarle «CH»
+// dejaría otro.
+//
+// Lo que no hace es quitar el prefijo de OTRO país: «FRB12345678» sigue siendo
+// francés aunque la organización diga ES. Quitarlo (como hace MismoNIF, que no sabe
+// el país) convertiría dos empresas de países distintos en la misma, y en una
+// fusión eso borra el perfil fiscal de una de ellas. Fuera de la Unión no hay
+// prefijo del IVA, pero el país se antepone igual, separado con «:», por la misma
+// razón.
+//
+// El gancho de fusión del ERP lo repite en SQL (`erp_nif_comparable`, migración
+// 0109 de syerp); la prueba de integración de esa migración compara las dos
+// contra esta, que es la que manda.
+func NIFComparable(nif, pais string) string {
+	var b strings.Builder
+	for _, r := range nif {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	n := strings.ToUpper(b.String())
+	if n == "" {
+		return ""
+	}
+	if len(n) > 2 && prefijosIVA[n[:2]] {
+		return n
+	}
+	pais = strings.ToUpper(strings.TrimSpace(pais))
+	if len(n) > 2 && n[:2] == pais && n[2] >= '0' && n[2] <= '9' {
+		n = n[2:]
+	}
+	if MiembroUE(pais) {
+		return PrefijoIVA(pais) + n
+	}
+	return pais + ":" + n
+}

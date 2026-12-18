@@ -105,10 +105,16 @@ func (d *PDFDoc) prepararCripto(contrasena string) error {
 	if !ok {
 		return ErrPDFCifrado
 	}
-	if filtro, _ := d.resolver(enc["Filter"]).(pdfName); filtro != "" && filtro != "Standard" {
-		// Un gestor de seguridad de terceros (certificados, DRM de un fabricante)
-		// no se puede abrir sin su complemento, y decirlo claro vale más que
-		// devolver páginas de basura.
+	switch filtro, _ := d.resolver(enc["Filter"]).(pdfName); filtro {
+	case "", "Standard":
+	case "Adobe.PubSec":
+		// Cifrado con certificado: se abre con la ficha que da el certificado
+		// (pdfpubsec.go), que llega por donde llegaría la contraseña.
+		return d.prepararCriptoPubSec(enc, contrasena)
+	default:
+		// Un gestor de seguridad de terceros (DRM de un fabricante) no se puede
+		// abrir sin su complemento, y decirlo claro vale más que devolver
+		// páginas de basura.
 		return ErrPDFCifrado
 	}
 
@@ -149,15 +155,7 @@ func (d *PDFDoc) prepararCripto(contrasena string) error {
 	}
 	d.filtrosConNombre(c, enc)
 
-	var err error
-	if c.version >= 5 {
-		c.clave, c.conDueno, err = claveV5(d, enc, []byte(contrasena), o, u)
-	} else {
-		c.clave, c.conDueno, err = claveClasica(
-			[]byte(contrasena), o, u, id0, permisos, c.revision, longitud, c.metadatos,
-		)
-	}
-	if err != nil {
+	if err := c.claveDelFichero(d, enc, contrasena, o, u, id0, permisos, longitud); err != nil {
 		// Solo van cifrados los adjuntos (/StmF y /StrF /Identity, /AuthEvent
 		// /EFOpen): el documento se lee sin contraseña, y la pide quien abra uno.
 		if errors.Is(err, ErrPDFClaveIncorrecta) && c.flujos == modoNinguno && c.cadenas == modoNinguno {
@@ -171,6 +169,27 @@ func (d *PDFDoc) prepararCripto(contrasena string) error {
 	c.permisos.SoloConClaveDeDueno = !c.conDueno
 	d.cripto = c
 	return nil
+}
+
+// claveDelFichero prueba la contraseña en cada forma en que la puede haber guardado
+// quien protegió el documento (contrasenasV5, contrasenasClasicas) y deja la clave
+// de la primera que cuadra.
+func (c *criptoPDF) claveDelFichero(d *PDFDoc, enc pdfDict, contrasena string, o, u, id0 []byte, permisos int32, longitud int) error {
+	err := ErrPDFClaveIncorrecta
+	if c.version >= 5 {
+		for _, pwd := range contrasenasV5(contrasena) {
+			if c.clave, c.conDueno, err = claveV5(d, enc, pwd, o, u); err == nil {
+				return nil
+			}
+		}
+		return err
+	}
+	for _, pwd := range contrasenasClasicas(contrasena) {
+		if c.clave, c.conDueno, err = claveClasica(pwd, o, u, id0, permisos, c.revision, longitud, c.metadatos); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 func cadenaDeDict(d *PDFDoc, dict pdfDict, clave pdfName) pdfString {
@@ -419,7 +438,41 @@ func rc4Aplicar(clave, datos []byte) []byte {
 	return out
 }
 
+// contrasenasClasicas son los bytes con los que se prueba una contraseña en las
+// revisiones 2 a 4: en UTF-8, que es lo que escriben muchos programas, y en
+// PDFDocEncoding, que es lo que pide la norma (§7.6.4.3.2, algoritmo 2) y lo que
+// hace Acrobat. Con una contraseña ASCII son la misma.
+func contrasenasClasicas(s string) [][]byte {
+	out := [][]byte{[]byte(s)}
+	if b, ok := aPDFDocEncoding(s); ok && !bytes.Equal(b, out[0]) {
+		out = append(out, b)
+	}
+	return out
+}
+
 // --- Revisiones 5 y 6: AES-256 ----------------------------------------------
+
+// contrasenasV5 son los bytes con los que se prueba una contraseña AES-256: la
+// pasada por SASLprep (pdfsaslprep.go), que es lo que pide la norma y hace Acrobat,
+// y la tal cual, que es lo que escriben los programas que se saltan ese paso. Las
+// dos, en UTF-8 y cortadas a 127 bytes (§7.6.4.3.3).
+func contrasenasV5(s string) [][]byte {
+	var out [][]byte
+	if p, ok := saslprep(s); ok {
+		out = append(out, cortarContrasenaV5([]byte(p)))
+	}
+	if crudo := cortarContrasenaV5([]byte(s)); len(out) == 0 || !bytes.Equal(out[0], crudo) {
+		out = append(out, crudo)
+	}
+	return out
+}
+
+func cortarContrasenaV5(b []byte) []byte {
+	if len(b) > maxContrasenaV5 {
+		return b[:maxContrasenaV5]
+	}
+	return b
+}
 
 // claveV5 valida la contraseña contra /U o /O y descifra la clave real del
 // fichero, que en AES-256 va guardada aparte en /UE o /OE.
@@ -431,12 +484,6 @@ func claveV5(d *PDFDoc, enc pdfDict, pwd, o, u []byte) ([]byte, bool, error) {
 	if len(u) < 48 {
 		return nil, false, ErrPDFClaveIncorrecta
 	}
-	// La contraseña va en UTF-8 saneada por SASLprep; se usa tal cual, que es lo
-	// que hace todo el mundo y lo que acierta con cualquier contraseña ASCII.
-	if len(pwd) > 127 {
-		pwd = pwd[:127]
-	}
-
 	if bytes.Equal(hashV5(pwd, u[32:40], nil, r), u[:32]) {
 		clave := descifrarClaveEnvuelta(hashV5(pwd, u[40:48], nil, r), []byte(cadenaDeDict(d, enc, "UE")))
 		if clave == nil {

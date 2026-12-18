@@ -10,6 +10,7 @@ import {
   forgetLegacyMaterial,
   passwordEnvelopeInBridge,
   takeHandoff,
+  takeUnlockSkip,
   unwrapInBridge,
   unwrapVaultInBridge,
   wrapInBridge,
@@ -334,4 +335,37 @@ test('the post-quantum vault carries the return of a sign-in to its bridge (Safa
   );
   expect(next.posted[0]!.msg.type).toBe('sytue-e2e-vault-wrap');
   expect(next.posted[0]!.msg.handoff).toBeUndefined();
+});
+
+// «Seguir sin desbloquear» (D4) vuelve con su propia clave en el fragmento: la puerta la
+// lee para no volver sola a Sytue ID (PqVaultGate). No es una entrega sellada: un
+// `sytue_unlock=skip` habría cuadrado con la forma de la entrega y viajado al puente.
+// Sale de la dirección como la entrega, y lo demás del fragmento se queda.
+//
+// VISTO EN ROJO (2026-12-13): con takeHandoff de antes, que solo miraba `sytue_unlock`,
+// la dirección no se reescribía: replaced = [].
+test('the way back without unlocking has its own mark: read once, out of the address, never a handoff', async () => {
+  const replaced: string[] = [];
+  const hist = {
+    state: null,
+    replaceState: (_: unknown, __: string, url?: string | URL | null) => {
+      replaced.push(String(url));
+    },
+  };
+  takeHandoff({ hash: '#sytue_unlock_skip=1&tab=2', pathname: '/mail/', search: '?a=1' }, hist);
+  expect(replaced).toEqual(['/mail/?a=1#tab=2']);
+  expect(takeUnlockSkip()).toBe(true);
+  expect(takeUnlockSkip()).toBe(false);
+  const p = page((msg, reply) =>
+    reply({ type: 'sytue-e2e-result', id: msg.id, ok: false, error: 'signin' }),
+  );
+  await unwrapVaultInBridge(
+    { idOrigin, subject: 'ana', win: p.win as never, doc: p.doc as never },
+    { tenant: 'acme', product: 'mail', wrappers: [] },
+  );
+  expect(p.posted[0]!.msg.handoff).toBeUndefined();
+  // Otro valor no es la marca, pero tampoco se queda en la dirección.
+  takeHandoff({ hash: '#sytue_unlock_skip=0', pathname: '/mail/', search: '' }, hist);
+  expect(replaced.at(-1)).toBe('/mail/');
+  expect(takeUnlockSkip()).toBe(false);
 });

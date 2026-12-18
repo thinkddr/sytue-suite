@@ -525,6 +525,12 @@ func (f *Folio) reutilizar(usadas map[string]*canvas.Image, base string, crear f
 	if ci == nil {
 		ci = canvas.NewImageFromImage(crear())
 		ci.FillMode, ci.ScaleMode = canvas.ImageFillStretch, canvas.ImageScaleSmooth
+		f.laminasMu.Lock()
+		if f.laminas == nil || len(f.laminas) > 256 {
+			f.laminas = map[string]*canvas.Image{}
+		}
+		f.laminas[clave] = ci
+		f.laminasMu.Unlock()
 	}
 	usadas[clave] = ci
 	return ci

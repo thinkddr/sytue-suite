@@ -17,6 +17,7 @@ export const en = {
   'matrix.unknownKey':
     'This account was encrypted before Sytue protected its key with your sign-in. Verify this device from another one where you’re already signed in.',
   'matrix.unlocking': 'Unlocking your encrypted data…',
+  'vault.working': 'Still working: {read} items read, {written} saved.',
   'matrix.signIn': 'Sign in to Sytue ID',
   'matrix.signInBody':
     'Your Sytue ID sign-in unlocks your encrypted data on this device. Sign in again with your password or passkey to open it here.',
@@ -47,6 +48,14 @@ export const en = {
     'I understand that everything written after the move to encryption will be lost',
   'vault.releaseSignIn': 'To confirm it’s you, Sytue ID will ask you to sign in again first.',
   'vault.releaseFailed': 'Could not go back to the server data. Try again.',
+  'vault.releaseMerging':
+    'The organisation is being merged. Try again once the merge has finished.',
+  'vault.retiredBody':
+    'This app’s data was moved to encryption from a desktop or mobile app, and the apps no longer use that encryption. To continue, go back to the copy the server kept at that moment. Everything written after the move, on any device, is lost and can’t be recovered.',
+  'vault.releaseElsewhere':
+    'This app’s data was moved to encryption from a desktop or mobile app, and the apps no longer use that encryption. To go back to the server data, open the app it belongs to.',
+  'vault.releaseBuilding':
+    'Moving this app’s data to encryption was started on another device and hasn’t finished yet. Try again later.',
   'vault.moveTitle': 'Move Drive to the encrypted vault',
   'vault.moveOffer':
     'Your Drive is still stored in the previous encryption. Move it to the vault used by the web and your other devices.',
@@ -64,19 +73,31 @@ export const en = {
   'vault.copyInProgress':
     'Another device is moving your Drive to the encrypted vault. Wait for it to finish and try again.',
   'vault.copyCancel': 'Cancel the copy',
-  'vault.copyCancelHint':
-    'If that copy has stalled, you can cancel it: nothing is deleted, and you can run it again from that device.',
+  'vault.copyCancelHint': 'If that copy has stalled, you can cancel it: nothing is deleted.',
   'vault.releaseNotice':
-    'This app’s data was moved to encryption from a desktop or mobile app. What you see here is the copy the server kept at that moment; anything written later is only in the encrypted data. If you can no longer open it, you can go back to the server data.',
+    'This app’s data was moved to encryption from a desktop or mobile app, and the apps no longer use that encryption. What you see here is the copy the server kept at that moment. To be able to change it, go back to the server data.',
   'notifications.kind.security.storage.released': '{name} went back to your data on the server',
+  'notifications.kind.security.storage.released_by_admin':
+    'An organisation’s administrators moved {name} back to the data on the server',
   'vault.signInAgain': 'Sign in to Sytue ID again',
+  'vault.addPasskey': 'Add a passkey',
+  'vault.addPasskeyBody':
+    'Your account has no Sytue password: what opens your encrypted data is a passkey that supports it. Add it in the browser; the one on this device (fingerprint, face or screen lock) usually does. When you finish, you come back here and your data opens.',
   'vault.empty': 'Empty encrypted data',
   'vault.emptyTitle': 'Empty this app’s encrypted data',
   'vault.emptyBody':
     'The data this app encrypted with the lost key will be deleted from Sytue and a new key will be created. Nothing else in your account is affected. This cannot be undone.',
   'vault.emptyUnderstood': 'I understand that the data encrypted with the lost key will be deleted',
+  'vault.emptyMailBody':
+    'This app’s encrypted mail will be deleted from Sytue and a new key will be created. Mail starts again from the copy the server kept when your mail moved to encryption; if it was encrypted from the start, it starts empty. Anything that exists only in the vault is lost: mail you have received since it moved there, the copy of what you have sent and anything you changed (folders, drafts, signatures and filters). Scheduled sends that have not gone out will not be sent. This device’s settings and the rest of your account are not affected. This cannot be undone.',
+  'vault.emptyMailUnderstood':
+    'I understand that mail received and changes made in Mail since it moved to the vault will be deleted',
   'vault.failed':
     'The encrypted data could not be opened. Try again or sign in to Sytue ID again. If the key is lost, you can empty this app’s encrypted data.',
+  'vault.failedMail':
+    'Your encrypted mail could not be opened. Try again or sign in to Sytue ID again. If it still won’t open, you can empty it; you’ll see what is lost first.',
+  'vault.accessDenied':
+    'Your account doesn’t have access to its encrypted data in this organization right now. If you think this is a mistake, contact whoever manages your organization.',
   'vault.moreInfo': 'More information',
   'vault.attention': 'Your encrypted data needs attention',
   'matrix.incoming': 'Verify this device',
@@ -154,6 +175,11 @@ export const en = {
   'shell.skipToContent': 'Skip to content',
   'shell.appSwitcher': 'Sytue One — suite apps',
   'shell.apps': 'Sytue One apps',
+  // Sections of a bundle (Sytue One on the Apple stores, ADR 0090): the rail, the
+  // tab bar, the sheet opened from the brand and the macOS «Sections» menu.
+  'shell.sections': 'Sections',
+  'shell.sections.home': 'Home',
+  'shell.sections.open': 'Go to another section',
   'shell.shortcutHint': 'Shortcut: {keys}',
   'shell.shortcuts.title': 'Keyboard shortcuts',
   'shell.shortcuts.group': 'Whole suite',
@@ -184,6 +210,8 @@ export const en = {
     "This computer can't confirm it's you with a fingerprint, face or its password. To open the app with the lock on, sign in with your Sytue account.",
   'shell.lock.rememberNotebook': 'Remember with {metodo} on this device',
   'shell.documentsProvider.openApp': 'Open Sytue Drive to see your files here.',
+  'shell.crash.notice': 'Last time, {app} closed because of an error.',
+  'shell.crash.copy': 'Copy the report',
   'shell.graphics.unsupported':
     'This app needs OpenGL 2.1 and this computer’s graphics driver does not offer it ({detalle}). Install or update the graphics card driver. Without a graphics card (remote desktop or virtual machine) it cannot open.',
   'shell.lock.reasonNotebook': 'open your encrypted notebook',
@@ -278,6 +306,8 @@ export const en = {
   'notifications.mailUnread': { one: '1 unread email', other: '{count} unread emails' },
   'notifications.markAllRead': 'Mark all as read',
   'notifications.kind.mail.message.received': 'New email from {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Your new mail is waiting: open Mail and move it to the vault. Otherwise, in a few days it will be returned to the senders.',
   'notifications.kind.calendar.invitation': '{actor} invited you to “{title}”',
   'notifications.kind.calendar.reminder.due': 'Reminder: {title}',
   'notifications.kind.notes.reminder.due': 'Reminder: {title}',
@@ -370,6 +400,7 @@ export const en = {
   'account.language': 'Language',
   'account.languageRestart': 'It will apply the next time you open the app',
   'account.myAccount': 'My account (Sytue ID)',
+  'account.deleteAccount': 'Delete my account',
   'account.signIn': 'Sign in',
   'account.signedOutTitle': "You're not signed in",
   'account.signedOutDescription': 'Sign in with your Sytue One account to see your data here.',
@@ -377,8 +408,11 @@ export const en = {
   'account.signOutFailed':
     'Could not sign out on this device. Drive may still be connected. Try again.',
   'account.signOutPending.title': 'Notes not uploaded',
+  'account.signOutPending.titleMixed': 'Changes not sent',
   'account.signOutPending.body':
     'Notepads has notes on this device that have not been uploaded yet ({count}). Signing out deletes them from it.',
+  'account.signOutPending.bodyMixed':
+    'There are changes on this device that haven’t been sent yet ({count}): Notepads notes, queued emails or uploads. “Upload and sign out” only sends the notes, and can’t while Notes asks to go back to the server data: that has to be done in Notes first. The rest is sent when its app is opened with a connection. Discarding deletes those changes from this device; those another app keeps may stay there, encrypted, until that app uses them again.',
   'account.signOutPending.upload': 'Upload and sign out',
   'account.signOutPending.discard': 'Discard and sign out',
   'presence.online': 'Online',
@@ -543,6 +577,18 @@ export const en = {
   'widgets.openToUpdate': 'Refreshes while the app is open',
   'widgets.updatedAgo': 'Updated {time}',
   'widgets.updatedAt': 'Updated: {time}',
+  'widgets.allDay': 'All day',
+  'widgets.now': 'Now',
+  'widgets.next': 'Next',
+  'widgets.today': 'Today',
+  'widgets.tomorrow': 'Tomorrow',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Recent',
+  'widgets.albums': 'Albums',
+  'widgets.noEventsToday': 'Nothing on the agenda for today.',
+  'widgets.greetingMorning': 'Good morning',
+  'widgets.greetingAfternoon': 'Good afternoon',
+  'widgets.greetingEvening': 'Good evening',
 
   'linkedServices.services': 'Services',
   'linkedServices.changed': 'This item changed at your provider. Refresh before editing again.',

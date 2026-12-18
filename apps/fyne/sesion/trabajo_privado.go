@@ -4,7 +4,6 @@ package sesion
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"reflect"
 	"sort"
 	"strings"
@@ -374,9 +373,14 @@ func (s *Suite) pendientesPrivados(ctx context.Context, identity auth.IdentitySn
 		// An app can own its native scope and a Drive-consumer scope. Account and
 		// product remain in the owner hash; enumeration never decrypts their values.
 		for _, product := range dir.productos {
+			// Lo pendiente en Matrix de un producto que ya no lo usa no se enviará
+			// nunca: no cuenta, y la salida lo borra (diario_matrix_retirado.go). Si
+			// contara, la sesión no se podría cerrar sin descartarlo todo.
+			if !dir.boveda && !ProductoConMatrix(product) {
+				continue
+			}
 			namespaces := append(storage.PrivateJournalNamespaces(product), storage.PendingUploadsNamespace)
-			owner := identity.Organization + "\x00" + identity.Subject + "\x00" + product
-			count, err := offline.CountDirectoryOwner(dir.ruta, owner, namespaces...)
+			count, err := offline.CountDirectoryOwner(dir.ruta, duenoDiario(identity, product), namespaces...)
 			if err != nil {
 				return total, err
 			}
@@ -441,6 +445,7 @@ type privateShutdown struct {
 	works     []offline.PrivateWork
 	committed bool
 	native    *ajustes.TrabajoNativo
+	cierre    *ajustes.CierreNativo
 	scopes    []storage.Scope
 	discard   bool
 }
@@ -452,11 +457,11 @@ func (s *Suite) salirProtegido(ctx context.Context, discard bool) error {
 		return err
 	}
 	if s.almacen == nil || identity.IdentidadSesion() == "" || !available {
-		count, err := s.contarAlmacenPrivado(ctx, storage.AllPrivateJournalNamespaces()...)
-		if err != nil || count != 0 {
-			return errors.Join(ErrTrabajoPendiente, err)
+		limpiar, err := s.salidaLegada(ctx, identity, discard)
+		if err != nil {
+			return err
 		}
-		return s.salirClasico(ctx)
+		return s.salirClasicoConLimpieza(ctx, nil, limpiar)
 	}
 	witness, err := s.almacen.TestigoTrabajo(ctx)
 	if err != nil {
@@ -489,6 +494,17 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 		}
 	}()
 	shutdown := privateShutdown{suite: s, identity: identity, witness: witness, discard: discard}
+	// La pausa que pone prepare es de este cierre mientras sostiene este cerrojo, y lo
+	// suelta después de confirmar o de deshacerla (los defer van al revés). Si el
+	// proceso muere antes, el cerrojo se suelta solo y la pausa queda huérfana: la
+	// levanta quien capture el testigo después (ajustes.LevantarPausaHuerfana). En
+	// Android el cerrojo es el arriendo de la pausa en el intermediario, que este cierre
+	// renueva mientras dura y que caduca si deja de hacerlo.
+	releaseClose, err := witness.CerrojoCierre(ctx)
+	if err != nil {
+		return err
+	}
+	defer releaseClose()
 	defer shutdown.abort(ctx)
 	release, err := shutdown.prepare(ctx)
 	if err != nil {
@@ -503,28 +519,30 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 	}
 	// Revocations and persistence run after every repository released its shared
 	// lease. A failure keeps journals and key adapters available to retry.
-	s.olvidarDespertares(context.Background(), false) //nolint:contextcheck // as in salir: device revocation must not be abandoned because the logout context is cancelled.
-	if a := ajustes.Leer(); a.DespertarWidgets || a.DespertarDe != "" {
-		//nolint:contextcheck // as in salir: clearing the wake-up consent must finish even if the logout context is cancelled.
-		if err := ajustes.Cambiar(func(a *ajustes.Ajustes) { a.DespertarWidgets, a.DespertarDe = false, "" }); err != nil {
-			slog.Warn("sesion: no se ha podido apagar el despertar de los widgets", "error", err)
-		}
-	}
+	s.apagarDespertaresAlSalir() //nolint:contextcheck // como en salirClasicoConLimpieza: ni el aviso a los aparatos ni el interruptor pueden quedar a medias si se cancela la salida.
 	if err := s.revocarCierrePrivado(ctx, witness, identity); err != nil {
 		return err
 	}
+	// En Android, el descarte se pide al intermediario ahora y no al preparar: una
+	// revocación fallida abandona la salida con la sesión abierta, y un aviso de descarte
+	// pedido antes no se puede anular (la primera operación de cualquier app de la cuenta
+	// lo aplicaría). El intermediario no deja borrar la sesión sin él.
+	if err := shutdown.cierre.Desechar(ctx); err != nil {
+		if errors.Is(err, ajustes.ErrTrabajoNativoPendiente) {
+			return errors.Join(ErrTrabajoPendiente, err)
+		}
+		return err
+	}
 	if err := s.Sesion.LogoutConTestigoConLimpieza(ctx, s.almacen, witness, func() error {
-		if discard {
-			if shutdown.native != nil {
-				for _, scope := range shutdown.scopes {
-					if err := descartarAmbitoPrivadoUID(ctx, scope); err != nil {
-						return err
-					}
+		if discard && shutdown.native != nil {
+			for _, scope := range shutdown.scopes {
+				if err := descartarAmbitoPrivadoUID(ctx, scope, true); err != nil {
+					return err
 				}
 			}
-			if err := s.discardPrivateOwner(ctx, identity); err != nil {
-				return err
-			}
+		}
+		if err := s.limpiezaSalida(ctx, identity, discard); err != nil {
+			return err
 		}
 		return s.vaciarAlmacenCon(ctx)
 	}); err != nil {
@@ -576,11 +594,15 @@ func (shutdown *privateShutdown) prepare(ctx context.Context) (func(), error) {
 	}
 	shutdown.native = control
 	shutdown.scopes = shutdown.ambitosPropios()
-	release, err := control.PrepararCierre(ctx, shutdown.scopes, metadatosPrivadosUID(), shutdown.discard)
+	cierre, err := control.PrepararCierre(ctx, shutdown.scopes, metadatosPrivadosUID(), shutdown.discard)
 	if errors.Is(err, ajustes.ErrTrabajoNativoPendiente) {
 		return nil, errors.Join(ErrTrabajoPendiente, err)
 	}
-	return release, err
+	if err != nil {
+		return nil, err
+	}
+	shutdown.cierre = cierre
+	return cierre.Soltar, nil
 }
 
 func (shutdown *privateShutdown) ambitosPropios() []storage.Scope {
@@ -635,6 +657,69 @@ func (shutdown *privateShutdown) checkPending(ctx context.Context, discard bool)
 	return nil
 }
 
+// limpiezaSalida es lo que la salida borra de los diarios privados de `identity` una
+// vez cerrada la sesión, con testigo o sin él: con `discard`, todo lo suyo
+// (discardPrivateOwner, Mail y Rooms incluidos); y siempre, el diario de Matrix de los
+// productos que ya no lo usan, que no se enviará nunca y no se queda en el
+// dispositivo de una cuenta que ya salió.
+func (s *Suite) limpiezaSalida(ctx context.Context, identity auth.IdentitySnapshot, discard bool) error {
+	if discard {
+		if err := s.discardPrivateOwner(ctx, identity); err != nil {
+			return err
+		}
+	}
+	return s.descartarDiariosMatrixRetirados(ctx, identity)
+}
+
+// salidaLegada es, en la salida sin testigo compartido (salirProtegido sin almacén,
+// sin identidad de sesión o sin trabajo compartido, y salirLegadoAutorizado), lo que la
+// protegida hace en checkPending y en su limpieza, para que las dos digan lo mismo:
+//
+//   - Con la cuenta conocida cuenta solo lo suyo y sin el diario de Matrix de los
+//     productos retirados (pendientesPrivados): un pendiente de Drive en Matrix ya no
+//     se envía, y si contara, la sesión no se cerraría nunca. Con `discard` cuenta
+//     igual, aunque lo que haya no retenga (la persona eligió descartar): un diario
+//     que no se puede leer o una reubicación a medias no se descartan a ciegas, y
+//     tiene que decirse antes de cerrar, porque LogoutConGuardia borra los tokens
+//     antes de limpiar. Devuelve la limpieza (limpiezaSalida) para después de cerrar.
+//   - Con persona y sin organización va por la misma rama: es el dueño con que se
+//     escriben sus capturas de Notepads (`sujeto/`, dueñoNotas), y ningún diario
+//     privado puede ser suyo, porque storage.Scope.Valid exige organización. Así que
+//     cuenta 0 en los diarios y el descarte solo borra esas capturas.
+//   - Sin persona no hay diario que pueda ser suyo: no los cuenta ni limpia nada,
+//     porque no sabe de quién es lo que hay. Lo duradero de cada cuenta se queda
+//     (vaciarAlmacenCon) y se envía cuando vuelva a entrar.
+//   - Sin descartar, y con persona o sin ella, cuenta además las capturas de Notepads
+//     (pendientesLegados): las suyas y la cola sin reubicar, que no tiene dueño
+//     separable y que vaciarAlmacenCon borra al salir. Es lo que cuentan su diálogo
+//     (PendientesSalidaCon) y checkPending. Antes solo lo contaba la salida capturada,
+//     y SalirConError sin nadie dentro borraba un borrador sin reubicar sin preguntar.
+//     Descartando no lo cuenta: es lo que se eligió perder.
+//
+// Antes, sin persona u organización, contaba los diarios de TODAS las cuentas y no
+// salía si había algo, ni descartando: un correo en cola de otra persona del equipo
+// dejaba a quien no tiene organización sin poder cerrar sesión (decisión del dueño,
+// 2026-12-07). Tampoco se descarta «todo»: el trabajo duradero de otras cuentas no lo
+// toca ninguna salida, y vaciarAlmacenCon lo conserva.
+func (s *Suite) salidaLegada(ctx context.Context, identity auth.IdentitySnapshot, discard bool) (func(context.Context) error, error) {
+	if identity.Subject != "" {
+		count, err := s.pendientesPrivados(ctx, identity)
+		if err != nil || (count != 0 && !discard) {
+			return nil, errors.Join(ErrTrabajoPendiente, err)
+		}
+	}
+	if !discard {
+		count, err := s.pendientesLegados(ctx, identity)
+		if err != nil || count != 0 {
+			return nil, errors.Join(ErrTrabajoPendiente, err)
+		}
+	}
+	if identity.Subject == "" {
+		return func(context.Context) error { return nil }, nil
+	}
+	return func(ctx context.Context) error { return s.limpiezaSalida(ctx, identity, discard) }, nil
+}
+
 func (s *Suite) discardPrivateOwner(ctx context.Context, identity auth.IdentitySnapshot) error {
 	dirs, err := s.directoriosAlmacenPrivado(ctx)
 	if err != nil {
@@ -648,10 +733,7 @@ func (s *Suite) discardPrivateOwner(ctx context.Context, identity auth.IdentityS
 		// An app can own its native scope and a Drive-consumer scope. Account and
 		// product remain in the owner hash; enumeration never decrypts their values.
 		for _, product := range dir.productos {
-			namespaces := append(storage.PrivateJournalNamespaces(product), storage.PrivateStagingNamespaces(product)...)
-			namespaces = append(namespaces, storage.PendingUploadsNamespace)
-			owner := identity.Organization + "\x00" + identity.Subject + "\x00" + product
-			if err := offline.DiscardDirectoryOwnerContext(ctx, dir.ruta, owner, namespaces...); err != nil {
+			if err := offline.DiscardDirectoryOwnerContext(ctx, dir.ruta, duenoDiario(identity, product), espaciosDiarioPrivado(product)...); err != nil {
 				return err
 			}
 		}
@@ -718,19 +800,21 @@ func (s *Suite) revocarCierrePrivado(ctx context.Context, witness auth.TestigoTr
 	return nil
 }
 
-func (s *Suite) salirLegadoAutorizado(ctx context.Context, discard bool, guard func() error) error {
+// salirLegadoAutorizado es la salida capturada sin testigo compartido. `identity` es
+// la cuenta que se capturó (AutorizacionSalida), no la de la sesión en memoria: un
+// guardado fallido la vacía a propósito y se puede reintentar.
+//
+// Las capturas de Notepads las cuenta salidaLegada, como en SalirConError: lo mismo que
+// su diálogo (PendientesSalidaCon) y la protegida (checkPending). Contaba todo el
+// almacén de siempre, de todos, y con las de otra persona el diálogo veía 0, cerraba
+// sin preguntar y la salida fallaba con un aviso que solo ofrece Reintentar.
+func (s *Suite) salirLegadoAutorizado(ctx context.Context, discard bool, identity auth.IdentitySnapshot, guard func() error) error {
 	if err := guard(); err != nil {
 		return err
 	}
-	count, err := s.contarAlmacenPrivado(ctx, storage.AllPrivateJournalNamespaces()...)
-	if err != nil || count != 0 {
-		return errors.Join(ErrTrabajoPendiente, err)
+	limpiar, err := s.salidaLegada(ctx, identity, discard)
+	if err != nil {
+		return err
 	}
-	if !discard {
-		count, err = contarAlmacenCon(ctx, notas.EspacioCapturas, notas.EspacioBorradores)
-		if err != nil || count != 0 {
-			return errors.Join(ErrTrabajoPendiente, err)
-		}
-	}
-	return s.salirClasicoConGuardia(ctx, guard)
+	return s.salirClasicoConLimpieza(ctx, guard, limpiar)
 }

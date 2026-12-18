@@ -10,6 +10,11 @@
  *
  * Revocar también es irreversible —el cliente que la use deja de entrar al
  * momento—, así que se confirma nombrándola, y si el servicio lo rechaza se dice.
+ *
+ * Crear una pide haberse identificado hace poco (D21): una contraseña de aplicación
+ * entra en el correo sin segundo factor, así que vale lo que una passkey. Pasados
+ * los cinco minutos Sytue ID contesta `app_password_reauth`, y aquí eso no es «no se
+ * ha podido» sino el aviso de volver a entrar con su botón.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -24,9 +29,12 @@ import {
   copiarAlPortapapeles,
   useConfirm,
 } from '@sytue/ui';
+import { pideVolverAEntrar } from '@sytue/auth';
 import type { T } from '../i18n/index.js';
 import { primeraLectura } from '../lib/primeraLectura.js';
 import { FilasCargando } from './FilasCargando.js';
+import { FILA_CON_ACCIONES, LISTA, TEXTO_DE_FILA } from './filas.js';
+import { VolverAEntrar } from './VolverAEntrar.js';
 
 interface AppPassword {
   id: string;
@@ -43,6 +51,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
   // Separado de `error` (la CARGA): un alta o una revocación que fallan no son
   // «no se ha podido cargar», y antes lo decían así.
   const [falloAccion, setFalloAccion] = useState(false);
+  const [volverAEntrar, setVolverAEntrar] = useState(false);
   const [enviando, setEnviando] = useState(false);
   // «Copiar» de la recién creada: es lo que se hace con ella SIEMPRE (pegarla en el
   // cliente de correo), y seleccionar a mano dieciséis caracteres sin espacios es
@@ -74,12 +83,17 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
     e.preventDefault();
     setEnviando(true);
     setFalloAccion(false);
+    setVolverAEntrar(false);
     try {
       const res = await fetch('/api/app-passwords', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ label: etiqueta.trim() }),
       });
+      if (await pideVolverAEntrar(res)) {
+        setVolverAEntrar(true);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       const d = (await res.json()) as { label: string; password: string };
       setCreada({ label: d.label, password: d.password });
@@ -138,6 +152,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
             {t('security.failed')}
           </p>
         )}
+        {volverAEntrar && <VolverAEntrar t={t} motivo={t('app_passwords.reautenticar')} />}
         {!error && lista === null && (
           <FilasCargando etiqueta={t('common.loading')} accion="boton" />
         )}
@@ -183,11 +198,11 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
           </div>
         )}
 
-        <ul class="flex flex-col gap-2">
+        <ul class={LISTA}>
           {(lista ?? []).map((p) => (
-            <li key={p.id} class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <p class="truncate text-sm">{p.label || t('app_passwords.unnamed')}</p>
+            <li key={p.id} class={FILA_CON_ACCIONES}>
+              <div class={TEXTO_DE_FILA}>
+                <p class="truncate text-sm font-medium">{p.label || t('app_passwords.unnamed')}</p>
                 <p class="text-text-muted text-xs">
                   {p.last_used_at
                     ? t('app_passwords.last_used', { date: fecha(p.last_used_at) })
@@ -197,6 +212,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
               {/* El texto visible es el verbo; el nombre accesible dice CUÁL. */}
               <Button
                 variant="ghost"
+                class="ml-auto"
                 aria-label={t('app_passwords.revoke_named', {
                   label: p.label || t('app_passwords.unnamed'),
                 })}

@@ -38,7 +38,7 @@ func TestFileLabelSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	f := seedFile(t, ctx, st, root.ID, "nomina.pdf", 10)
+	f := seedFile(ctx, t, st, root.ID, "nomina.pdf", 10)
 	if f.Label != nil {
 		t.Fatalf("un fichero nace SIN etiqueta: %+v", f.Label)
 	}
@@ -83,7 +83,7 @@ func TestFileLabelSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	inner := seedFile(t, ctx, st, sub.ID, "secreto.pdf", 10)
+	inner := seedFile(ctx, t, st, sub.ID, "secreto.pdf", 10)
 	if _, err := st.SetFileLabel(ctx, inner.ID, etiquetaConfidencial); err != nil {
 		t.Fatalf("SetFileLabel(inner): %v", err)
 	}
@@ -138,8 +138,8 @@ func TestLabelTravelsInFlatListings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	etiquetado := seedFile(t, ctx, st, dir.ID, "nomina.pdf", 10)
-	suelto := seedFile(t, ctx, st, dir.ID, "notas.txt", 10)
+	etiquetado := seedFile(ctx, t, st, dir.ID, "nomina.pdf", 10)
+	suelto := seedFile(ctx, t, st, dir.ID, "notas.txt", 10)
 	if _, err := st.SetFileLabel(ctx, etiquetado.ID, etiquetaConfidencial); err != nil {
 		t.Fatalf("SetFileLabel: %v", err)
 	}
@@ -221,8 +221,8 @@ func TestEDiscoveryFilterByLabel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	etiquetado := seedOwnedFile(t, ctx, st, root.ID, "confidencial.pdf", owner, 10)
-	seedOwnedFile(t, ctx, st, root.ID, "normal.pdf", owner, 10)
+	etiquetado := seedOwnedFile(ctx, t, st, root.ID, "confidencial.pdf", owner, 10)
+	seedOwnedFile(ctx, t, st, root.ID, "normal.pdf", owner, 10)
 	if _, err := st.SetFileLabel(ctx, etiquetado.ID, etiquetaConfidencial); err != nil {
 		t.Fatalf("SetFileLabel: %v", err)
 	}

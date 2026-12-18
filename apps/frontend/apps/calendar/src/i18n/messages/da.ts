@@ -513,4 +513,11 @@ export const da: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Det kunne ikke kopieres. Markér teksten, og kopiér den selv.',
   'availability.textHeader': 'Min tilgængelighed ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Vis kun denne kalender',
+  'nav.showAll': 'Vis alle kalendere',
+  'popover.repeatsCustom': 'Gentages efter en brugerdefineret plan',
+  'popover.copyDetails': 'Kopiér detaljer',
+  'popover.detailsCopied': 'Detaljer kopieret',
+  'popover.copyFailed': 'Detaljerne kunne ikke kopieres.',
+  'popover.emailGuests': 'Skriv til gæsterne',
 };

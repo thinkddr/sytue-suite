@@ -96,10 +96,11 @@ func newChannelService(t *testing.T) (*Service, *fakeChannelGate, *fakeBlobs, co
 			MaxUploadBytes:    1 << 20,
 			PresignTTL:        time.Minute,
 		},
-		store: st,
-		team:  st,
-		blobs: blobs,
-		chat:  gate,
+		store:      st,
+		team:       st,
+		candidatos: st,
+		blobs:      blobs,
+		chat:       gate,
 	}
 	return svc, gate, blobs, tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 }

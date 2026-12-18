@@ -88,7 +88,14 @@ test('un paso con onNext ejecuta su acción en vez de avanzar', () => {
   let ran = 0;
   render(
     <Wizard
-      steps={steps([{ nextLabel: 'Activar', onNext: () => void ran++ }])}
+      steps={steps([
+        {
+          nextLabel: 'Activar',
+          onNext: () => {
+            ran++;
+          },
+        },
+      ])}
       current={0}
       onCurrentChange={(i) => (current = i)}
     />,

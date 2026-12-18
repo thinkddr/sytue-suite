@@ -1,6 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
-import { CODIGO_UNIDAD_CIFRADA, codigoDeError, esUnidadCifrada } from './unidadCifrada';
+import { cuerpoDeError } from '@sytue/api-clients';
+import { CODIGO_UNIDAD_CIFRADA, esUnidadCifrada } from './unidadCifrada';
+
+// Lo que lee `/api/drive-subir` del 409 de Drive: el `code` del cuerpo, con la pieza de
+// `@sytue/api-clients` (aquí había una copia propia, con el mismo nombre que
+// `codigoDeError` y otra regla).
+const codigoDeError = (cuerpo: string): string | undefined => cuerpoDeError(cuerpo).code;
 
 const sobre = (code: string): string => JSON.stringify({ error: { code, message: 'x' } });
 

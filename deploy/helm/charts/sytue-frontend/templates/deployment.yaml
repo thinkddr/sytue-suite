@@ -157,9 +157,10 @@ spec:
             {{- end }}
             {{- if $cfg.analytics }}
             {{- with (include "sytue-frontend.analyticsApiUrl" $root) }}
-            # Solo el panel de Cloud lleva esta variable: es la unica app con una
-            # seccion de analitica. Sin ella la seccion se ensena apagada en vez de
-            # romperse, que es lo que debe pasar en un entorno sin Analytics.
+            # La llevan el panel de Cloud (su seccion de analitica) y la consola
+            # (la traza de acceso de Analytics en la auditoria unificada). Sin ella
+            # la seccion se ensena apagada y la consola no pide esa traza, en vez
+            # de romperse, que es lo que debe pasar en un entorno sin Analytics.
             - name: SYTUE_ANALYTICS_API_URL
               value: {{ . | quote }}
             {{- end }}

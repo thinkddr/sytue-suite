@@ -141,3 +141,24 @@ export function CorreoSinComprobar({ locale, onRetry }: { locale: Locale; onRetr
     </section>
   );
 }
+
+/**
+ * Sin acceso: Rooms contestó 403 `storage_access_denied` a la lectura de la
+ * autoridad. Sytue ID dice que esta cuenta no puede entrar ahora mismo a sus datos
+ * cifrados en esta organización (suspendida, expulsada, fuera de la organización),
+ * así que no es una duda: ni se abre Matrix ni se ofrece vaciar, se explica. El
+ * «Reintentar» (`onRetry`) vuelve a preguntar, por si alguien devuelve el acceso.
+ */
+export function CorreoSinAcceso({ locale, onRetry }: { locale: Locale; onRetry: () => void }) {
+  const t = useT(locale);
+  return (
+    <section class="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 py-10" role="alert">
+      <p class="text-text text-sm">{t('vault.accessDenied')}</p>
+      <div>
+        <Button variant="secondary" onClick={onRetry}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    </section>
+  );
+}

@@ -42,6 +42,7 @@ var rutasDeCuenta = []struct {
 	{http.MethodPost, "/account/app-passwords/revoke"},
 	{http.MethodPost, "/account/passkeys/begin"},
 	{http.MethodPost, "/account/passkeys/finish"},
+	{http.MethodGet, "/account/passkeys/delete"},
 	{http.MethodPost, "/account/passkeys/delete"},
 	{http.MethodPost, "/account/sessions/revoke"},
 	{http.MethodGet, "/account/delete"},

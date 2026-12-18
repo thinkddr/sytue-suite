@@ -29,7 +29,8 @@ import (
 
 // Tesela de documento (`DocTile`): `rounded-lg border`, una banda `h-24 border-b
 // bg-bg-subtle` con el glifo de 32 en el color del producto y un cuerpo `p-3 gap-0.5`
-// con el título en `font-medium` y la fecha en `text-sm`.
+// con el título en `font-medium` —hasta dos líneas, `line-clamp-2 break-words`— y la
+// fecha en `text-sm`.
 var (
 	AltoBandaTesela            = tema.Espacio(24) // h-24 → 96, con su border-b DENTRO
 	GlifoBandaTesela   float32 = 32
@@ -49,11 +50,33 @@ var (
 	HuecoColumnasJS float32 = 16
 )
 
-// MedidaTesela es lo que ocupa una tesela de documento: de ancho, el que le dé la
-// rejilla; de alto, borde + banda + cuerpo + borde.
-func MedidaTesela() float32 {
-	cuerpo := 2*RellenoTesela + tema.TextoRaiz.Linea + HuecoTesela + tema.TextoSM.Linea
+// LineasTituloTesela es el `line-clamp-2` del título: sin miniatura todas las portadas
+// son el mismo glifo y el título es lo único que distingue un documento de otro. En una
+// línea, a 1280 (teselas de ~190), se quedaba en unos quince caracteres.
+const LineasTituloTesela = 2
+
+// MedidaTesela es lo que ocupa una tesela de documento EN FILA: de ancho, el que le dé
+// la rejilla; de alto, borde + banda + cuerpo + borde, con el título reservando sus dos
+// líneas (`min-h-[2lh]`) para que las teselas de una fila midan lo mismo.
+func MedidaTesela() float32 { return MedidaTeselaDe(LineasTituloTesela) }
+
+// MedidaTeselaDe es el alto con ese número de líneas de título: en la columna única del
+// teléfono (`enFila` falso en la web) la tesela mide lo que su título, una o dos.
+func MedidaTeselaDe(lineas int) float32 {
+	cuerpo := 2*RellenoTesela + float32(max(lineas, 1))*tema.TextoRaiz.Linea + HuecoTesela + tema.TextoSM.Linea
 	return tema.Borde + AltoBandaTesela + cuerpo + tema.Borde
+}
+
+// AnchoTextoTesela es lo que le queda al título dentro de una tesela de ese ancho: el
+// borde y el `p-3` a cada lado.
+func AnchoTextoTesela(ancho float32) float32 {
+	return max(ancho-2*tema.Borde-2*RellenoTesela, 0)
+}
+
+// suelta es lo que pregunta la rejilla de la portada a sus hijos cuando va a UNA
+// columna: cuánto miden a ese ancho, que ya no es el alto común de la fila.
+type suelta interface {
+	AltoSuelto(ancho float32) float32
 }
 
 // ColumnasPortada es el `Math.max(1, Math.floor((clientWidth + GAP_PX) / (TILE_MIN_PX +
@@ -379,6 +402,20 @@ func (s *TeselaDoc) MinSize() fyne.Size {
 	return fyne.NewSize(MinTesela, MedidaTesela())
 }
 
+// parrafoTitulo es el título como lo reparte la tesela: `font-medium line-clamp-2
+// break-words`. Es la misma cuenta para medir y para pintar.
+func parrafoTitulo(titulo string) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(titulo, tema.TextoRaiz, ui.Medio, color.NRGBA{}).Recortado(LineasTituloTesela)
+	p.PartirPalabras = true
+	return p
+}
+
+// AltoSuelto es lo que mide la tesela sola en su fila (la columna única del teléfono):
+// con las líneas que su título ocupe a ese ancho.
+func (s *TeselaDoc) AltoSuelto(ancho float32) float32 {
+	return MedidaTeselaDe(len(ui.LineasDe(parrafoTitulo(s.Doc.Title), AnchoTextoTesela(ancho))))
+}
+
 // accionesVisibles es `group-hover` o `focus-within`, o un teléfono.
 func (s *TeselaDoc) accionesVisibles() bool {
 	if s.SinRed {
@@ -401,7 +438,7 @@ func (s *TeselaDoc) CreateRenderer() fyne.WidgetRenderer {
 		bandaC: canvas.NewRectangle(color.NRGBA{}),
 		linea:  canvas.NewRectangle(color.NRGBA{}),
 		glifo:  iconos.TrazoDeRuta(s.glifo, GlifoBandaTesela, tema.Color(s.tono, v)),
-		titulo: ui.Texto(s.Doc.Title, tema.TextoRaiz, ui.Medio, color.NRGBA{}),
+		titulo: parrafoTitulo(s.Doc.Title),
 		meta:   ui.Texto("", tema.TextoSM, ui.Normal, color.NRGBA{}),
 	}
 	// `overflow-hidden rounded-lg`: la banda lleva arriba el radio de la caja MENOS su
@@ -423,7 +460,8 @@ type teselaRenderer struct {
 	caja                  *ui.Caja
 	bandaR, bandaC, linea *canvas.Rectangle
 	glifo                 *iconos.Dibujo
-	titulo, meta          *canvas.Text
+	titulo                *ui.Parrafo
+	meta                  *canvas.Text
 	objetos               []fyne.CanvasObject
 }
 
@@ -448,14 +486,18 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 	x := tema.Borde + RellenoTesela
 	cabe := max(dentro-2*RellenoTesela, 0)
 	y := tema.Borde + AltoBandaTesela + RellenoTesela
-	ui.Truncar(r.titulo, s.Doc.Title, tema.TextoRaiz, ui.Medio, cabe)
-	ui.ColocarTexto(r.titulo, tema.TextoRaiz, x, y)
+	r.titulo.Texto = s.Doc.Title
+	r.titulo.Move(fyne.NewPos(x, y))
+	r.titulo.Resize(ui.MedidaParrafo(r.titulo, cabe))
+	r.titulo.Refresh()
 	meta := s.rotTip
 	if s.fecha != "" {
 		meta += " · " + s.fecha
 	}
 	ui.Truncar(r.meta, meta, tema.TextoSM, ui.Normal, cabe)
-	ui.ColocarTexto(r.meta, tema.TextoSM, x, y+tema.TextoRaiz.Linea+HuecoTesela)
+	// La fecha va pegada al pie del cuerpo: en fila el título reserva sus dos líneas
+	// (`min-h-[2lh]`) aunque ocupe una, y suelta mide las que tenga.
+	ui.ColocarTexto(r.meta, tema.TextoSM, x, t.Height-tema.Borde-RellenoTesela-tema.TextoSM.Linea)
 
 	lado := fyne.NewSize(LadoBotonTesela, LadoBotonTesela)
 	s.estrella.Move(fyne.NewPos(MargenBotonTesela, MargenBotonTesela))
@@ -481,7 +523,7 @@ func (r *teselaRenderer) Refresh() {
 	r.bandaR.FillColor, r.bandaC.FillColor = sutil, sutil
 	r.linea.FillColor = tema.Color("border", v)
 	r.glifo.Tenir(s.tono, v)
-	r.titulo.Color = tema.Color("text", v)
+	r.titulo.Tinta = tema.Color("text", v)
 	r.meta.Color = tema.Color("text-muted", v)
 	for _, o := range []fyne.CanvasObject{r.bandaR, r.bandaC, r.linea, r.titulo, r.meta} {
 		o.Refresh()
@@ -681,14 +723,18 @@ type FiltroDestacados struct {
 	// el MISMO botón con la papelera dentro (en la web, las mismas clases) y nunca se
 	// activa: lleva a otra pantalla.
 	Glifo string
+	// Alto es el de la caja; cero, AltoFiltro (el `h-8` de «Papelera»). «Destacados»
+	// lleva AltoFiltroEnFila: comparte fila con dos selectores y un buscador de 36.
+	Alto float32
 }
 
 // Medidas del filtro.
 var (
-	AltoFiltro           = tema.Espacio(8)   // h-8 → 32
-	MargenFiltro         = tema.Espacio(2.5) // px-2.5 → 10
-	HuecoFiltro          = tema.Espacio(1.5) // gap-1.5 → 6
-	GlifoFiltro  float32 = 14
+	AltoFiltro               = tema.Espacio(8)   // h-8 → 32
+	AltoFiltroEnFila         = tema.Espacio(9)   // h-9 → 36, el de los campos de su fila
+	MargenFiltro             = tema.Espacio(2.5) // px-2.5 → 10
+	HuecoFiltro              = tema.Espacio(1.5) // gap-1.5 → 6
+	GlifoFiltro      float32 = 14
 )
 
 // NuevoFiltroDestacados crea el filtro con su rótulo YA traducido.
@@ -725,6 +771,9 @@ func NuevoAccesoPapelera(rotulo string, alPulsar func()) *FiltroDestacados {
 func (f *FiltroDestacados) MinSize() fyne.Size {
 	f.ExtendBaseWidget(f)
 	m := MedidaFiltro(f.Rotulo)
+	if f.Alto > 0 {
+		m.Height = f.Alto
+	}
 	return fyne.NewSize(ui.SueloTactil(m.Width), ui.SueloTactil(m.Height))
 }
 

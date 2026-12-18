@@ -115,6 +115,10 @@ type fakePushStore struct {
 	// conTodos, el mentionsAll con que se pidió.
 	despertables []string
 	conTodos     bool
+	// porBorrado son a quién despertar por un mensaje borrado; borradoPedido, el id
+	// con que se preguntó.
+	porBorrado    []string
+	borradoPedido uuid.UUID
 }
 
 func (f *fakePushStore) PushTargetsForMessage(context.Context, uuid.UUID, string, []string) ([]domain.PushTarget, error) {
@@ -126,6 +130,11 @@ func (f *fakePushStore) DeletePushSubscription(context.Context, string, string) 
 func (f *fakePushStore) DespertablesForMessage(_ context.Context, _ uuid.UUID, _ string, _ []string, todos bool) ([]string, error) {
 	f.conTodos = todos
 	return f.despertables, nil
+}
+
+func (f *fakePushStore) DespertablesPorBorrado(_ context.Context, id uuid.UUID) ([]string, error) {
+	f.borradoPedido = id
+	return f.porBorrado, nil
 }
 
 func (f *fakePushStore) NotificationRecipientsForMessage(context.Context, uuid.UUID, string, []string) ([]domain.NotificationRecipient, error) {
@@ -212,6 +221,53 @@ func TestDeliverPushForEvent_UnBotTambienDespierta(t *testing.T) {
 	}
 	if !ps.conTodos {
 		t.Fatal("el @channel no llegó al store como mención de todos")
+	}
+}
+
+// Borrar un mensaje despierta a quien le bajaba el contador del widget: el mismo
+// consumidor del outbox atiende el borrado, pregunta al store por ese mensaje y no
+// avisa de nada más (ni campana ni Web Push). Visto en rojo sin el caso del borrado en
+// deliverPushForEvent.
+func TestDeliverPushForEvent_ElBorradoDespierta(t *testing.T) {
+	recibidos := make(chan hubnotify.Evento, 4)
+	otros := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/events" {
+			otros <- r.URL.Path
+		} else {
+			var e hubnotify.Evento
+			_ = json.NewDecoder(r.Body).Decode(&e)
+			recibidos <- e
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+	chID, msgID := uuid.New(), uuid.New()
+	ps := &fakePushStore{porBorrado: []string{"bob-sub"}, despertables: []string{"no-es-esto"}}
+	svc := &Service{cfg: config.Config{PublicURL: "https://rooms.sytue.eu"}}
+	svc.SetPushStoreForTest(ps)
+	svc.SetHubNotifier(hubnotify.New(srv.URL, "test-secret"))
+	payload, _ := json.Marshal(map[string]any{
+		"channel_id": chID, "data": map[string]any{"id": msgID, "channel_id": chID},
+	})
+	svc.deliverPushForEvent(context.Background(), events.Event{
+		Channel: EventChannel, Type: EventMessageDeleted, Tenant: "acme", Payload: payload,
+	})
+	select {
+	case e := <-recibidos:
+		if e.Tenant != "acme" || e.Subject != "bob-sub" || e.Event != hubnotify.EventoDatos {
+			t.Fatalf("evento = %+v, quiero datos de rooms para bob en acme", e)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("el borrado no despertó a nadie")
+	}
+	if ps.borradoPedido != msgID {
+		t.Fatalf("se preguntó por %v, quiero el mensaje borrado %v", ps.borradoPedido, msgID)
+	}
+	select {
+	case p := <-otros:
+		t.Fatalf("el borrado mandó además %s", p)
+	case <-time.After(200 * time.Millisecond):
 	}
 }
 

@@ -9,6 +9,7 @@
  * cliente para la vCard). Proxy BFF autorizado por cookie.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { cardDavClient, rutaDav } from '../../lib/carddav.js';
 import { buildVcard, newUid, type ContactInput, type TypedValue } from '../../lib/vcard.js';
@@ -24,7 +25,7 @@ interface PostPayload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as PostPayload;
   const addressBookUrl = rutaDav(body.addressBookUrl);
@@ -73,7 +74,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { href?: string };
   const href = rutaDav(body.href);

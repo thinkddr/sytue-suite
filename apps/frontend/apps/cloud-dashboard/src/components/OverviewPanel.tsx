@@ -432,11 +432,20 @@ function OverviewInner({
           </Card>
         </div>
 
-        {/* Uso */}
-        <div class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {/* Uso. Tantas columnas como cifras cuando son tres (lo habitual: build,
+            cómputo y almacenamiento): en una rejilla de cuatro la última quedaba
+            vacía y el canto no casaba con el de las tarjetas de arriba y de abajo.
+            En estrecho van de dos en dos y la impar ocupa su fila entera. */}
+        <div
+          class={
+            'mt-4 grid grid-cols-2 gap-4 ' +
+            (usage.length % 3 === 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-4')
+          }
+        >
           {usage.map((m) => (
             <Stat
               key={m.label}
+              class="min-w-0 max-lg:last:odd:col-span-2"
               label={m.label}
               value={m.value}
               {...(m.delta
@@ -457,8 +466,13 @@ function OverviewInner({
           ))}
         </div>
 
-        {/* Despliegues recientes */}
-        <Card class="mt-4">
+        {/* Despliegues recientes. La lista va SUELTA en la tarjeta: el
+            `<CardBody class="p-0">` que la envolvía no quitaba el relleno (`cx` no
+            fusiona clases y el `px-4 py-4` del componente va después en la hoja),
+            así que cada fila —que ya trae su `px-4`— salía 16 px más adentro que el
+            título y con los filetes cortados; en un teléfono eso dejaba el mensaje
+            del commit en «feat: new checko…». */}
+        <Card class="mt-4 overflow-hidden">
           <CardHeader>
             <CardTitle as="h2">{t('overview.recent')}</CardTitle>
             <a
@@ -468,7 +482,7 @@ function OverviewInner({
               {t('overview.viewAll')}
             </a>
           </CardHeader>
-          <CardBody class="p-0">
+          <div>
             {recentItems.length === 0 ? (
               <p class="text-text-muted px-4 py-8 text-center text-sm">
                 {t('overview.noDeployments')}
@@ -501,7 +515,7 @@ function OverviewInner({
                 ))}
               </ul>
             )}
-          </CardBody>
+          </div>
         </Card>
       </div>
     </>

@@ -432,8 +432,54 @@ func tramoDeLinea(n *html.Node, e Tramo) Tramo {
 		return e
 	}
 	e.EnSpan = true
-	st := atributo(n, "style")
-	e.Color, e.Fondo = propiedad(st, "color"), propiedad(st, "background-color")
-	e.Fuente, e.Tamano = propiedad(st, "font-family"), propiedad(st, "font-size")
+	return aplicarEstiloCSS(atributo(n, "style"), e)
+}
+
+// aplicarEstiloCSS hereda sobre `e` las propiedades de estilo declaradas en `st` sin
+// borrar las ya heredadas de elementos padres (p. ej. `<span>` anidados o `<p>`/`<td>`).
+func aplicarEstiloCSS(st string, e Tramo) Tramo {
+	if st == "" {
+		return e
+	}
+	if v := propiedad(st, "color"); v != "" {
+		e.Color = v
+	}
+	if v := propiedad(st, "background-color"); v != "" {
+		e.Fondo = v
+	}
+	if v := propiedad(st, "font-family"); v != "" {
+		e.Fuente = v
+	}
+	if v := propiedad(st, "font-size"); v != "" {
+		e.Tamano = v
+	}
+	return aplicarTipografiaCSS(st, e)
+}
+
+func aplicarTipografiaCSS(st string, e Tramo) Tramo {
+	switch strings.ToLower(propiedad(st, "font-weight")) {
+	case "bold", "bolder", "600", "700", "800", "900":
+		e.NegritaCSS = true
+	case "normal", "400", "300":
+		e.NegritaCSS = false
+	}
+	switch strings.ToLower(propiedad(st, "font-style")) {
+	case "italic", "oblique":
+		e.CursivaCSS = true
+	case "normal":
+		e.CursivaCSS = false
+	}
+	if v := strings.ToLower(propiedad(st, "text-decoration")); v != "" {
+		if strings.Contains(v, "none") {
+			e.SubrayadoCSS, e.TachadoCSS, e.SinSubrayarCSS = false, false, true
+		} else {
+			if strings.Contains(v, "underline") {
+				e.SubrayadoCSS, e.SinSubrayarCSS = true, false
+			}
+			if strings.Contains(v, "line-through") {
+				e.TachadoCSS = true
+			}
+		}
+	}
 	return e
 }

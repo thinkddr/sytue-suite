@@ -101,11 +101,10 @@ func EsqueletoAlbumes(v Vista, cuantas int, hueco float32) *ui.BloquesEsqueleto 
 			container.New(ui.Margen{Arr: margenT, Abj: margenT}, titulo),
 			container.New(ui.Margen{Arr: margenC, Abj: margenC}, cuenta))
 	}
-	r := ui.RejillaAlbumes()
-	if hueco > 0 {
-		r.Hueco = hueco
+	if hueco <= 0 {
+		hueco = HuecoCompartidos
 	}
-	return b.Con(container.New(r, tarjetas...))
+	return b.Con(container.New(rejillaDeAlbumes(v.Ventana, hueco), tarjetas...))
 }
 
 // EsqueletoRepetidas es `<EsqueletoDuplicadas>`: grupos con su borde y miniaturas de

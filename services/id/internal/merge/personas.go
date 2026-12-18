@@ -41,8 +41,9 @@ var DatosDeLaPersona = []struct {
 	// Los aparatos de iOS a los que despertar (mig. 0010 del Hub): el registro único
 	// de la suite desde el 2026-11-06, que sustituye a `push_apns` de Rooms.
 	// Y la copia de los avisos de su entrada privada que ningún aparato confirmó
-	// todavía (mig. 0014 del Hub, ADR 0086). Lo ya cifrado en la cola compartida se
-	// retiene, como en Mail y Calendar: solo lo abre su clave de entrada.
+	// todavía (mig. 0014 del Hub, ADR 0086). Lo ya cifrado en la entrada privada no
+	// está aquí: en una baja propia se retiene (solo lo abre su clave de entrada), y
+	// una supresión lo borra con la puerta común (entrada_privada.go).
 	{"hub", []string{"notifications", "notification_prefs", "presence", "aparatos_apns", "hub_private_notices"}},
 	{"rooms", []string{
 		"push_subscriptions", "user_notify_prefs",
@@ -61,7 +62,7 @@ var DatosDeLaPersona = []struct {
 
 // BorrarPersona borra de UNA base las filas personales de `subject`, en una sola
 // transacción. Idempotente: repetirlo tras un éxito borra cero filas.
-func BorrarPersona(ctx context.Context, pool *pg.Pool, tablas []string, subject string, revokers ...callaccess.Revoker) (int, error) {
+func BorrarPersona(ctx context.Context, pool pg.Database, tablas []string, subject string, revokers ...callaccess.Revoker) (int, error) {
 	if subject == "" {
 		return 0, fmt.Errorf("merge: borrar persona sin subject")
 	}

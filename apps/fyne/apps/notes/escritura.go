@@ -117,6 +117,7 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	// Imágenes y ficheros dentro del texto (adjuntos_cuerpo.go): se guardan como adjuntos
 	// de la nota y se pintan con los que tenga AHORA.
 	ed.AlAdjuntar = func(imagen bool) { p.adjuntarEnCuerpo(n.ID, ed, imagen) }
+	ed.AlPegarImagen = func() { p.pegarImagenEnCuerpo(n.ID, ed) }
 	ed.Imagenes = imagenesDeAdjuntos(func() []Adjunto {
 		actual, _ := p.nota(n.ID)
 		return actual.Adjuntos
@@ -130,6 +131,21 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	}
 	ed.AlCrecer = p.recolocarLienzo
 	ed.AlIrA = p.abrirIrA
+	// En la hoja del árbol, «Ancho completo» en las herramientas: lo mismo que el «…»
+	// (ancho_lectura.go), encendido mientras la hoja va a todo el panel.
+	if p.lienzo.Llenar {
+		ed.AnchoCompleto = func() bool {
+			actual, _ := p.nota(n.ID)
+			return !anchoLectura(actual.Datos)
+		}
+		ed.AlAncho = func() {
+			p.lanzar(func() error {
+				err := p.alternarAnchoLectura(n.ID)
+				p.enHilo(ed.refrescarBarra)
+				return err
+			})
+		}
+	}
 	ed.portal = p.portal
 	if p.vida().work == nil && p.Asistir != nil {
 		ed.ConAsistente(p.Asistir, string(p.loc))
@@ -266,6 +282,14 @@ func (p *Pantalla) cerrarEditor() {
 		}
 	}
 	p.portal.poner(s.editor) // el menú y la burbuja se van con el editor
+	if s.editor != nil && s.editor.zona != nil {
+		s.editor.zona.pararSalidaMovil()
+		s.editor.zona.dejarTeclado()
+		s.editor.zona.pararParpadeo()
+		if p.win != nil && p.win.Canvas().Focused() == s.editor.Zona() {
+			ui.Enfocar(p.win.Canvas(), nil)
+		}
+	}
 	if s.reloj != nil {
 		s.reloj.Stop()
 	}
@@ -292,10 +316,26 @@ func (p *Pantalla) PrepararRetirada() bool {
 	return p.edicion == nil
 }
 
-// recolocarLienzo vuelve a colocar el lienzo cuando la nota que se escribe cambia de alto:
-// sin esto la tarjeta crece por encima de la siguiente.
+// recolocarLienzo vuelve a colocar el lienzo cuando la nota que se escribe o un
+// desplegable cambia de alto: sin esto la tarjeta crece por encima de la siguiente.
+// Cuando el alto total sigue por debajo de la ventana, `scroller.Refresh()` no cambia
+// el tamaño del contenido y Fyne se salta `Layout`, así que también se fuerzan las
+// columnas virtuales, el lienzo libre y la caja de contenido del desplazador.
 func (p *Pantalla) recolocarLienzo() {
+	if p.lienzo != nil {
+		for _, cv := range p.lienzo.virtuales {
+			if cv != nil && cv.c != nil {
+				cv.c.Refresh()
+			}
+		}
+		if p.lienzo.libre != nil {
+			p.lienzo.libre.Refresh()
+		}
+	}
 	if p.desplazador != nil && p.desplazador.Content != nil {
+		if c, ok := p.desplazador.Content.(*fyne.Container); ok && c.Layout != nil {
+			c.Layout.Layout(c.Objects, c.Size())
+		}
 		p.desplazador.Content.Refresh()
 		p.desplazador.Refresh()
 	}

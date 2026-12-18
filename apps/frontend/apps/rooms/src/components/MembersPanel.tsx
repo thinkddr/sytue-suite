@@ -248,7 +248,7 @@ export function MembersPanel({
           <div class="flex flex-col gap-3 px-4 py-2" aria-busy="true">
             {[55, 42, 60].map((w, i) => (
               <div key={i} class="flex items-center gap-3">
-                <Skeleton width="2rem" height="2rem" class="shrink-0" />
+                <Skeleton circle width="2rem" height="2rem" class="shrink-0" />
                 <Skeleton width={`${w}%`} height="0.75rem" />
               </div>
             ))}

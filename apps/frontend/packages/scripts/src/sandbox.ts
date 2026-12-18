@@ -169,13 +169,24 @@ export function arranqueIframe(preludio: string): string {
   ].join('\n');
 }
 
+/**
+ * El script en línea del iframe, tal cual va dentro de su `<script>`. El `srcdoc`
+ * HEREDA la CSP de la página que lo aloja, así que en una app sin `'unsafe-inline'`
+ * solo corre si su hash está en esa política: la app lo firma con
+ * `sytueCsp({ enLinea: [guionDelSandbox(SUPERFICIE)] })`. `sandboxHtml` escribe este
+ * mismo texto, así que lo firmado y lo escrito no pueden separarse.
+ */
+export function guionDelSandbox(superficie: readonly OperacionDeSuperficie[]): string {
+  return arranqueIframe(preludioWorker(superficie));
+}
+
 /** El documento del iframe, completo, para la superficie de un producto. */
 export function sandboxHtml(superficie: readonly OperacionDeSuperficie[]): string {
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${CSP_SANDBOX}">` +
     '</head><body><script>' +
-    arranqueIframe(preludioWorker(superficie)) +
+    guionDelSandbox(superficie) +
     '</' +
     'script></body></html>'
   );

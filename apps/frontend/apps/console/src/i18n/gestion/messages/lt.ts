@@ -46,6 +46,38 @@ export const lt: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} atkurta',
   'gestion.bajas.reactivar': 'Ji sustabdyta: norėdami grąžinti prieigą, aktyvinkite ją kataloge.',
   'gestion.bajas.fallo': 'Nepavyko atkurti paskyros',
+  'gestion.retenidas.titulo': 'Išėjusių žmonių sulaikytos programėlės',
+  'gestion.retenidas.ayuda':
+    'Kai kas nors perkėlė programėlę į savo privačią saugyklą, jo duomenų kopija serveryje joje buvo užšaldyta. Jei jo čia nebėra, kad ją atlaisvintų, galite ją grąžinti prie duomenų serveryje. Mail iš čia niekada neatlaisvinamas.',
+  'gestion.retenidas.personales':
+    '{drive} ir {hub} priklauso asmeniui: čia juos galima atlaisvinti tik tada, kai paskyra nebegali grįžti.',
+  'gestion.retenidas.situacion.former_member': 'Nebe narys',
+  'gestion.retenidas.situacion.deleted': 'Paskyra ištrinta',
+  'gestion.retenidas.situacion.erasing': 'Paskyra trinama',
+  'gestion.retenidas.situacion.closed': 'Paskyra uždaryta',
+  'gestion.retenidas.situacion.restorable': 'Uždaryta, dar galima atkurti',
+  'gestion.retenidas.situacion.unknown': 'Nežinoma paskyra',
+  'gestion.retenidas.desde': 'užšaldyta nuo {when}',
+  'gestion.retenidas.noSoltable': 'iš čia atlaisvinti negalima',
+  'gestion.retenidas.salio': 'Išėjo iš organizacijos {when}.',
+  'gestion.retenidas.salioAntes': 'Išėjo iš organizacijos anksčiau nei {date}.',
+  'gestion.retenidas.gracia':
+    'Jei asmuo grįš iki {date}, ras savo programėles tokias, kokias paliko. Atlaisvinimas dabar nelaukia tos dienos ir negali būti atšauktas.',
+  'gestion.retenidas.soltar': 'Atlaisvinti',
+  'gestion.retenidas.confirmarTitulo': 'Grąžinti {name} programėles prie duomenų serveryje?',
+  'gestion.retenidas.confirmar':
+    'Jos grįžta prie duomenų serveryje tokių, kokie buvo užšaldymo metu: {products}. Asmuo gauna pranešimą, jei jo paskyra vis dar atidaryta ir priklauso kitai organizacijai.',
+  'gestion.retenidas.entiendo':
+    'Suprantu, kad prarandama tai, kas po užšaldymo buvo įrašyta tik saugykloje',
+  'gestion.retenidas.resultado.released': 'Vėl prie duomenų serveryje: {products}',
+  'gestion.retenidas.resultado.stale': 'Pasikeitė nuo sąrašo įkėlimo; nieko nepadaryta: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Šiai paskyrai atlaisvinti negalima: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizacija sujungiama; niekas neatlaisvinta. Bandykite dar kartą, kai sujungimas bus baigtas: {products}',
+  'gestion.retenidas.resultado.error': 'Nepavyko atlaisvinti; bandykite dar kartą: {products}',
+  'gestion.retenidas.nada': 'Šis asmuo čia nebeturi nieko sulaikyto',
+  'gestion.retenidas.esMiembro': 'Vėl yra narys: savo programėles gali atlaisvinti tik jis pats',
+  'gestion.retenidas.fallo': 'Atlaisvinimas nebaigtas: sąraše patikrinkite, kas vis dar sulaikyta.',
   'gestion.directorio.exportar': 'Eksportuoti CSV',
   'gestion.dispositivos.buscar': 'Ieškoti asmens, įrenginio ar IP',
   'gestion.dispositivos.confianza': 'Filtruoti pagal patikimumą',
@@ -79,6 +111,8 @@ export const lt: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'paskyra uždaryta',
   'gestion.lote.codigo.last_owner': 'paskutinis organizacijos savininkas',
   'gestion.lote.codigo.last_admin': 'paskutinis organizacijos administratorius',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms to nepatvirtino; niekas nepakeista, bandykite dar kartą, kai Rooms vėl veiks',
   'gestion.lote.codigo.error': 'netikėta klaida; bandykite dar kartą',
   'gestion.lote.seleccionarVisibles': 'Pasirinkti visus matomus ({count})',
   'gestion.lote.recortado':

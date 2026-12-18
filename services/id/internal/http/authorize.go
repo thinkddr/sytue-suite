@@ -37,6 +37,11 @@ type authzRequest struct {
 	// cliente volvería a /authorize, la sesión SSO seguiría valiendo y saldría
 	// otro token con el MISMO `auth_time` viejo.
 	MaxAge *int
+	// Reidentificar (paramReidentificar) dice que esta autorización es la vuelta
+	// de un login que pidió `max_age`, o de un «volver a entrar» de Sytue ID: si
+	// la cuenta tiene segundo factor, la sesión tiene que acreditarlo
+	// (reidentificar.go). Es lo que queda de `max_age` en esa vuelta.
+	Reidentificar bool
 	// Unlock (`sytue_unlock=1`, apps web) y UnlockKey (`sytue_unlock_key`, apps
 	// nativas) piden acabar en el relevo del desbloqueo del cifrado (ADR 0084).
 	Unlock    bool
@@ -66,6 +71,7 @@ func parseAuthz(r *http.Request) authzRequest {
 		StorageSubject:      q.Get("sytue_subject"),
 		StorageHintInvalid:  (q.Has("sytue_tenant") || q.Has("sytue_subject")) && (len(q["sytue_tenant"]) != 1 || len(q["sytue_subject"]) != 1 || q.Get("sytue_tenant") == "" || q.Get("sytue_subject") == ""),
 		MaxAge:              maxAge,
+		Reidentificar:       q.Get(paramReidentificar) == "1",
 		Unlock:              q.Get("sytue_unlock") == "1",
 		UnlockKey:           q.Get("sytue_unlock_key"),
 		ClientID:            q.Get("client_id"),
@@ -123,7 +129,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	// bucle. El puente de una app web que trae su clave pasa primero por el relevo
 	// sin teclear nada (entregaSinTeclear): si este navegador ya tiene la clave de
 	// desbloqueo, basta confirmarlo.
-	volver := uriSinPrompt(r)
+	volver := vueltaTrasIdentificarse(r)
 	sess, ok := s.currentSession(r)
 	if !ok || obligaAEntrar(r, req, client) {
 		loginURL := "/login/?" + url.Values{"return_to": {volver}}.Encode()
@@ -151,14 +157,26 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 
 	// `max_age`: la sesión SSO existe, pero puede ser DEMASIADO VIEJA para lo
 	// que el cliente va a hacer con el token. Volver a identificarse crea una
-	// sesión nueva con `auth_time` de ahora (session.go), así que la vuelta a
-	// esta misma URL ya cumple y no hay bucle.
+	// sesión nueva con `auth_time` de ahora (session.go), y la vuelta ya no lleva
+	// un `max_age` corto (vueltaTrasIdentificarse): con `max_age=0` la sesión
+	// recién abierta tampoco cumplía, y era un bucle. La marca que lo sustituye
+	// pide lo mismo con la ventana del servicio (pideIdentificarseOtraVez).
 	//
 	// Va ANTES del step-up de MFA a propósito: si hay que reidentificarse
 	// entera, el segundo factor se pide dentro de ese login y no dos veces.
-	if req.MaxAge != nil && time.Since(sess.AuthTime) > time.Duration(*req.MaxAge)*time.Second {
+	if pideIdentificarseOtraVez(req, sess, time.Now()) {
 		loginURL := "/login/?" + url.Values{"return_to": {volver}}.Encode()
 		http.Redirect(w, r, loginURL, http.StatusFound)
+		return
+	}
+
+	// Identificación reciente, y con el segundo factor si la cuenta lo tiene
+	// (reidentificar.go). Una sesión SSO recién abierta cumple `max_age` pero no
+	// eso, y sin este paso el servicio rechazaba el token para siempre: soltar una
+	// fuente, vaciar la bóveda o borrar la cuenta eran imposibles con SSO y MFA.
+	// La vuelta del paso es la misma que la del login (sin `max_age` ni `prompt`),
+	// y la sesión que abre el código correcto ya lo acredita: no hay bucle.
+	if s.desviarAlSegundoFactor(w, r, req, sess, client.ID, volver, redirectErr) {
 		return
 	}
 
@@ -223,6 +241,80 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	s.entregarCodigo(w, r, req, client, sess, u.String())
 }
 
+// pideIdentificarseOtraVez dice si la sesión es más vieja de lo que admite el
+// `max_age` de la petición (OIDC Core §3.1.2.1) o, sin él, de lo que admite la
+// marca de reidentificación: frescuraStepUp, la misma ventana que el servicio
+// (authn.IdentificacionReciente).
+//
+// La marca sin `max_age` es la vuelta de un login recién hecho, del paso del
+// segundo factor o el «volver a entrar» del relevo, y llega con una sesión de
+// segundos. Con una de hace días —una vuelta que se quedó en el historial, o la
+// marca puesta a mano— el paso del segundo factor ya no la arregla: conserva el
+// `auth_time` de su origen (sesionTrasElCodigo), y el código saldría con una
+// identificación vieja que el servicio rechaza otra vez. Se vuelve a entrar, y
+// el segundo factor, si falta, se pide sobre esa entrada.
+func pideIdentificarseOtraVez(req authzRequest, sess domain.Session, ahora time.Time) bool {
+	if req.MaxAge != nil {
+		return ahora.Sub(sess.AuthTime) > time.Duration(*req.MaxAge)*time.Second
+	}
+	return req.Reidentificar && !identificadoHacePoco(sess.AuthTime, ahora)
+}
+
+// vueltaTrasIdentificarse es a donde vuelve el inicio de sesión que esta
+// autorización obliga a hacer: la misma petición sin `prompt` (uriSinPrompt) y
+// sin un `max_age` corto, que deja en su lugar paramReidentificar. También es la
+// vuelta del paso del segundo factor (faltaSegundoFactor).
+//
+// Ese `max_age` se queda fuera por lo mismo que `prompt`. Reidentificarse para soltar
+// una fuente o vaciar la bóveda pide `max_age=0` (la web con `reauth=1` y las
+// apps nativas con PeticionLogin.Reautenticar): a la vuelta, la sesión recién
+// abierta ya tiene unos milisegundos, pideIdentificarseOtraVez compara con «>» y
+// mandaba otra vez a /login/, sin salida. Quitarlo no rebaja nada: un cliente
+// siempre puede pedir la autorización sin `max_age`, y quien decide si la
+// identificación basta es el servicio, que lee el `auth_time` del token
+// (authn.IdentificacionReciente). Ese `auth_time` es el de la sesión con la que
+// se emite el código, y la vuelta llega con la recién abierta.
+//
+// Lo que `max_age` sí decía, y la vuelta no puede perder, es que se pidió una
+// identificación reciente: con ella, una cuenta con segundo factor tiene que darlo.
+// Quien entra con contraseña lo da en el propio login; quien entra por el SSO de su
+// organización, no, y sin la marca la vuelta emitía el código igual, con un `amr`
+// que el servicio rechaza siempre. La marca no lleva tiempo: no puede convertirse
+// en el bucle de antes.
+//
+// Solo los `max_age` que no pasan de la ventana de la marca (frescuraStepUp): 0, o
+// el minuto del bloqueo de la app de escritorio, son los que la sesión recién
+// abierta ya no cumplía, y con la marca piden lo mismo o más. Uno más largo se
+// queda: un cliente que admite una
+// identificación de hasta un día, con una sesión SSO de hace tres horas, solo
+// tiene que dar el segundo factor, y el paso conserva esas tres horas
+// (sesionTrasElCodigo). Con la marca en su lugar, que mira cinco minutos, la
+// vuelta del código mandaba a entrar otra vez y a dar el código dos veces. Con
+// `max_age` largo tampoco hay bucle: la sesión recién abierta lo cumple.
+func vueltaTrasIdentificarse(r *http.Request) string {
+	vuelta := uriSinPrompt(r)
+	if !r.URL.Query().Has("max_age") || maxAgeLargo(r.URL.Query().Get("max_age")) {
+		return vuelta
+	}
+	u, err := url.Parse(vuelta)
+	if err != nil {
+		return vuelta
+	}
+	q := u.Query()
+	q.Del("max_age")
+	q.Set(paramReidentificar, "1")
+	u.RawQuery = q.Encode()
+	return u.RequestURI()
+}
+
+// maxAgeLargo dice si un `max_age` admite más que la ventana de la marca de
+// reidentificación (frescuraStepUp). Uno ilegible no lo es: se cambia por la
+// marca, como antes.
+func maxAgeLargo(v string) bool {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	return err == nil && time.Duration(n)*time.Second > frescuraStepUp
+}
+
 // validarAuthz comprueba lo que se puede comprobar de la petición sin sesión:
 // el tipo de respuesta, el grant del client, PKCE y los scopes. Devuelve el par
 // (código, descripción) del error de OAuth2 y si la petición vale.
@@ -282,16 +374,7 @@ func (s *Server) desviarAStepUp(w http.ResponseWriter, r *http.Request, sess dom
 		http.Redirect(w, r, "/account?mfa=required", http.StatusFound)
 		return nil
 	}
-	if err := s.beginMFAStepUp(w, r, sess.UserID, sess.OrgID, r.URL.RequestURI()); err != nil {
-		return err
-	}
-	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "auth.mfa.challenge", clientID, r))
-	stepURL := "/login/?" + url.Values{
-		"return_to": {r.URL.RequestURI()},
-		"step_up":   {"1"},
-	}.Encode()
-	http.Redirect(w, r, stepURL, http.StatusFound)
-	return nil
+	return s.pedirSegundoFactor(w, r, sess, clientID, r.URL.RequestURI())
 }
 
 // requiresStepUp indica si la sesión necesita MFA por su rol al entrar en una
@@ -319,8 +402,9 @@ func (s *Server) requiresStepUp(r *http.Request, sess domain.Session, client dom
 				"user_id", sess.UserID, "error", err)
 		}
 		// Llegar aquí con la sesión recién elevada es un BUCLE: el segundo factor
-		// acaba de darse, `handleMFAVerify` abre la sesión con amr=["pwd","mfa"] y
-		// aun así se vuelve a pedir. Se registra el `amr` y el id de la sesión que
+		// acaba de darse, `handleMFAVerify` abre la sesión con `mfa` en su amr (tras
+		// el primer factor de su origen, sesionTrasElCodigo) y aun así se vuelve a
+		// pedir. Se registra el `amr` y el id de la sesión que
 		// se ha leído, que es la única pregunta abierta: si `currentSession`
 		// devuelve la sesión nueva o una anterior.
 		//

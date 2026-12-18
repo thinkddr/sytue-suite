@@ -6,6 +6,7 @@ package http
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,13 +51,31 @@ func TestOcrVivo_ServicioQueRespondeTraeSusIdiomas(t *testing.T) {
 }
 
 // El caso del piloto: hay cliente porque hay URL, pero al otro lado no hay nadie.
+//
+// El puerto se queda tomado mientras dura la prueba, por alguien que cuelga cada
+// conexión sin contestar. Antes se abría un servidor y se cerraba para usar su
+// puerto vacío, y otra prueba en paralelo podía heredarlo y contestar por él: VISTO
+// EN ROJO así en `ci-integration` (run 47548636286), «un servicio que no responde
+// no puede contar como disponible», sin que nada hubiera cambiado. Con el puerto
+// tomado, sigue en rojo si el sondeo no mira el error.
 func TestOcrVivo_ServicioAusenteApagaLaHerramienta(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	url := srv.URL
-	srv.Close() // el puerto queda cerrado: es «configurado pero no desplegado»
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
 
-	if vivo, _ := ocrVivo(context.Background(), ocr.Nuevo(url, time.Second), ""); vivo {
+	if vivo, _ := ocrVivo(context.Background(), ocr.Nuevo("http://"+ln.Addr().String(), time.Second), ""); vivo {
 		t.Error("un servicio que no responde no puede contar como disponible")
 	}
 }

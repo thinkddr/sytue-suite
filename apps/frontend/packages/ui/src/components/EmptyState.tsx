@@ -100,14 +100,19 @@ export function EmptyState({
     );
   }
 
+  // `max-w-full` en la fila de acciones: es un hijo CENTRADO de la columna, así que mide
+  // lo que su contenido, y con un rótulo más ancho que la pantalla se salía por los dos
+  // lados (el izquierdo no se alcanza ni desplazando). Con el tope, el botón de dentro
+  // tiene contra qué medir su propio `max-w-full` y recorta el rótulo con «…»
+  // (Button.tsx). En Fyne, `vacioRenderer.Layout` acota igual cada acción.
   const acciones =
     action && secondaryAction ? (
-      <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+      <div class="mt-2 flex max-w-full flex-wrap items-center justify-center gap-2">
         {action}
         {secondaryAction}
       </div>
     ) : action || secondaryAction ? (
-      <div class="mt-2">{action ?? secondaryAction}</div>
+      <div class="mt-2 max-w-full">{action ?? secondaryAction}</div>
     ) : null;
 
   return (

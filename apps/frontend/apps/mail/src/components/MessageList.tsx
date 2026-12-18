@@ -26,13 +26,14 @@ import {
   Resaltado,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import { useT } from '../i18n/index.js';
+import { useT, type MailMessageKey } from '../i18n/index.js';
 import { senderLogoUrl, type Label, type SwipeAction } from '../client/mailApi.js';
-import type { AccionDeslizar } from '@sytue/ui';
+import type { AccionDeslizar, SpotName } from '@sytue/ui';
 import {
   FILTROS_RAPIDOS,
-  displayName,
+  ROLES_SALIENTES,
   fullDate,
+  quienDeLaFila,
   shortDate,
   conversationLabels,
   fechaDeOrden,
@@ -109,6 +110,12 @@ interface Props {
   onNotSpam: ((conv: Conversation) => void) | null;
   /** La carpeta es la de spam: sin logos de remitente (ver la fila). */
   enSpam?: boolean;
+  /**
+   * El rol de la carpeta a la vista (ni búsqueda ni etiqueta): en lo que sale (Enviados,
+   * Borradores, Salida) la fila dice a quién va, y Recibidos, Spam y la Papelera tienen
+   * su propio vacío.
+   */
+  rolCarpeta?: string | undefined;
   /** Registro de etiquetas de la cuenta, para pintar los chips de cada fila. */
   labels: Label[];
   /**
@@ -143,6 +150,38 @@ interface Props {
  * marcado obligue a mirar el atajo.
  */
 export const SEARCH_INPUT_ID = 'mail-search';
+
+/**
+ * El vacío de las carpetas que dicen algo propio al quedarse sin nada: Recibidos vacío es
+ * estar al día, con la ilustración de «hecho»; en Spam y la Papelera «Redactar» no pinta
+ * nada —nadie escribe un correo para que acabe ahí—. Las demás llevan el de siempre.
+ * Fyne: `vacioDeCarpeta`.
+ */
+const VACIO_POR_ROL: Partial<
+  Record<
+    string,
+    { titulo: MailMessageKey; descripcion: MailMessageKey; spot: SpotName; redactar: boolean }
+  >
+> = {
+  inbox: {
+    titulo: 'list.inboxEmptyTitle',
+    descripcion: 'list.inboxEmptyDescription',
+    spot: 'allDone',
+    redactar: true,
+  },
+  junk: {
+    titulo: 'list.junkEmptyTitle',
+    descripcion: 'list.junkEmptyDescription',
+    spot: 'emptyMail',
+    redactar: false,
+  },
+  trash: {
+    titulo: 'list.trashEmptyTitle',
+    descripcion: 'list.trashEmptyDescription',
+    spot: 'emptyMail',
+    redactar: false,
+  },
+};
 
 /** Rótulo de cada filtro rápido (el de «todas» no se pinta: es pulsar el activo). */
 const ROTULO_FILTRO = {
@@ -260,6 +299,7 @@ export function MessageList({
   onSpam,
   onNotSpam,
   enSpam = false,
+  rolCarpeta,
   labels,
   selected,
   onToggleSelect,
@@ -282,6 +322,7 @@ export function MessageList({
   // caja puede tener texto a medio teclear que todavía no ha filtrado nada.
   const resalte = searchMode ? query : '';
   const count = conversations.length;
+  const vacioPropio = searchMode ? undefined : VACIO_POR_ROL[rolCarpeta ?? ''];
 
   // Selección: cuántas de las conversaciones VISIBLES están seleccionadas (ignora
   // ids ya no visibles, p. ej. tras mover). Alimenta el checkbox «seleccionar
@@ -367,19 +408,24 @@ export function MessageList({
           class="border-border flex items-center gap-2 border-b px-4 py-2.5"
           onSubmit={(e: Event) => e.preventDefault()}
         >
-          <Input
-            // Id estable: es el destino del atajo «/» (buscar), que se dispara
-            // desde cualquier parte de la app.
-            id={SEARCH_INPUT_ID}
-            type="search"
-            class="flex-1"
-            value={query}
-            onInput={(e) => onQueryChange(e.currentTarget.value)}
-            placeholder={t('list.searchPlaceholder')}
-            aria-label={t('list.searchLabel')}
-            title={t('list.searchHint')}
-            leadingIcon={<Icon name="search" size={16} />}
-          />
+          {/* El `flex-1` va en esta caja y no en el `Input`: con `leadingIcon` el campo
+              va envuelto y la clase caía en el `<input>` de dentro, así que en el
+              teléfono el buscador se quedaba a dos tercios del ancho, con un hueco
+              muerto a la derecha del embudo. */}
+          <div class="min-w-0 flex-1">
+            <Input
+              // Id estable: es el destino del atajo «/» (buscar), que se dispara
+              // desde cualquier parte de la app.
+              id={SEARCH_INPUT_ID}
+              type="search"
+              value={query}
+              onInput={(e) => onQueryChange(e.currentTarget.value)}
+              placeholder={t('list.searchPlaceholder')}
+              aria-label={t('list.searchLabel')}
+              title={t('list.searchHint')}
+              leadingIcon={<Icon name="search" size={16} />}
+            />
+          </div>
           {/* Los operadores en lenguaje llano. Antes de «Limpiar» para no cambiar de
               sitio cuando este aparece al escribir. */}
           <PanelOpcionesBusqueda locale={locale} query={query} onBuscar={onQueryChange} />
@@ -515,7 +561,7 @@ export function MessageList({
               class="h-full"
               title={t('filter.emptyTitle')}
               description={t('filter.emptyDescription')}
-              spot="emptyMail"
+              spot="emptySearch"
               action={
                 onMasFiltro ? (
                   <Button variant="secondary" size="sm" onClick={onMasFiltro}>
@@ -533,23 +579,25 @@ export function MessageList({
               class="h-full"
               title={t('list.emptySearchTitle', { query: query.trim() })}
               description={t('list.emptySearchDescription')}
-              spot="emptyMail"
+              spot="emptySearch"
             />
           ) : (
             <EmptyState
               class="h-full"
-              title={t('list.emptyTitle', { folder: name })}
-              description={t('list.emptyDescription')}
-              spot="emptyMail"
+              title={vacioPropio ? t(vacioPropio.titulo) : t('list.emptyTitle', { folder: name })}
+              description={t(vacioPropio?.descripcion ?? 'list.emptyDescription')}
+              spot={vacioPropio?.spot ?? 'emptyMail'}
               action={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leadingIcon={<Icon name="plus" />}
-                  onClick={onCompose}
-                >
-                  {t('nav.compose')}
-                </Button>
+                vacioPropio?.redactar === false ? undefined : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leadingIcon={<Icon name="plus" />}
+                    onClick={onCompose}
+                  >
+                    {t('nav.compose')}
+                  </Button>
+                )
               }
             />
           )
@@ -564,7 +612,8 @@ export function MessageList({
                 const volvio = vuelve ? undefined : email.unsnoozedAt;
                 const fecha = fechaDeOrden(email);
                 const unread = conv.unread;
-                const sender = displayName(t, email.from);
+                const quien = quienDeLaFila(t, email, ROLES_SALIENTES.has(rolCarpeta ?? ''));
+                const sender = quien.texto;
                 const subject = email.subject || t('common.noSubject');
                 const convLabels = labels.length ? conversationLabels(conv, labels) : [];
                 return (
@@ -574,7 +623,12 @@ export function MessageList({
                     // Separador 1px entre filas: la vista Mail usa borde (§3.7/§5.1).
                     // `group` habilita las acciones de triaje al hover/foco.
                     class={cx(
-                      'group border-b-border border-b',
+                      // El filete es un `::after` RECTO a todo el ancho del panel y no el
+                      // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
+                      // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
+                      // arriba en las dos esquinas de cada fila. El borde transparente
+                      // conserva el píxel de alto que ocupaba.
+                      "group after:bg-border relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-['']",
                       // Una fila MARCADA con la casilla se pinta como elegida, igual
                       // que la conversación abierta. Antes lo único que la señalaba
                       // era la propia casilla, de 16 px: con la selección repartida
@@ -654,8 +708,8 @@ export function MessageList({
                             remitentes suplantados, y el logo de un banco en un
                             correo falso le presta una credibilidad que no tiene. */}
                         <Avatar
-                          name={sender}
-                          src={enSpam ? undefined : senderLogoUrl(email.from[0]?.email)}
+                          name={quien.avatar}
+                          src={enSpam ? undefined : senderLogoUrl(quien.correo)}
                           logo
                           size="md"
                         />
@@ -671,10 +725,7 @@ export function MessageList({
                             aquí (elemento propio, gana al heredado) el salto pasa a ser
                             400 → 600, que es el de cualquier cliente de correo. */}
                         <span
-                          class={cx(
-                            'truncate',
-                            unread ? 'text-primary-text font-bold' : 'font-normal',
-                          )}
+                          class={cx('truncate', unread ? 'text-text font-bold' : 'font-normal')}
                           title={sender}
                         >
                           <Resaltado texto={sender} consulta={resalte} />
@@ -741,9 +792,7 @@ export function MessageList({
                             class={cx(
                               'sytue-meta ml-auto shrink-0 pl-2 whitespace-nowrap tabular-nums',
                               volvio && 'inline-flex items-center gap-1',
-                              unread
-                                ? 'text-primary-text font-bold'
-                                : 'text-text-subtle font-normal',
+                              unread ? 'text-text font-semibold' : 'text-text-subtle font-normal',
                             )}
                             dateTime={fecha}
                             title={
@@ -773,9 +822,7 @@ export function MessageList({
                           <span
                             class={cx(
                               'min-w-0 flex-1 truncate',
-                              unread
-                                ? 'text-primary-text font-bold'
-                                : 'text-text-muted font-normal',
+                              unread ? 'text-text font-semibold' : 'text-text-muted font-normal',
                             )}
                             title={subject}
                           >
@@ -873,7 +920,7 @@ export function MessageList({
                             {convLabels.map((l) => (
                               <span
                                 key={l.id}
-                                class="border-border bg-bg-subtle text-text-muted rounded-pill text-2xs inline-flex max-w-[10rem] items-center gap-1 border px-1.5 py-px leading-tight"
+                                class="border-border bg-bg-subtle text-text-muted text-2xs inline-flex max-w-[10rem] items-center gap-1 rounded-sm border px-1.5 py-px leading-tight"
                                 title={l.name}
                               >
                                 <span

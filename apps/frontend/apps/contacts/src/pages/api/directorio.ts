@@ -20,7 +20,7 @@
  * A UNO MISMO NO SE AÑADE: la agenda es con quién trabajas, no un espejo.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CONTACTS_BASE_URL } from '../../lib/carddav.js';
 
@@ -89,7 +89,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const cabeceras = { authorization: `Bearer ${session.accessToken}`, accept: 'application/json' };
 
   // 1. Quién trabaja aquí. Una sola página: el tope del servicio es 500 y una

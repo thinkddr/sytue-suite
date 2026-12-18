@@ -267,6 +267,11 @@ func (f *fakeService) DeleteChannel(_ context.Context, _ uuid.UUID, actor string
 	return f.err
 }
 
+func (f *fakeService) MakeChannelPrivate(_ context.Context, _ uuid.UUID, actor string) (domain.Channel, error) {
+	f.gotSub = actor
+	return f.channel, f.channelErr
+}
+
 func (f *fakeService) HideDirect(_ context.Context, _ uuid.UUID, sub string) error {
 	f.gotSub = sub
 	return f.err
@@ -908,6 +913,55 @@ func TestHideDirect(t *testing.T) {
 	newHandlers(&fakeService{err: domain.ErrForbidden}).HideDirect(rec, req(http.MethodPost, "/", "", claims(), channelID(uuid.NewString())))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("code = %d, want 403", rec.Code)
+	}
+}
+
+// TestMakeChannelPrivate: pasar un canal a privado contesta 200 con el canal ya
+// privado y pasa el actor de la sesión, que es quien decide si puede. Un canal por
+// defecto del equipo es un 409 con código propio, para que el cliente explique por
+// qué no en vez de un «conflicto» genérico; quien no administra el canal, 403.
+//
+// VISTO EN ROJO (2026-12-06): sin el caso de ErrDefaultChannel en toAPIError, el 409
+// salió con código «conflict» y el texto de «ese nombre ya existe», y falló aquí.
+func TestMakeChannelPrivate(t *testing.T) {
+	cid := uuid.New()
+	f := &fakeService{channel: domain.Channel{ID: cid, Kind: domain.ChannelPrivate}}
+	rec := httptest.NewRecorder()
+	newHandlers(f).MakeChannelPrivate(rec, req(http.MethodPost, "/", "", claims(), channelID(cid.String())))
+	if rec.Code != http.StatusOK || f.gotSub == "" {
+		t.Fatalf("code = %d, sub = %q", rec.Code, f.gotSub)
+	}
+	if k := decode(t, rec)["kind"]; k != string(domain.ChannelPrivate) {
+		t.Fatalf("kind = %v, quiero private", k)
+	}
+
+	cases := []struct {
+		err  error
+		want int
+		code string
+	}{
+		{domain.ErrForbidden, http.StatusForbidden, ""},
+		{domain.ErrNotFound, http.StatusNotFound, ""},
+		{domain.ErrDefaultChannel, http.StatusConflict, "default_channel"},
+	}
+	for _, c := range cases {
+		rec := httptest.NewRecorder()
+		newHandlers(&fakeService{channelErr: c.err}).MakeChannelPrivate(rec, req(http.MethodPost, "/", "", claims(), channelID(uuid.NewString())))
+		if rec.Code != c.want {
+			t.Fatalf("err=%v: code = %d, want %d", c.err, rec.Code, c.want)
+		}
+		if c.code == "" {
+			continue
+		}
+		if e, _ := decode(t, rec)["error"].(map[string]any); e["code"] != c.code {
+			t.Fatalf("err=%v: body = %s, quiero código %q", c.err, rec.Body.String(), c.code)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	newHandlers(&fakeService{}).MakeChannelPrivate(rec, req(http.MethodPost, "/", "", claims(), channelID("no-es-uuid")))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("id inválido: code = %d, want 400", rec.Code)
 	}
 }
 

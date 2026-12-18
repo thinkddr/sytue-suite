@@ -167,6 +167,13 @@ export const nb: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Vil du slette «{name}» for alle? Meldingene i den vil ikke lenger være tilgjengelige. Dette kan ikke angres.',
   'channel.deleteFailed': 'Kanalen kunne ikke slettes.',
+  'channel.makePrivate': 'Gjør kanalen privat',
+  'channel.confirmMakePrivate':
+    'Vil du gjøre «{name}» privat? Fra nå av er det bare medlemmene som ser den og finner den i søk; resten av teamet ser den ikke lenger og kan ikke bli med. Meldingene blir værende. En privat kanal kan ikke gjøres offentlig igjen.',
+  'channel.makePrivateFailed': 'Kanalen kunne ikke gjøres privat.',
+  'channel.makePrivateDefault':
+    'Teamets standardkanaler forblir offentlige: alle som blir med i teamet, legges til i dem.',
+  'channel.nowPrivate': '«{name}» er nå privat: bare medlemmene ser den.',
   'dm.delete': 'Slett chatten',
   'dm.confirmDelete':
     'Vil du slette chatten med {name}? Den slettes bare for deg: de andre beholder den. Hvis noen skriver igjen, kommer den tilbake med bare de nye meldingene.',

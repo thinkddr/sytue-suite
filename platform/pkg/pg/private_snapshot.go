@@ -72,7 +72,34 @@ func BeginPrivateStorageSnapshot(ctx context.Context, tx pgx.Tx, cfg PrivateSnap
 		}
 		return state, nil
 	}
-	return capturePrivateSnapshot(ctx, tx, cfg, name, state)
+	return capturePrivateSnapshot(ctx, tx, cfg, table, name, state)
+}
+
+// PrivateStorageEpochReleased dice si `epoch` ya está en la historia de soltar
+// (`releases`) de la fila de estado. Sin fila, o sin «soltar» instalado, no lo está.
+//
+// UNA ÉPOCA SOLTADA NO SE VUELVE A USAR (D2, tanda 2, ajuste 3). Hasta ahora lo
+// impedía, de rebote, la clave primaria de las capturas: las de la época soltada
+// seguían ahí y una segunda captura con la misma época chocaba con 23505. La fusión
+// ya borra esas capturas, y además la regla de la entrada privada da por muerta la
+// de una época que está en `releases`: congelar otra vez con ella resucitaría como
+// vigente lo que la fusión ya trata como muerto. Los Begin la rechazan con su error
+// de época, el mismo que una época que no coincide.
+func PrivateStorageEpochReleased(ctx context.Context, q Querier, table, tenant, owner string, epoch uuid.UUID) (bool, error) {
+	name, err := privateStorageTable(ctx, table, tenant, owner)
+	if err != nil {
+		return false, err
+	}
+	if epoch == uuid.Nil {
+		return false, ErrPrivateStorageScope
+	}
+	var released bool
+	err = q.QueryRow(ctx, `SELECT coalesce(to_jsonb(s)->'releases','[]'::jsonb) @> jsonb_build_array(jsonb_build_object('epoch',$3::text)) FROM `+name+` s WHERE s.tenant=$1 AND s.owner_sub=$2`,
+		tenant, owner, epoch.String()).Scan(&released)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return released, err
 }
 
 func checkPrivateSnapshotAccount(ctx context.Context, tx pgx.Tx, cfg PrivateSnapshotConfig, name string) error {
@@ -89,9 +116,17 @@ func checkPrivateSnapshotAccount(ctx context.Context, tx pgx.Tx, cfg PrivateSnap
 	return nil
 }
 
-func capturePrivateSnapshot(ctx context.Context, tx pgx.Tx, cfg PrivateSnapshotConfig, name string, state PrivateStorageState) (PrivateStorageState, error) {
+func capturePrivateSnapshot(ctx context.Context, tx pgx.Tx, cfg PrivateSnapshotConfig, table, name string, state PrivateStorageState) (PrivateStorageState, error) {
+	// Una época ya soltada no se vuelve a usar (PrivateStorageEpochReleased).
+	released, err := PrivateStorageEpochReleased(ctx, tx, table, cfg.Scope.Tenant, cfg.Scope.Subject, cfg.Epoch)
+	if err != nil {
+		return state, err
+	}
+	if released {
+		return state, ErrPrivateSnapshotEpoch
+	}
 	var started time.Time
-	err := tx.QueryRow(ctx, `UPDATE `+name+` SET mode='building',epoch=$3,started_at=clock_timestamp() WHERE tenant=$1 AND owner_sub=$2 AND mode='legacy' RETURNING started_at`, cfg.Scope.Tenant, cfg.Scope.Subject, cfg.Epoch).Scan(&started)
+	err = tx.QueryRow(ctx, `UPDATE `+name+` SET mode='building',epoch=$3,started_at=clock_timestamp() WHERE tenant=$1 AND owner_sub=$2 AND mode='legacy' RETURNING started_at`, cfg.Scope.Tenant, cfg.Scope.Subject, cfg.Epoch).Scan(&started)
 	if err != nil {
 		return state, err
 	}

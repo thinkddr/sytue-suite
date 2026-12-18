@@ -141,7 +141,7 @@ func TestResourceRelayRealSDKUsesStableDeviceAndReconcilesAfterRevocation(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted := event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SenderKey: account.IdentityKey(), DeviceID: registered.DeviceID, SessionID: outbound.ID(), MegolmCiphertext: initial}
+	encrypted := event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SenderKey: account.IdentityKey(), DeviceID: registered.DeviceID, SessionID: outbound.ID(), MegolmCiphertext: initial} //nolint:staticcheck // SA1019: el device_id heredado del cable Megolm; mautrix no tiene otra forma de ponerlo y resource.digest lo comprueba
 	raw, err := json.Marshal(&encrypted)
 	if err != nil {
 		t.Fatal(err)

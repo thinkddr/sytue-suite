@@ -5,8 +5,6 @@ package federation
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -15,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jwt"
 
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 	"git.sytue.eu/sytue/one/platform/pkg/ssrfhttp"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 )
@@ -34,46 +31,20 @@ func allowLoopback(t *testing.T) {
 }
 
 // fakeIDP es un IdP OIDC upstream simulado (discovery + jwks + token + userinfo).
+// La clave es la de authntest; el JWKS se sirve aquí, en la ruta que anuncia el
+// discovery.
 type fakeIDP struct {
 	srv      *httptest.Server
-	priv     jwk.Key
-	set      jwk.Set
+	clave    *authntest.Emisor
 	clientID string
 	// idToken es el id_token que /token devolverá; el test lo fija por caso.
 	idToken  string
 	userinfo map[string]any
 }
 
-func genKeys(t *testing.T, kid string) (jwk.Key, jwk.Set) {
-	t.Helper()
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa: %v", err)
-	}
-	priv, err := jwk.FromRaw(raw)
-	if err != nil {
-		t.Fatalf("jwk priv: %v", err)
-	}
-	_ = priv.Set(jwk.KeyIDKey, kid)
-	_ = priv.Set(jwk.AlgorithmKey, jwa.RS256)
-	pub, err := jwk.FromRaw(raw.Public())
-	if err != nil {
-		t.Fatalf("jwk pub: %v", err)
-	}
-	_ = pub.Set(jwk.KeyIDKey, kid)
-	_ = pub.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pub.Set(jwk.KeyUsageKey, "sig")
-	set := jwk.NewSet()
-	if err := set.AddKey(pub); err != nil {
-		t.Fatalf("add key: %v", err)
-	}
-	return priv, set
-}
-
 func newFakeIDP(t *testing.T) *fakeIDP {
 	t.Helper()
-	priv, set := genKeys(t, "kid-1")
-	f := &fakeIDP{priv: priv, set: set, clientID: "client-123"}
+	f := &fakeIDP{clave: authntest.NuevaClave(t), clientID: "client-123"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		iss := f.srv.URL
@@ -87,7 +58,7 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 		})
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(f.set)
+		_ = json.NewEncoder(w).Encode(f.clave.JWKS())
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -103,7 +74,7 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 }
 
 // signID firma un id_token con la clave dada y las claims dadas.
-func (f *fakeIDP) signID(t *testing.T, key jwk.Key, iss, aud, nonce string, extra map[string]any) string {
+func (f *fakeIDP) signID(t *testing.T, clave *authntest.Emisor, iss, aud, nonce string, extra map[string]any) string {
 	t.Helper()
 	b := jwt.NewBuilder().
 		Issuer(iss).Subject("ext-sub-1").Audience([]string{aud}).
@@ -116,11 +87,7 @@ func (f *fakeIDP) signID(t *testing.T, key jwk.Key, iss, aud, nonce string, extr
 	if err != nil {
 		t.Fatalf("build id_token: %v", err)
 	}
-	raw, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, key))
-	if err != nil {
-		t.Fatalf("sign id_token: %v", err)
-	}
-	return string(raw)
+	return clave.Firmar(t, tok)
 }
 
 func (f *fakeIDP) provider() domain.IdentityProvider {
@@ -196,7 +163,7 @@ func TestAuthenticate_ValidIDToken(t *testing.T) {
 	allowLoopback(t)
 	f := newFakeIDP(t)
 	p := f.provider()
-	f.idToken = f.signID(t, f.priv, p.Issuer, p.ClientID, "nonce-xyz", map[string]any{
+	f.idToken = f.signID(t, f.clave, p.Issuer, p.ClientID, "nonce-xyz", map[string]any{
 		"email": "ada@acme.example", "email_verified": true, "name": "Ada Lovelace",
 		"groups": []string{"eng", "leads"},
 	})
@@ -216,8 +183,8 @@ func TestAuthenticate_RejectsBadSignature(t *testing.T) {
 	allowLoopback(t)
 	f := newFakeIDP(t)
 	p := f.provider()
-	otherPriv, _ := genKeys(t, "kid-1") // mismo kid, otra clave ⇒ firma no valida
-	f.idToken = f.signID(t, otherPriv, p.Issuer, p.ClientID, "n", map[string]any{
+	otra := authntest.NuevaClave(t) // mismo kid, otra clave ⇒ firma no valida
+	f.idToken = f.signID(t, otra, p.Issuer, p.ClientID, "n", map[string]any{
 		"email": "a@b.c", "email_verified": true,
 	})
 	if _, err := New().Authenticate(context.Background(), p, "c", "https://id.test/cb", "v", "n"); err == nil {
@@ -229,7 +196,7 @@ func TestAuthenticate_RejectsWrongIssuer(t *testing.T) {
 	allowLoopback(t)
 	f := newFakeIDP(t)
 	p := f.provider()
-	f.idToken = f.signID(t, f.priv, "https://evil.example", p.ClientID, "n", map[string]any{
+	f.idToken = f.signID(t, f.clave, "https://evil.example", p.ClientID, "n", map[string]any{
 		"email": "a@b.c", "email_verified": true,
 	})
 	if _, err := New().Authenticate(context.Background(), p, "c", "https://id.test/cb", "v", "n"); err == nil {
@@ -241,7 +208,7 @@ func TestAuthenticate_RejectsWrongAudience(t *testing.T) {
 	allowLoopback(t)
 	f := newFakeIDP(t)
 	p := f.provider()
-	f.idToken = f.signID(t, f.priv, p.Issuer, "otro-client", "n", map[string]any{
+	f.idToken = f.signID(t, f.clave, p.Issuer, "otro-client", "n", map[string]any{
 		"email": "a@b.c", "email_verified": true,
 	})
 	if _, err := New().Authenticate(context.Background(), p, "c", "https://id.test/cb", "v", "n"); err == nil {
@@ -253,7 +220,7 @@ func TestAuthenticate_RejectsBadNonce(t *testing.T) {
 	allowLoopback(t)
 	f := newFakeIDP(t)
 	p := f.provider()
-	f.idToken = f.signID(t, f.priv, p.Issuer, p.ClientID, "nonce-del-token", map[string]any{
+	f.idToken = f.signID(t, f.clave, p.Issuer, p.ClientID, "nonce-del-token", map[string]any{
 		"email": "a@b.c", "email_verified": true,
 	})
 	// Esperamos otro nonce distinto del que trae el token ⇒ rechazo (anti-replay).
@@ -267,7 +234,7 @@ func TestAuthenticate_UserinfoFallback(t *testing.T) {
 	f := newFakeIDP(t)
 	p := f.provider()
 	// id_token SIN email; userinfo lo aporta (con el MISMO sub).
-	f.idToken = f.signID(t, f.priv, p.Issuer, p.ClientID, "n", nil)
+	f.idToken = f.signID(t, f.clave, p.Issuer, p.ClientID, "n", nil)
 	f.userinfo = map[string]any{"sub": "ext-sub-1", "email": "ada@acme.example", "email_verified": true}
 	claims, err := New().Authenticate(context.Background(), p, "c", "https://id.test/cb", "v", "n")
 	if err != nil {

@@ -386,6 +386,11 @@ type Session struct {
 	Lugar     string
 	ExpiresAt time.Time
 	RevokedAt *time.Time
+	// CreatedAt es cuándo se abrió la sesión en este navegador (`created_at`). Es el
+	// `auth_time` salvo en la que abre el paso del segundo factor, que conserva el
+	// de su origen (D20) pero se abre al dar el código. Solo lo lee el relevo del
+	// desbloqueo (edadParaElRelevo); la frescura de la identificación es AuthTime.
+	CreatedAt time.Time
 	// DeviceID es el dispositivo registrado (devices.id, mig 0022) desde el que se
 	// abrió la sesión, o vacío. Con él se evalúa `device_trust` en cada token
 	// (mig 0128, ver EvaluarConfianzaDelDispositivo).
@@ -425,6 +430,13 @@ type MFAContinuation struct {
 	IP        string
 	UserAgent string
 	ExpiresAt time.Time
+	// AuthTime y AMR son el origen de la continuación (mig 0132): el `auth_time` y
+	// el primer factor de la sesión sobre la que se pide el segundo factor. La
+	// sesión que abre el código los conserva y añade `mfa`: el paso no fabrica
+	// frescura ni dice contraseña a quien entró por SSO. En el login con
+	// contraseña, AMR es `pwd` y AuthTime va a cero: la identificación es la de ahora.
+	AuthTime time.Time
+	AMR      []string
 }
 
 // Valid indica si la continuación está vigente y sigue en el MISMO navegador.

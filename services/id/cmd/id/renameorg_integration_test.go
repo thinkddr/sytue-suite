@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	iddb "git.sytue.eu/sytue/one/services/id/db"
+	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/merge"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 	roomsdb "git.sytue.eu/sytue/one/services/rooms/db"
@@ -57,8 +58,13 @@ func TestRenameOrgScopePreflightPrecedesEveryServiceMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if _, err := renameOrg(ctx, st, identity.AppDSN, "source", "target"); err == nil {
-			t.Fatal("renamed a retained encrypted Scope")
+		_, err := renameOrg(ctx, st, identity.AppDSN, "source", "target")
+		var blocked *renameNoSoportado
+		if !errors.As(err, &blocked) {
+			t.Fatal("renamed a retained encrypted Scope, or failed after reserving the name", err)
+		}
+		if len(blocked.informe.Blockers) != 1 || blocked.informe.Blockers[0].Service != "rooms" || blocked.informe.Blockers[0].Kind != merge.TipoMatrix {
+			t.Fatal("report lost the responsible scope", blocked.informe)
 		}
 	}
 	for service, h := range services {
@@ -71,12 +77,13 @@ func TestRenameOrgScopePreflightPrecedesEveryServiceMove(t *testing.T) {
 	if err := identity.Pool.QueryRow(ctx, `SELECT slug FROM organizations WHERE id=$1`, org).Scan(&actual); err != nil || actual != "source" {
 		t.Fatal("preflight changed identity", actual, err)
 	}
-	intent, err := st.FindOrgRename(ctx, "source", "target")
-	if err != nil || intent.OrgID != org || intent.Status != "pending" {
-		t.Fatal("retry lost retained intent", intent, err)
+	// D2: el informe va antes de PrepareOrgRename, así que un renombrado imposible
+	// no deja intención ni aparta el nombre nuevo para siempre.
+	if intent, err := st.FindOrgRename(ctx, "source", "target"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal("blocked rename retained an intent", intent, err)
 	}
-	if _, err := identity.Pool.Exec(ctx, `INSERT INTO organizations(id,slug,name) VALUES($1,'target','Other organization')`, uuid.NewString()); err == nil {
-		t.Fatal("pending intent lost its target reservation")
+	if _, err := identity.Pool.Exec(ctx, `INSERT INTO organizations(id,slug,name) VALUES($1,'target','Other organization')`, uuid.NewString()); err != nil {
+		t.Fatal("blocked rename reserved the target name", err)
 	}
 }
 

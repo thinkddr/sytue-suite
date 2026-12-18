@@ -4,19 +4,23 @@
 package migrate_test
 
 // Tests OFFLINE del buzón: un Gmail simulado y un Sytue Mail simulado que habla
-// JMAP. Lo que se prueba es lo que hace que una mudanza de correo sea creíble:
-// que cada mensaje aterriza en SU carpeta (lo enviado en Enviados, no en la
-// bandeja), que conserva la fecha y el estado de leído, y que una segunda pasada
-// no duplica el buzón.
+// su ruta de importación. Lo que se prueba es lo que hace que una mudanza de
+// correo sea creíble: que cada mensaje aterriza en SU carpeta (lo enviado en
+// Enviados, no en la bandeja), que conserva la fecha y el estado de leído, que una
+// segunda pasada no duplica el buzón, y que da igual que el buzón esté en la
+// bóveda.
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,7 +107,7 @@ func gmailServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// --- Sytue Mail simulado (JMAP) ----------------------------------------------
+// --- Sytue Mail simulado -----------------------------------------------------
 
 type importedMail struct {
 	folder     string
@@ -112,12 +116,17 @@ type importedMail struct {
 	body       string
 }
 
+// fakeMail es POST /api/v1/messages/import: la carpeta se elige por papel y, si
+// no, por nombre (o se crea), como hace Sytue Mail (model.PlaceImport). Con
+// vault, contesta como un buzón en la bóveda: 202, el mensaje sellado en la cola.
+// status, si no es 0, es lo que contesta a todo.
 type fakeMail struct {
 	srv      *httptest.Server
-	folders  map[string]string // id → nombre
-	byName   map[string]string // nombre → id
-	blobs    map[string]string // blobId → contenido
+	vault    bool
+	status   int
+	folders  map[string]string // nombre → papel
 	imported map[string]importedMail
+	headers  []string
 	nextID   int
 }
 
@@ -125,105 +134,48 @@ func newFakeMail(t *testing.T) *fakeMail {
 	t.Helper()
 	f := &fakeMail{
 		// El buzón de destino ya existe con sus carpetas de sistema.
-		folders:  map[string]string{"mb-inbox": "Inbox", "mb-sent": "Enviados"},
-		byName:   map[string]string{"Inbox": "mb-inbox", "Enviados": "mb-sent"},
-		blobs:    map[string]string{},
+		folders:  map[string]string{"Inbox": "inbox", "Enviados": "sent"},
 		imported: map[string]importedMail{},
 	}
 	mux := http.NewServeMux()
-	writeJSON := func(w http.ResponseWriter, v any) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(v)
-	}
-
-	mux.HandleFunc("/jmap/session", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{
-			"primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "acc-1"},
-			"accounts":        map[string]any{"acc-1": map[string]any{}},
-		})
-	})
-	mux.HandleFunc("/jmap/upload/", func(w http.ResponseWriter, r *http.Request) {
-		body := make([]byte, r.ContentLength)
-		_, _ = r.Body.Read(body)
+	mux.HandleFunc("POST /api/v1/messages/import", func(w http.ResponseWriter, r *http.Request) {
+		if f.status != 0 {
+			http.Error(w, "rechazado por el destino", f.status)
+			return
+		}
+		f.headers = append(f.headers, r.Header.Get("X-Sytue-Import"))
+		params, err := url.ParseQuery(r.Header.Get("X-Sytue-Import"))
+		body, _ := io.ReadAll(r.Body)
+		if err != nil || r.Header.Get("Content-Type") != "message/rfc822" || len(body) == 0 {
+			http.Error(w, "petición mal formada", http.StatusBadRequest)
+			return
+		}
+		folder := ""
+		for name, role := range f.folders {
+			if role != "" && role == params.Get("mailboxRole") {
+				folder = name
+			}
+		}
+		if folder == "" {
+			folder = params.Get("mailboxName")
+			if _, ok := f.folders[folder]; !ok {
+				f.folders[folder] = ""
+			}
+		}
+		keywords := map[string]bool{}
+		for _, k := range params["keyword"] {
+			keywords[k] = true
+		}
 		f.nextID++
-		id := fmt.Sprintf("blobs/acc-1/%d", f.nextID)
-		f.blobs[id] = string(body)
-		w.WriteHeader(http.StatusCreated)
-		writeJSON(w, map[string]any{"accountId": "acc-1", "blobId": id, "size": len(body)})
-	})
-	mux.HandleFunc("/jmap", func(w http.ResponseWriter, r *http.Request) {
-		//nolint:tagliatelle // el doble habla JMAP: sus tags son el contrato del RFC.
-		var req struct {
-			MethodCalls [][]json.RawMessage `json:"methodCalls"`
+		id := fmt.Sprintf("msg-%d", f.nextID)
+		f.imported[id] = importedMail{folder: folder, keywords: keywords, receivedAt: params.Get("receivedAt"), body: string(body)}
+		w.Header().Set("Content-Type", "application/json")
+		if f.vault {
+			w.WriteHeader(http.StatusAccepted)
+		} else {
+			w.WriteHeader(http.StatusCreated)
 		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		var method string
-		_ = json.Unmarshal(req.MethodCalls[0][0], &method)
-
-		switch method {
-		case "Mailbox/get":
-			list := make([]map[string]any, 0, len(f.folders))
-			for id, name := range f.folders {
-				role := ""
-				switch id {
-				case "mb-inbox":
-					role = "inbox"
-				case "mb-sent":
-					role = "sent"
-				}
-				list = append(list, map[string]any{"id": id, "name": name, "role": role})
-			}
-			writeJSON(w, map[string]any{"methodResponses": []any{
-				[]any{"Mailbox/get", map[string]any{"list": list}, "c0"},
-			}})
-		case "Mailbox/set":
-			var args struct {
-				Create map[string]struct{ Name string } `json:"create"`
-			}
-			_ = json.Unmarshal(req.MethodCalls[0][1], &args)
-			created := map[string]any{}
-			for cid, c := range args.Create {
-				f.nextID++
-				id := fmt.Sprintf("mb-%d", f.nextID)
-				f.folders[id], f.byName[c.Name] = c.Name, id
-				created[cid] = map[string]any{"id": id}
-			}
-			writeJSON(w, map[string]any{"methodResponses": []any{
-				[]any{"Mailbox/set", map[string]any{"created": created}, "c0"},
-			}})
-		case "Email/import":
-			//nolint:tagliatelle // contrato de Email/import (RFC 8621 §2.7).
-			var args struct {
-				Emails map[string]struct {
-					BlobID     string          `json:"blobId"`
-					MailboxIDs map[string]bool `json:"mailboxIds"`
-					Keywords   map[string]bool `json:"keywords"`
-					ReceivedAt string          `json:"receivedAt"`
-				} `json:"emails"`
-			}
-			_ = json.Unmarshal(req.MethodCalls[0][1], &args)
-			created := map[string]any{}
-			for cid, em := range args.Emails {
-				folder := ""
-				for id := range em.MailboxIDs {
-					folder = id
-				}
-				f.nextID++
-				id := fmt.Sprintf("msg-%d", f.nextID)
-				f.imported[id] = importedMail{
-					folder: f.folders[folder], keywords: em.Keywords,
-					receivedAt: em.ReceivedAt, body: f.blobs[em.BlobID],
-				}
-				created[cid] = map[string]any{"id": id}
-			}
-			writeJSON(w, map[string]any{"methodResponses": []any{
-				[]any{"Email/import", map[string]any{"created": created}, "c0"},
-			}})
-		default:
-			writeJSON(w, map[string]any{"methodResponses": []any{
-				[]any{"error", map[string]any{"type": "unknownMethod"}, "c0"},
-			}})
-		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
 	})
 
 	f.srv = httptest.NewServer(mux)
@@ -330,5 +282,99 @@ func TestGmailSinDestinoLoDiceClaro(t *testing.T) {
 	err = migrate.Run(context.Background(), migrate.Deps{Src: src, Store: st}, j)
 	if err == nil || !strings.Contains(err.Error(), "Sytue Mail") {
 		t.Fatalf("error = %v; debía explicar que falta el destino", err)
+	}
+}
+
+// runGmailInto migra el Gmail simulado a mail y devuelve cómo acabó el trabajo.
+func runGmailInto(t *testing.T, mail *fakeMail, id string) (*domain.MigrationJob, *memStore, error) {
+	t.Helper()
+	gsrv := gmailServer(t)
+	j := job(id, domain.SourceGoogle, domain.DomainMail)
+	j.SourceUser = ""
+	st := newMemStore("org-1")
+	st.put(j)
+	src, err := migrate.NewSource(context.Background(), gmailRuntime(), googleConsentInstance(gsrv.URL), j)
+	if err != nil {
+		t.Fatalf("NewSource: %v", err)
+	}
+	deps := migrate.Deps{Src: src, Mail: migrate.NewSytueMail(mail.srv.URL, migrate.StaticToken("tok"), nil), Store: st}
+	err = migrate.Run(context.Background(), deps, j)
+	got, _ := st.get(id)
+	return got, st, err
+}
+
+// Con el buzón de destino en la bóveda la mudanza es la misma: la pasarela manda
+// exactamente lo mismo y da el 202 («en la cola de la bóveda») por hecho, igual
+// que el 201.
+//
+// VISTO EN ROJO (2026-12-06), aceptando solo 200 y 201 en SytueMail.call: «a la
+// bóveda: migrate: 3 entidades no se pudieron copiar; reanuda el trabajo para
+// reintentarlas. Último fallo: migrate: Sytue Mail respondió HTTP 202:
+// {"id":"msg-3"}». Y, antes de fijar el orden de las marcas en ImportMessage, «la
+// pasarela mandó otra cosa al buzón en la bóveda» por «keyword=%24flagged&keyword=%24seen»
+// contra «keyword=%24seen&keyword=%24flagged».
+func TestGmailALaBovedaEsLaMismaMudanza(t *testing.T) {
+	allowLoopback(t)
+	plain := newFakeMail(t)
+	if _, _, err := runGmailInto(t, plain, "job-claro"); err != nil {
+		t.Fatal(err)
+	}
+	vault := newFakeMail(t)
+	vault.vault = true
+	got, st, err := runGmailInto(t, vault, "job-boveda")
+	if err != nil {
+		t.Fatalf("a la bóveda: %v", err)
+	}
+	migrated := 0
+	for _, it := range st.items[st.key("job-boveda")] {
+		if it.Kind == domain.KindMessage && it.SytueID != "" {
+			migrated++
+		}
+	}
+	if got.Status != domain.MigrationDone || migrated != 3 || got.Counts.Errors != 0 {
+		t.Fatalf("a la bóveda: estado %q, %d importados de 3, %d errores", got.Status, migrated, got.Counts.Errors)
+	}
+	slices.Sort(plain.headers)
+	slices.Sort(vault.headers)
+	if !slices.Equal(plain.headers, vault.headers) {
+		t.Fatalf("la pasarela mandó otra cosa al buzón en la bóveda:\n%v\n%v", plain.headers, vault.headers)
+	}
+}
+
+// Lo que el destino rechaza por el propio mensaje (no cabe en la cuota) se omite
+// con su motivo; lo que es pasajero (ningún dispositivo de la bóveda puede recibir
+// aún) cuenta como error y NO se apunta, para que otra pasada lo traiga.
+//
+// VISTO EN ROJO (2026-12-06), tratando el 503 como definitivo en
+// definitiveImport: «503: el trabajo acabó con <nil>».
+func TestGmailRechazoDefinitivoYPasajero(t *testing.T) {
+	allowLoopback(t)
+	for _, tc := range []struct {
+		status          int
+		skipped, errors int
+	}{
+		{http.StatusInsufficientStorage, 3, 0},
+		{http.StatusServiceUnavailable, 0, 3},
+	} {
+		mail := newFakeMail(t)
+		mail.status = tc.status
+		_, st, err := runGmailInto(t, mail, fmt.Sprintf("job-%d", tc.status))
+		if (err != nil) != (tc.errors > 0) {
+			t.Fatalf("%d: el trabajo acabó con %v", tc.status, err)
+		}
+		skipped, recorded := 0, 0
+		for _, it := range st.items[st.key(fmt.Sprintf("job-%d", tc.status))] {
+			if it.Kind != domain.KindMessage {
+				continue
+			}
+			recorded++
+			if it.SkipReason != "" {
+				skipped++
+			}
+		}
+		got, _ := st.get(fmt.Sprintf("job-%d", tc.status))
+		if skipped != tc.skipped || recorded != tc.skipped || got.Counts.Errors != tc.errors {
+			t.Fatalf("%d: %d omitidos y %d errores; quería %d y %d", tc.status, skipped, got.Counts.Errors, tc.skipped, tc.errors)
+		}
 	}
 }

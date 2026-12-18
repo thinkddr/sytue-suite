@@ -60,7 +60,8 @@ func TestInTemplateTxIntegration(t *testing.T) {
 				return err
 			}
 			creado = p.ID
-			if paso++; paso == failAfter {
+			paso++
+			if paso == failAfter {
 				return boom
 			}
 			if _, err := ops.ProvisionService(ctx, store.NewServiceRecord{
@@ -69,7 +70,8 @@ func TestInTemplateTxIntegration(t *testing.T) {
 			}, 0); err != nil {
 				return err
 			}
-			if paso++; paso == failAfter {
+			paso++
+			if paso == failAfter {
 				return boom
 			}
 			if _, err := ops.UpsertEnvVar(ctx, store.EnvVarRecord{
@@ -77,7 +79,8 @@ func TestInTemplateTxIntegration(t *testing.T) {
 			}); err != nil {
 				return err
 			}
-			if paso++; paso == failAfter {
+			paso++
+			if paso == failAfter {
 				return boom
 			}
 			b, err := ops.EnqueueBuild(ctx, store.NewBuildRecord{ProjectID: p.ID, GitRef: "main"})

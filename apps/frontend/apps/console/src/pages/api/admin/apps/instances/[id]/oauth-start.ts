@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../../server/rechazo-de-la-guarda.js';
 import { instanceAction, proxyStatus } from '../../../../../../lib/gateway.js';
 
 export const prerender = false;
@@ -29,8 +30,7 @@ export const POST: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
 
   const body = (await ctx.request.json().catch(() => ({}))) as {
     return_to?: unknown;

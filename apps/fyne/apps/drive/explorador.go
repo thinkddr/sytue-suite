@@ -61,6 +61,10 @@ type Explorador struct {
 	// cambia por una columna: la misma invierte el sentido. Nil: no se ordena.
 	Orden     Orden
 	AlOrdenar func(CampoOrden)
+	// Tipo es el filtro de la fila «Todo / Carpetas / Documentos…» (tipos.go): lo que
+	// se ve es Visibles, no Elementos. AlFiltrar lo cambia; nil, la fila no se pinta.
+	Tipo      FiltroTipo
+	AlFiltrar func(FiltroTipo)
 	// Consulta es lo que hay escrito en el buscador, y EnBusqueda si los elementos
 	// que se enseñan son su resultado.
 	Consulta   string
@@ -168,7 +172,7 @@ type Explorador struct {
 	arriba bool
 	// franjas son las piezas de la vista montada que no dependen de la selección, y
 	// cabLista la cabecera de columnas de la lista: ActualizarSeleccion las conserva.
-	franjas  struct{ cab, subida, cuerpo fyne.CanvasObject }
+	franjas  struct{ cab, filtros, subida, cuerpo fyne.CanvasObject }
 	cabLista *ui.CabeceraDrive
 }
 
@@ -178,16 +182,18 @@ const FilasAntesDelFinal = 12
 
 // Partes reparte lo que se enseña entre la franja de teselas y la lista: es el
 // `partirEnTeselas` de la web (`apps/drive/src/lib/teselas.ts`). En la forma Marco, en la
-// vista de lista y sin búsqueda, las carpetas salen ARRIBA como una franja de teselas de
-// color pleno y lo demás sigue en la lista; cada parte conserva el orden en que llegó.
+// vista de lista y sin búsqueda, las carpetas salen ARRIBA como una franja de teselas —
+// neutras, con el color de grupo en el chip del icono— y lo demás sigue en la lista; cada
+// parte conserva el orden en que llegó.
 // En Carril, en la cuadrícula, en una búsqueda —sus resultados vienen de todo el árbol—
 // o sin carpetas no se parte nada.
 func (e *Explorador) Partes() (carpetas, resto []Elemento) {
+	visibles := e.Visibles()
 	if !tema.EsMarco() || e.Rejilla || e.EnBusqueda {
-		return nil, e.Elementos
+		return nil, visibles
 	}
 	resto = []Elemento{} // vacía y no nil: una carpeta con solo carpetas deja la lista sin filas
-	for _, el := range e.Elementos {
+	for _, el := range visibles {
 		if el.Carpeta {
 			carpetas = append(carpetas, el)
 		} else {
@@ -195,7 +201,7 @@ func (e *Explorador) Partes() (carpetas, resto []Elemento) {
 		}
 	}
 	if len(carpetas) == 0 {
-		return nil, e.Elementos
+		return nil, visibles
 	}
 	return carpetas, resto
 }
@@ -204,7 +210,7 @@ func (e *Explorador) Partes() (carpetas, resto []Elemento) {
 // ha pintado, todo.
 func (e *Explorador) filasDeLista() []Elemento {
 	if e.deLista == nil {
-		return e.Elementos
+		return e.Visibles()
 	}
 	return e.deLista
 }
@@ -286,7 +292,8 @@ func (e *Explorador) PuedeCombinar() bool {
 // TodoMarcado y AlgoMarcado son el `allSelected`/`someSelected` de la web: el segundo
 // solo cuenta si el primero es falso, que es lo que hace la casilla indeterminada.
 func (e *Explorador) TodoMarcado() bool {
-	return len(e.Elementos) > 0 && e.Marcados() == len(e.Elementos)
+	visibles := e.Visibles()
+	return len(visibles) > 0 && e.Marcados() == len(visibles)
 }
 
 // AlgoMarcado es el tercer estado de la casilla de la cabecera.
@@ -303,7 +310,10 @@ func (e *Explorador) Objeto(v tema.Variante) fyne.CanvasObject {
 		e.vista = nil
 	}
 	e.marcados = e.Marcados()
-	e.franjas.cab, e.franjas.subida, e.cabLista = e.cabecera(v), nil, nil
+	e.franjas.cab, e.franjas.filtros, e.franjas.subida, e.cabLista = e.cabecera(v), nil, nil, nil
+	if e.conFiltros() {
+		e.franjas.filtros = e.franjaFiltros(v)
+	}
 	if e.Subida != nil {
 		e.franjas.subida = e.barraSubida(v)
 	}
@@ -316,10 +326,13 @@ func (e *Explorador) Objeto(v tema.Variante) fyne.CanvasObject {
 	return e.vista
 }
 
-// apilarFranjas son la cabecera, la franja de lote si hay algo marcado, la de la subida
-// y el cuerpo, en ese orden, en la pila que las coloca: el cuerpo es el que crece.
+// apilarFranjas son la cabecera, la fila de filtros por tipo, la franja de lote si hay
+// algo marcado, la de la subida y el cuerpo, en ese orden, en la pila que las coloca: el cuerpo es el que crece.
 func (e *Explorador) apilarFranjas(v tema.Variante) (Pila, []fyne.CanvasObject) {
 	franjas := []fyne.CanvasObject{e.franjas.cab}
+	if e.franjas.filtros != nil {
+		franjas = append(franjas, e.franjas.filtros)
+	}
 	if n := e.marcados; n > 0 && !e.SinRed() {
 		franjas = append(franjas, e.barraSeleccion(v, n))
 	}
@@ -670,6 +683,9 @@ func (e *Explorador) cuerpo(v tema.Variante) fyne.CanvasObject {
 	case Fallo, SinSesion, Prohibida, SinConexion:
 		return e.problema(v)
 	case Exito:
+	}
+	if e.filtrando() && len(e.Visibles()) == 0 {
+		return e.vacioFiltro(v)
 	}
 	if e.Rejilla {
 		return e.rejilla(v)
@@ -1388,7 +1404,7 @@ func (e *Explorador) rejilla(v tema.Variante) fyne.CanvasObject {
 	e.tarjetas = e.tarjetas[:0]
 	rej := &rejillaVirtual{
 		rejillaDrive: rejillaDrive{rej: ui.RejillaTarjetas(e.Ventana, HuecoRejilla, CortesRejillaDrive), ancho: &e.anchoRejilla},
-		e:            e, elementos: e.Elementos, hechas: map[int]tarjetaPintada{}, desde: -1,
+		e:            e, elementos: e.Visibles(), hechas: map[int]tarjetaPintada{}, desde: -1,
 	}
 	rej.c = container.New(rej)
 	var interior fyne.CanvasObject = rej.c
@@ -1609,7 +1625,8 @@ func (r *rejillaVirtual) ponerVentana() bool {
 			el := r.elementos[i]
 			t, o := r.e.nuevaTarjeta(el)
 			// Una carpeta es una tarjeta de recurso, con el tono por turno
-			// (`CARD_TONES[index % CARD_TONES.length]`): solo pinta en la forma Marco.
+			// (`CARD_TONES[index % CARD_TONES.length]`). En la rejilla no pinta nada: la
+			// tarjeta es neutra y el tono solo lo usa el chip de la franja.
 			if el.Carpeta {
 				t.Tono = tonos[i%len(tonos)]
 			}
@@ -2152,7 +2169,7 @@ func (e *Explorador) elementoEn(abs fyne.Position) (Elemento, bool) {
 // seleccionados son los marcados, en el orden de la lista.
 func (e *Explorador) seleccionados() []Elemento {
 	var out []Elemento
-	for _, el := range e.Elementos {
+	for _, el := range e.Visibles() {
 		if e.Seleccion[el.ID] {
 			out = append(out, el)
 		}

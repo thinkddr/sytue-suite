@@ -14,7 +14,13 @@ import {
   fallosDelLote,
   filtrarDispositivos,
   MAX_LOTE,
+  peticionDeSoltar,
+  personasConFuentes,
+  rechazoDeSoltar,
+  productosPorResultado,
   rangoRapido,
+  resultadosDeSoltar,
+  resumenDeSalida,
   seleccionarVisibles,
 } from './gestion.js';
 import type { Device } from './types.js';
@@ -98,4 +104,180 @@ test('rangos rápidos en hora local y días para restaurar', () => {
   expect(diasParaRestaurar('2026-11-24T00:00:00Z', t)).toBe(0);
   expect(conSegundoFactor(['pwd', 'otp'])).toBe(true);
   expect(conSegundoFactor(['pwd'])).toBe(false);
+});
+
+// VISTO EN ROJO (2026-12-13): con `releasable: Boolean(f.releasable)`, Drive con
+// «'true'» salía como casilla.
+test('fuentes retenidas: solo se ofrece lo que Sytue ID dice que se puede soltar', () => {
+  const personas = personasConFuentes([
+    {
+      subject: 'u1',
+      name: 'Ana',
+      situation: 'restorable',
+      sources: [
+        { product: 'calendar', epoch: 'e1', mode: 'frozen', releasable: true },
+        // `releasable` que no es `true` no es una casilla: luego saldría `not_releasable`.
+        { product: 'drive', epoch: 'e2', mode: 'private', releasable: 'true' },
+        { product: 'notes', mode: 'frozen', releasable: true },
+      ],
+    },
+    { subject: '', sources: [{ product: 'docs', epoch: 'e3', releasable: true }] },
+    { subject: 'u2', sources: [] },
+    'basura',
+  ]);
+  expect(personas).toHaveLength(1);
+  const [ana] = personas;
+  expect(ana?.situation).toBe('restorable');
+  expect(ana?.sources.map((f) => [f.product, f.releasable])).toEqual([
+    ['calendar', true],
+    ['drive', false],
+  ]);
+  expect(personasConFuentes({ people: [] })).toEqual([]);
+  expect(
+    personasConFuentes([{ subject: 'u3', sources: [{ product: 'x', epoch: 'e' }] }])[0]?.situation,
+  ).toBe('unknown');
+});
+
+// VISTO EN ROJO (2026-12-13): sin mirar `releasable`, el Hub marcado entraba en la
+// petición.
+test('soltar: la petición lleva lo marcado que se puede soltar, con su época y la casilla', () => {
+  const persona = personasConFuentes([
+    {
+      subject: 'u1',
+      situation: 'closed',
+      sources: [
+        { product: 'calendar', epoch: 'e1', releasable: true },
+        { product: 'hub', epoch: 'e2', releasable: false },
+        { product: 'calendar', epoch: 'e9', releasable: true },
+      ],
+    },
+  ])[0];
+  if (!persona) throw new Error('sin persona');
+  expect(peticionDeSoltar(persona, new Set(['calendar', 'hub']))).toEqual({
+    subject: 'u1',
+    items: [{ product: 'calendar', epoch: 'e1' }],
+    discard_private_writes: true,
+  });
+  // Lo que no se puede soltar no se pide aunque llegue marcado, y sin nada, nada.
+  expect(peticionDeSoltar(persona, new Set(['hub']))).toBeNull();
+  expect(peticionDeSoltar(persona, new Set())).toBeNull();
+});
+
+// VISTO EN ROJO (2026-12-13): pasando el resultado tal cual, «liberado» no salía como
+// `error`.
+test('soltar: un resultado que no se reconoce no se da por soltado', () => {
+  const r = resultadosDeSoltar([
+    { product: 'calendar', result: 'released', epoch: 'e1' },
+    { product: 'notes', result: 'stale', epoch: 'e2' },
+    { product: 'drive', result: 'liberado' },
+    { product: 'docs' },
+    { result: 'released' },
+  ]);
+  expect(r).toEqual([
+    { product: 'calendar', result: 'released', epoch: 'e1' },
+    { product: 'notes', result: 'stale' },
+    { product: 'drive', result: 'error' },
+    { product: 'docs', result: 'error' },
+  ]);
+  expect(productosPorResultado(r)).toEqual({
+    released: ['calendar'],
+    stale: ['notes'],
+    not_releasable: [],
+    merging: [],
+    error: ['drive', 'docs'],
+  });
+  expect(resultadosDeSoltar(null)).toEqual([]);
+});
+
+// Con la organización en plena fusión, Sytue ID contesta `merging` por producto: no se
+// soltó nada y basta con repetirlo cuando acabe. No es `error` («no se pudo soltar»).
+//
+// VISTO EN ROJO (2026-12-14): sin `merging` entre los resultados, salía `error`
+// («Expected: "merging", Received: "error"»).
+test('soltar: durante una fusión no es un fallo, es esperar', () => {
+  const r = resultadosDeSoltar([
+    { product: 'docs', result: 'merging', epoch: 'e1' },
+    { product: 'calendar', result: 'released', epoch: 'e2' },
+  ]);
+  expect(r[0]?.result).toBe('merging');
+  expect(r[0]?.epoch).toBeUndefined();
+  expect(productosPorResultado(r)).toEqual({
+    released: ['calendar'],
+    stale: [],
+    not_releasable: [],
+    merging: ['docs'],
+    error: [],
+  });
+});
+
+// VISTO EN ROJO (2026-12-13): sin un caso para `retained_source_owner_only`, el 403 de
+// un admin con lo de un owner salía como el fallo genérico («no terminó de soltarse»),
+// que da a entender que algo pudo soltarse.
+test('soltar: cada rechazo de Sytue ID dice lo que pasó', () => {
+  expect(rechazoDeSoltar(404, undefined)).toBe('nada');
+  expect(rechazoDeSoltar(409, 'retained_source_not_releasable')).toBe('esMiembro');
+  expect(rechazoDeSoltar(403, 'retained_source_owner_only')).toBe('noSoltable');
+  expect(rechazoDeSoltar(409, 'retained_source_release_disabled')).toBe('noSoltable');
+  expect(rechazoDeSoltar(500, undefined)).toBe('fallo');
+  expect(rechazoDeSoltar(403, 'forbidden')).toBe('fallo');
+});
+
+// La salida de un ex miembro (D6): se lee solo si dice algo cierto, y la pantalla
+// cuenta los días enteros desde que se le quitó y promete la vuelta sin pérdidas
+// solo mientras dura la gracia (en el instante en que acaba, ya no).
+//
+// VISTO EN ROJO (2026-12-13): sin leer `departure`, la salida no llegaba a la
+// pantalla; y comparando la gracia con >=, en el instante en que acaba se seguía
+// prometiendo la vuelta.
+test('soltar: la salida de un ex miembro y lo que dura su gracia', () => {
+  const [ana, bea, sinFecha, rota] = personasConFuentes([
+    {
+      subject: 'u1',
+      situation: 'former_member',
+      sources: [{ product: 'calendar', epoch: 'e1', releasable: true }],
+      departure: { at: '2026-12-10T12:00:00Z', grace_until: '2027-01-09T12:00:00Z' },
+    },
+    {
+      subject: 'u2',
+      situation: 'former_member',
+      sources: [{ product: 'calendar', epoch: 'e2', releasable: true }],
+      departure: { before: '2026-12-01T00:00:00Z', grace_until: '2026-12-31T00:00:00Z' },
+    },
+    {
+      subject: 'u3',
+      situation: 'former_member',
+      sources: [{ product: 'calendar', epoch: 'e3', releasable: true }],
+      departure: { grace_until: '2026-12-31T00:00:00Z' },
+    },
+    {
+      subject: 'u4',
+      situation: 'former_member',
+      sources: [{ product: 'calendar', epoch: 'e4', releasable: true }],
+      departure: { at: 'ayer', grace_until: 'mañana' },
+    },
+  ]);
+  expect(ana?.departure).toEqual({
+    at: '2026-12-10T12:00:00Z',
+    grace_until: '2027-01-09T12:00:00Z',
+  });
+  expect(bea?.departure).toEqual({
+    before: '2026-12-01T00:00:00Z',
+    grace_until: '2026-12-31T00:00:00Z',
+  });
+  expect(sinFecha?.departure).toBeUndefined();
+  expect(rota?.departure).toBeUndefined();
+
+  const ahora = Date.parse('2026-12-13T11:00:00Z');
+  expect(resumenDeSalida(ana!.departure!, ahora)).toEqual({
+    salio: { dias: 2 },
+    graciaHasta: '2027-01-09T12:00:00Z',
+  });
+  expect(resumenDeSalida(bea!.departure!, ahora)).toEqual({
+    salio: { antesDe: '2026-12-01T00:00:00Z' },
+    graciaHasta: '2026-12-31T00:00:00Z',
+  });
+  // Justo al acabar la gracia ya no se promete nada.
+  expect(resumenDeSalida(ana!.departure!, Date.parse('2027-01-09T12:00:00Z'))).toEqual({
+    salio: { dias: 30 },
+  });
 });

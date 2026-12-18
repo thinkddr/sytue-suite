@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -51,6 +52,7 @@ const (
 	MargenSeparadorE = 1 * 0.25 * tema.Rem   // `mx-1`
 	GlifoEd          = 16
 	PXZonaEd         = 3 * 0.25 * tema.Rem  // `px-3`
+	PXZonaEdAsa      = 8 * 0.25 * tema.Rem  // `pl-8`: hueco interior del asa de bloque (32 px)
 	PYZonaEd         = 2 * 0.25 * tema.Rem  // `py-2`
 	MinAltoZonaEd    = 24 * 0.25 * tema.Rem // `min-h-24`
 	// AnchoMaxBloqueEd es el `max-w-24` del rótulo del desplegable de bloque.
@@ -181,6 +183,9 @@ type EditorNota struct {
 	// alrededor del texto la parte; el foco ya lo dicen el cursor y la barra abierta. En
 	// una tarjeta (columnas, lienzo) el aro se queda.
 	SinAro bool
+	// SinAsa oculta el carril izquierdo del asa de bloque (Mail, que no reordena bloques
+	// y espera el margen clásico `PXZonaEd`).
+	SinAsa bool
 
 	AlCambiar  func(html string)
 	AlTerminar func()
@@ -194,6 +199,10 @@ type EditorNota struct {
 	// aloja el editor los guarda como adjuntos de la nota y vuelve con InsertarAdjunto
 	// (adjuntos_cuerpo.go). Sin él (Mail), «Imagen» y «Archivo» no se ofrecen.
 	AlAdjuntar func(imagen bool)
+	// AlPegarImagen pega la imagen del portapapeles (una captura) cuando Ctrl/⌘+V no
+	// trae texto, como la web: quien aloja el editor la guarda como adjunto y la pone con
+	// InsertarAdjunto. Sin él, pegar sin texto no hace nada.
+	AlPegarImagen func()
 	// AlCrecer avisa de que el alto ha cambiado, para que quien la contiene recoloque.
 	AlCrecer func()
 	// Tecla y Atajo ven las teclas y las combinaciones ANTES que el editor y devuelven
@@ -226,6 +235,12 @@ type EditorNota struct {
 	// AlIrA abre «Ir a» (Ctrl/⌘+P o +O): con el cuerpo enfocado, el atajo llega aquí y no
 	// al lienzo de la ventana.
 	AlIrA func()
+	// AlAncho cambia la hoja del árbol entre todo el panel y el ancho de lectura, y
+	// AnchoCompleto dice cuál tiene ahora: con AlAncho, las herramientas ofrecen «Ancho
+	// completo», encendido o no, como el `onAncho` de RichText.tsx. Sin él (una tarjeta,
+	// una línea del diario, el redactor de Mail) no se ofrece.
+	AlAncho       func()
+	AnchoCompleto func() bool
 
 	// menu es el de «/», «[[» o «@» abierto (comandos.go) y descartada, el disparador al
 	// que se dijo que no con Escape; burbuja, la de formato (burbuja.go); buscador,
@@ -248,6 +263,10 @@ type EditorNota struct {
 	// portal es donde van el menú y la burbuja para que nada los tape (flotante.go); sin
 	// él (Mail, las pruebas), van con el editor.
 	portal *portal
+	// Pagina es el desplazador de la página en que va el editor: se lleva la rueda
+	// vertical que cae sobre un bloque de código que se desplaza de lado (codigo.go). En
+	// Notepads lo pone la tarjeta; sin él, esa rueda desplaza el bloque.
+	Pagina func() fyne.Scrollable
 	// tecladoAlto es lo que tapa el teclado del teléfono mientras se escribe: con él, la
 	// barra de formato va pegada encima (barra_teclado.go).
 	tecladoAlto float32
@@ -260,8 +279,14 @@ func NuevoEditorNota(tr *i18n.Translator, d *Documento, marcaDeAgua string) *Edi
 	e := &EditorNota{tr: tr, doc: d.ParaEditar(), marca: marcaDeAgua}
 	e.doc.rotuloExpandir = tr.T("editor.expand", nil)
 	e.ExtendBaseWidget(e)
-	e.zona = &zonaEdicion{e: e, encima: -1, llevando: -1, soltar: -1}
+	e.zona = &zonaEdicion{e: e, encima: -1, asaPulsada: -1, llevando: -1, soltar: -1}
 	e.zona.ExtendBaseWidget(e.zona)
+	e.zona.lados = ladosCodigo{raton: e.zona, repintar: e.zona.Refresh, pagina: func() fyne.Scrollable {
+		if e.Pagina == nil {
+			return nil
+		}
+		return e.Pagina()
+	}}
 	e.cur = e.fin()
 	e.ancla = e.cur
 	e.barra = e.armarBarra()
@@ -429,45 +454,21 @@ func (e *EditorNota) Orden(orden, valor string) {
 	case "redo":
 		e.rehacerUno()
 	case "b", "i", "u", "s", "code", "sub", "sup":
+		e.aplicarMarca(a, b, orden)
+	case "mark":
+		e.alternarResaltado(a, b)
+	case "resaltar": // el `hiliteColor` con el color de quien lo aloja (la paleta de Mail)
 		if !e.haySeleccion() {
-			// Sin selección, la marca es para lo que se escriba a continuación.
-			t := estiloEn(e.bloqueActual(), e.cur.O)
-			if e.pendiente != nil {
-				t = *e.pendiente
-			}
-			t = conMarca(t, orden, !tieneMarca(t, orden))
-			e.pendiente = &t
-			e.refrescarBarra()
 			return
 		}
-		e.hacer(func() { e.doc.AlternarMarca(a, b, orden) })
-	case "mark":
-		e.hacer(func() { e.doc.Resaltar(a, b, ColorResaltado) })
-	case "resaltar": // el `hiliteColor` con el color de quien lo aloja (la paleta de Mail)
 		e.hacer(func() { e.doc.Resaltar(a, b, valor) })
 	case "color":
-		e.hacer(func() { e.doc.Pintar(a, b, valor) })
-	case "fuente", "tamano":
-		// `fontName` y `fontSize` de la barra de Mail: sin selección, para lo que se
-		// escriba a continuación, como una marca.
-		poner := func(t *Tramo) {
-			if orden == "fuente" {
-				t.Fuente = valor
-			} else {
-				t.Tamano = valor
-			}
-			t.EnSpan = t.EnSpan || valor != ""
-		}
 		if !e.haySeleccion() {
-			t := estiloEn(e.bloqueActual(), e.cur.O)
-			if e.pendiente != nil {
-				t = *e.pendiente
-			}
-			poner(&t)
-			e.pendiente = &t
 			return
 		}
-		e.hacer(func() { e.doc.tramos(a, b, poner) })
+		e.hacer(func() { e.doc.Pintar(a, b, valor) })
+	case "fuente", "tamano":
+		e.aplicarFuenteOTamano(a, b, orden, valor)
 	case "imagen":
 		// El `<img>` de la barra de Mail, con el `src` que dé quien la aloja (`cid:` o
 		// `https:`), pisando lo seleccionado.
@@ -495,6 +496,9 @@ func (e *EditorNota) Orden(orden, valor string) {
 	case "regla":
 		e.hacer(func() { e.cur = e.doc.Regla(e.cur); e.ancla = e.cur })
 	case "limpiar":
+		if !e.haySeleccion() {
+			return
+		}
 		e.hacer(func() { e.doc.QuitarFormato(a, b) })
 	case "tabla":
 		// `insertarTabla(3, 3)`: la de partida de cualquier editor, que crece con la
@@ -550,6 +554,55 @@ func (e *EditorNota) Seleccionado() string {
 	}
 	a, b := e.seleccion()
 	return e.doc.TextoEntre(a, b)
+}
+
+func (e *EditorNota) aplicarMarca(a, b Pos, orden string) {
+	if !e.haySeleccion() {
+		// Sin selección, la marca es para lo que se escriba a continuación.
+		t := estiloEn(e.bloqueActual(), e.cur.O)
+		if e.pendiente != nil {
+			t = *e.pendiente
+		}
+		t = conMarca(t, orden, !tieneMarca(t, orden))
+		e.pendiente = &t
+		e.refrescarBarra()
+		return
+	}
+	e.hacer(func() { e.doc.AlternarMarca(a, b, orden) })
+}
+
+func (e *EditorNota) alternarResaltado(a, b Pos) {
+	if !e.haySeleccion() {
+		return
+	}
+	fondo := ColorResaltado
+	if e.todoResaltado(a, b) {
+		fondo = ""
+	}
+	e.hacer(func() { e.doc.Resaltar(a, b, fondo) })
+}
+
+func (e *EditorNota) aplicarFuenteOTamano(a, b Pos, orden, valor string) {
+	// `fontName` y `fontSize` de la barra de Mail: sin selección, para lo que se
+	// escriba a continuación, como una marca.
+	poner := func(t *Tramo) {
+		if orden == "fuente" {
+			t.Fuente = valor
+		} else {
+			t.Tamano = valor
+		}
+		t.EnSpan = t.EnSpan || valor != ""
+	}
+	if !e.haySeleccion() {
+		t := estiloEn(e.bloqueActual(), e.cur.O)
+		if e.pendiente != nil {
+			t = *e.pendiente
+		}
+		poner(&t)
+		e.pendiente = &t
+		return
+	}
+	e.hacer(func() { e.doc.tramos(a, b, poner) })
 }
 
 // aplicarEnlace es la vuelta de la herramienta de enlaces: con texto seleccionado, ese
@@ -700,6 +753,36 @@ func (e *EditorNota) estadoMarca(m string) bool {
 	return tieneMarca(estiloEn(e.bloqueActual(), e.cur.O), m)
 }
 
+func (e *EditorNota) todoResaltado(a, b Pos) bool {
+	hay := false
+	resaltado := true
+	for i := a.B; i <= b.B && i < len(e.doc.Bloques); i++ {
+		bl := e.doc.Bloques[i]
+		desde, hasta := 0, largo(bl)
+		if i == a.B {
+			desde = a.O
+		}
+		if i == b.B {
+			hasta = b.O
+		}
+		off := 0
+		for _, t := range bl.Tramos {
+			n := len([]rune(t.Texto))
+			if t.Imagen != nil {
+				n = 1
+			}
+			if off+n > desde && off < hasta && n > 0 {
+				hay = true
+				if t.Fondo == "" {
+					resaltado = false
+				}
+			}
+			off += n
+		}
+	}
+	return hay && resaltado
+}
+
 // ---- Teclado ----
 
 // tecla atiende una tecla del cuerpo.
@@ -826,6 +909,20 @@ func (e *EditorNota) moverA(p Pos) {
 	e.repintar()
 }
 
+// moverEnPulsacion coloca el cursor en MouseDown sin abrir ni cerrar barras contextuales
+// (tabla, código): así zonaEdicion no se desplaza en vertical antes de Tapped ni pierde
+// el foco bajo el puntero. Tapped y DragEnd completan con repintar().
+func (e *EditorNota) moverEnPulsacion(p Pos) {
+	if !e.shift {
+		e.ancla = p
+	}
+	e.cur = p
+	e.pendiente = nil
+	e.escribiendo = false
+	e.zona.encenderCursor()
+	e.zona.Refresh()
+}
+
 func (e *EditorNota) moverHorizontal(adelante bool) {
 	e.hayX = false
 	if e.haySeleccion() && !e.shift {
@@ -932,8 +1029,14 @@ func (e *EditorNota) atajo(s fyne.Shortcut) {
 		// Ver la cabecera de RichText.tsx: el portapapeles entra como TEXTO PLANO, salvo
 		// que parezca Markdown, que llega con su formato (markdown.go). Ctrl+Mayús+V,
 		// en atajoPropio, lo pega plano siempre.
+		// Sin texto, lo que haya es una imagen (o nada): la de una captura. Solo sin texto,
+		// también como la web: Word y Excel pegan, junto al texto, una imagen de él.
 		if x.Clipboard != nil {
-			e.PegarConMarkdown(x.Clipboard.Content())
+			if texto := x.Clipboard.Content(); texto != "" || e.AlPegarImagen == nil {
+				e.PegarConMarkdown(texto)
+			} else {
+				e.AlPegarImagen()
+			}
 		}
 	case *fyne.ShortcutSelectAll:
 		if len(e.doc.Bloques) > 0 {
@@ -1084,6 +1187,7 @@ func (e *EditorNota) refrescarBarra() {
 		"lineas":       bl.Tipo == Codigo && bl.Lineas,
 		"ajuste":       bl.Tipo == Codigo && bl.Ajuste,
 		"left":         bl.Alineacion == "left", "center": bl.Alineacion == "center", "right": bl.Alineacion == "right",
+		"anchoCompleto": e.AnchoCompleto != nil && e.AnchoCompleto(),
 	}
 	for clave, b := range e.botones {
 		activo, conEstado := estados[clave]
@@ -1165,8 +1269,9 @@ func (e *EditorNota) paletaColor(disparador fyne.CanvasObject) {
 
 // reenfocar devuelve el foco al cuerpo después de usar la barra o un menú.
 func (e *EditorNota) reenfocar() {
+	e.zona.pararSalidaMovil()
 	if c := fyne.CurrentApp().Driver().CanvasForObject(e.zona); c != nil {
-		c.Focus(e.zona)
+		ui.Enfocar(c, e.zona)
 	}
 }
 
@@ -1182,7 +1287,7 @@ func (e *EditorNota) AltoPara(ancho float32) float32 {
 	if e.estado != nil {
 		alto += altoPie
 	}
-	return alto + e.zona.altoPara(ancho)
+	return alto + e.zona.altoPara(ancho) + e.tapadoAbajo()
 }
 
 // CreateRenderer: la barra arriba y el cuerpo debajo.
@@ -1220,8 +1325,11 @@ func (r *editorRenderer) Layout(t fyne.Size) {
 	if r.e.estado != nil {
 		pie = altoPie
 	}
+	// Escribiendo en el teléfono, lo que tapan la barra pegada al teclado y el teclado se
+	// queda libre al final, debajo del pie (barra_teclado.go).
+	libre := r.e.tapadoAbajo()
 	r.e.zona.Move(fyne.NewPos(0, alto))
-	r.e.zona.Resize(fyne.NewSize(t.Width, max(t.Height-alto-pie, r.e.zona.altoPara(t.Width))))
+	r.e.zona.Resize(fyne.NewSize(t.Width, max(t.Height-alto-pie-libre, r.e.zona.altoPara(t.Width))))
 	if r.e.estado != nil {
 		r.e.estado.Move(fyne.NewPos(0, alto+r.e.zona.Size().Height))
 		r.e.estado.Resize(fyne.NewSize(t.Width, pie))
@@ -1258,15 +1366,30 @@ type zonaEdicion struct {
 	ancho    float32
 	arrastre bool
 	// encima es el bloque bajo el ratón, que enseña su asa (bloque_menu.go); -1, ninguno.
-	encima int
+	// sobreAsa dice si el puntero está encima del propio botón del asa, y asaPulsada
+	// recuerda qué bloque se pulsó en MouseDown hasta Tapped o Dragged (evita que un
+	// desplazamiento de 1 px antes del umbral de arrastre limpie `encima`).
+	encima     int
+	sobreAsa   bool
+	asaPulsada int
 	// pararTeclado deja de mirar el teclado del teléfono (barra_teclado.go).
 	pararTeclado chan struct{}
+	// esperandoSalida y relojSalida dan margen en táctil entre tapDownAt (donde Fyne
+	// quita el foco) y tapUp (donde entra Tapped del botón de la barra) para no desmontar
+	// la barra bajo el dedo ni quedar atrapado en edición al tocar fuera.
+	esperandoSalida bool
+	relojSalida     *time.Timer
 	// llevando es el bloque que se arrastra por su asa, y soltar e ySoltar, delante de qué
 	// bloque caería y la altura de su raya (arrastre_bloque.go); -1, ninguno.
 	llevando, soltar int
 	ySoltar          float32
 	// contexto es el doble toque y el menú contextual (editor_menu.go).
 	contexto contextoZona
+	// lados son los bloques de código que se desplazan de lado, y seguido, la posición
+	// del cursor que ya se ha llevado a la vista en ellos: se sigue al cursor cuando se
+	// mueve, no cuando la persona desplaza el bloque con la rueda (codigo.go).
+	lados   ladosCodigo
+	seguido Pos
 	// El parpadeo del cursor (cursor_parpadeo.go): la raya pintada, si está en su fase
 	// apagada, desde cuándo cuenta, la animación que lo mueve y el reloj de las pruebas.
 	raya     *canvas.Rectangle
@@ -1277,15 +1400,29 @@ type zonaEdicion struct {
 }
 
 var (
-	_ fyne.Focusable     = (*zonaEdicion)(nil)
-	_ fyne.Tappable      = (*zonaEdicion)(nil)
-	_ fyne.Draggable     = (*zonaEdicion)(nil)
-	_ fyne.Shortcutable  = (*zonaEdicion)(nil)
-	_ fyne.Tabbable      = (*zonaEdicion)(nil)
-	_ desktop.Keyable    = (*zonaEdicion)(nil)
-	_ desktop.Cursorable = (*zonaEdicion)(nil)
-	_ desktop.Mouseable  = (*zonaEdicion)(nil)
+	_ fyne.Focusable      = (*zonaEdicion)(nil)
+	_ fyne.Tappable       = (*zonaEdicion)(nil)
+	_ fyne.Draggable      = (*zonaEdicion)(nil)
+	_ fyne.Shortcutable   = (*zonaEdicion)(nil)
+	_ fyne.Tabbable       = (*zonaEdicion)(nil)
+	_ desktop.Keyable     = (*zonaEdicion)(nil)
+	_ desktop.Cursorable  = (*zonaEdicion)(nil)
+	_ desktop.Mouseable   = (*zonaEdicion)(nil)
+	_ mobile.Keyboardable = (*zonaEdicion)(nil)
 )
+
+// Keyboard declara el cuerpo editable como campo de escritura en móvil para que
+// `ui.Enfocar` restaure el foco al cerrar menús y `gestosmoviles` no intercepte gestos.
+func (z *zonaEdicion) Keyboard() mobile.KeyboardType { return mobile.DefaultKeyboard }
+
+// pxIzq es el margen izquierdo del cuerpo: con carril de asa en Notepads de escritorio
+// (32 px, como `pl-8` en la web) y `PXZonaEd` (12 px) en Mail o en táctil.
+func (z *zonaEdicion) pxIzq() float32 {
+	if z.e != nil && z.e.SinAsa || ui.EsTactil() {
+		return PXZonaEd
+	}
+	return PXZonaEdAsa
+}
 
 // AccessibilityLabel es el título de la nota, como el `aria-label` del `role="textbox"`.
 func (z *zonaEdicion) AccessibilityLabel() string { return z.e.marca }
@@ -1302,7 +1439,7 @@ func (z *zonaEdicion) maquetar(ancho float32, v tema.Variante) *Maquetado {
 	if z.e.Imagenes != nil {
 		z.e.doc.Imagenes = z.e.Imagenes
 	}
-	return Maquetar(z.e.doc, anchoUtil(ancho), v)
+	return Maquetar(z.e.doc, anchoUtilCon(ancho, z.pxIzq()), v)
 }
 
 // maquetado es el de la última colocación, o uno nuevo al ancho que tenga.
@@ -1313,22 +1450,42 @@ func (z *zonaEdicion) maquetado() *Maquetado {
 	return z.maq
 }
 
-// anchoUtil es el ancho de escribir dentro del `px-3`. Sin colocar todavía (ancho 0), sin
-// tope: repartir en una columna de un píxel pondría cada letra en su línea.
-func anchoUtil(ancho float32) float32 {
+// anchoUtilCon es el ancho de escribir dejando `izq` a la izquierda y `PXZonaEd` a la
+// derecha. Sin colocar todavía (ancho 0), sin tope: repartir en una columna de un píxel
+// pondría cada letra en su línea.
+func anchoUtilCon(ancho, izq float32) float32 {
 	if ancho <= 0 {
 		return 1e6
 	}
-	return max(ancho-2*PXZonaEd, 1)
+	return max(ancho-izq-PXZonaEd, 1)
 }
 
-// Cursor es el de texto.
-func (z *zonaEdicion) Cursor() desktop.Cursor { return desktop.TextCursor }
+// Cursor es de agarre sobre el asa de bloque, de agarre cerrado al arrastrar y de texto en el cuerpo.
+func (z *zonaEdicion) Cursor() desktop.Cursor {
+	if z.llevando >= 0 {
+		return cursorAgarrando{}
+	}
+	if z.sobreAsa {
+		return cursorAgarre{}
+	}
+	return desktop.TextCursor
+}
 
 // AcceptsTab: el tabulador es sangrar, no salir del cuerpo.
 func (z *zonaEdicion) AcceptsTab() bool { return true }
 
+const esperaSalidaMovil = 250 * time.Millisecond
+
+func (z *zonaEdicion) pararSalidaMovil() {
+	if z.relojSalida != nil {
+		z.relojSalida.Stop()
+		z.relojSalida = nil
+	}
+	z.esperandoSalida = false
+}
+
 func (z *zonaEdicion) FocusGained() {
+	z.pararSalidaMovil()
 	z.enfocado = true
 	z.vigilarTeclado()
 	z.encenderCursor()
@@ -1339,14 +1496,53 @@ func (z *zonaEdicion) FocusGained() {
 // FocusLost: salir del cuerpo guarda y cierra el editor —se salga como se salga—, salvo
 // que el foco se haya ido a un menú o a una paleta de la barra (una capa encima) o a
 // ningún sitio (un clic en el lienzo vacío), que es lo que decide `onBlurCapture` en la
-// web. Se decide DESPUÉS, cuando el foco ya ha caído en su sitio.
+// web. En móvil, Fyne quita el foco en `tapDownAt` (antes del `Tapped` de un botón de la
+// barra): se espera una ventana breve sin desmontar la barra ni la burbuja, y si nadie
+// recupera el foco ni abre un menú (toque fuera), se cierra la edición.
 func (z *zonaEdicion) FocusLost() {
 	z.enfocado = false
-	z.dejarTeclado()
+	z.e.shift = false
+	z.asaPulsada = -1
 	z.pararParpadeo()
+	if ui.EsTactil() {
+		z.pararSalidaMovil()
+		z.esperandoSalida = true
+		z.Refresh()
+		z.relojSalida = time.AfterFunc(esperaSalidaMovil, func() {
+			fyne.Do(z.comprobarSalidaMovil)
+		})
+		return
+	}
+	z.dejarTeclado()
 	z.Refresh()
 	z.e.Refresh() // la burbuja solo se ve con el cuerpo enfocado
 	fyne.Do(z.comprobarSalida)
+}
+
+func (z *zonaEdicion) comprobarSalidaMovil() {
+	z.esperandoSalida = false
+	z.relojSalida = nil
+	if z.enfocado {
+		return
+	}
+	c := fyne.CurrentApp().Driver().CanvasForObject(z)
+	if c == nil {
+		z.dejarTeclado()
+		return
+	}
+	f := c.Focused()
+	if f == fyne.Focusable(z) || len(c.Overlays().List()) > 0 {
+		return
+	}
+	if f != nil && z.e.buscador != nil && z.e.buscador.conservaFoco(f) {
+		return
+	}
+	if f != nil && z.e.conservaEdicion != nil && z.e.conservaEdicion(f) {
+		return
+	}
+	z.dejarTeclado()
+	z.e.Refresh()
+	llamar0(z.e.AlTerminar)
 }
 
 func (z *zonaEdicion) comprobarSalida() {
@@ -1416,41 +1612,73 @@ func (z *zonaEdicion) KeyUp(k *fyne.KeyEvent) {
 // posEn es la letra bajo un punto del cuerpo.
 func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
 	m := z.maquetado()
-	x, y := p.X-PXZonaEd, p.Y-PYZonaEd
+	x, y := p.X-z.pxIzq(), p.Y-PYZonaEd
 	mejor, dist := -1, float32(1e9)
+	enCelda := false
+	// Dentro de la caja de una celda de tabla, elegir siempre una línea de esa celda
+	// (incluso si está centrada verticalmente en una fila alta o con rowspan).
 	for i, l := range m.Lineas {
-		var d float32
-		switch {
-		case y < l.Y:
-			d = l.Y - y
-		case y > l.Y+l.Alto:
-			d = y - l.Y - l.Alto
+		if l.ZonaY1 > l.ZonaY0 && x >= l.ZonaX0 && x <= l.ZonaX1 && y >= l.ZonaY0 && y <= l.ZonaY1 {
+			var d float32
+			switch {
+			case y < l.Y:
+				d = l.Y - y
+			case y > l.Y+l.Alto:
+				d = y - l.Y - l.Alto
+			}
+			if !enCelda || d < dist {
+				mejor, dist, enCelda = i, d, true
+			}
 		}
-		d += fueraDeZona(l, x) // en una tabla, la celda de debajo del puntero
-		if d < dist {
-			mejor, dist = i, d
+	}
+	if !enCelda {
+		for i, l := range m.Lineas {
+			var d float32
+			switch {
+			case y < l.Y:
+				d = l.Y - y
+			case y > l.Y+l.Alto:
+				d = y - l.Y - l.Alto
+			}
+			d += fueraDeZona(l, x) // en una tabla, la celda de debajo del puntero
+			if d < dist {
+				mejor, dist = i, d
+			}
 		}
 	}
 	if mejor < 0 {
 		return Pos{}, false
 	}
 	l := m.Lineas[mejor]
-	return z.e.acotar(Pos{l.Bloque, l.PosEn(x)}), true
+	return z.e.acotar(Pos{l.Bloque, l.PosEn(m.xEnLinea(l, x))}), true
 }
 
 // MouseDown pone el foco y el cursor donde se pulsa, antes de soltar: es lo que usa
 // `ui.SoltarEnCampo` para que lo soltado entre por donde cae, como el `drop` de un
-// `contenteditable`. El clic entero lo sigue atendiendo Tapped.
+// `contenteditable`. No desplaza las barras contextuales para que Tapped reciba el
+// mismo punto exacto.
 func (z *zonaEdicion) MouseDown(ev *desktop.MouseEvent) {
 	if ev.Button != desktop.MouseButtonPrimary {
 		return
 	}
+	if b, ok := z.asaEn(ev.Position); ok {
+		// Recordar el bloque del asa antes de que un micromovimiento o MouseOut
+		// limpie `encima` antes de llegar al umbral de arrastre o al Tapped.
+		z.asaPulsada = b
+		z.encima = b
+		z.sobreAsa = true
+		if c := fyne.CurrentApp().Driver().CanvasForObject(z); c != nil {
+			ui.Enfocar(c, z)
+		}
+		return
+	}
+	z.asaPulsada = -1
 	if c := fyne.CurrentApp().Driver().CanvasForObject(z); c != nil {
-		c.Focus(z)
+		ui.Enfocar(c, z)
 	}
 	if p, ok := z.posEn(ev.Position); ok {
 		z.e.hayX = false
-		z.e.moverA(p)
+		z.e.moverEnPulsacion(p)
 	}
 }
 
@@ -1459,12 +1687,25 @@ func (z *zonaEdicion) MouseUp(*desktop.MouseEvent) {}
 
 // Tapped pone el cursor donde se pulsa; sobre la casilla de una tarea, la marca.
 func (z *zonaEdicion) Tapped(ev *fyne.PointEvent) {
-	if c := fyne.CurrentApp().Driver().CanvasForObject(z); c != nil {
-		c.Focus(z)
+	if z.asaPulsada >= 0 {
+		b := z.asaPulsada
+		z.asaPulsada = -1
+		if c := fyne.CurrentApp().Driver().CanvasForObject(z); c != nil {
+			ui.Enfocar(c, z)
+		}
+		z.abrirMenuAsa(b)
+		return
 	}
-	x, y := ev.Position.X-PXZonaEd, ev.Position.Y-PYZonaEd
+	if c := fyne.CurrentApp().Driver().CanvasForObject(z); c != nil {
+		ui.Enfocar(c, z)
+	}
+	x, y := ev.Position.X-z.pxIzq(), ev.Position.Y-PYZonaEd
+	slop := float32(4)
+	if ui.EsTactil() {
+		slop = 10
+	}
 	for _, a := range z.maquetado().Adornos {
-		if a.Tipo == adornoCasilla && x >= a.X && x <= a.X+a.An && y >= a.Y && y <= a.Y+a.Al {
+		if a.Tipo == adornoCasilla && x >= a.X-slop && x <= a.X+a.An+min(slop, 6) && y >= a.Y-slop && y <= a.Y+a.Al+slop {
 			bloque, marcada := a.Bloque, !a.Marcada
 			z.e.hacer(func() { z.e.doc.MarcarTarea(bloque, marcada) })
 			return
@@ -1486,16 +1727,31 @@ func (z *zonaEdicion) Tapped(ev *fyne.PointEvent) {
 }
 
 // Dragged selecciona arrastrando: el ancla en el punto de partida. Si se empieza en el
-// asa de un bloque, lo que se arrastra es el bloque (arrastre_bloque.go).
+// asa de un bloque, lo que se arrastra es el bloque (arrastre_bloque.go). En móvil, el
+// arrastre desplaza la página en vez de secuestrar el scroll como selección de texto.
 func (z *zonaEdicion) Dragged(ev *fyne.DragEvent) {
 	if z.llevando >= 0 {
 		z.arrastrarAsa(ev.Position)
 		return
 	}
+	if ui.EsTactil() {
+		if z.e.Pagina != nil {
+			if pag := z.e.Pagina(); pag != nil {
+				pag.Scrolled(&fyne.ScrollEvent{PointEvent: ev.PointEvent, Scrolled: ev.Dragged})
+			}
+		}
+		return
+	}
 	if !z.arrastre {
 		inicio := fyne.NewPos(ev.Position.X-ev.Dragged.DX, ev.Position.Y-ev.Dragged.DY)
-		if z.enAsa(inicio) {
-			z.llevando = z.encima
+		if z.asaPulsada >= 0 {
+			z.llevando = z.asaPulsada
+			z.asaPulsada = -1
+			z.arrastrarAsa(ev.Position)
+			return
+		}
+		if b, ok := z.asaEn(inicio); ok {
+			z.llevando = b
 			z.arrastrarAsa(ev.Position)
 			return
 		}
@@ -1507,14 +1763,20 @@ func (z *zonaEdicion) Dragged(ev *fyne.DragEvent) {
 	if p, ok := z.posEn(ev.Position); ok {
 		z.e.cur = p
 		z.e.escribiendo, z.e.pendiente = false, nil
-		z.e.repintar()
+		z.Refresh()
 	}
 }
 
 func (z *zonaEdicion) DragEnd() {
+	arrastrando := z.arrastre
 	z.arrastre = false
+	z.asaPulsada = -1
 	if z.llevando >= 0 {
 		z.soltarAsa()
+		return
+	}
+	if arrastrando {
+		z.e.repintar()
 	}
 }
 
@@ -1523,19 +1785,38 @@ func (z *zonaEdicion) CreateRenderer() fyne.WidgetRenderer { return &zonaRendere
 type zonaRenderer struct {
 	z       *zonaEdicion
 	objetos []fyne.CanvasObject
+	// deLado apunta lo pintado en cada bloque de código que se desplaza de lado: va
+	// dentro de su desplazador (codigo.go).
+	deLado deLado
 }
 
 func (r *zonaRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(0, r.z.altoPara(max(r.z.Size().Width, r.z.ancho)))
 }
 func (r *zonaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *zonaRenderer) Destroy()                     { r.z.pararParpadeo() }
+func (r *zonaRenderer) Destroy() {
+	r.z.pararSalidaMovil()
+	r.z.dejarTeclado()
+	r.z.pararParpadeo()
+}
 
 func (r *zonaRenderer) Layout(t fyne.Size) {
 	z := r.z
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	z.ancho = t.Width
-	z.maq = z.maquetar(t.Width, v)
+	pxIzq := z.pxIzq()
+	m := z.maquetar(t.Width, v)
+	xs := z.lados.colocar(m, fyne.NewPos(pxIzq, PYZonaEd))
+	if z.enfocado && z.e.cur != z.seguido {
+		// El cursor se ha movido: el bloque de código en que está lo lleva a la vista.
+		z.seguido = z.e.cur
+		if i := z.e.lineaDe(m, z.e.cur); i >= 0 && m.Lineas[i].lado > 0 {
+			l, k := m.Lineas[i], m.Lineas[i].lado-1
+			xs[k] = z.lados.mostrar(k, l.XDe(z.e.cur.O)-m.Lados[k].X-pxCodigo, 2*pxCodigo)
+		}
+	}
+	z.maq = m.corrido(xs)
+	r.deLado = deLado{}
 	var objs []fyne.CanvasObject
 	if z.enfocado && !z.e.SinAro {
 		// `.sytue-focus-ring`: 2 px de `focus-ring` por fuera de la caja. La esquina es la
@@ -1549,18 +1830,18 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	// Los velos de la búsqueda y la selección van sobre los fondos de la prosa (el del
 	// código, el del `<mark>`) y bajo el texto, como en la web; si no, una coincidencia
 	// en un bloque de código no se vería.
-	fondos, delante := pintarProsaEnCapas(z.maq, v)
+	fondos, delante := pintarProsaEnCapas(z.maq, v, r.deLado)
 	for _, o := range append(fondos, delante...) {
-		o.Move(o.Position().Add(fyne.NewPos(PXZonaEd, PYZonaEd)))
+		o.Move(o.Position().Add(fyne.NewPos(pxIzq, PYZonaEd)))
 	}
 	objs = append(objs, fondos...)
 	objs = append(objs, r.velosBuscar(v)...)
 	objs = append(objs, r.seleccion(v)...)
 	objs = append(objs, delante...)
 	if z.e.doc.Vacio() && z.e.marca != "" {
-		// La marca de agua (`top-2 left-3`), mientras no hay nada escrito.
+		// La marca de agua (`top-2 left-8` con asa o `left-3`), mientras no hay nada escrito.
 		m := ui.Texto(z.e.marca, escalonCuerpo, ui.Normal, tema.Color("text-subtle", v))
-		ui.ColocarTexto(m, escalonCuerpo, PXZonaEd, PYZonaEd)
+		ui.ColocarTexto(m, escalonCuerpo, pxIzq, PYZonaEd)
 		objs = append(objs, m)
 	}
 	z.raya = nil
@@ -1569,8 +1850,8 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 		z.raya.Hidden = z.apagado
 		objs = append(objs, z.raya)
 	}
-	if asa := z.asa(v); asa != nil {
-		objs = append(objs, asa)
+	if asa := z.asa(v); len(asa) > 0 {
+		objs = append(objs, asa...)
 	}
 	if raya := z.rayaSoltar(t.Width, v); raya != nil {
 		objs = append(objs, raya)
@@ -1578,7 +1859,7 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	if a := z.contexto.ancla; a != nil {
 		objs = append(objs, a) // de donde cuelga el menú contextual (editor_menu.go)
 	}
-	r.objetos = objs
+	r.objetos = z.lados.repartir(objs, r.deLado, xs)
 }
 
 // cursor es la raya de 1 px del alto de la letra, en la tinta del texto.
@@ -1586,7 +1867,11 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 // sin volver a maquetar.
 func (r *zonaRenderer) cursor(v tema.Variante) *canvas.Rectangle {
 	x, arriba, alto := r.z.cajaCursor()
-	return rect(tema.Color("text", v), PXZonaEd+x, PYZonaEd+arriba, 1, alto, 0)
+	raya := rect(tema.Color("text", v), r.z.pxIzq()+x, PYZonaEd+arriba, 1, alto, 0)
+	if i := r.z.e.lineaDe(r.z.maq, r.z.e.cur); i >= 0 {
+		r.deLado.de(r.z.maq.Lineas[i], raya)
+	}
+	return raya
 }
 
 // cajaCursor es dónde va la raya del cursor en lo maquetado (sin el relleno de la zona):
@@ -1598,7 +1883,7 @@ func (z *zonaEdicion) cajaCursor() (x, arriba, alto float32) {
 	if i := z.e.lineaDe(m, z.e.cur); i >= 0 {
 		l := m.Lineas[i]
 		tam := l.tamEn(z.e.cur.O)
-		return l.XDe(z.e.cur.O), l.Base - ascensoFigtree*tam, altoFuenteDe(tam)
+		return l.XDe(z.e.cur.O), l.Base - ascensoLetra*tam, altoFuenteDe(tam)
 	}
 	return 0, arriba, alto
 }
@@ -1632,7 +1917,7 @@ func (r *zonaRenderer) seleccion(v tema.Variante) []fyne.CanvasObject {
 		if (Pos{l.Bloque, l.Hasta}).antes(b) {
 			x1 += escalonCuerpo.Tam * 0.3
 		}
-		out = append(out, rect(tinte, PXZonaEd+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))
+		out = append(out, r.deLado.de(l, rect(tinte, z.pxIzq()+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))...)
 	}
 	return out
 }

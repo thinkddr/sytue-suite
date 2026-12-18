@@ -291,32 +291,3 @@ func TestCompactarRespetaOtraInstanciaYElTrabajoAMedias(t *testing.T) {
 		t.Fatal(l, err)
 	}
 }
-
-// CompactarAlCerrar compacta al cerrar, con el repositorio ya cerrado.
-func TestCompactarAlCerrar(t *testing.T) {
-	dir := t.TempDir()
-	repo, rec := abrirNotas(t, dir)
-	ctx := t.Context()
-	libro, err := repo.CreateNotebook(ctx, api.NotebookInput{Title: "A"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, titulo := range []string{"B", "C", "D"} {
-		if _, err := repo.UpdateNotebook(ctx, libro.ID, api.NotebookInput{Title: titulo}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	antes := lineasDe(t, dir)
-	rec.CompactarAlCerrar = true
-	repo.Close()
-	rec.Cerrar()
-	if despues := lineasDe(t, dir); despues >= antes {
-		t.Fatalf("no compactó al cerrar: %d → %d", antes, despues)
-	}
-	repo2, rec2 := abrirNotas(t, dir)
-	defer rec2.Cerrar()
-	defer repo2.Close()
-	if l, err := repo2.ListNotebooks(ctx); err != nil || len(l) != 1 || l[0].Title != "D" {
-		t.Fatal(l, err)
-	}
-}

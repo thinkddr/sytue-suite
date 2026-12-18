@@ -205,31 +205,40 @@ func callar(ctx context.Context) context.Context { return context.WithValue(ctx,
 // el JSON de la fila que se escribe.
 type prepararFila = func(context.Context) (string, string, string, []byte, error)
 
-// mutar es `core.Mutate` y, con registro de actividad, su entrada.
+// mutar es `core.Mutate` (sobre filas, mutarFilas) y, con registro de actividad, su
+// entrada.
 func (r *Repository) mutar(ctx context.Context, op string, input any, fn prepararFila) ([]byte, error) {
 	return r.mutarCon(ctx, op, input, fn, nil)
 }
 
+// contenidoDeFila es lo que se escribe con una fila además de su JSON: los bytes de un
+// adjunto, como contenido de la mutación del motor (motor) o tal cual sobre filas
+// (datos).
+type contenidoDeFila struct {
+	motor records.MutationContent
+	datos []byte
+}
+
 // mutarCon es mutar con el contenido de la fila (un adjunto), si no es nil, por
-// `core.MutateWithContent`.
-func (r *Repository) mutarCon(ctx context.Context, op string, input any, fn prepararFila, contenido *records.MutationContent) ([]byte, error) {
-	motor := func(fn prepararFila) ([]byte, error) {
-		if contenido != nil {
-			return r.core.MutateWithContent(ctx, op, input, fn, *contenido)
-		}
-		return r.core.Mutate(ctx, op, input, fn)
-	}
-	if r.Actividad == nil || ctx.Value(sinTraza{}) != nil || accionDe[op] == "" {
-		return motor(fn)
-	}
+// `core.MutateWithContent` (sobre filas, con sus bytes).
+func (r *Repository) mutarCon(ctx context.Context, op string, input any, fn prepararFila, contenido *contenidoDeFila) ([]byte, error) {
 	var kind, id string
-	raw, err := motor(func(c context.Context) (string, string, string, []byte, error) {
-		k, i, s, v, e := fn(c)
-		kind, id = k, i
-		return k, i, s, v, e
-	})
+	var raw []byte
+	var err error
+	if r.filas != nil {
+		var datos []byte
+		if contenido != nil {
+			datos = contenido.datos
+		}
+		kind, id, raw, err = r.mutarFilas(ctx, fn, datos)
+	} else {
+		kind, id, raw, err = r.mutarMotor(ctx, op, input, fn, contenido)
+	}
 	if err != nil {
 		return raw, err
+	}
+	if r.Actividad == nil || ctx.Value(sinTraza{}) != nil || accionDe[op] == "" {
+		return raw, nil
 	}
 	if kind == "" {
 		// Una operación cortada que se repite: el motor la retoma sin preparar, y la fila
@@ -242,6 +251,34 @@ func (r *Repository) mutarCon(ctx context.Context, op string, input any, fn prep
 	}
 	r.anotar(ctx, accionDe[op], kind, id, raw, input)
 	return raw, nil
+}
+
+// mutarMotor es la mutación del motor, y lo de después guardado sin releer si el motor
+// confirma que es lo único que cambió (foto.go). Da la clase y el id de la fila preparada
+// ("" si la mutación se retomó sin preparar) y lo que devuelve el motor.
+func (r *Repository) mutarMotor(ctx context.Context, op string, input any, fn prepararFila, contenido *contenidoDeFila) (string, string, []byte, error) {
+	var kind, id string
+	preparar := func(c context.Context) (string, string, string, []byte, error) {
+		k, i, s, v, e := fn(c)
+		kind, id = k, i
+		return k, i, s, v, e
+	}
+	// Lo guardado de antes de escribir (foto.go), para dejar lo de después sin releer.
+	antes, leido, hay := r.guardada()
+	var raw []byte
+	var err error
+	if contenido != nil {
+		raw, err = r.core.MutateWithContent(ctx, op, input, preparar, contenido.motor)
+	} else {
+		raw, err = r.core.Mutate(ctx, op, input, preparar)
+	}
+	if err != nil {
+		return kind, id, raw, err
+	}
+	if hay {
+		r.anotarEscritura(antes, leido, kind, id, raw)
+	}
+	return kind, id, raw, nil
 }
 
 // claseDe es la clase de fila que cambia una acción de la traza («record.update» →
@@ -296,7 +333,7 @@ func (r *Repository) anotar(ctx context.Context, accion, kind, id string, val []
 // apuntar guarda la entrada en la base de su tabla.
 func (r *Repository) apuntar(ctx context.Context, base string, e api.BasesAuditEntry) {
 	if base == "" && e.TableID != "" {
-		if raw, err := r.core.ReadRaw(ctx, "table", e.TableID); err == nil {
+		if raw, err := r.leerCrudo(ctx, "table", e.TableID); err == nil {
 			var t api.BasesTable
 			if json.Unmarshal(raw, &t) == nil {
 				base = t.BaseID

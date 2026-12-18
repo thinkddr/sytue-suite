@@ -45,6 +45,7 @@ var excepcionesNFD = map[string]string{
 	"apps/fyne/apps/notes/escritura.go":  "slugDe: el ancla `h=` de un título, igual que la de la web",
 	"apps/fyne/apps/hub/bienvenida.go":   "Slugify: el identificador ASCII de la organización, igual que el de la web",
 	"apps/nucleo/pdf/pdfcodificacion.go": "nombres de glifos Adobe: conserva mayúsculas y diacríticos al descomponer; no es un buscador",
+	"apps/nucleo/pdf/pdfeditsilabas.go":  "segmentación de sílabas índicas: consulta la clase de combinación canónica (CCC == 9, virama/halant), no es un buscador",
 	"apps/nucleo/pdf/pdffont.go":         "métricas AFM de las 14 fuentes estándar PDF: aproxima el ancho de caracteres acentuados por su base ASCII; no es un buscador",
 }
 

@@ -12,6 +12,11 @@
  *
  * Los textos salen del catálogo del portal (`devices.*`) y el idioma llega por
  * props desde el `.astro`: nunca se detecta aquí (desajustaría la hidratación).
+ *
+ * El botón de un clic y el perfil de Apple CREAN una contraseña de aplicación, y eso
+ * pide haberse identificado hace menos de cinco minutos (D21). Pasado el plazo, en
+ * vez de «no se ha podido» se ofrece volver a entrar, y la vuelta del login trae
+ * `?plataforma=` para abrir el asistente en las instrucciones donde se estaba.
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -34,6 +39,8 @@ import {
   type DataCategory,
   type WizardStep,
 } from '@sytue/ui';
+import { pideVolverAEntrar, sesionCaida } from '@sytue/auth';
+import { login } from '@sytue/auth/client';
 import { useT, type PortalMessageKey } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 
@@ -54,9 +61,20 @@ interface Props {
   endpoints: ClientEndpoints | null;
   /** Idioma ya negociado en el servidor (middleware). Nunca se detecta aquí. */
   locale: Locale;
+  /**
+   * La plataforma de `?plataforma=`: abre el asistente directamente en sus
+   * instrucciones. La pone la vuelta de «Volver a entrar» y la del perfil de Apple.
+   */
+  plataforma?: Platform | null;
+  /**
+   * `?volver_a_entrar=1`: el perfil de Apple no se ha podido crear porque la
+   * identificación es vieja. Es un formulario, no un `fetch`, así que el aviso llega
+   * por la URL a la que vuelve su BFF.
+   */
+  volverAEntrar?: boolean;
 }
 
-type Platform = 'iphone' | 'mac' | 'outlook' | 'thunderbird' | 'android' | 'drive' | 'apis';
+export type Platform = 'iphone' | 'mac' | 'outlook' | 'thunderbird' | 'android' | 'drive' | 'apis';
 
 // Solo los identificadores: título, descripción y nota de cada uno viven en el
 // catálogo (`devices.platform.<id>.*`), que es de donde salen traducidos.
@@ -72,6 +90,11 @@ const PLATFORMS: Platform[] = [
   // conoce es una capacidad que nadie usa.
   'apis',
 ];
+
+/** La plataforma de un `?plataforma=` de la URL, o null si no es una de las de arriba. */
+export function plataformaDe(valor: string | null | undefined): Platform | null {
+  return PLATFORMS.find((p) => p === valor) ?? null;
+}
 
 /** Lo que se sincroniza con cada cosa: va y viene entre Sytue One y la app que se configure. */
 const SYNCS: Record<Platform, DataCategory[]> = {
@@ -96,6 +119,8 @@ interface OneClickState {
   platform: OneClickPlatform;
   busy?: boolean;
   failed?: boolean;
+  /** Sytue ID pide volver a entrar (`app_password_reauth`): no es un fallo. */
+  reauth?: boolean;
   password?: string;
 }
 
@@ -107,10 +132,15 @@ export function ConnectDevices(props: Props): JSX.Element {
   );
 }
 
-function Inner({ email, endpoints, locale }: Props): JSX.Element {
+function Inner({ email, endpoints, locale, plataforma, volverAEntrar }: Props): JSX.Element {
   const t = useT(locale);
-  const [step, setStep] = useState(0);
-  const [platform, setPlatform] = useState<Platform | null>(null);
+  const [step, setStep] = useState(plataforma ? 1 : 0);
+  const [platform, setPlatform] = useState<Platform | null>(plataforma ?? null);
+  // El aviso del perfil de Apple: solo mientras se sigue en las instrucciones de la
+  // plataforma con la que se volvió.
+  const [appleReauth, setAppleReauth] = useState(
+    volverAEntrar === true && (plataforma === 'iphone' || plataforma === 'mac'),
+  );
   // Lo que deja el botón de un clic: la contraseña se enseña UNA vez y se olvida al
   // cambiar de plataforma o salir de las instrucciones.
   const [client, setClient] = useState<OneClickState | null>(null);
@@ -148,6 +178,13 @@ function Inner({ email, endpoints, locale }: Props): JSX.Element {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ label: ONE_CLICK_LABEL[p] }),
       });
+      // La identificación vieja (403 `app_password_reauth`) y la sesión caída (el 401 de
+      // `respuestaSinSesion`) se arreglan igual: volviendo a entrar, y el aviso lo dice.
+      // Contadas como fallo, la pantalla decía «inténtalo de nuevo», que no lo arregla.
+      if ((await pideVolverAEntrar(res)) || (await sesionCaida(res))) {
+        setClient({ platform: p, reauth: true });
+        return;
+      }
       const { password } = res.ok ? ((await res.json()) as { password?: string }) : {};
       if (!password) throw new Error(String(res.status));
       setClient({ platform: p, password });
@@ -172,6 +209,7 @@ function Inner({ email, endpoints, locale }: Props): JSX.Element {
             {t('devices.oneClick.failBody')}
           </InlineHelp>
         ) : null}
+        {c?.reauth ? avisoVolverAEntrar(p) : null}
         {c?.password ? (
           <>
             <InlineHelp tone="success" title={t('devices.oneClick.onceTitle')}>
@@ -185,6 +223,33 @@ function Inner({ email, endpoints, locale }: Props): JSX.Element {
           </>
         ) : null}
       </>
+    );
+  }
+
+  /**
+   * «Vuelve a entrar» con su botón: la contraseña nueva solo se crea en los cinco
+   * minutos siguientes a entrar. `reauth: true` pide identificarse aunque la sesión
+   * SSO siga viva (sin él, el login volvería al instante con la misma identificación
+   * vieja), y la vuelta trae la plataforma para seguir donde se estaba.
+   */
+  function avisoVolverAEntrar(p: Platform): JSX.Element {
+    return (
+      <InlineHelp
+        tone="warning"
+        live="alert"
+        action={
+          <Button
+            size="sm"
+            onClick={() =>
+              login(`${location.pathname}?plataforma=${encodeURIComponent(p)}`, { reauth: true })
+            }
+          >
+            {t('devices.reauth.action')}
+          </Button>
+        }
+      >
+        {t('devices.reauth.body')}
+      </InlineHelp>
     );
   }
 
@@ -278,9 +343,12 @@ function Inner({ email, endpoints, locale }: Props): JSX.Element {
       case 'mac':
         return (
           <div class="flex flex-col gap-5">
+            {appleReauth && platform === p ? avisoVolverAEntrar(p) : null}
             {/* Formulario POST y no enlace: la descarga CREA la contraseña de aplicación
-                que va dentro del perfil, y eso no puede dispararlo una precarga. */}
+                que va dentro del perfil, y eso no puede dispararlo una precarga. Lleva
+                la plataforma para que, si hay que volver a entrar, se vuelva aquí. */}
             <form method="post" action={r('/api/apple-profile')} class="self-start">
+              <input type="hidden" name="plataforma" value={p} />
               <button
                 type="submit"
                 class="bg-primary text-md sytue-focus-ring-inset rounded-control inline-flex min-h-11 max-w-full items-center justify-center gap-2 self-start px-5 py-2.5 text-center font-semibold text-[var(--sytue-on-primary)] transition-colors duration-150 hover:bg-[var(--sytue-primary-hover)]"
@@ -505,6 +573,7 @@ function Inner({ email, endpoints, locale }: Props): JSX.Element {
               onSelect={() => {
                 setPlatform(p);
                 setClient(null);
+                setAppleReauth(false);
               }}
             />
           ))}

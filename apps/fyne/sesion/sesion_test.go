@@ -51,6 +51,31 @@ func aparte(t *testing.T) {
 	t.Cleanup(func() { tema.ElegirMasContraste(false) })
 }
 
+// arrancarEnPrueba es s.Arrancar(ctx) en una prueba: al acabarla, para lo que Arrancar
+// lanzó (el vigilante, el latido, el enchufe de enlaces) y espera, como mucho 5 s, a que
+// acabe. Las pruebas que arrancaban con t.Context() o con un ctx que paraban en una
+// limpieza dejaban esas goroutines corriendo, o sin empezar, mientras se borraba la casa
+// temporal de aparte y se devolvían HOME y XDG_CACHE_HOME a los del proceso. Esta limpieza
+// se registra después de aparte, así que corre antes que las suyas.
+//
+// VISTO EN ROJO (2026-12-14): sin esperar, TestElAvisoSilenciosoRefrescaElWidget con
+// -count=150 en doce procesos a la vez falló 2 de 1800 veces con «TempDir RemoveAll
+// cleanup: unlinkat …/001: directory not empty». Y con una pausa de 200 ms metida a mano
+// en escuchar, tras mirar el ctx, esa prueba y TestLanzadaSinEscenaSoloRefrescaElWidget
+// crearon sytue/ en la XDG_CACHE_HOME del proceso, fuera de su casa temporal, después de
+// acabar (TestElDespertarEnCalienteNoLate, con la misma pausa, no llegó a hacerlo).
+func arrancarEnPrueba(ctx context.Context, t *testing.T, s *Suite) {
+	t.Helper()
+	ctx, parar := context.WithCancel(ctx)
+	t.Cleanup(func() {
+		parar()
+		espera, fin := context.WithTimeout(context.Background(), 5*time.Second)
+		defer fin()
+		s.esperarArranque(espera)
+	})
+	s.Arrancar(ctx)
+}
+
 // Dos apps de la suite, UNA sesión: la segunda encuentra lo que dejó la primera sin
 // volver a pasar por el navegador.
 func TestLaSesionEsUnaParaLasTrece(t *testing.T) {
@@ -648,7 +673,7 @@ func TestAbrirUnaAppEsEstarEnLinea(t *testing.T) {
 func TestUnAvisoDeUnProductoQueNoExisteNoSeSigue(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	s := &Suite{app: a, apex: "sytue.eu"}
+	s := &Suite{compartida: &compartida{app: a, apex: "sytue.eu"}}
 	for _, origen := range []string{"zzz", "", "mail.otro"} {
 		s.seguirAviso(escritorio.Destino{Origen: origen, Ruta: "/x"})
 	}

@@ -6,6 +6,7 @@ package hubhttp
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +67,10 @@ func (h *Handlers) CreateInternalNotification(w http.ResponseWriter, r *http.Req
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("tenant and subject are required"))
 		return
 	}
+	if hubnotify.SoloParaLaSenal(req.Subject) {
+		httpx.Fail(w, r, errSoloLaSenal)
+		return
+	}
 
 	t, err := tenancy.New(req.Tenant)
 	if err != nil {
@@ -116,6 +121,10 @@ func (h *Handlers) CreateInternalHistoricNotification(w http.ResponseWriter, r *
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("invalid tenant slug"))
 		return
 	}
+	if hubnotify.SoloParaLaSenal(strings.TrimSpace(req.Subject)) {
+		httpx.Fail(w, r, errSoloLaSenal)
+		return
+	}
 	resultado, err := h.notify.CreateHistorico(tenancy.Into(r.Context(), t), domain.NewHistorico{
 		NewNotification: domain.NewNotification{
 			Subject: req.Subject,
@@ -136,6 +145,11 @@ func (h *Handlers) CreateInternalHistoricNotification(w http.ResponseWriter, r *
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]string{"result": resultado})
 }
+
+// errSoloLaSenal: un destinatario ALaPersona o colectivo en un aviso o en un evento que
+// no es la señal. Un aviso a «organizacion:*» se guardaría para un buzón que no lee
+// nadie, y en vivo le llegaría a toda la organización.
+var errSoloLaSenal = httpx.ErrBadRequest.WithMessage("persona:, grupo:, rol: and organizacion:* are only for the datos signal")
 
 type internalEventRequest struct {
 	Tenant  string          `json:"tenant"`
@@ -174,6 +188,14 @@ func (h *Handlers) CreateInternalEvent(w http.ResponseWriter, r *http.Request) {
 	t, err := tenancy.New(strings.TrimSpace(req.Tenant))
 	if err != nil || req.Subject == "" || !eventosDeEstado[req.Event] {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("tenant, subject and a known event are required"))
+		return
+	}
+	// Un destinatario de todas sus organizaciones (hubnotify.ALaPersona) o colectivo (un
+	// grupo, un rol, toda la organización) solo para la señal: un avatar es de la
+	// organización en la que se cambió y de nadie más. Vacío («grupo:») no es de nadie.
+	if hubnotify.SoloParaLaSenal(req.Subject) && (req.Event != hubnotify.EventoDatos ||
+		slices.Contains([]string{hubnotify.ALaPersona(""), hubnotify.AlGrupo(""), hubnotify.AlRol("")}, req.Subject)) {
+		httpx.Fail(w, r, errSoloLaSenal)
 		return
 	}
 	if len(req.Data) == 0 {

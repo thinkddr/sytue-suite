@@ -46,6 +46,41 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} restaurat',
   'gestion.bajas.reactivar': 'Este suspendat: reactivează-l în director pentru a-i reda accesul.',
   'gestion.bajas.fallo': 'Contul nu a putut fi restaurat',
+  'gestion.retenidas.titulo': 'Aplicații reținute ale persoanelor care au plecat',
+  'gestion.retenidas.ayuda':
+    'Când cineva a mutat o aplicație în seiful său privat, copia de pe server a datelor sale din ea a fost înghețată. Dacă persoana nu mai este aici ca s-o elibereze, o poți readuce la datele de pe server. Mail nu se eliberează niciodată de aici.',
+  'gestion.retenidas.personales':
+    '{drive} și {hub} aparțin persoanei: pot fi eliberate aici doar când contul nu mai poate reveni.',
+  'gestion.retenidas.situacion.former_member': 'Nu mai este membru',
+  'gestion.retenidas.situacion.deleted': 'Cont șters',
+  'gestion.retenidas.situacion.erasing': 'Cont în curs de ștergere',
+  'gestion.retenidas.situacion.closed': 'Cont închis',
+  'gestion.retenidas.situacion.restorable': 'Închis, încă se poate restaura',
+  'gestion.retenidas.situacion.unknown': 'Cont necunoscut',
+  'gestion.retenidas.desde': 'înghețată din {when}',
+  'gestion.retenidas.noSoltable': 'nu poate fi eliberată de aici',
+  'gestion.retenidas.salio': 'A părăsit organizația {when}.',
+  'gestion.retenidas.salioAntes': 'A părăsit organizația înainte de {date}.',
+  'gestion.retenidas.gracia':
+    'Dacă persoana revine înainte de {date}, își găsește aplicațiile așa cum le-a lăsat. Eliberarea acum nu așteaptă acea zi și nu poate fi anulată.',
+  'gestion.retenidas.soltar': 'Eliberează',
+  'gestion.retenidas.confirmarTitulo': 'Readuci aplicațiile lui {name} la datele de pe server?',
+  'gestion.retenidas.confirmar':
+    'Revin la datele de pe server așa cum erau la înghețare: {products}. Persoana este anunțată dacă contul său este încă deschis și aparține altei organizații.',
+  'gestion.retenidas.entiendo': 'Înțeleg că se pierde ce s-a scris doar în seif după înghețare',
+  'gestion.retenidas.resultado.released': 'Din nou la datele de pe server: {products}',
+  'gestion.retenidas.resultado.stale':
+    'S-a schimbat de la încărcarea listei; nu s-a făcut nimic: {products}',
+  'gestion.retenidas.resultado.not_releasable':
+    'Nu poate fi eliberată pentru acest cont: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizația este în curs de fuzionare; nu s-a eliberat nimic. Încearcă din nou după ce se încheie: {products}',
+  'gestion.retenidas.resultado.error': 'Nu s-a putut elibera; încearcă din nou: {products}',
+  'gestion.retenidas.nada': 'Această persoană nu mai are nimic reținut aici',
+  'gestion.retenidas.esMiembro':
+    'Este din nou membru: doar această persoană își poate elibera aplicațiile',
+  'gestion.retenidas.fallo':
+    'Eliberarea nu s-a terminat: verifică lista ca să vezi ce rămâne reținut.',
   'gestion.directorio.exportar': 'Exportă CSV',
   'gestion.dispositivos.buscar': 'Caută persoană, dispozitiv sau IP',
   'gestion.dispositivos.confianza': 'Filtrează după încredere',
@@ -80,6 +115,8 @@ export const ro: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'contul este închis',
   'gestion.lote.codigo.last_owner': 'ultimul proprietar al organizației',
   'gestion.lote.codigo.last_admin': 'ultimul administrator al organizației',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms nu a confirmat; nu s-a schimbat nimic, încearcă din nou când Rooms revine',
   'gestion.lote.codigo.error': 'eroare neașteptată; încearcă din nou',
   'gestion.lote.seleccionarVisibles': 'Selectează toate cele vizibile ({count})',
   'gestion.lote.recortado':

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { HubClient } from '@sytue/api-clients';
-import type { ServerSession } from '@sytue/auth/server';
+import { respuestaSinSesion, type ServerSession } from '@sytue/auth/server';
 import {
   DM_NOTIFICATION_RULE,
   dmNotificationsEnabled,
@@ -17,7 +17,7 @@ export async function dmNotificationResponse(
   session: ServerSession | null,
   hub: Pick<HubClient, 'notificationPrefs' | 'setNotificationPref'>,
 ): Promise<Response> {
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   let expected;
   try {
     expected = {

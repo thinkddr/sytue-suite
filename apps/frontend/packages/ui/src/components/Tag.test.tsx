@@ -60,7 +60,7 @@ test('sin onRemove no hay aspa ni hueco para ella', () => {
   const host = montar(<Tag>Trabajo</Tag>);
   expect(host.querySelector('button')).toBeNull();
   const chip = host.firstElementChild!.className.split(/\s+/);
-  expect(chip).toContain('px-2.5');
+  expect(chip).toContain('px-2');
   expect(chip).not.toContain('pe-1');
   render(null, host);
 });

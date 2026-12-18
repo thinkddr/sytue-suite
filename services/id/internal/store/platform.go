@@ -181,7 +181,8 @@ func (s *Store) SetOrgStatus(ctx context.Context, q pg.Querier, orgID string, st
 		})
 		return out, err
 	}
-	if err := s.suspendExternalOrg(ctx, q, orgID, st); err != nil {
+	retirada, err := s.retirarMiembrosDesdeLaPlataforma(ctx, q, orgID, st)
+	if err != nil {
 		return domain.Organization{}, err
 	}
 	// Una organización FUSIONADA sí se puede ELIMINAR, y antes no: el `status <>
@@ -193,12 +194,21 @@ func (s *Store) SetOrgStatus(ctx context.Context, q pg.Querier, orgID string, st
 	// Reactivar una fusionada sigue prohibido, y eso lo comprueba el handler: es
 	// la operación que de verdad rompería (dos organizaciones sirviendo los mismos
 	// datos migrados).
+	//
+	// matrix_revoked_at (mig 0134): ahora, si se esperó a Rooms y confirmó; la de
+	// antes, si la retirada fue al outbox porque ya se había confirmado; y NULL
+	// si queda activa o no hay guardián, que no confirma nada.
 	const sql = `
-		UPDATE organizations SET status = $2, updated_at = now()
+		UPDATE organizations SET status = $2, updated_at = now(),
+		       matrix_revoked_at = CASE
+		           WHEN $3::boolean THEN now()
+		           WHEN $4::boolean THEN matrix_revoked_at
+		       END
 		WHERE id = $1 AND (status <> 'merged' OR $2 = 'deleted')
 		RETURNING id, slug, name, status, created_at, updated_at`
 	var o domain.Organization
-	err := q.QueryRow(ctx, sql, orgID, string(st)).
+	err = q.QueryRow(ctx, sql, orgID, string(st),
+		retirada == retiradaEsperandoARooms, retirada == retiradaPorElOutbox).
 		Scan(&o.ID, &o.Slug, &o.Name, &o.Status, &o.CreatedAt, &o.UpdatedAt)
 	if err != nil {
 		return domain.Organization{}, errf("SetOrgStatus", err)
@@ -209,6 +219,88 @@ func (s *Store) SetOrgStatus(ctx context.Context, q pg.Querier, orgID string, st
 		}
 	}
 	return o, nil
+}
+
+// retiradaDeOrganizacion es cómo salen hacia Rooms las retiradas de los
+// miembros de una organización al cambiar su estado desde la plataforma.
+type retiradaDeOrganizacion int
+
+const (
+	// sinRetirada: queda activa (sus activaciones van al outbox después), o no
+	// hay guardián de Rooms.
+	sinRetirada retiradaDeOrganizacion = iota
+	// retiradaEsperandoARooms: se manda en el momento y, si Rooms no la confirma,
+	// no cambia nada (suspendExternalOrg).
+	retiradaEsperandoARooms
+	// retiradaPorElOutbox: va al outbox (encolarRetiradaDeOrganizacion) y el
+	// cambio sigue sin esperar.
+	retiradaPorElOutbox
+)
+
+// comoRetirarDesdeLaPlataforma decide cómo se retira de Rooms a los miembros de
+// una organización que pasa de `antes` a `despues` desde la plataforma, sabiendo
+// si Rooms confirmó su retirada cuando dejó de estar activa (`confirmada`,
+// organizations.matrix_revoked_at).
+//
+// Eliminar una que ya no estaba activa y cuya retirada se confirmó no espera a
+// Rooms: sus miembros perdieron el acceso entonces, mientras no esté activa no
+// sale ninguna activación para ellos (queueExternalActivation solo las encola de
+// organizaciones activas), y eliminarla no les quita nada más en Rooms. Antes
+// volvía a esperar y, con Rooms caído, daba 503 matrix_revocation_unconfirmed. La
+// retirada va igualmente al outbox, que la reintenta, por si alguien entró en la
+// organización estando suspendida.
+//
+// Sin la confirmación —suspendida antes de que hubiera guardián, o con el
+// guardián quitado, que no mandaba nada a Rooms—, eliminarla espera a Rooms como
+// siempre: puede ser lo que retire de verdad a sus miembros. Suspender (también
+// una ya suspendida) y eliminar una activa esperan como siempre.
+func comoRetirarDesdeLaPlataforma(antes, despues domain.Status, confirmada bool) retiradaDeOrganizacion {
+	switch {
+	case despues == domain.StatusActive:
+		return sinRetirada
+	case despues == domain.StatusDeleted && antes != domain.StatusActive && confirmada:
+		return retiradaPorElOutbox
+	}
+	return retiradaEsperandoARooms
+}
+
+// retirarMiembrosDesdeLaPlataforma retira de Rooms a los miembros de la
+// organización como diga comoRetirarDesdeLaPlataforma, con el estado anterior y
+// la marca leídos con la fila bloqueada. El cerrojo consultivo va primero, como
+// en suspendExternalOrg: también lo necesita una organización que queda activa,
+// porque después se encolan las activaciones de sus miembros
+// (queueExternalOrgActivation). Sin guardián no hay nada que mandar ni que
+// bloquear.
+func (s *Store) retirarMiembrosDesdeLaPlataforma(ctx context.Context, q pg.Querier, orgID string, nuevo domain.Status) (retiradaDeOrganizacion, error) {
+	if s.externalAccess.Apply == nil {
+		return sinRetirada, nil
+	}
+	if err := s.lockExternalOrgs(ctx, q, orgID); err != nil {
+		return sinRetirada, err
+	}
+	if nuevo == domain.StatusActive {
+		return sinRetirada, nil
+	}
+	var antes domain.Status
+	var confirmada bool
+	err := q.QueryRow(ctx, `SELECT status, matrix_revoked_at IS NOT NULL FROM organizations
+		WHERE id=$1 FOR UPDATE`, orgID).Scan(&antes, &confirmada)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// El UPDATE tampoco la encontrará y dirá ErrNotFound.
+		return sinRetirada, nil
+	}
+	if err != nil {
+		return sinRetirada, errf("SetOrgStatus.estado", err)
+	}
+	retirada := comoRetirarDesdeLaPlataforma(antes, nuevo, confirmada)
+	switch retirada {
+	case retiradaPorElOutbox:
+		err = s.encolarRetiradaDeOrganizacion(ctx, q, orgID)
+	case retiradaEsperandoARooms:
+		err = s.suspendExternalOrg(ctx, q, orgID, nuevo)
+	case sinRetirada:
+	}
+	return retirada, err
 }
 
 // --- Plazas concedidas ------------------------------------------------------

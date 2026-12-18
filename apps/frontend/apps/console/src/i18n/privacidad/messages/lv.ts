@@ -81,11 +81,23 @@ export const lv: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termiņš pagarināts',
   'privacidad.evento.erasureStarted': 'Dzēšana sākta',
   'privacidad.evento.erasureCompleted': 'Dzēšana pabeigta',
+  'privacidad.copia.titulo': 'Datu kopija',
+  'privacidad.copia.explica':
+    'Kopiju persona izveido pati sadaļā “Jūsu dati”, ar savu pieteikšanos: tā tajā iekļauts arī pilnīgi šifrētais saturs, kas atveras tikai tās ierīcēs, un neviens organizācijā to neredz. Persona saņem e-pasta ziņojumu ar saiti, un vēsture atzīmē, kad kopija izveidota.',
+  'privacidad.copia.pedir': 'Lūdziet kopiju',
+  'privacidad.copia.pedida': 'E-pasts nosūtīts: persona tagad var izveidot kopiju.',
+  'privacidad.copia.sinCuenta':
+    'Šai personai nav konta jūsu organizācijā: sagatavojiet kopiju manuāli un risinājumā ierakstiet, kas tai nodots.',
+  'privacidad.evento.copyRequested': 'Lūgts izveidot kopiju',
+  'privacidad.evento.copyExported': 'Persona izveidoja kopiju',
   'privacidad.supresion.titulo': 'Dzēst kontu',
   'privacidad.supresion.explica':
     'Konts tiek nekavējoties un neatgriezeniski slēgts, un tā pieteikšanās veidi tiek dzēsti. Dažu minūšu laikā profils tiek anonimizēts un dzēsts tas, ko citi pakalpojumi glabā par personu. Tas, ko persona izveidoja organizācijai (pastkaste, faili, notikumi), paliek organizācijai.',
   'privacidad.supresion.confirmar': 'Lai apstiprinātu, ierakstiet {correo}',
   'privacidad.supresion.iniciada': 'Dzēšana sākta. Tā beigsies dažu minūšu laikā.',
+  'privacidad.supresion.roomsPendiente': 'Dzēšana sākta. Rooms to vēl nav apstiprinājis.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personas Rooms sesijas paliek atvērtas, līdz Rooms atkal darbosies; tad tās tiek aizvērtas un dzēšana tiek pabeigta. Ja piekļuve jāpārtrauc nekavējoties, apturiet kontu, pirms to dzēšat.',
   'privacidad.supresion.enCurso': 'Notiek dzēšana.',
   'privacidad.supresion.hecha': 'Konts ir dzēsts.',
   'privacidad.supresion.sinCuenta': 'Personai nav konta organizācijā: šeit nav konta, ko dzēst.',

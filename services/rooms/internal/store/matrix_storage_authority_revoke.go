@@ -11,10 +11,21 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-// Lifecycle callers already hold the identity or tenant denial lock. Existing
-// isolated routing enumerates scopes without granting cross-owner access to the
-// root table. A durable denial and its authority generation commit together,
-// before any remote device/room withdrawal can fail or be delayed.
+// revokeMatrixAuthoritiesTx revoca las autoridades de almacenamiento de la
+// persona (de todas sus organizaciones, o solo de tenantFilter) en la generación
+// siguiente, con una entrada en su historial. Recorre las organizaciones y
+// productos por el enrutado aislado, sin dar acceso a la tabla raíz de otra
+// persona.
+//
+// La llaman solo confirmarCuentaTx y confirmarOrganizacionTx, en el paso 3 del
+// ciclo: con Synapse ya hecho, el cerrojo del ciclo tomado y en la misma
+// transacción que confirma la retirada del espejo (espejoCiclo.confirmarRetiradaTx).
+// Ya no va antes de la retirada en Synapse, como decía este comentario: hasta
+// que Synapse la aplica, lo que niega la autoridad es la marca del espejo del
+// paso 1. Así, una retirada síncrona que falla y se deshace no deja una
+// generación revocada que Sytue ID no llevó a cabo, y una que se reintenta la
+// revoca una sola vez (TestMatrixAuthorityDeniedWhileRemoteWithdrawalFailsAndRevokedOnceOnRetry).
+// Las salas y las llamadas de Rooms se revocan después de esta transacción.
 func revokeMatrixAuthoritiesTx(ctx context.Context, tx pgx.Tx, subject, tenantFilter, source string, version int64) error {
 	var originalTenant string
 	if err := tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.tenant',true),'')`).Scan(&originalTenant); err != nil {

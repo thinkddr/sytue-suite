@@ -4,6 +4,9 @@ package notes
 
 import (
 	"context"
+	"slices"
+	"sync"
+	"sync/atomic"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -37,6 +40,16 @@ type Repository struct {
 	local bool
 	// relaciones es lo que checkNoteRelations ya leyó de cada nota (relations.go).
 	relaciones relacionesLeidas
+
+	// filas es el almacén cuando no es el motor de registros (filas.go, Sytue Office):
+	// entonces engine es nil.
+	filas Filas
+	// leyendo pone en fila las lecturas enteras de filas, y escribiendo, las escrituras.
+	leyendo, escribiendo sync.Mutex
+	// fotos guarda la última foto validada con la revisión de filas de la que salió.
+	fotos records.PorRevision[*foto]
+	// cerrado: Close ya soltó filas.
+	cerrado atomic.Bool
 }
 
 var _ api.NotesData = (*Repository)(nil)
@@ -82,40 +95,120 @@ func recordsConfiguration(cfg Config, local bool) (Config, error) {
 	cfg.ValidateCatalog = validator.validateRelations
 	return cfg, nil
 }
-func (r *Repository) PrivateStorageScope() storage.Scope   { return r.cfg.Scope }
-func (r *Repository) Close()                               { r.engine.Close() }
-func (r *Repository) Initialize(ctx context.Context) error { return r.engine.Initialize(ctx) }
+func (r *Repository) PrivateStorageScope() storage.Scope { return r.cfg.Scope }
+
+func (r *Repository) Close() {
+	if r.filas != nil {
+		// Que no quede ninguna escritura a medias.
+		r.cerrado.Store(true)
+		r.escribiendo.Lock()
+		r.filas.Close()
+		r.escribiendo.Unlock()
+		r.fotos.Olvidar()
+		return
+	}
+	r.engine.Close()
+}
+
+// Initialize prepara el motor. Sobre filas no hay nada que preparar.
+func (r *Repository) Initialize(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.engine.Initialize(ctx)
+}
 
 // RefreshPrivateData vuelve a leer el catálogo del almacén: tras compactarlo con el
 // repositorio abierto (Sytue Office), para que no recuerde versiones que ya no están.
+// Sobre filas no hace falta: cada consulta mira la revisión.
 func (r *Repository) RefreshPrivateData(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
 	return r.engine.RefreshPrivateData(ctx)
 }
 
+// ImportLegacySnapshot trae al motor la instantánea de la edición conectada. Sobre filas
+// no hay de dónde: lo de antes lo pasa a la base quien la abre (local/cuadernos).
 func (r *Repository) ImportLegacySnapshot(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
 	return r.engine.ImportLegacySnapshot(ctx)
 }
 
 func (r *Repository) ReadRaw(ctx context.Context, kind, id string) ([]byte, error) {
+	if r.filas != nil {
+		c, err := r.readyVersion(ctx, kind, id)
+		if err != nil {
+			return nil, err
+		}
+		return r.readJSON(ctx, c)
+	}
 	return r.engine.ReadRaw(ctx, kind, id)
 }
 
 func (r *Repository) start(ctx context.Context) (context.Context, func(), error) {
+	if r.filas != nil {
+		if r.cerrado.Load() {
+			return nil, nil, ErrClosed
+		}
+		return ctx, func() {}, nil
+	}
 	return r.engine.Start(ctx)
 }
 
-func (r *Repository) selected(kind string) ([]storage.ObjectVersion, error) {
-	return r.engine.Selected(kind)
+// selected son las filas de la clase kind, en el orden del motor (por su objeto).
+func (r *Repository) selected(ctx context.Context, kind string) ([]cabeza, error) {
+	if r.filas != nil {
+		f, err := r.fotoActual(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return f.cabezas(kind), nil
+	}
+	versions, err := r.engine.Selected(kind)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]cabeza, len(versions))
+	for i := range versions {
+		out[i] = cabeza{motor: &versions[i]}
+	}
+	return out, nil
 }
 
-func (r *Repository) readyVersion(kind, id string) (storage.ObjectVersion, error) {
-	return r.engine.ReadyVersion(kind, id)
+// readyVersion es la fila de la clase kind con ese id, en cualquier estado.
+func (r *Repository) readyVersion(ctx context.Context, kind, id string) (cabeza, error) {
+	if r.filas != nil {
+		f, err := r.fotoActual(ctx)
+		if err != nil {
+			return cabeza{}, err
+		}
+		fila, _ := f.buscar(kind, id)
+		if fila == nil {
+			return cabeza{}, ErrNotFound
+		}
+		return cabeza{fila: fila}, nil
+	}
+	version, err := r.engine.ReadyVersion(kind, id)
+	if err != nil {
+		return cabeza{}, err
+	}
+	return cabeza{motor: &version}, nil
 }
 
-func (r *Repository) readJSON(ctx context.Context, v storage.ObjectVersion) ([]byte, error) {
-	return r.engine.ReadJSON(ctx, v)
+// readJSON es el JSON de la fila c, de quien llama (lo borra al acabar).
+func (r *Repository) readJSON(ctx context.Context, c cabeza) ([]byte, error) {
+	if c.fila != nil {
+		return slices.Clone(c.fila.json), nil
+	}
+	return r.engine.ReadJSON(ctx, *c.motor)
 }
 
 func (r *Repository) mutate(ctx context.Context, operation string, input any, prepare func(context.Context) (string, string, string, []byte, error)) ([]byte, error) {
+	if r.filas != nil {
+		return r.mutarFilas(ctx, prepare)
+	}
 	return r.engine.Mutate(ctx, operation, input, prepare)
 }

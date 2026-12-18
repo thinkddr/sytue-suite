@@ -15,6 +15,7 @@ export const fr: Catalog = {
   'matrix.unknownKey':
     'Ce compte a été chiffré avant que Sytue ne protège sa clé avec ta connexion. Vérifie cet appareil depuis un autre sur lequel tu es déjà connecté.',
   'matrix.unlocking': 'Déverrouillage de tes données chiffrées…',
+  'vault.working': 'Toujours en cours : {read} éléments lus, {written} enregistrés.',
   'matrix.signIn': 'Se connecter à Sytue ID',
   'matrix.signInBody':
     'Ta connexion à Sytue ID déverrouille tes données chiffrées sur cet appareil. Reconnecte-toi avec ton mot de passe ou ta clé d’accès pour les ouvrir ici.',
@@ -46,6 +47,14 @@ export const fr: Catalog = {
   'vault.releaseSignIn':
     'Pour confirmer votre identité, Sytue ID vous demandera d’abord de vous reconnecter.',
   'vault.releaseFailed': 'Impossible de revenir aux données du serveur. Réessayez.',
+  'vault.releaseMerging':
+    'L’organisation est en cours de fusion. Réessayez une fois la fusion terminée.',
+  'vault.retiredBody':
+    'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile, et les applications n’utilisent plus ce chiffrement. Pour continuer, revenez à la copie gardée par le serveur à ce moment-là. Tout ce qui a été écrit après, sur n’importe quel appareil, est perdu et ne peut pas être récupéré.',
+  'vault.releaseElsewhere':
+    'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile, et les applications n’utilisent plus ce chiffrement. Pour revenir aux données du serveur, ouvrez l’application à laquelle elles appartiennent.',
+  'vault.releaseBuilding':
+    'Le chiffrement des données de cette application a commencé sur un autre appareil et n’est pas encore terminé. Réessayez plus tard.',
   'vault.moveTitle': 'Déplacer Drive vers le coffre chiffré',
   'vault.moveOffer':
     'Votre Drive est encore stocké dans l’ancien chiffrement. Déplacez-le vers le coffre utilisé par le web et vos autres appareils.',
@@ -64,19 +73,32 @@ export const fr: Catalog = {
     'Un autre appareil déplace votre Drive vers le coffre chiffré. Attendez qu’il ait terminé et réessayez.',
   'vault.copyCancel': 'Annuler la copie',
   'vault.copyCancelHint':
-    'Si cette copie est bloquée, vous pouvez l’annuler : rien n’est supprimé et vous pourrez la relancer depuis cet appareil.',
+    'Si cette copie est bloquée, vous pouvez l’annuler : rien n’est supprimé.',
   'vault.releaseNotice':
-    'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile. Ce que vous voyez ici est la copie gardée par le serveur à ce moment-là ; ce qui a été écrit ensuite se trouve uniquement dans les données chiffrées. Si vous ne pouvez plus les ouvrir, vous pouvez revenir aux données du serveur.',
+    'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile, et les applications n’utilisent plus ce chiffrement. Ce que vous voyez ici est la copie gardée par le serveur à ce moment-là. Pour pouvoir la modifier, revenez aux données du serveur.',
   'notifications.kind.security.storage.released': '{name} est revenu à vos données sur le serveur',
+  'notifications.kind.security.storage.released_by_admin':
+    'L’administration d’une organisation a ramené {name} aux données du serveur',
   'vault.signInAgain': 'Se reconnecter à Sytue ID',
+  'vault.addPasskey': 'Ajouter une clé d’accès',
+  'vault.addPasskeyBody':
+    'Votre compte n’a pas de mot de passe Sytue : ce qui ouvre vos données chiffrées, c’est une clé d’accès compatible. Ajoutez-la dans le navigateur ; celle de cet appareil (empreinte, visage ou verrouillage de l’écran) convient généralement. Une fois terminé, vous revenez ici et vos données s’ouvrent.',
   'vault.empty': 'Vider les données chiffrées',
   'vault.emptyTitle': 'Vider les données chiffrées de cette application',
   'vault.emptyBody':
     'Les données que cette application a chiffrées avec la clé perdue seront supprimées de Sytue et une nouvelle clé sera créée. Le reste de votre compte n’est pas affecté. Cette action est irréversible.',
   'vault.emptyUnderstood':
     'Je comprends que les données chiffrées avec la clé perdue seront supprimées',
+  'vault.emptyMailBody':
+    'Les e-mails chiffrés de cette application seront supprimés de Sytue et une nouvelle clé sera créée. Mail repart de la copie que le serveur a conservée lorsque votre messagerie est passée au chiffrement ; si elle a été chiffrée dès le départ, elle repart vide. Ce qui n’existe que dans le coffre est perdu : les e-mails reçus depuis qu’elle y est, la copie de ce que vous avez envoyé et ce que vous avez modifié (dossiers, brouillons, signatures et filtres). Les envois programmés qui ne sont pas encore partis ne partiront pas. Les réglages de cet appareil et le reste de votre compte ne sont pas affectés. Cette action est irréversible.',
+  'vault.emptyMailUnderstood':
+    'Je comprends que les e-mails reçus et ce que j’ai fait dans Mail depuis son passage au coffre seront supprimés',
   'vault.failed':
     'Impossible d’ouvrir les données chiffrées. Réessayez ou reconnectez-vous à Sytue ID. Si la clé est perdue, vous pouvez vider les données chiffrées de cette application.',
+  'vault.failedMail':
+    'Impossible d’ouvrir votre messagerie chiffrée. Réessayez ou reconnectez-vous à Sytue ID. Si elle ne s’ouvre toujours pas, vous pouvez la vider ; vous verrez d’abord ce qui sera perdu.',
+  'vault.accessDenied':
+    'Votre compte n’a pas accès à ses données chiffrées dans cette organisation pour le moment. Si vous pensez qu’il s’agit d’une erreur, contactez les personnes qui gèrent votre organisation.',
   'vault.moreInfo': 'Plus d’informations',
   'vault.attention': 'Tes données chiffrées demandent ton attention',
   'matrix.incoming': 'Vérifier cet appareil',
@@ -140,6 +162,9 @@ export const fr: Catalog = {
   'shell.skipToContent': 'Aller au contenu',
   'shell.appSwitcher': 'Sytue One — applications de la suite',
   'shell.apps': 'Applications Sytue One',
+  'shell.sections': 'Sections',
+  'shell.sections.home': 'Accueil',
+  'shell.sections.open': 'Aller à une autre section',
   'shell.shortcutHint': 'Raccourci : {keys}',
   'shell.shortcuts.title': 'Raccourcis clavier',
   'shell.shortcuts.group': 'Toute la suite',
@@ -169,6 +194,8 @@ export const fr: Catalog = {
     "Cet appareil ne peut pas confirmer ton identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connecte-toi avec ton compte Sytue.",
   'shell.lock.rememberNotebook': 'Mémoriser avec {metodo} sur cet appareil',
   'shell.documentsProvider.openApp': 'Ouvrez Sytue Drive pour voir vos fichiers ici.',
+  'shell.crash.notice': 'La dernière fois, l’application {app} s’est fermée à cause d’une erreur.',
+  'shell.crash.copy': 'Copier le rapport',
   'shell.graphics.unsupported':
     'Cette application a besoin d’OpenGL 2.1 et le pilote graphique de cet ordinateur ne le propose pas ({detalle}). Installez ou mettez à jour le pilote de la carte graphique. Sans carte graphique (bureau à distance ou machine virtuelle), elle ne peut pas s’ouvrir.',
   'shell.lock.reasonNotebook': 'ouvrir votre carnet chiffré',
@@ -263,6 +290,8 @@ export const fr: Catalog = {
   },
   'notifications.markAllRead': 'Tout marquer comme lu',
   'notifications.kind.mail.message.received': 'Nouveau courriel de {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Vos nouveaux messages vous attendent : ouvrez Mail et passez votre messagerie au coffre. Sinon, dans quelques jours, ils seront retournés comme non distribués.',
   'notifications.kind.calendar.invitation': 'Invitation de {actor} : « {title} »',
   'notifications.kind.calendar.reminder.due': 'Rappel : {title}',
   'notifications.kind.notes.reminder.due': 'Rappel : {title}',
@@ -357,6 +386,7 @@ export const fr: Catalog = {
   'account.language': 'Langue',
   'account.languageRestart': 'Sera appliqué à la prochaine ouverture de l’application',
   'account.myAccount': 'Mon compte (Sytue ID)',
+  'account.deleteAccount': 'Supprimer mon compte',
   'account.signIn': 'Se connecter',
   'account.signedOutTitle': 'Aucune session ouverte',
   'account.signedOutDescription':
@@ -365,8 +395,11 @@ export const fr: Catalog = {
   'account.signOutFailed':
     'Impossible de se déconnecter sur cet appareil. Drive peut rester connecté. Réessayez.',
   'account.signOutPending.title': 'Notes non envoyées',
+  'account.signOutPending.titleMixed': 'Modifications non envoyées',
   'account.signOutPending.body':
     'Notepads contient sur cet appareil des notes qui n’ont pas encore été envoyées ({count}). La déconnexion les supprime de celui-ci.',
+  'account.signOutPending.bodyMixed':
+    'Cet appareil contient des modifications qui n’ont pas encore été envoyées ({count}) : notes de Notepads, e-mails en file d’attente ou envois de fichiers. « Envoyer et se déconnecter » n’envoie que les notes, et ne le peut pas tant que Notes demande de revenir aux données du serveur : cela doit d’abord se faire dans Notes. Le reste est envoyé à l’ouverture de son application avec une connexion. Abandonner supprime ces modifications de cet appareil ; celles qu’une autre application conserve peuvent y rester, chiffrées, jusqu’à ce qu’elle les réutilise.',
   'account.signOutPending.upload': 'Envoyer et se déconnecter',
   'account.signOutPending.discard': 'Abandonner et se déconnecter',
   'presence.online': 'En ligne',
@@ -536,6 +569,18 @@ export const fr: Catalog = {
   'widgets.openToUpdate': 'Se met à jour quand l’application est ouverte',
   'widgets.updatedAgo': 'Mis à jour {time}',
   'widgets.updatedAt': 'Mis à jour : {time}',
+  'widgets.allDay': 'Toute la journée',
+  'widgets.now': 'En cours',
+  'widgets.next': 'Ensuite',
+  'widgets.today': 'Aujourd’hui',
+  'widgets.tomorrow': 'Demain',
+  'widgets.live': 'En direct',
+  'widgets.recent': 'Récents',
+  'widgets.albums': 'Albums',
+  'widgets.noEventsToday': 'Rien à l’agenda aujourd’hui.',
+  'widgets.greetingMorning': 'Bonjour',
+  'widgets.greetingAfternoon': 'Bon après-midi',
+  'widgets.greetingEvening': 'Bonsoir',
 
   'linkedServices.services': 'Services',
   'linkedServices.changed':

@@ -137,6 +137,8 @@ func run() error {
 	// pregunta el roster a services/rooms (secreto compartido): sin configurar, esa
 	// superficie queda cerrada y el resto de Drive funciona igual.
 	st := service.NewStore(pool)
+	// D7, fase 2: la captura de la bóveda sin lo compartido, solo si se encendió.
+	st.CapturarSinCompartido(cfg.CapturaSinCompartido)
 	// Interfaz declarada aparte a propósito: un *ChatClient nil metido en una
 	// interfaz NO es nil (y el fail-closed del servicio compara contra nil).
 	var chatGate service.ChannelAuthorizer
@@ -204,8 +206,10 @@ func run() error {
 	// Purga de tenant (ADR 0054): cuando Sytue ID ha borrado las filas de una
 	// organización que desaparece, aquí se borran sus objetos, también los
 	// deduplicados de la organización (`shared/drive/<slug>/`, compartir.go). El
-	// almacén externo de una organización (su propio bucket) no se toca: es suyo.
-	go purgatenant.Trabajador{DB: pool, Almacen: blobs, Log: logger, Prefijos: func(slug string) []string {
+	// almacén propio de una organización (su bucket, su NAS) no se toca: es suyo.
+	// Sí se desmonta el túnel de su NAS, que es del proxy de la plataforma
+	// (svc.AlmacenDePurga).
+	go purgatenant.Trabajador{DB: pool, Almacen: svc.AlmacenDePurga(blobs), Log: logger, Prefijos: func(slug string) []string {
 		return []string{objectstore.PrefijoCompartido + "drive/" + slug + "/"}
 	}}.Ejecutar(ctx, purgatenant.Cada)
 

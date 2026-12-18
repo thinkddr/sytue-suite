@@ -40,7 +40,12 @@ const (
 	redirectURI   = "http://" + loopback + "/auth/callback"
 	scopes        = "openid profile email offline_access"
 	esperaLogin   = 3 * time.Minute
-	limiteCuerpo  = 1 << 20
+	// esperaAlta es la del alta de una passkey (PeticionLogin.AnadirPasskey): entrar,
+	// crear la passkey, guardar sus códigos de recuperación y volver pasa de tres
+	// minutos, y quedarse sin la vuelta deja la clave creada en el navegador pero no
+	// en la app.
+	esperaAlta   = 15 * time.Minute
+	limiteCuerpo = 1 << 20
 )
 
 // OIDC habla con Sytue ID en nombre de una app nativa.
@@ -132,6 +137,30 @@ type PeticionLogin struct {
 	// cuenta tiene segundo factor, el segundo factor. Lo exige una acción que no
 	// se deshace («soltar la fuente», ADR 0086).
 	Reautenticar bool
+	// AnadirPasskey abre, en vez de la autorización, el alta de una passkey de Sytue ID
+	// (`/e2e/passkey/nueva`) con la autorización como vuelta (D4). Es la salida del
+	// candado de una cuenta que entra por el SSO de su organización y no tiene clave de
+	// desbloqueo: sin contraseña de Sytue, lo único que la crea es una passkey con PRF
+	// (passkeyCreaLaPrimeraClave en Sytue ID), y entrar sin más volvía sin clave. Tras
+	// el alta, Sytue ID crea la clave en el navegador (`/e2e/passkey`), sigue a la
+	// autorización y el relevo se la entrega a la app: vuelve desbloqueada.
+	AnadirPasskey bool
+	// Cuenta es el `sub` de la cuenta de la app, para el alta de AnadirPasskey: el
+	// navegador del sistema puede tener abierta otra, y Sytue ID no deja dar de alta
+	// la passkey en esa (otraCuentaEnElAlta); ofrece entrar con la de la app. Vacía,
+	// sin comprobación.
+	Cuenta string
+}
+
+// EsperaDe es cuánto espera un inicio de sesión al navegador. Lo usa también quien
+// le pone plazo desde fuera (fyne/sesion), para no cortarlo antes.
+func EsperaDe(p PeticionLogin) time.Duration { return esperaDe(p) }
+
+func esperaDe(p PeticionLogin) time.Duration {
+	if p.AnadirPasskey {
+		return esperaAlta
+	}
+	return esperaLogin
 }
 
 // Login hace el flujo completo —Authorization Code + PKCE con redirect al loopback,
@@ -150,7 +179,7 @@ func (o *OIDC) LoginCon(ctx context.Context, p PeticionLogin) (Tokens, error) {
 
 	// Keep the registered fixed OIDC redirect while sharing the listener lifecycle
 	// and browser return handling with other native SSO clients.
-	waitCtx, cancel := context.WithTimeout(ctx, esperaLogin)
+	waitCtx, cancel := context.WithTimeout(ctx, esperaDe(p))
 	defer cancel()
 	query, err := WaitLoopback(waitCtx, LoopbackCallback{
 		Address: loopback, Path: "/auth/callback",
@@ -218,8 +247,8 @@ func (o *OIDC) LoginEsquemaCon(ctx context.Context, redirect string, p PeticionL
 		return conDesbloqueo(t, entrega, q.Get("sytue_unlock")), err
 	case <-ctx.Done():
 		return Tokens{}, ctx.Err()
-	case <-time.After(esperaLogin):
-		return Tokens{}, errors.New("auth: tres minutos sin volver del navegador")
+	case <-time.After(esperaDe(p)):
+		return Tokens{}, fmt.Errorf("auth: %v sin volver del navegador", esperaDe(p))
 	}
 }
 
@@ -304,7 +333,14 @@ func (o *OIDC) autorizar(redirect, secretoDispositivo string, entrega *ecdh.Priv
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(reto[:])},
 		"code_challenge_method": {"S256"},
 	}
-	if o.MaxAge > 0 {
+	alta := p.AnadirPasskey && mismoOrigen(o.endpoints.Authorization, o.Issuer)
+	// En el alta de una passkey la vuelta no lleva `max_age` ni `prompt`: el alta
+	// tarda minutos y, a la vuelta, un `max_age` corto (el minuto del bloqueo) mandaba
+	// a entrar otra vez y, con la passkey recién puesta, al paso del segundo factor; y
+	// `prompt=login`, a teclear. Lo que pedían ya está: Sytue ID solo deja añadir una
+	// passkey con una identificación de hace menos de cinco minutos (verjaPasskeys), y
+	// la clave la crea la propia passkey.
+	if o.MaxAge > 0 && !alta {
 		q.Set("max_age", strconv.Itoa(o.MaxAge))
 	}
 	if p.Reautenticar {
@@ -317,14 +353,45 @@ func (o *OIDC) autorizar(redirect, secretoDispositivo string, entrega *ecdh.Priv
 	if entrega != nil {
 		q.Set("sytue_unlock_key", recoverywrap.DeliveryPublic(entrega))
 	}
-	if p.Prompt == "login" || p.Reautenticar {
+	if (p.Prompt == "login" || p.Reautenticar) && !alta {
 		q.Set("prompt", "login")
 	}
 	if legadoValido(p.Legado) {
 		q.Set("sytue_legacy", p.Legado)
 	}
 	destino = o.endpoints.Authorization + "?" + q.Encode()
+	if alta {
+		destino = altaDePasskey(o.Issuer, destino, p.Cuenta)
+	}
 	return destino, verifier, state
+}
+
+// altaDePasskey es `/e2e/passkey/nueva` de Sytue ID con la autorización `autorizar`
+// como vuelta. La vuelta va como ruta de su origen: es la forma que Sytue ID sigue
+// (destinoDelAlta, rutaInternaSegura); una URL de otro sitio la cambiaría por «Mi
+// cuenta». No abre ninguna redirección nueva: la autorización es la de siempre, y su
+// redirect_uri lo comprueba Sytue ID contra el registrado del cliente. Con `cuenta`
+// (PeticionLogin.Cuenta), Sytue ID comprueba que el navegador tiene abierta esa.
+func altaDePasskey(issuer, autorizar, cuenta string) string {
+	u, err := url.Parse(autorizar)
+	if err != nil {
+		return autorizar
+	}
+	q := url.Values{"return_to": {u.RequestURI()}}
+	if cuenta != "" {
+		q.Set("sub", cuenta)
+	}
+	return strings.TrimRight(issuer, "/") + "/e2e/passkey/nueva?" + q.Encode()
+}
+
+// mismoOrigen dice si `destino` es del origen de `issuer` (esquema y host).
+func mismoOrigen(destino, issuer string) bool {
+	d, err := url.Parse(destino)
+	if err != nil {
+		return false
+	}
+	i, err := url.Parse(issuer)
+	return err == nil && d.Scheme != "" && d.Scheme == i.Scheme && d.Host == i.Host
 }
 
 // comprobar valida la vuelta del navegador y saca el código.

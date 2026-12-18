@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { isMatrixDeviceId } from '../../client/matrix/types.js';
 import { getApiSession } from '../../lib/session.js';
 import { meetClient, MeetError } from '../../lib/meet.js';
@@ -21,7 +22,7 @@ function inputs(room: unknown, device: unknown, join: unknown): room is string {
 }
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const room = ctx.url.searchParams.get('roomId'),
     device = ctx.url.searchParams.get('matrixDeviceId'),
     join = ctx.url.searchParams.get('joinId');
@@ -39,7 +40,7 @@ export const GET: APIRoute = async (ctx) => {
 };
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   if (
     !body ||

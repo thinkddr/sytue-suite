@@ -1,0 +1,11 @@
+indico.pdf was produced for these tests with LibreOffice
+(soffice --headless --convert-to pdf) from indico.html, which is next to it.
+LibreOffice shapes the syllables with HarfBuzz, wraps each one drawn with more
+than one glyph in a /Span with /ActualText, and gives each glyph in /ToUnicode
+the text of the first syllable it appeared in: the producer is not ours, which
+is the point.
+
+Font embedded (subset): FreeSerif, from GNU FreeFont, GNU General Public
+License v3 with the font exception: embedding the font in a document does not
+by itself make the document subject to the GPL
+(https://www.gnu.org/software/freefont/license.html).

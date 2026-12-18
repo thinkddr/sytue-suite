@@ -39,7 +39,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/agenda"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/asistente"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
@@ -185,19 +184,6 @@ func (l *App) Biblioteca(producto string) (*biblioteca.Biblioteca, error) {
 		b.Idioma = string(l.Idioma())
 	}
 	return b, err
-}
-
-// Almacen abre el almacén en claro de un producto que usa el motor de registros
-// (notas, contactos, calendario, fotos, bases…). Se cierra al cerrar la app.
-func (l *App) Almacen(ctx context.Context, producto string) (*almacen.Recursos, error) {
-	r, err := almacen.Abrir(ctx, l.Espacio.Rutas.Producto(producto), producto, l.Espacio.ID)
-	if err == nil {
-		// Las versiones viejas y lo borrado del todo se van del disco al cerrar (§5.6);
-		// con otra copia abierta o trabajo a medias no se compacta y no pasa nada.
-		r.CompactarAlCerrar = true
-		l.AlCerrar(r.Cerrar)
-	}
-	return r, err
 }
 
 // AlCerrar apunta algo que hacer cuando se cierre la ventana principal.

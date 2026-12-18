@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqc"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
 	"git.sytue.eu/sytue/one/services/drive/internal/store"
@@ -22,13 +25,15 @@ type fakePQVaultStore struct {
 	state   store.PQVaultState
 	records []store.PQVaultRecord
 	claims  []store.PQVaultCopyClaim
+	reset   *store.PQVaultExpect
 }
 
 func (f *fakePQVaultStore) GetPQVault(context.Context, string) (store.PQVaultState, error) {
 	return f.state, nil
 }
 
-func (f *fakePQVaultStore) PutPQVaultKey(_ context.Context, _ string, w recoverywrap.PQVaultWrapper, _ bool, _ *store.PQVaultExpect) (store.PQVaultState, error) {
+func (f *fakePQVaultStore) PutPQVaultKey(_ context.Context, _ string, w recoverywrap.PQVaultWrapper, _ bool, reset *store.PQVaultExpect) (store.PQVaultState, error) {
+	f.reset = reset
 	f.state = store.PQVaultState{
 		VaultID:     "!pqv_" + strings.Repeat("A", 26),
 		ActiveKeyID: w.KeyID,
@@ -134,6 +139,59 @@ func TestPQVaultServiceValidation(t *testing.T) {
 	if _, err := svc.PutPQVaultKey(ctx, "drive", w, true, &PQVaultExpect{VaultID: state.VaultID, Version: -1}); !errors.Is(err, domain.ErrInvalidName) {
 		t.Fatalf("vaciar con una versión negativa: %v", err)
 	}
+	// Soltar al vaciar (D17) solo llega al almacén con fuente privada en el despliegue,
+	// en el Drive y con lo visto de la bóveda: si falta cualquiera de las tres, se para
+	// antes, y con las tres llega con lo que suelta.
+	//
+	// VISTO EN ROJO (2026-12-13), quitando del servicio una comprobación cada vez: sin
+	// `product != "drive"`, «fuera del Drive: <nil> (al almacén: &{… Release:…})»; sin
+	// `reset.Unchecked`, «sin lo visto: <nil> (al almacén: &{… Unchecked:true …})»; sin
+	// `PrivateStorageAvailable`, «sin fuente privada en el despliegue: <nil> (al
+	// almacén: &{… Release:…})».
+	soltar := &PQVaultRelease{Scope: storage.Scope{Tenant: "acme", Subject: "alice", Product: "drive"}}
+	conFuente := &Service{pqVault: st, store: fuentePrivadaFake{&fakeStore{}}}
+	visto := PQVaultExpect{VaultID: state.VaultID, Version: 1, Release: soltar}
+	for _, tc := range []struct {
+		nombre  string
+		svc     *Service
+		product string
+		expect  PQVaultExpect
+		llega   bool
+	}{
+		{"sin fuente privada en el despliegue", svc, "drive", visto, false},
+		{"fuera del Drive", conFuente, "notes", visto, false},
+		{"sin lo visto", conFuente, "drive", PQVaultExpect{Unchecked: true, Release: soltar}, false},
+		{"con todo", conFuente, "drive", visto, true},
+	} {
+		st.reset = nil
+		_, err := tc.svc.PutPQVaultKey(ctx, tc.product, w, true, &tc.expect)
+		switch {
+		case tc.llega && (err != nil || st.reset == nil || st.reset.Release != soltar):
+			t.Fatalf("%s: %v (al almacén: %+v)", tc.nombre, err, st.reset)
+		case !tc.llega && (!errors.Is(err, domain.ErrInvalidName) || st.reset != nil):
+			t.Fatalf("%s: %v (al almacén: %+v)", tc.nombre, err, st.reset)
+		}
+	}
+}
+
+// fuentePrivadaFake es un almacén con la fuente privada del Drive
+// (PrivateStorageAvailable): solo hace falta que la tenga, no que la sirva.
+type fuentePrivadaFake struct{ *fakeStore }
+
+func (fuentePrivadaFake) PrivateStorageState(context.Context) (store.PrivateStorageState, error) {
+	return store.PrivateStorageState{}, nil
+}
+
+func (fuentePrivadaFake) BeginPrivateStorageMigration(context.Context, uuid.UUID) (store.PrivateStorageState, error) {
+	return store.PrivateStorageState{}, nil
+}
+
+func (fuentePrivadaFake) PrivateStorageSourcePage(context.Context, uuid.UUID, store.PrivateSourceCursor, int) (store.PrivateSourcePage, error) {
+	return store.PrivateSourcePage{}, nil
+}
+
+func (fuentePrivadaFake) PrivateStorageSourceBlob(context.Context, uuid.UUID, string, string) (store.PrivateSourceBlob, error) {
+	return store.PrivateSourceBlob{}, nil
 }
 
 // La marca de copia solo admite su tipo, un identificador opaco y una caducidad

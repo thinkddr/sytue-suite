@@ -110,21 +110,58 @@ func (s *Store) DeleteCredentialForUser(ctx context.Context, q pg.Querier, userI
 	if q == nil {
 		q = s.DB()
 	}
-	// Con la passkey se va su sobre de la clave de desbloqueo (ADR 0084): ya nadie
-	// puede abrirlo, y dejarlo solo ocupa una de las plazas de la persona.
-	var borradas int
-	err := q.QueryRow(ctx, `WITH borrada AS (
-			DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2 RETURNING cred_id
-		), sobre AS (
-			DELETE FROM e2e_unlock_envelopes e USING borrada b
-			WHERE e.user_id = $2 AND e.kind = 'passkey'
-			  AND e.credential_id = rtrim(translate(replace(encode(b.cred_id, 'base64'), E'\n', ''), '+/', '-_'), '=')
-		)
-		SELECT count(*) FROM borrada`, credentialID, userID).Scan(&borradas)
+	tag, err := q.Exec(ctx, `DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2`, credentialID, userID)
 	if err != nil {
 		return false, errf("DeleteCredentialForUser", err)
 	}
-	return borradas > 0, nil
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if err := s.retirarSobresSinPasskey(ctx, q, userID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// retirarSobresSinPasskey quita los sobres de la clave de desbloqueo (ADR 0084) de
+// las passkeys que la persona ya no tiene: ella ya no puede usarlas, y el
+// autenticador, si alguien se lo llevó, sí podría abrirlos. Ejecutar en la misma
+// transacción que borra las passkeys.
+//
+// Salvo que no quedara ningún otro: entonces uno se queda como LÁPIDA, sin nada que
+// abrir (el sobre se vacía) y con la huella de la clave. Sin ninguna fila, la cuenta
+// parecía no haber tenido nunca clave y el siguiente inicio de sesión en un
+// navegador sin ella creaba otra en silencio: lo cerrado con la de antes (las
+// bóvedas de Drive y Mail) dejaba de abrirse y los navegadores que aún la tenían la
+// tiraban. Con la huella, uno que la tiene vuelve a cerrar el sobre con ella, y uno
+// que no ofrece empezar de cero tras confirmar. La lápida no cuenta como sobre
+// (desbloqueo.go la salta al abrir) y se va con el siguiente borrado o al empezar
+// de cero.
+func (s *Store) retirarSobresSinPasskey(ctx context.Context, q pg.Querier, userID string) error {
+	// El mismo cerrojo que PutUnlockEnvelope: dos borrados a la vez de las dos
+	// últimas passkeys no pueden ver cada uno a la otra y no dejar ninguna fila.
+	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('e2e_unlock_envelopes:'||$1, 0))`, userID); err != nil {
+		return errf("retirarSobresSinPasskey", err)
+	}
+	_, err := q.Exec(ctx, `WITH huerfanos AS (
+			SELECT e.credential_id FROM e2e_unlock_envelopes e
+			WHERE e.user_id = $1 AND e.kind = 'passkey' AND NOT EXISTS (
+				SELECT 1 FROM webauthn_credentials c WHERE c.user_id = $1
+				  AND rtrim(translate(replace(encode(c.cred_id, 'base64'), E'\n', ''), '+/', '-_'), '=') = e.credential_id)
+		), lapida AS (
+			SELECT min(h.credential_id) AS credential_id FROM huerfanos h
+			WHERE NOT EXISTS (
+				SELECT 1 FROM e2e_unlock_envelopes e WHERE e.user_id = $1
+				  AND NOT (e.kind = 'passkey' AND e.credential_id IN (SELECT credential_id FROM huerfanos)))
+		), borrados AS (
+			DELETE FROM e2e_unlock_envelopes e
+			WHERE e.user_id = $1 AND e.kind = 'passkey'
+			  AND e.credential_id IN (SELECT credential_id FROM huerfanos)
+			  AND e.credential_id IS DISTINCT FROM (SELECT credential_id FROM lapida)
+		)
+		UPDATE e2e_unlock_envelopes SET envelope = '{}'::jsonb
+		WHERE user_id = $1 AND kind = 'passkey' AND credential_id = (SELECT credential_id FROM lapida)`, userID)
+	return errf("retirarSobresSinPasskey", err)
 }
 
 // RenameCredentialForUser cambia el nombre visible de una passkey (mismo guard

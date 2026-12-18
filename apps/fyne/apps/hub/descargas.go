@@ -535,9 +535,10 @@ func (r *descargasRenderer) colocarTarjetas(x, y, ancho float32, columnas int, m
 var altoFilaDescarga = 2*RellenoFilaDescargaY + 2*tema.TextoRaiz.Linea
 
 // bajadaDeBase es cuánto baja un texto pequeño en línea para compartir la línea base
-// con la caja de línea de su padre. Con Figtree (ascendente 0,95 em, descendente
-// 0,25 em) la base cae a `(L − 1,2·S)/2 + 0,95·S` de lo alto de cada caja; la resta
-// entre las dos es esto. A 14/19,25 con 10,5/14 salen 3,85.
+// con la caja de línea de su padre. La base cae a `(L − caja·S)/2 + ascenso·S` de lo alto
+// de cada caja; la resta entre las dos es esto. El 0,35 es el de Figtree (0,95 − 1,2/2);
+// en IBM Plex Sans es 0,375 (1,025 − 1,3/2), que entre estos dos cuerpos cambia el
+// resultado en menos de una décima de píxel.
 func bajadaDeBase(padre, hijo tema.Escalon) float32 {
 	return (padre.Linea-hijo.Linea)/2 + 0.35*(padre.Tam-hijo.Tam)
 }

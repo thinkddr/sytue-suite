@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -65,6 +66,9 @@ const (
 	maxObjetivo   = 512
 	maxAccion     = 100
 	loteRetencion = 5000
+	// maxVistos acota lo que se recuerda para anotar una vez al día. Al llenarse
+	// se empieza de nuevo: lo peor que pasa es repetir una línea, nunca perderla.
+	maxVistos = 100_000
 )
 
 // Evento es una línea de la traza.
@@ -84,6 +88,11 @@ type Registro struct {
 	cola     chan Evento
 	perdidos atomic.Int64
 	ahora    func() time.Time
+
+	// Lo anotado hoy de lo que se anota una vez al día (primeraDelDia).
+	vistosMu  sync.Mutex
+	vistosDia string
+	vistos    map[string]struct{}
 }
 
 // NuevoRegistro crea el registro. Hay que arrancar Ejecutar para que escriba.
@@ -211,6 +220,14 @@ type Regla struct {
 	Accion string
 	// Param es el parámetro de la ruta con el id del recurso; "" = ninguno.
 	Param string
+	// UnaVezAlDia es para los sondeos —la sincronización CalDAV y CardDAV, un
+	// Finder con la unidad montada—: el cliente de la persona repite lo mismo
+	// cada pocos minutos, y anotarlo todo enterraría lo que importa. Se anota la
+	// primera vez de cada día por quién, qué, sobre qué y DESDE DÓNDE: otro equipo
+	// que sincroniza lo mismo con las mismas credenciales deja su propia línea, y
+	// ese es justo el acceso indebido que la traza tiene que poder reconstruir.
+	// Lo recuerda cada réplica: con N, a lo sumo N líneas al día.
+	UnaVezAlDia bool
 }
 
 type claveRegistro struct{}
@@ -264,12 +281,51 @@ func (r *Registro) Middleware(reglas ...Regla) func(http.Handler) http.Handler {
 				return
 			}
 			objetivo := ""
-			if regla.Param != "" {
+			switch regla.Param {
+			case "":
+			case "*":
+				objetivo = comodin(rctx, req)
+			default:
 				objetivo = rctx.URLParam(regla.Param)
+			}
+			if regla.UnaVezAlDia && !r.primeraDelDia(claims.Tenant, claims.Subject, regla.Accion, objetivo, p.ip) {
+				return
 			}
 			r.anotar(p.evento(claims.Tenant, claims.Subject, regla.Accion, objetivo, nil))
 		})
 	}
+}
+
+// comodin es lo que casó el «*» del patrón. chi lo VACÍA al entrar en un Mount
+// —el router montado empieza de cero—, y el WebDAV de Drive y el CardDAV de
+// Contacts se montan así: leyendo solo el parámetro, su objetivo quedaba vacío y
+// la traza decía que alguien descargó algo, sin decir qué.
+func comodin(rctx *chi.Context, req *http.Request) string {
+	if v := rctx.URLParam("*"); v != "" {
+		return v
+	}
+	patron := rctx.RoutePattern()
+	if !strings.HasSuffix(patron, "/*") || strings.Contains(patron, "{") {
+		return ""
+	}
+	return strings.TrimPrefix(req.URL.Path, strings.TrimSuffix(patron, "*"))
+}
+
+// primeraDelDia dice si es la primera vez hoy (UTC) que esta réplica ve ese
+// acceso desde esa IP, y lo apunta.
+func (r *Registro) primeraDelDia(tenant, actor, accion, objetivo, ip string) bool {
+	clave := strings.Join([]string{tenant, actor, accion, objetivo, ip}, "\x00")
+	dia := r.ahora().UTC().Format(time.DateOnly)
+	r.vistosMu.Lock()
+	defer r.vistosMu.Unlock()
+	if dia != r.vistosDia || len(r.vistos) >= maxVistos {
+		r.vistosDia, r.vistos = dia, make(map[string]struct{})
+	}
+	if _, visto := r.vistos[clave]; visto {
+		return false
+	}
+	r.vistos[clave] = struct{}{}
+	return true
 }
 
 func (p *peticion) evento(tenant, actor, accion, objetivo string, detalle map[string]any) Evento {
@@ -305,6 +361,40 @@ func AnotarComo(ctx context.Context, tenant, actor, accion, objetivo string, det
 		return
 	}
 	p.reg.anotar(p.evento(tenant, actor, accion, objetivo, detalle))
+}
+
+// AnotarUnaVezAlDia es Anotar para lo que un cliente pide una y otra vez —el
+// Email/get de un lote JMAP—, con la misma regla que Regla.UnaVezAlDia.
+func AnotarUnaVezAlDia(ctx context.Context, accion, objetivo string, detalle map[string]any) {
+	c, ok := authn.FromContext(ctx)
+	p, hay := ctx.Value(claveRegistro{}).(*peticion)
+	if !ok || !hay || p == nil || !p.reg.primeraDelDia(c.Tenant, c.Subject, accion, objetivo, p.ip) {
+		return
+	}
+	p.reg.anotar(p.evento(c.Tenant, c.Subject, accion, objetivo, detalle))
+}
+
+// Acceso es un acceso que no llega por HTTP —el IMAP—: lo que el middleware saca
+// de la petición, aquí lo da quien atiende la conexión.
+type Acceso struct {
+	Tenant   string
+	Actor    string
+	IP       string
+	Accion   string // sin el prefijo «acceso.»
+	Objetivo string
+	Detalle  map[string]any
+	// UnaVezAlDia, como en Regla: un cliente de correo vuelve a bajar lo mismo.
+	UnaVezAlDia bool
+}
+
+// AnotarFuera deja un acceso que no pasa por el middleware. Un registro nil no
+// hace nada, como el resto: el servicio puede arrancar sin traza.
+func (r *Registro) AnotarFuera(a Acceso) {
+	if r == nil || (a.UnaVezAlDia && !r.primeraDelDia(a.Tenant, a.Actor, a.Accion, a.Objetivo, a.IP)) {
+		return
+	}
+	p := &peticion{reg: r, ip: a.IP}
+	r.anotar(p.evento(a.Tenant, a.Actor, a.Accion, a.Objetivo, a.Detalle))
 }
 
 // Retener borra cada `cada` la traza de acceso más vieja que RetencionAcceso. La

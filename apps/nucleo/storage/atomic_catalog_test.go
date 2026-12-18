@@ -271,3 +271,58 @@ func TestAtomicCatalogConcurrentBranchesRemainExplicit(t *testing.T) {
 		t.Fatal("clock or arrival order chose branch", err, s.Heads)
 	}
 }
+
+// ValidateCatalogEntry la usan los transportes (webport, pqvault, matrix) para cada
+// entrada de índice: un objeto suelto que DecodeObject no acepta se rechaza aunque su
+// kind sea ObjectKind, y las entradas preparadas y las raíces de lote se siguen
+// comprobando por su tipo.
+//
+// VISTO EN ROJO: aceptando un objeto suelto que DecodeObject rechaza («un padre que no es
+// su anterior: aceptada»; antes de esta prueba no lo cazaba ninguna), y sin mirar el tipo
+// de lo que no es un objeto suelto («una preparada con otro lote: aceptada»).
+func TestValidateCatalogEntryRechazaLoQueNoSeDescodifica(t *testing.T) {
+	root := catalogEntry("root", "r0", "live")
+	child := catalogEntry("child", "r1", "live", root.Reference)
+	p := atomicTestPort(t, 2, true)
+	prepared, commit := *atomicEntry(p, "$prepared1"), *atomicEntry(p, "$commit")
+	conPayload := func(entry RecordEntry, cambiar func(map[string]any)) RecordEntry {
+		var value map[string]any
+		if err := json.Unmarshal(entry.Record.Payload, &value); err != nil {
+			t.Fatal(err)
+		}
+		cambiar(value)
+		entry.Record.Payload = atomicPayload(t, value)
+		return entry
+	}
+	otroAnterior := child
+	otroAnterior.Record.Previous = []string{"$otro"}
+	casos := []struct {
+		nombre string
+		entry  RecordEntry
+		valida bool
+	}{
+		{"un objeto suelto", child, true},
+		{"una preparada", prepared, true},
+		{"la raíz de un lote", commit, true},
+		// La ida y vuelta por un mapa no rompe nada: lo que se rechaza abajo es por lo
+		// que se le cambia.
+		{"un objeto suelto tras la vuelta", conPayload(root, func(map[string]any) {}), true},
+		{"una preparada tras la vuelta", conPayload(prepared, func(map[string]any) {}), true},
+		{"una raíz tras la vuelta", conPayload(commit, func(map[string]any) {}), true},
+		{"un padre que no es su anterior", otroAnterior, false},
+		{"un estado que no existe", conPayload(root, func(v map[string]any) { v["state"] = "otro" }), false},
+		{"vivo sin contenido", conPayload(root, func(v map[string]any) { delete(v, "content") }), false},
+		{"un tipo que no existe", conPayload(root, func(v map[string]any) { v["kind"] = "org.sytue.otro" }), false},
+		{"una preparada con otro lote", conPayload(prepared, func(v map[string]any) { v["batch_id"] = "" }), false},
+		{"una raíz sin miembros", conPayload(commit, func(v map[string]any) { v["count"] = 0 }), false},
+	}
+	for _, caso := range casos {
+		err := ValidateCatalogEntry(caso.entry, catalogScope)
+		switch {
+		case caso.valida && err != nil:
+			t.Errorf("%s: rechazada: %v", caso.nombre, err)
+		case !caso.valida && err == nil:
+			t.Errorf("%s: aceptada", caso.nombre)
+		}
+	}
+}

@@ -22,3 +22,5 @@ type (
 var Pila = shared.Pila
 
 type Subconjunto = shared.Subconjunto
+
+var ToUnicode = shared.ToUnicode

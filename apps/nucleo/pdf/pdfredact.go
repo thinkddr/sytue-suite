@@ -19,10 +19,14 @@
 //   - **Se sigue la matriz de verdad.** El CTM (`cm`, `q`, `Q`) y la matriz de
 //     texto se llevan completas. Dar por hecho que las coordenadas del texto son
 //     las de la página es la forma silenciosa de censurar el sitio equivocado.
-//   - **Lo que no se puede garantizar, falla.** Un objeto incrustado que no se
-//     puede leer o decodificar, un degradado de malla cuya extensión no se conoce o
-//     una imagen que no cabe en memoria devuelven un error claro. Una censura que
-//     parece hecha y no lo está es peor que no tenerla.
+//   - **Lo que no se puede garantizar, falla.** Un flujo que no se puede leer, una
+//     imagen en línea sin cerrar o formularios anidados sin fin devuelven un error
+//     claro. Una imagen de la zona que no se puede censurar píxel a píxel (un
+//     códec que no se decodifica, datos rotos, un tamaño fuera de los topes) se
+//     niega con ErrRedaccionImagenIlegible, y solo si quien censura lo confirma
+//     (OpcionesRedaccion) se sustituye ENTERA por un recuadro negro, con el motivo
+//     en el informe. Una censura que parece hecha y no lo está es peor que no
+//     tenerla.
 //
 // LO QUE SE GARANTIZA, dicho sin adornos, en la zona marcada:
 //
@@ -31,7 +35,9 @@
 //     negro, con su máscara suave, y se emite una imagen NUEVA solo para esta
 //     página; la original no viaja al fichero de salida (si otra página la usa, la
 //     conserva esa página, intacta). Un escaneo con el texto dentro queda censurado
-//     de verdad.
+//     de verdad, también uno que no cabe como RGBA: se censura sobre sus muestras
+//     crudas (pdfredactmuestras.go) o, si es JPEG, sobre sus planos de luma y croma
+//     (pdfredactjpeg.go).
 //   - **Vectores** (trazos y rellenos): se eliminan los operadores de dibujo que
 //     tocan la zona. Un rectángulo relleno se recorta (queda lo de fuera), una
 //     línea recta se corta en la zona y se conserva el resto; cualquier otra forma
@@ -39,13 +45,18 @@
 //     (`W`) no pinta y se conserva: no puede esconder texto, pero conserva su forma.
 //   - **Objetos de formulario** (membretes, logotipos, sellos): se aplica lo mismo
 //     a su contenido en una COPIA propia de la página; la original no viaja si
-//     ninguna otra página la dibuja.
+//     ninguna otra página la dibuja. Uno sin /Resources pinta con los de quien lo
+//     dibuja (§7.8.3) y su copia los lleva explícitos.
+//   - **Degradados de malla o de función** que pinta `sh`: se rasterizan en su
+//     recorte, la zona queda en negro en esa imagen y el degradado no viaja
+//     (pdfredactsombra.go).
 //   - La miniatura de la página (`/Thumb`) no viaja: es una foto de la página sin
 //     censurar.
 //
-// Fuera de alcance, y dicho: los patrones de mosaico y los degradados que pintan
-// contenido (no los emite ningún generador corriente), y el texto o la imagen que
-// una fuente tipo 3 dibuje con su propio programa.
+// Fuera de alcance, y dicho: los patrones (de mosaico o de degradado) con los que
+// se rellena un trazado —el trazado se recorta, pero el patrón viaja, y ningún
+// generador corriente esconde contenido en uno— y el texto o la imagen que una
+// fuente tipo 3 dibuje con su propio programa.
 //
 // La UNIDAD de borrado del texto es el operador, no el glifo: si el generador
 // pintó la línea entera con un solo `Tj`, se va la línea entera. Se peca de más,
@@ -108,13 +119,22 @@ func (a AreaRedaccion) normalizar() AreaRedaccion {
 
 // catalogoSinTexto es lo que censurar conserva del catálogo porque no puede
 // repetir lo tapado: el idioma, cómo se abre (diseño, modo, preferencias y una
-// apertura que solo lleva a una página), las intenciones de salida de PDF/A y la
-// numeración de las páginas. Se quedan fuera la estructura, el índice, /Names,
-// el formulario, las capas y las firmas.
+// apertura que solo lleva a una página), las intenciones de salida de PDF/A, la
+// numeración de las páginas y las capas. Se quedan fuera la estructura, el
+// índice, /Names, el formulario y las firmas.
+//
+// Las capas (/OCProperties) se quedan porque quitarlas ENSEÑA: sin ellas, lo que
+// estaba en una capa apagada —una variante en otro idioma, un sello que solo se
+// imprime— se pinta encima de lo demás. Solo llevan los nombres de las capas,
+// que ya viajan con los recursos de cada página (/Properties); y lo que cae en la
+// zona se borra igual esté en la capa que esté, encendida o no.
 func catalogoSinTexto(doc *PDFDoc, k pdfName, v pdfObj) bool {
 	switch k {
 	case "Lang", "ViewerPreferences", "PageLayout", "PageMode", "OutputIntents", "PageLabels":
 		return true
+	case "OCProperties":
+		_, ok := doc.resolver(v).(pdfDict)
+		return ok
 	case "OpenAction":
 		destino := doc.resolver(v)
 		if a, ok := destino.(pdfDict); ok {
@@ -129,12 +149,73 @@ func catalogoSinTexto(doc *PDFDoc, k pdfName, v pdfObj) bool {
 	return false
 }
 
+// OpcionesRedaccion son las decisiones que solo puede tomar quien censura.
+type OpcionesRedaccion struct {
+	// QuitarImagenesIlegibles sustituye por un recuadro negro de su tamaño cada
+	// imagen de la zona que no se puede censurar píxel a píxel: un códec que el
+	// motor no decodifica, datos rotos o una imagen que no cabe en memoria. Se va
+	// ENTERA, también lo que tenía fuera de la zona, y queda anotada en el
+	// informe con el motivo. Sin esta opción la censura se niega con
+	// ErrRedaccionImagenIlegible: quitar más de lo marcado lo decide una persona.
+	QuitarImagenesIlegibles bool
+}
+
+// InformeRedaccion cuenta lo que la censura ha hecho más allá de borrar lo que
+// caía en la zona: lo que se ha quitado entero o convertido en imagen.
+type InformeRedaccion struct {
+	// ImagenesQuitadas son las imágenes sustituidas por un recuadro negro
+	// (OpcionesRedaccion.QuitarImagenesIlegibles).
+	ImagenesQuitadas []ObjetoCensurado
+	// DegradadosRasterizados son los degradados de malla o de función que tocaban
+	// la zona y se han sustituido por una imagen suya ya censurada: sus datos de
+	// vértice no viajan.
+	DegradadosRasterizados []ObjetoCensurado
+}
+
+// ObjetoCensurado es una entrada del informe.
+type ObjetoCensurado struct {
+	// Pagina es 0-based, como en AreaRedaccion.
+	Pagina int
+	// Nombre es el del recurso en su página o formulario, o «en línea».
+	Nombre string
+	Motivo string
+}
+
 // RedactarPDF devuelve el documento con las zonas marcadas censuradas de verdad:
 // el texto que caía dentro deja de existir en el fichero y encima queda un
 // recuadro negro, que es lo que hace visible que ahí había algo.
 //
 // Las páginas sin zonas marcadas se copian tal cual.
 func RedactarPDF(doc *PDFDoc, areas []AreaRedaccion) ([]byte, error) {
+	out, _, err := RedactarPDFConOpciones(doc, areas, OpcionesRedaccion{})
+	return out, err
+}
+
+// RedactarPDFConOpciones es RedactarPDF con las decisiones de quien censura, y
+// devuelve además el informe de lo que se ha quitado entero o rasterizado.
+func RedactarPDFConOpciones(doc *PDFDoc, areas []AreaRedaccion, opts OpcionesRedaccion,
+) ([]byte, InformeRedaccion, error) {
+	var informe InformeRedaccion
+	out, err := redactar(doc, areas, &sesionCensura{
+		pres: nuevoPresupuestoCensura(), opts: opts, informe: &informe,
+	})
+	if err != nil {
+		return nil, InformeRedaccion{}, err
+	}
+	return out, informe, nil
+}
+
+// sesionCensura es lo que comparten todas las páginas y formularios de una
+// censura.
+type sesionCensura struct {
+	// Un solo presupuesto para TODO el documento: un PDF hostil puede apuntar mil
+	// veces a una imagen enorme, y cada página censurada la decodificaría de nuevo.
+	pres    *presupuestoCensura
+	opts    OpcionesRedaccion
+	informe *InformeRedaccion
+}
+
+func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte, error) {
 	porPagina, err := zonasRedaccionPorPagina(doc, areas)
 	if err != nil {
 		return nil, err
@@ -171,9 +252,6 @@ func RedactarPDF(doc *PDFDoc, areas []AreaRedaccion) ([]byte, error) {
 	for n := range formulario.excluidos {
 		e.excluidos[origenObj{doc: doc, num: n}] = true
 	}
-	// Un solo presupuesto para TODO el documento: un PDF hostil puede apuntar mil
-	// veces a una imagen enorme, y cada página censurada la decodificaría de nuevo.
-	pres := nuevoPresupuestoCensura()
 	for i := 0; i < doc.NumPaginas(); i++ {
 		absolutas := absolutasPorPagina[i]
 		if len(absolutas) == 0 {
@@ -191,7 +269,7 @@ func RedactarPDF(doc *PDFDoc, areas []AreaRedaccion) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("pdf: página %d: %w", i+1, err)
 		}
-		limpio, nivel, err := doc.censurarPagina(p, contenido, absolutas, pres)
+		limpio, nivel, err := doc.censurarPagina(p, i, contenido, absolutas, sesion)
 		if err != nil {
 			return nil, fmt.Errorf("pdf: página %d: %w", i+1, err)
 		}
@@ -385,6 +463,18 @@ func (c cajaPDF) tocaAlguna(zonas []AreaRedaccion) bool {
 	return false
 }
 
+// interseccion es lo que tienen en común dos cajas. Si no se solapan queda una
+// caja vacía (x1 > x2 o y1 > y2), que no toca ninguna zona.
+func (c cajaPDF) interseccion(o cajaPDF) cajaPDF {
+	return cajaPDF{
+		x1: math.Max(c.x1, o.x1), y1: math.Max(c.y1, o.y1),
+		x2: math.Min(c.x2, o.x2), y2: math.Min(c.y2, o.y2),
+	}
+}
+
+// vacia dice si la caja no tiene superficie.
+func (c cajaPDF) vacia() bool { return !(c.x1 < c.x2 && c.y1 < c.y2) }
+
 // --- Anchos de fuente --------------------------------------------------------
 
 // anchosFuente mide cuánto avanza el lápiz al pintar una cadena, que es lo que
@@ -449,19 +539,25 @@ const (
 
 // censor lleva el estado gráfico necesario para saber DÓNDE cae cada cosa.
 type censor struct {
+	*sesionCensura
 	doc      *PDFDoc
 	recursos pdfDict
 	nivel    *nivelCensura // recursos de este flujo y lo que se les cambia
-	pres     *presupuestoCensura
 	zonas    []AreaRedaccion
 	diagonal float64 // de la página: cota superior de lo que puede avanzar una línea
+	pagina   int     // 0-based, para el informe
 	prof     int     // profundidad de recursión en XObjects de formulario
 	cambios  int     // cuánto se ha quitado o reescrito: 0 = el flujo queda como estaba
 
-	ctm  matrizPDF
-	lw   float64 // grosor de línea vigente, que ensancha lo que toca un trazo
-	pila []estadoGrafico
-	cam  *caminoCensura // trazado en construcción
+	ctm matrizPDF
+	lw  float64 // grosor de línea vigente, que ensancha lo que toca un trazo
+	// recorte es una caja que envuelve la región de recorte vigente, en espacio
+	// de página: el MediaBox, la /BBox de cada formulario y cada trazado `W`. Es lo
+	// que acota lo que pinta un `sh`, que no tiene más extensión que esa.
+	recorte cajaPDF
+	papel   cajaPDF // el MediaBox de la página: lo más grande que puede ser el recorte
+	pila    []estadoGrafico
+	cam     *caminoCensura // trazado en construcción
 
 	tm, tlm                 matrizPDF
 	tfs, tc, tw, th, tl, ts float64
@@ -470,12 +566,16 @@ type censor struct {
 
 // censurarPagina reescribe el contenido de una página quitando el texto de las
 // zonas y deja los recuadros negros encima.
-func (d *PDFDoc) censurarPagina(p PDFPagina, contenido []byte, zonas []AreaRedaccion,
-	pres *presupuestoCensura,
+func (d *PDFDoc) censurarPagina(p PDFPagina, i int, contenido []byte, zonas []AreaRedaccion,
+	sesion *sesionCensura,
 ) ([]byte, *nivelCensura, error) {
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 	nivel := nuevoNivelCensura(recursos)
-	c := nuevoCensor(d, nivel, pres, zonas, math.Hypot(p.Ancho, p.Alto))
+	c := nuevoCensor(d, nivel, sesion, zonas, math.Hypot(p.Ancho, p.Alto))
+	c.pagina = i
+	// Lo que se pinta fuera del MediaBox no se ve: es el recorte de partida.
+	c.papel = cajaPDF{p.Caja[0], p.Caja[1], p.Caja[2], p.Caja[3]}
+	c.recorte = c.papel
 	limpio, err := c.reescribir(contenido)
 	if err != nil {
 		return nil, nil, err
@@ -498,14 +598,24 @@ func (d *PDFDoc) censurarPagina(p PDFPagina, contenido []byte, zonas []AreaRedac
 	return out.Bytes(), nivel, nil
 }
 
-func nuevoCensor(d *PDFDoc, nivel *nivelCensura, pres *presupuestoCensura,
+func nuevoCensor(d *PDFDoc, nivel *nivelCensura, sesion *sesionCensura,
 	zonas []AreaRedaccion, diagonal float64,
 ) *censor {
 	return &censor{
-		doc: d, recursos: nivel.recursos, nivel: nivel, pres: pres, zonas: zonas, diagonal: diagonal,
+		sesionCensura: sesion,
+		doc:           d, recursos: nivel.recursos, nivel: nivel, zonas: zonas, diagonal: diagonal,
 		ctm: matrizIdentidad, tm: matrizIdentidad, tlm: matrizIdentidad,
 		tfs: 12, th: 1, lw: 1,
 	}
+}
+
+// hijo es el censor de un formulario que se dibuja desde este flujo con la
+// matriz `ctm`: comparte zonas, presupuesto y página, y empieza en el recorte
+// vigente y con el resto del estado gráfico limpio, como manda §8.10.1.
+func (c *censor) hijo(nivel *nivelCensura, ctm matrizPDF) *censor {
+	h := nuevoCensor(c.doc, nivel, c.sesionCensura, c.zonas, c.diagonal)
+	h.ctm, h.prof, h.pagina, h.recorte, h.papel = ctm, c.prof+1, c.pagina, c.recorte, c.papel
+	return h
 }
 
 // reescribir recorre el flujo copiando los bytes tal cual y saltándose, o
@@ -590,6 +700,9 @@ func (c *censor) tratarEspecial(s *salidaCensura, contenido []byte, lx *pdfLexer
 		}
 		c.cam.recorte = true
 	}
+	if esPintadoDeTrazado(op) && c.cam != nil && c.cam.recorte {
+		c.recortarCon(c.cam)
+	}
 	if !esPintadoDeTrazado(op) || c.cam == nil {
 		return false, nil
 	}
@@ -613,6 +726,17 @@ func (c *censor) tratarEspecial(s *salidaCensura, contenido []byte, lx *pdfLexer
 	s.corte = lx.pos
 	c.cam = nil
 	return true, nil
+}
+
+// recortarCon estrecha el recorte vigente con un trazado `W` que se acaba de
+// pintar. Se usa la caja que lo envuelve, puntos de control incluidos: el
+// recorte real es igual o más pequeño, así que se peca de grande. Un trazado sin
+// puntos o con coordenadas que no son números no estrecha nada.
+func (c *censor) recortarCon(k *caminoCensura) {
+	if !k.hayCaja || !finitos(k.caja.x1, k.caja.y1, k.caja.x2, k.caja.y2) {
+		return
+	}
+	c.recorte = c.recorte.interseccion(k.caja)
 }
 
 // copiarOperador copia el rango del operador tal cual o escribe su sustituto.
@@ -716,7 +840,7 @@ func (c *censor) aplicar(op string, pila []pdfObj) (string, bool, error) {
 	case "sh":
 		if n >= 1 {
 			if nombre, ok := pila[n-1].(pdfName); ok {
-				return "", false, c.comprobarDegradado(nombre)
+				return c.tratarDegradado(nombre)
 			}
 		}
 	}
@@ -783,12 +907,16 @@ func (c *censor) estadoGrafico(op string, n int, num func(int) float64, pila []p
 	case "q":
 		// Tope: un flujo con millones de `q` sin cerrar no puede crecer sin fin.
 		if len(c.pila) < maxPilaGrafica {
-			c.pila = append(c.pila, estadoGrafico{c.ctm, c.lw})
+			c.pila = append(c.pila, estadoGrafico{c.ctm, c.lw, c.recorte})
 		}
 	case "Q":
 		if k := len(c.pila); k > 0 {
-			c.ctm, c.lw = c.pila[k-1].ctm, c.pila[k-1].lw
+			c.ctm, c.lw, c.recorte = c.pila[k-1].ctm, c.pila[k-1].lw, c.pila[k-1].recorte
 			c.pila = c.pila[:k-1]
+		} else {
+			// Un `Q` de más puede devolver, según el lector, el recorte de quien
+			// dibuja este flujo: se da por perdido todo recorte salvo el papel.
+			c.recorte = c.papel
 		}
 	case "w":
 		c.lw = math.Abs(num(1))

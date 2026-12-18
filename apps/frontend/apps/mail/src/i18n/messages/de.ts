@@ -135,6 +135,7 @@ export const de: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Zeitfenster zum Rückgängigmachen gespeichert',
   'settings.readingSaved': 'Leseeinstellungen gespeichert',
+  'settings.onThisDevice': 'Auf diesem Gerät',
   'settings.readingTitle': 'Lesen',
   'settings.autoAdvanceTitle': 'Nach dem Archivieren oder Löschen',
   'settings.autoAdvanceDescription':
@@ -325,6 +326,14 @@ export const de: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Keine Nachrichten in {folder}',
   'list.emptyDescription':
     'Nachrichten, die Sie erhalten, erscheinen hier. Schreiben Sie in der Zwischenzeit selbst die erste.',
+  'list.inboxEmptyTitle': 'Alles erledigt',
+  'list.inboxEmptyDescription': 'Ihr Posteingang ist leer. Neue Nachrichten erscheinen hier.',
+  'list.junkEmptyTitle': 'Kein Spam',
+  'list.junkEmptyDescription':
+    'Nachrichten, die nach Spam aussehen, landen hier – fern von Ihrem Posteingang.',
+  'list.trashEmptyTitle': 'Der Papierkorb ist leer',
+  'list.trashEmptyDescription':
+    'Gelöschte Nachrichten bleiben hier, bis Sie den Papierkorb leeren.',
   'list.selectConversation': 'Konversation auswählen: {subject}',
   'list.unreadPrefix': 'Ungelesen. ',
   'list.messagesInThread': {
@@ -454,6 +463,8 @@ export const de: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Am {date} schrieb {name}:',
   'reader.showQuoted': 'Zitierten Text anzeigen',
   'reader.hideQuoted': 'Zitierten Text ausblenden',
+  'reader.expandAll': 'Alle aufklappen',
+  'reader.collapseAll': 'Alle zuklappen',
   'reader.unknownSender': 'Unbekannt',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -529,6 +540,9 @@ export const de: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Die Nachricht erwähnt einen Anhang, aber es ist keiner dabei. Trotzdem senden?',
   'compose.noAttachmentSend': 'Trotzdem senden',
+  'compose.noSubjectTitle': 'Ohne Betreff senden',
+  'compose.noSubjectBody': 'Die Nachricht hat keinen Betreff. Trotzdem senden?',
+  'compose.noSubjectSend': 'Trotzdem senden',
   'compose.sendFailed': 'Die Nachricht konnte nicht gesendet werden',
   'compose.sendForbidden':
     'Ihr Postfach kann nicht von dieser Adresse senden. Prüfen Sie das Feld Von.',
@@ -539,7 +553,16 @@ export const de: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum und Uhrzeit',
   'compose.scheduleFuture': 'Wählen Sie ein Datum und eine Uhrzeit in der Zukunft',
   'compose.scheduled': 'Senden geplant',
+  'compose.sendAfterMerge':
+    'Die Organisation wird gerade zusammengeführt. Der Versand ist angefordert, und die Nachricht wird gesendet, sobald das abgeschlossen ist. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist.',
+  'compose.scheduleAfterMerge':
+    'Die Organisation wird gerade zusammengeführt. Der Versand ist für diesen Zeitpunkt angefordert und wird geplant, sobald das abgeschlossen ist. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist.',
   'compose.scheduleFailed': 'Das Senden konnte nicht geplant werden',
+  'compose.sendUnconfirmed': 'Der Versand konnte nicht bestätigt werden',
+  'compose.sendUnconfirmedBody':
+    'Möglicherweise ist die Nachricht schon gesendet worden. Wenn Sie es erneut versuchen, wird sie nicht zweimal gesendet.',
+  'compose.scheduleUnconfirmedBody':
+    'Möglicherweise ist der Versand schon geplant. Wenn Sie es erneut versuchen, wird er nicht zweimal geplant.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Nachrichtenformatierung',
@@ -652,6 +675,12 @@ export const de: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Dieser Ordner ist leer.',
   'drive.loadMoreFailed': 'Es konnten keine weiteren Dateien geladen werden.',
   'drive.footer': 'Wählen Sie eine Datei, um sie als Link zu Sytue Drive anzuhängen.',
+  'drive.footerVault':
+    'Wählen Sie eine Datei zum Anhängen. Sie wird auf diesem Gerät entschlüsselt.',
+  'drive.vaultSignIn':
+    'Melden Sie sich erneut bei Sytue ID an, um Ihr verschlüsseltes Drive zu entsperren.',
+  'drive.vaultPending':
+    'Ihr Drive wird noch auf Ende-zu-Ende-Verschlüsselung umgestellt. Öffnen Sie es in Sytue Drive, um den Vorgang abzuschließen.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Geplanter Versand',
@@ -667,6 +696,44 @@ export const de: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Zu spät zum Abbrechen: Die Nachricht ist bereits raus',
   'scheduled.timeUpdated': 'Zeit aktualisiert',
   'scheduled.rescheduleGone': 'Zu spät zum Umplanen: Die Nachricht ist bereits raus',
+  'scheduled.skippedTitle': 'Werden nicht gesendet',
+  'scheduled.skippedTraspaso':
+    'Nicht gesendet: Der Versand wurde abgebrochen, als Ihre E-Mails in den Tresor übernommen wurden oder der Tresor geleert wurde. Falls die Nachricht noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.skippedDudoso':
+    'Möglicherweise wurde sie gesendet. Sehen Sie unter „Gesendet“ nach, bevor Sie sie neu schreiben.',
+  'scheduled.skippedCancelando':
+    'Wird abgebrochen: Von hier aus wird sie nicht gesendet, und sie wird abgebrochen, sobald der Versandserver antwortet.',
+  'scheduled.skippedNoVale': 'Kann von hier aus nicht gesendet werden.',
+  'scheduled.skippedSalio':
+    'Sie wurde gesendet, bevor der Versand abgebrochen werden konnte. Sie müssen sie nicht neu schreiben.',
+  'scheduled.skippedDiscard': 'Aus der Liste entfernen',
+  'scheduled.skippedDiscardError':
+    'Konnte nicht aus der Liste entfernt werden. Versuchen Sie es später erneut.',
+  'scheduled.skippedNotice': 'Einige Sendungen sollten Sie unter „Geplanter Versand“ prüfen.',
+  'scheduled.skippedView': 'Anzeigen',
+  'scheduled.retainedTitle': 'Vom Server, nicht gesendet',
+  'scheduled.retainedBody':
+    'Diese lagen in der Warteschlange des Servers, als Ihre E-Mails in den Tresor übernommen wurden, und werden nicht von selbst gesendet.',
+  'scheduled.retainedSend': 'Senden',
+  'scheduled.retainedConfirmNow': 'Die Nachricht wird jetzt gesendet.',
+  'scheduled.retainedConfirmAt': 'Die Nachricht wird am {date} gesendet.',
+  'scheduled.retainedQueued': 'Erledigt: Die Nachricht wird zur geplanten Zeit gesendet.',
+  'scheduled.retainedAlready':
+    'Der Versand wurde bereits angefordert, hier oder auf einem anderen Gerät, und kann nicht erneut angefordert werden.',
+  'scheduled.retainedError':
+    'Die Nachricht konnte nicht gesendet werden. Versuchen Sie es später erneut.',
+  'scheduled.retainedNoLlego':
+    'Sie ist nicht angekommen, auch wenn sie unter „Gesendet“ steht, und wird nicht erneut versucht. Falls sie noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.retainedDudoso':
+    'Es ist unklar, ob sie angekommen ist: Dass sie unter „Gesendet“ steht, heißt nicht, dass sie verschickt wurde. Fragen Sie im Zweifel nach, bevor Sie sie neu schreiben.',
+  'scheduled.retainedDiscardStarted':
+    'Der Versand wurde bereits angefordert, daher kann sie nicht entfernt werden. Wenn sie noch in der Liste oben steht, brechen Sie sie dort ab.',
+  'scheduled.retainedPending':
+    'Der Versand ist angefordert, konnte aber noch nicht bestätigt werden. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist. Sie sehen die Nachricht in der Liste oben, wo Sie sie abbrechen können.',
+  'scheduled.retainedRemoved':
+    'Die Nachricht wurde auf einem anderen Gerät entfernt oder abgebrochen und wird nicht gesendet. Falls sie noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.retainedRemovedDraft':
+    'Die Nachricht wurde auf einem anderen Gerät entfernt oder abgebrochen und wird nicht gesendet. Sie liegt in den Entwürfen, falls Sie sie noch brauchen.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

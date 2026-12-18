@@ -211,4 +211,11 @@ test('idApi pide a Sytue ID con el token de la sesión y devuelve su respuesta',
   );
   expect(nada.out.status).toBe(401);
   expect(nada.pedidas).toHaveLength(0);
+  // Con su código, para que la web mande a volver a entrar y no lo confunda con lo
+  // tecleado que no vale, que también es un 401 (D25).
+  // VISTO EN ROJO (2026-12-13): con el 401 sin cuerpo, `json()` lanzaba «Unexpected
+  // end of JSON input».
+  expect(await nada.out.json()).toEqual({
+    error: { code: 'unauthenticated', message: 'Sign in again.' },
+  });
 });

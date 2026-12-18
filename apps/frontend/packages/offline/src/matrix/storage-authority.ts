@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { stringify } from 'another-json';
+import { canonicalJsonStringify as stringify } from './canonical-json.js';
 import { isMigrationEpoch, isStorageIdentifier } from '@sytue/config/matrix';
 import type {
   StorageControlIntent,

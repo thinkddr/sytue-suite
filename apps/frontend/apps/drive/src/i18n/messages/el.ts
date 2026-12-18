@@ -208,6 +208,9 @@ export const el: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 επιλεγμένο', other: '{count} επιλεγμένα' },
   'files.selection.move': 'Μετακίνηση',
   'files.selection.download': 'Λήψη',
+  'files.zip.tooLarge':
+    'Η επιλογή ξεπερνά τα 512 MB και δεν χωρά σε ZIP που προετοιμάζεται στο πρόγραμμα περιήγησης. Μπορεί να ληφθεί σε μέρη.',
+  'files.zip.failed': 'Δεν ήταν δυνατή η προετοιμασία του ZIP.',
   'files.selection.trash': 'Κάδος',
   'files.selection.clear': 'Καθαρισμός επιλογής',
   'shortcuts.title': 'Συντομεύσεις πληκτρολογίου',
@@ -246,6 +249,8 @@ export const el: AppCatalog<typeof en> = {
   'files.loadMore': 'Φόρτωση περισσότερων',
   'files.loadMoreFailed': 'Δεν ήταν δυνατή η φόρτωση περισσότερων αρχείων.',
   'files.retry': 'Δοκιμάστε ξανά',
+  'files.waiting.hide': 'Απόκρυψη',
+  'files.refresh': 'Ανανέωση',
   'files.cancel': 'Ακύρωση',
   'files.create': 'Δημιουργία',
   'files.error.sessionTitle': 'Η συνεδρία σας έληξε',
@@ -735,4 +740,21 @@ export const el: AppCatalog<typeof en> = {
   'files.type.empty': 'Τίποτα αυτού του τύπου σε αυτόν τον φάκελο',
   'preview.prev': 'Προηγούμενο',
   'preview.next': 'Επόμενο',
+  'preview.position': '{current} από {total}',
+  'preview.unsupported': 'Δεν υπάρχει προεπισκόπηση για αυτόν τον τύπο αρχείου.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Ακόμη στον διακομιστή',
+  'servidor.subtitle':
+    'Ο διακομιστής εξακολουθεί να διατηρεί και να διαθέτει τα εξής: ό,τι μοιράζεστε, ό,τι προστέθηκε μετά την κρυπτογράφηση των δεδομένων σας και ό,τι άλλαξε από τότε.',
+  'servidor.shared': 'Κοινόχρηστο',
+  'servidor.changed': 'Άλλαξε μετά την κρυπτογράφηση',
+  'servidor.inVault':
+    'Τα κρυπτογραφημένα δεδομένα σας έχουν αντίγραφο από τη στιγμή της κρυπτογράφησης. Αυτό εδώ βλέπουν τα άτομα με τα οποία το μοιράζεστε.',
+  'servidor.link': 'Δημόσιος σύνδεσμος',
+  'servidor.stopSharing': 'Διακοπή κοινής χρήσης',
+  'servidor.stopped': 'Δεν είναι πλέον κοινόχρηστο.',
+  'servidor.stopFailed': 'Δεν ήταν δυνατή η διακοπή της κοινής χρήσης. Δοκιμάστε ξανά.',
+  'servidor.loadFailed': 'Δεν ήταν δυνατή η φόρτωση όσων βρίσκονται ακόμη στον διακομιστή.',
+  'servidor.back': 'Πίσω',
 };

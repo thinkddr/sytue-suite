@@ -15,6 +15,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { platformFetch } from '../../../lib/platform.js';
 
 export const prerender = false;
@@ -27,7 +28,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 // Rutas admitidas, ancladas: `orgs`, `orgs/<uuid>`, `orgs/<uuid>/status`,
-// `orgs/<uuid>/seat-grants`, `seat-grants/<uuid>`, `merges`, `merges/<uuid>`,
+// `orgs/<uuid>/seat-grants`, `seat-grants/<uuid>`, `merges`, `merges/preflight`, `merges/<uuid>`,
 // `merges/<uuid>/resume`, `admins`, `admins/<uuid>` y `usage`.
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const RUTAS = [
@@ -44,6 +45,9 @@ const RUTAS = [
   new RegExp(`^orgs/${UUID}/members/${UUID}/(password|block|unblock|delete)$`),
   new RegExp(`^seat-grants/${UUID}$`),
   /^merges$/,
+  // Lo que impide fusionar dos organizaciones (decisión D2), que la ventana de
+  // fusión pide al elegir el destino. Antes de la de `<uuid>`, aunque no chocan.
+  /^merges\/preflight$/,
   new RegExp(`^merges/${UUID}$`),
   new RegExp(`^merges/${UUID}/resume$`),
   /^admins$/,
@@ -82,10 +86,7 @@ async function proxy(ctx: Parameters<APIRoute>[0], method: string): Promise<Resp
   // verdad, y de hecho divergía.
   const guard = await requireSession(getBff(), toBffContext(ctx));
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const path = String(ctx.params.path ?? '');
   if (!rutaPermitida(path)) return json({ error: 'not_found' }, 404);

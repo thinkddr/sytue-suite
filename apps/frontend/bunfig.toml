@@ -6,6 +6,9 @@
 # próximo install sin que nadie la haya revisado.
 exact = true
 
+# Ninguna autoinstalación implícita de paquetes no fijados al ejecutar con Bun.
+auto = "disable"
+
 # Registro explícito. Sin esta línea, una variable de entorno o un fichero de
 # configuración del sistema pueden redirigir las descargas a otro origen sin que
 # el repositorio lo refleje.

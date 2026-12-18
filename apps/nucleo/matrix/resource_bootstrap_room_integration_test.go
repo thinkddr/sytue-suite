@@ -151,7 +151,7 @@ func exerciseNativeBootstrapInput(ctx context.Context, t *testing.T, c *Client, 
 	if _, err := c.BindResourceBootstrapRoom(ctx, current, verifiedPlan, c, lease, journal); err == nil {
 		t.Fatal("canonical/global vault accepted for resource recovery")
 	}
-	exerciseNativeOwnerOnlyBootstrapCaptureDenial(t, ctx, c, current, signed, roster, source, vault.Client, lease, journal)
+	exerciseNativeOwnerOnlyBootstrapCaptureDenial(ctx, t, c, current, signed, roster, source, vault.Client, lease, journal)
 	room, err := c.BindResourceBootstrapRoom(ctx, current, verifiedPlan, vault.Client, lease, journal)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func exerciseNativeBootstrapInput(ctx context.Context, t *testing.T, c *Client, 
 	}
 	// The fixture accesses the maintained SDK's transport directly. Production
 	// PreparedBootstrapPublication deliberately has NO Send entry point.
-	response, err := c.cli.SendMessageEvent(ctx, id.RoomID(plan.RoomID), event.EventEncrypted, json.RawMessage(candidate.EncryptedEvent), mautrix.ReqSendEvent{TransactionID: transaction})
+	response, err := c.cli.SendMessageEvent(ctx, id.RoomID(plan.RoomID), event.EventEncrypted, candidate.EncryptedEvent, mautrix.ReqSendEvent{TransactionID: transaction})
 	if err != nil {
 		t.Fatal(err)
 	}

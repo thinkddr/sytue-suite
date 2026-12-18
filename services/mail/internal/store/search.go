@@ -199,20 +199,20 @@ func (s *Store) GetMessages(ctx context.Context, ids []uuid.UUID) ([]domain.Mess
 // CopyMessage copia un mensaje a otro buzón (IMAP COPY), duplicando el sobre y
 // reutilizando el mismo blob S3 (el .eml es idéntico). Asigna un UID nuevo en el
 // destino y devuelve ese UID. El uso de almacenamiento se acumula porque hay una
-// nueva referencia lógica al mensaje.
+// nueva referencia lógica al mensaje, y si el .eml es compartido su contador de
+// referencias también (sumarReferenciaDeCopia).
 // ponytail: sin account_id — solo lo llama IMAP COPY, cuyos id/dest salen de los
 // buzones de la propia sesión (findMailbox/ListMessagesByUID). Si algún día se
 // expone por REST/JMAP, añadir el mismo scope que MoveMessage.
 func (s *Store) CopyMessage(ctx context.Context, id, destMailbox uuid.UUID) (uint32, error) {
 	var newUID uint32
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		src, err := scanMessageRow(tx.QueryRow(ctx, selectMessageCols+` AND id = $1 AND deleted_at IS NULL`, id))
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrNotFound
-			}
-			return fmt.Errorf("store: copy: leer origen: %w", err)
-		}
+		// PRIMERO LA CARPETA DE DESTINO, DESPUÉS EL ORIGINAL: el orden de
+		// MoveMessage, MoveMessages y moverHiloTx (posponer y su vuelta), que
+		// bloquean la carpeta (uid_next) y luego cambian el mensaje. Al revés, copiar un
+		// mensaje a «Archivo» mientras otra sesión lo mueve a «Archivo» se
+		// bloqueaban en cruz (40P01) y una de las dos personas veía un error. Si el
+		// original no existe, la reserva se deshace con la transacción.
 		if err := tx.QueryRow(ctx, `
 			UPDATE mailboxes SET uid_next = uid_next + 1, updated_at = now()
 			WHERE tenant = current_setting('app.tenant', true) AND id = $1 RETURNING uid_next - 1`, destMailbox).Scan(&newUID); err != nil {
@@ -220,6 +220,25 @@ func (s *Store) CopyMessage(ctx context.Context, id, destMailbox uuid.UUID) (uin
 				return domain.ErrNotFound
 			}
 			return fmt.Errorf("store: copy: reservar UID: %w", err)
+		}
+		// FOR KEY SHARE: el original no se puede purgar hasta que la copia
+		// confirme (R11). Sin el cerrojo, la purga podía borrar el original entre
+		// esta lectura y el final de la copia: si era el último que usaba el .eml,
+		// el trabajador lo borraba del almacén (o, con una clave propia, quien
+		// purga) y la copia entraba apuntando a nada. Con él, o la purga espera y
+		// ya ve la copia (que ha sumado su referencia), o la purga va antes y aquí
+		// no hay original que copiar. KEY SHARE y no SHARE: choca con el DELETE y
+		// con lo que cambia su clave, pero marcarlo o borrarlo (deleted_at) no
+		// espera a la copia. Moverlo de carpeta, también a la Papelera, sí espera:
+		// toca el índice único de mailbox_id y uid. Con RLS pide también la política
+		// de UPDATE, que en messages es la misma (messages_tenant_isolation, para
+		// todo).
+		src, err := scanMessageRow(tx.QueryRow(ctx, selectMessageCols+` AND id = $1 AND deleted_at IS NULL FOR KEY SHARE`, id))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return domain.ErrNotFound
+			}
+			return fmt.Errorf("store: copy: leer origen: %w", err)
 		}
 		normAddrs(&src)
 		var newID uuid.UUID
@@ -243,7 +262,8 @@ func (s *Store) CopyMessage(ctx context.Context, id, destMailbox uuid.UUID) (uin
 			src.AccountID, src.SizeBytes); err != nil {
 			return fmt.Errorf("store: copy: actualizar uso: %w", err)
 		}
-		return nil
+		// La copia es otra fila que apunta al mismo .eml: si es compartido, cuenta.
+		return sumarReferenciaDeCopia(ctx, tx, src.BlobKey)
 	})
 	return newUID, err
 }

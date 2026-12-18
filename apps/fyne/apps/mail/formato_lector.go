@@ -11,12 +11,15 @@ import (
 	_ "image/gif"  // las imágenes de los correos
 	_ "image/jpeg" // las imágenes de los correos
 	_ "image/png"  // las imágenes de los correos
+	"net/url"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	_ "golang.org/x/image/bmp"  // imágenes BMP incrustadas o remotas
+	_ "golang.org/x/image/webp" // imágenes WebP de boletines modernos
 	"golang.org/x/net/html"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
@@ -35,7 +38,9 @@ import (
 // `cid:`) y se pinta con el modelo de Notepads (`notes.Leer` y `notes.Prosa`), el mismo
 // que ya pinta lo pegado en el redactor. Las imágenes `cid:` salen de las partes del
 // propio mensaje; las REMOTAS están bloqueadas por defecto (`reader.remoteContentBlocked`)
-// y se cargan por mensaje («Mostrar imágenes») o para siempre por remitente.
+// y se cargan por mensaje («Mostrar imágenes») o para siempre por remitente. Si el
+// correo trae además su propia parte de texto, «Ver como texto sin formato» cambia la
+// maqueta por ese texto y «Ver con formato» la devuelve (`conmutaPlano`, en tarjeta.go).
 //
 // Con invitaciones, un correo con su `text/calendar` lleva encima del cuerpo la tarjeta
 // de `InvitacionCalendario.tsx`: qué, cuándo, dónde, quién convoca, y Sí/Quizá/No.
@@ -71,6 +76,7 @@ var respuestasInvitacion = []struct{ partstat, rotulo, hecho string }{
 
 // estadoFormato es lo que el Buzón guarda para el lector con formato.
 type estadoFormato struct {
+	remotas     ImagenesRemotas        // proveedor explícito (opcional); si es nil se consulta `b.S.(ImagenesRemotas)`
 	verMensaje  map[string]bool        // mensajes cuyas imágenes remotas se ven
 	confiados   map[string]bool        // remitente → se ven siempre (lo sabido hasta ahora)
 	preguntados map[string]bool        // remitentes por los que ya se preguntó
@@ -83,11 +89,38 @@ type estadoFormato struct {
 	contestando  string
 }
 
+func (b *Buzon) proveedorImagenesRemotas() ImagenesRemotas {
+	if b.fmto != nil && b.fmto.remotas != nil {
+		return b.fmto.remotas
+	}
+	if ri, ok := b.S.(ImagenesRemotas); ok {
+		return ri
+	}
+	return nil
+}
+
 // ConFormato enciende el lector con formato. Sin él, la tarjeta es de texto.
+//
+// «Mostrar imágenes» solo se ofrece si el servicio (o `ConImagenesRemotas`) sabe
+// traerlas: sin ello, el botón quitaba el aviso y no llegaba ninguna. El aviso de que
+// están bloqueadas sale igual.
 func (b *Buzon) ConFormato() *Buzon {
 	b.formato()
 	l := b.P.Lector
-	l.Imagen, l.ImagenesVisibles, l.AlVerImagenes = b.imagenDe, b.imagenesVisibles, b.verImagenes
+	l.Imagen = b.imagenDe
+	if b.proveedorImagenesRemotas() != nil {
+		l.ImagenesVisibles, l.AlVerImagenes = b.imagenesVisibles, b.verImagenes
+	}
+	return b
+}
+
+// ConImagenesRemotas engancha el proveedor de imágenes remotas del lector con formato
+// sin envolver `b.S` (así el servicio conserva todas sus interfaces opcionales).
+func (b *Buzon) ConImagenesRemotas(r ImagenesRemotas) *Buzon {
+	b.formato().remotas = r
+	if r != nil && b.P.Lector.Imagen != nil {
+		b.P.Lector.ImagenesVisibles, b.P.Lector.AlVerImagenes = b.imagenesVisibles, b.verImagenes
+	}
 	return b
 }
 
@@ -115,7 +148,7 @@ func (b *Buzon) formato() *estadoFormato {
 // pinta formato, y pide su invitación si la trae.
 func (b *Buzon) conFormatoCuerpo(id string, c Cuerpo, htmlOriginal string) Cuerpo {
 	if b.P.Lector.Imagen != nil && strings.TrimSpace(htmlOriginal) != "" {
-		c.HTML = SanearHTML(htmlOriginal)
+		c.HTML = SanearHTMLLectura(htmlOriginal)
 	}
 	if b.Invitaciones != nil {
 		for _, a := range c.Adjuntos {
@@ -144,7 +177,7 @@ func (b *Buzon) imagenesVisibles(m Mensaje) bool {
 	if d == "" {
 		return false
 	}
-	if ri, ok := b.S.(ImagenesRemotas); ok && !f.preguntados[d] {
+	if ri := b.proveedorImagenesRemotas(); ri != nil && !f.preguntados[d] {
 		f.preguntados[d] = true
 		pedir(b, func(ctx context.Context) (bool, error) { return ri.RemitenteConfiado(ctx, d), nil }, func(si bool, _ error) {
 			if si {
@@ -162,7 +195,7 @@ func (b *Buzon) verImagenes(m Mensaje, siempre bool) {
 	f.verMensaje[m.ID] = true
 	if d := remitente(m); siempre && d != "" {
 		f.confiados[d] = true
-		if ri, ok := b.S.(ImagenesRemotas); ok {
+		if ri := b.proveedorImagenesRemotas(); ri != nil {
 			pedir(b, func(ctx context.Context) (struct{}, error) { return struct{}{}, ri.ConfiarRemitente(ctx, d) }, func(_ struct{}, err error) {
 				if err == nil {
 					b.avisar(ui.AvisoExito, "reader.trustedSenderAdded", i18n.Vars{"address": d})
@@ -174,19 +207,26 @@ func (b *Buzon) verImagenes(m Mensaje, siempre bool) {
 	b.P.Lector.Refresh()
 }
 
-// imagenDe da la imagen de un `src` del cuerpo de m: una `cid:` de sus partes, o una
-// remota ya bajada (remotas: si se ven). Lo que falta se pide y repinta al llegar.
+// imagenDe da la imagen de un `src` del cuerpo de m: una `cid:` de sus partes, una
+// `data:` incrustada rasterizada o una remota ya bajada (remotas: si se ven). Lo que
+// falta se pide y repinta al llegar.
 func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 	f := b.formato()
-	if cid, ok := strings.CutPrefix(src, "cid:"); ok {
-		clave := m.ID + "\x00" + src
+	srcTrim := strings.TrimSpace(src)
+	lower := strings.ToLower(srcTrim)
+	if strings.HasPrefix(lower, "cid:") {
+		cid := strings.Trim(srcTrim[len("cid:"):], "<>")
+		if dec, err := url.PathUnescape(cid); err == nil {
+			cid = dec
+		}
+		clave := m.ID + "\x00" + strings.ToLower(cid)
 		if im, ya := f.imagenes[clave]; ya {
 			return im
 		}
 		c := b.cuerpos[m.ID]
 		var im image.Image
 		for _, a := range c.Adjuntos {
-			if strings.EqualFold(a.CID, cid) {
+			if strings.EqualFold(strings.Trim(a.CID, "<>"), cid) {
 				im, _, _ = image.Decode(bytes.NewReader(a.Datos))
 				break
 			}
@@ -194,19 +234,31 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 		f.imagenes[clave] = im
 		return im
 	}
-	if !remotas || !strings.HasPrefix(src, "https://") {
-		return nil
-	}
-	if im, ya := f.imagenes[src]; ya {
+	if strings.HasPrefix(lower, "data:") {
+		clave := m.ID + "\x00" + srcTrim
+		if im, ya := f.imagenes[clave]; ya {
+			return im
+		}
+		var im image.Image
+		if datos, ok := imagenDeDatosLectura(srcTrim); ok {
+			im, _, _ = image.Decode(bytes.NewReader(datos))
+		}
+		f.imagenes[clave] = im
 		return im
 	}
-	ri, ok := b.S.(ImagenesRemotas)
-	if !ok || f.pedidas[src] {
+	if !remotas || !strings.HasPrefix(lower, "https://") {
 		return nil
 	}
-	f.pedidas[src] = true
+	if im, ya := f.imagenes[srcTrim]; ya {
+		return im
+	}
+	ri := b.proveedorImagenesRemotas()
+	if ri == nil || f.pedidas[srcTrim] {
+		return nil
+	}
+	f.pedidas[srcTrim] = true
 	pedir(b, func(ctx context.Context) (image.Image, error) {
-		datos, err := ri.ImagenRemota(ctx, src)
+		datos, err := ri.ImagenRemota(ctx, srcTrim)
 		if err != nil {
 			return nil, err
 		}
@@ -214,9 +266,12 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 		return im, err
 	}, func(im image.Image, err error) {
 		if err == nil && im != nil {
-			f.imagenes[src] = im
+			f.imagenes[srcTrim] = im
 			b.P.Lector.VersionImagenes++
 			b.P.Lector.Refresh()
+		} else {
+			// Fallo transitorio: libera la clave para permitir reintentar.
+			delete(f.pedidas, srcTrim)
 		}
 	})
 	return nil
@@ -236,8 +291,8 @@ func RemotasDe(h string) []string {
 				continue
 			}
 			for _, a := range t.Attr {
-				if a.Key == "src" && strings.HasPrefix(a.Val, "https://") {
-					out = append(out, a.Val)
+				if a.Key == "src" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(a.Val)), "https://") {
+					out = append(out, strings.TrimSpace(a.Val))
 				}
 			}
 		default:
@@ -318,27 +373,32 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 	if l.Invitacion != nil {
 		inv, elegida, sinAviso, enCamino = l.Invitacion(t.Mensaje)
 	}
-	if (!ya || c.HTML == "" || l.Imagen == nil) && inv == nil {
+	// Con «Ver como texto sin formato» la maqueta no se monta: se pinta el texto, como
+	// en el lector de siempre (y la invitación, si la hay, sigue encima).
+	conHTML := ya && c.HTML != "" && l.Imagen != nil && (!t.plano || !t.conmutaPlano())
+	if !conHTML && inv == nil {
 		return nil
 	}
 	visibles := l.ImagenesVisibles != nil && l.ImagenesVisibles(t.Mensaje)
-	clave := fmt.Sprint(len(c.HTML), visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
+	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
 	if t.fmtc != nil && t.fmtc.clave == clave {
 		return t.fmtc
 	}
 	f := &formatoTarjeta{clave: clave}
-	if ya && c.HTML != "" && l.Imagen != nil {
+	if conHTML {
 		m := t.Mensaje
 		d := notes.Leer(c.HTML)
 		d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
 		f.prosa = notes.NuevaProsa(d)
+		// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
+		f.prosa.Pagina = l.pagina
 		f.prosa.AlEnlace = func(h string) {
 			if l.AlAbrirEnlace != nil {
 				l.AlAbrirEnlace(h)
 			}
 		}
-		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0 && l.AlVerImagenes != nil
-		if f.remotas {
+		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0
+		if f.remotas && l.AlVerImagenes != nil {
 			f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
 			f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
 		}
@@ -363,7 +423,7 @@ func (f *formatoTarjeta) altoProsa(ancho float32) float32 {
 
 // altoBotonesImagenes es la fila de «Mostrar imágenes» bajo el aviso.
 func (f *formatoTarjeta) altoBotonesImagenes() float32 {
-	if !f.remotas {
+	if f.ver == nil {
 		return 0
 	}
 	return altoBotonCita() + bajoAviso
@@ -398,7 +458,7 @@ func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso [
 // colocarFormato pone, desde y, los botones de imágenes, la invitación y la prosa.
 // Devuelve dónde empiezan las líneas de texto (si no hay prosa).
 func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
-	if f.remotas {
+	if f.ver != nil {
 		mv, ms := f.ver.MinSize(), f.siempre.MinSize()
 		f.ver.Move(fyne.NewPos(x, y))
 		f.ver.Resize(fyne.NewSize(mv.Width, altoBotonCita()))
@@ -422,7 +482,7 @@ func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
 // objetos son los de la tarjeta con formato, en el orden en que se pintan.
 func (f *formatoTarjeta) objetos() []fyne.CanvasObject {
 	var out []fyne.CanvasObject
-	if f.remotas {
+	if f.ver != nil {
 		out = append(out, f.ver, f.siempre)
 	}
 	if f.invitacion != nil {

@@ -16,7 +16,7 @@ export const es: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'La verificación en dos pasos está desactivada: basta tu contraseña para entrar.',
   'checkup.recuperacion':
-    'Sin correo ni móvil de recuperación: si pierdes el acceso, no habrá forma de volver.',
+    'Sin una clave de acceso ni un correo de recuperación fuera de Sytue, olvidar la contraseña puede dejarte fuera: un buzón de Sytue no se abre sin haber entrado. Añade cualquiera de los dos; con la clave de acceso entras sin contraseña.',
   'checkup.sesiones': 'Sesiones abiertas en otros equipos: {count}',
   'checkup.contrasenas_app': 'Contraseñas de aplicación sin uso en 90 días: {count}',
   'checkup.dispositivos': 'Dispositivos de confianza sin verse en 90 días: {count}',
@@ -89,6 +89,30 @@ export const es: AppCatalog<typeof en> = {
   // --- Seguridad ---
   'security.title': 'Seguridad',
   'security.failed': 'Algo ha fallado. Inténtalo de nuevo.',
+  'security.too_many': 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+  'security.password.not_valid':
+    'La contraseña nueva no cumple los requisitos. Revisa la lista e inténtalo de nuevo.',
+  'security.mfa.not_verified': 'El código o la contraseña no son correctos.',
+  'security.mfa.already_on':
+    'La aplicación de autenticación ya está activada. Desactívala antes de configurarla otra vez.',
+  'security.mfa.code_wrong':
+    'Ese código no es correcto. Comprueba la hora del dispositivo e inténtalo de nuevo.',
+  'security.mfa.no_setup': 'No hay ninguna configuración en curso. Empieza de nuevo.',
+  'security.mfa.not_on': 'La aplicación de autenticación no está activada.',
+  'security.session_expired': 'Tu sesión ha terminado. Vuelve a entrar para seguir.',
+  'security.passkeys.only_way_in':
+    'Tu cuenta no tiene contraseña y esta clave de acceso es tu única forma de entrar. Añade otra antes de quitar esta.',
+  'security.mfa.required_by_org':
+    'Tu organización exige la verificación en dos pasos, así que siempre tiene que quedarte una forma de hacerla: la aplicación de autenticación o una clave de acceso.',
+  'security.passkeys.last_unlocks':
+    'Si es esta clave la que abre tus datos cifrados, dejarán de abrirse en los dispositivos donde no estén ya abiertos.',
+  'security.passkeys.remove_last_confirm':
+    'Ya no podrás iniciar sesión con {name}. Es tu última clave de acceso y no usas aplicación de autenticación: la verificación en dos pasos se desactivará y volverá a bastar tu contraseña para entrar.',
+  'security.mfa.passkeys_off_hint':
+    'Para desactivarla, quita tus claves de acceso aquí abajo. Sin ninguna, volverá a bastar tu contraseña para entrar.',
+  'security.mfa.disable_app_title': '¿Quitar la aplicación de autenticación?',
+  'security.mfa.disable_warning_passkeys':
+    'Los códigos de recuperación dejarán de valer. La verificación en dos pasos sigue activa con tus claves de acceso. Para lo que pide confirmar que eres tú, como borrar la cuenta, necesitarás una clave que te pida PIN, huella o cara.',
   'security.password.title': 'Contraseña',
   'security.password.warning': 'Cambiarla cierra la sesión en todas partes, también aquí.',
   'security.password.current': 'Contraseña actual',
@@ -111,6 +135,8 @@ export const es: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Esta operación requiere la verificación en dos pasos. Configúrala aquí abajo y vuelve a entrar.',
   'security.mfa.on': 'Activada. Se te pide un código al entrar.',
+  'security.mfa.on_passkeys':
+    'Activada con tus claves de acceso. También puedes configurar una aplicación de autenticación.',
   'security.mfa.enable': 'Configurar',
   'security.mfa.scan': 'Escanea esto con tu aplicación de autenticación.',
   'security.mfa.qr_alt': 'Código QR de configuración de la verificación en dos pasos',
@@ -121,12 +147,16 @@ export const es: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Para desactivarla, escribe un código vigente o tu contraseña.',
   'security.mfa.code_or_password': 'Código de la aplicación',
   'security.mfa.new_codes': 'Códigos de recuperación nuevos',
+  'security.mfa.reautenticar':
+    'Activar la verificación en dos pasos o sacar códigos de recuperación nuevos solo se puede poco después de entrar. Vuelve a entrar e inténtalo otra vez.',
   'security.codes.title': 'Códigos de recuperación',
   'security.codes.once':
     'Se enseñan una vez. Guárdalos en sitio seguro: cada uno sirve una sola vez.',
   'security.codes.saved': 'Ya los he guardado',
   'security.codes.regenerate_confirm':
     'Los códigos de recuperación actuales dejarán de valer al momento, también los que tengas impresos o guardados.',
+  'security.codes.replaced':
+    'Sustituyen a los códigos de recuperación que ya tenías: los anteriores ya no valen, tampoco los que tengas impresos o guardados.',
   'security.mfa.step.need': 'Antes de empezar',
   'security.mfa.step.need.heading': 'Qué necesitas',
   'security.mfa.step.need.desc':
@@ -200,6 +230,8 @@ export const es: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ya la he copiado',
   'app_passwords.never_used': 'Sin usar',
   'app_passwords.last_used': 'Usada por última vez el {date}',
+  'app_passwords.reautenticar':
+    'Crear una contraseña de aplicación solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Configurar Correo y Calendario en dispositivos Apple',
@@ -215,6 +247,13 @@ export const es: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Esa llave ya está registrada en esta cuenta.',
   'security.passkeys.no_soportado': 'Este navegador no admite claves de acceso.',
   'security.passkeys.error': 'No se ha podido añadir la clave. Inténtalo de nuevo.',
+  'security.passkeys.reautenticar':
+    'Añadir o quitar una clave de acceso solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
+  'security.passkeys.sin_prf':
+    'Clave de acceso añadida. Sirve para entrar, pero no puede abrir tus datos cifrados: este autenticador o este navegador no lo admiten. Añade otra; la de este dispositivo suele servir.',
+  'security.passkeys.codes':
+    'Tu primera clave de acceso trae códigos de recuperación. Si pierdes tus claves de acceso, escribe uno de ellos cuando Sytue ID te pida confirmar que eres tú. No desbloquean tus datos cifrados.',
+  'security.passkeys.codes.continue': 'Continuar',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan y almacenamiento',
@@ -262,7 +301,11 @@ export const es: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Ese @usuario no está disponible.',
   'recovery.username.recent': 'Cambiaste tu @usuario hace menos de 30 días.',
   'recovery.username.is_address':
-    'En una cuenta personal tu @usuario es tu dirección de Sytue, así que no se cambia desde aquí.',
+    'Tu @usuario es tu dirección de Sytue y no se ha podido mudar su buzón, así que no ha cambiado nada.',
+  'recovery.username.address_hint':
+    'Tu @usuario es tu dirección de Sytue: cambiarlo cambia tu dirección. La anterior te sigue llegando y nadie más podrá usarla. Se puede cambiar una vez cada 30 días.',
+  'recovery.username.address_changed':
+    'Tu dirección ahora es {address}. Lo que te manden a la anterior te sigue llegando.',
   'recovery.phone.none': 'Aún no tienes móvil: añade uno para entrar también con él.',
   'recovery.phone.new': 'Nuevo móvil',
   'recovery.phone.format': 'Con el prefijo del país, por ejemplo +34 600 000 000.',

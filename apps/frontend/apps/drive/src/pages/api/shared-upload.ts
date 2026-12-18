@@ -13,6 +13,7 @@
  * octet-stream para no disparar la protección CSRF de Astro tras el proxy).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -41,7 +42,7 @@ export const PUT: APIRoute = async (ctx) => {
     headers: { 'content-type': contentType },
     body: data,
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'upload_failed' }, res.status >= 500 ? 502 : res.status);
   const resource = (await res.json()) as unknown;
   return json({ resource }, 201);

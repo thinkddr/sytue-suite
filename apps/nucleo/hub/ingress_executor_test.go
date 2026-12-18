@@ -17,7 +17,7 @@ import (
 
 const ingressNoticeID = "4b1f0e2a-6c55-4e7e-9a59-2f0d7c3f9a10"
 
-// ingressMetadata es lo que cifra el Hub (store.AvisoCifrado): las mismas claves.
+// ingressMetadata es lo que cifraba el Hub antes de retirar su entrada: las mismas claves.
 func ingressMetadata(title string) []byte {
 	return []byte(`{"v":1,"tenant":"acme","id":"` + ingressNoticeID + `","source":"drive","type":"security.storage.released","level":"warning","title":"` + title + `","url":"https://sytue.eu/one","params":{"who":"ana"},"created_at":"2026-11-23T10:00:00Z"}`)
 }

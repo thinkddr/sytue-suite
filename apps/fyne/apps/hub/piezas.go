@@ -148,17 +148,19 @@ func (c *cabecera) colocarEn(x, y float32) float32 {
 // aquí la cabecera es `SectionHeader` (`min-h-12`, 42 medidos) y va a ras del borde,
 // sin el `p-4` del cuerpo.
 //
-// Medido en producción (tarjeta «Hoy», 1280×800): 398,66 × 147,25 = 1 de borde + 42 de
-// cabecera + 103,25 de cuerpo + 1 de borde; y el cuerpo son 14 de relleno + 36,75 del
-// párrafo + 38,5 del pie de correo + 14.
+// # El cuerpo va a sangre
 //
-// Y el relleno del cuerpo es 14 SIEMPRE, también donde el JSX pide `p-0` o `p-2`: las
-// clases de `CardBody` ganan a las que le pasan, y así se mide en producción (las
-// filas de «Reciente» ocupan 1207,98 dentro de una tarjeta de 1237,98). Se copia lo
-// que la web HACE, no lo que su JSX parece decir.
+// «Hoy» y «Reciente» no llevan relleno: sus filas traen el suyo (`px-4`), así que
+// empiezan donde el título de la cabecera y sus filetes y el fondo del puntero llegan
+// al borde de la tarjeta. «Accesos rápidos» lleva `p-2`.
+//
+// Hasta el 2026-11-29 el cuerpo era un `CardBody` cuyo `px-4 py-4` ganaba al `p-0` y al
+// `p-2` que la portada le pasaba: las filas iban 16 más adentro que el título, con los
+// filetes cortos, y aquí se copiaba eso («lo que la web HACE»). La web lo corrigió
+// quitando el `CardBody` (`Launcher.tsx`) y esto la sigue.
 const (
-	// MargenTarjeta es el `px-4 py-4` del cuerpo de la tarjeta.
-	MargenTarjeta float32 = 4 * 0.25 * tema.Rem
+	// MargenAccesos es el `p-2` del cuerpo de «Accesos rápidos».
+	MargenAccesos float32 = 2 * 0.25 * tema.Rem
 	// RadioTarjeta() es el `rounded-lg` de Card.tsx.
 )
 
@@ -168,6 +170,8 @@ type tarjeta struct {
 	caja     *ui.Caja
 	cabecera *ui.CabeceraApp
 	cuerpo   fyne.CanvasObject
+	// margen es el relleno del cuerpo: 0 a sangre (ver arriba).
+	margen float32
 }
 
 // nuevaTarjeta compone la tarjeta. `acciones` son los enlaces de la derecha de la
@@ -211,7 +215,14 @@ func (t *tarjeta) altoCabecera() float32 { return ui.MedidaCabeceraApp(t.cabecer
 
 // alto es lo que ocupa la tarjeta con un cuerpo de ese alto interior.
 func (t *tarjeta) alto(interior float32) float32 {
-	return 2*tema.Borde + t.altoCabecera() + interior + 2*MargenTarjeta
+	return 2*tema.Borde + t.altoCabecera() + interior + 2*t.margen
+}
+
+// dentro es dónde empieza el cuerpo de la tarjeta puesta en (x, y) y lo que mide de
+// ancho: tras el borde, la cabecera y su relleno.
+func (t *tarjeta) dentro(x, y, ancho float32) (ix, iy, iw float32) {
+	return x + tema.Borde + t.margen, y + tema.Borde + t.altoCabecera() + t.margen,
+		max(ancho-2*(tema.Borde+t.margen), 0)
 }
 
 func (t *tarjeta) objetos() []fyne.CanvasObject {
@@ -243,14 +254,10 @@ func (t *tarjeta) colocar(x, y, ancho, interior float32) {
 	t.cabecera.Move(fyne.NewPos(x+tema.Borde, y+tema.Borde))
 	t.cabecera.Resize(fyne.NewSize(ancho-2*tema.Borde, t.altoCabecera()))
 	if t.cuerpo != nil {
-		t.cuerpo.Move(fyne.NewPos(x+tema.Borde+MargenTarjeta, y+tema.Borde+t.altoCabecera()+MargenTarjeta))
-		t.cuerpo.Resize(fyne.NewSize(ancho-2*(tema.Borde+MargenTarjeta), interior))
+		ix, iy, iw := t.dentro(x, y, ancho)
+		t.cuerpo.Move(fyne.NewPos(ix, iy))
+		t.cuerpo.Resize(fyne.NewSize(iw, interior))
 	}
-}
-
-// AnchoInterior es lo que le queda al cuerpo de una tarjeta de ese ancho.
-func AnchoInterior(ancho float32) float32 {
-	return max(ancho-2*(tema.Borde+MargenTarjeta), 0)
 }
 
 // ---- Los cinco estados que no son «listo» ----

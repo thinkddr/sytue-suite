@@ -82,3 +82,49 @@ func TestElListadoTieneSuIndicePorFechaDeOrden(t *testing.T) {
 		t.Fatalf("la 0038 no crea messages_mailbox_orden_idx por la fecha de orden:\n%s", b)
 	}
 }
+
+var indiceSobreOutbound = regexp.MustCompile(`(?is)\b(CREATE|DROP)\s+(UNIQUE\s+)?INDEX\b.*?(\bON\s+outbound\b|outbound_\w+_idx)`)
+
+// Desde la 0045 (la de las entregas colgadas), ningún índice de `outbound` se crea
+// ni se retira con bloqueo: cada envío escribe en ella (encolar, reclamar, cerrar),
+// y un CREATE INDEX normal pararía el correo saliente mientras recorre la tabla, que
+// no borra nunca sus filas. Va CONCURRENTLY y solo en su fichero, como los de
+// `messages`. Las de la 0001 y la 0004 son de cuando la tabla estaba vacía.
+//
+// VISTO EN ROJO (2026-12-14), con la 0053 escrita sin CONCURRENTLY y con un SELECT
+// delante en el mismo fichero: «0053_rebotes_en_espera.up.sql: índice de outbound
+// sin CONCURRENTLY» y «el índice comparte fichero con 1 sentencias más».
+func TestLosIndicesDeOutboundNoBloqueanEscrituras(t *testing.T) {
+	ficheros, err := fs.Glob(migrationFiles, MigrationsDir+"/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisados := 0
+	for _, f := range ficheros {
+		nombre := strings.TrimPrefix(f, MigrationsDir+"/")
+		if nombre < "0045" {
+			continue
+		}
+		b, err := fs.ReadFile(migrationFiles, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		todas := sentencias(string(b))
+		for _, s := range todas {
+			if !indiceSobreOutbound.MatchString(s) {
+				continue
+			}
+			revisados++
+			if !regexp.MustCompile(`(?i)\bINDEX\s+CONCURRENTLY\b`).MatchString(s) {
+				t.Errorf("%s: índice de outbound sin CONCURRENTLY:\n%s", nombre, s)
+			}
+			if len(todas) != 1 {
+				t.Errorf("%s: el índice comparte fichero con %d sentencias más (iría en transacción)", nombre, len(todas)-1)
+			}
+		}
+	}
+	// La 0045 y la 0053, con sus bajadas.
+	if revisados < 4 {
+		t.Fatalf("solo %d sentencias de índice de outbound revisadas: ¿se movieron las migraciones?", revisados)
+	}
+}

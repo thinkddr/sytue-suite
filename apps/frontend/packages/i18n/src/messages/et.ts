@@ -14,6 +14,7 @@ export const et: Catalog = {
   'matrix.unknownKey':
     'See konto krüptiti enne, kui Sytue kaitses selle võtit sinu sisselogimisega. Kinnita see seade teisest seadmest, kuhu oled juba sisse loginud.',
   'matrix.unlocking': 'Sinu krüpteeritud andmete avamine…',
+  'vault.working': 'Töö käib: loetud üksusi: {read}, salvestatud: {written}.',
   'matrix.signIn': 'Logi sisse Sytue ID-sse',
   'matrix.signInBody':
     'Sisselogimine Sytue ID-sse avab sinu krüpteeritud andmed selles seadmes. Logi uuesti sisse oma parooli või pääsuvõtmega, et need siin avada.',
@@ -44,6 +45,14 @@ export const et: Catalog = {
     'Mõistan, et kõik pärast krüpteerimisele üleminekut kirjutatu läheb kaotsi',
   'vault.releaseSignIn': 'Isiku kinnitamiseks palub Sytue ID teil esmalt uuesti sisse logida.',
   'vault.releaseFailed': 'Serveri andmete juurde naasmine ebaõnnestus. Proovige uuesti.',
+  'vault.releaseMerging':
+    'Organisatsiooni ühendamine on pooleli. Proovige uuesti, kui ühendamine on lõppenud.',
+  'vault.retiredBody':
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Jätkamiseks naaske koopia juurde, mille server tol hetkel säilitas. Kõik, mis kirjutati hiljem mis tahes seadmes, läheb kaotsi ja seda ei saa taastada.',
+  'vault.releaseElsewhere':
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Serveri andmete juurde naasmiseks avage rakendus, millele need kuuluvad.',
+  'vault.releaseBuilding':
+    'Selle rakenduse andmete krüpteerimist alustati teises seadmes ja see pole veel lõppenud. Proovige hiljem uuesti.',
   'vault.moveTitle': 'Teisalda Drive krüpteeritud seifi',
   'vault.moveOffer':
     'Sinu Drive on endiselt salvestatud eelmise krüpteeringuga. Teisalda see seifi, mida kasutavad veeb ja sinu teised seadmed.',
@@ -61,19 +70,32 @@ export const et: Catalog = {
     "Teine seade teisaldab sinu Drive'i krüpteeritud seifi. Oota, kuni see lõpeb, ja proovi uuesti.",
   'vault.copyCancel': 'Tühista kopeerimine',
   'vault.copyCancelHint':
-    'Kui kopeerimine on seisma jäänud, võid selle tühistada: midagi ei kustutata ja saad seda sellest seadmest korrata.',
+    'Kui kopeerimine on seisma jäänud, võid selle tühistada: midagi ei kustutata.',
   'vault.releaseNotice':
-    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest. Siin on näha koopia, mille server tol hetkel säilitas; hiljem kirjutatu on ainult krüpteeritud andmetes. Kui neid enam avada ei saa, saate naasta serveri andmete juurde.',
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Siin on näha koopia, mille server tol hetkel säilitas. Selle muutmiseks naaske serveri andmete juurde.',
   'notifications.kind.security.storage.released':
     '{name}: naasmine teie serveris olevate andmete juurde',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: organisatsiooni haldus viis andmed tagasi serverisse',
   'vault.signInAgain': 'Logi uuesti Sytue ID-sse',
+  'vault.addPasskey': 'Lisa pääsuvõti',
+  'vault.addPasskeyBody':
+    'Sinu kontol pole Sytue parooli: sinu krüptitud andmed avab pääsuvõti, mis seda toetab. Lisa see brauseris; selle seadme oma (sõrmejälg, nägu või ekraanilukk) tavaliselt sobib. Kui oled valmis, tuled siia tagasi ja sinu andmed avanevad.',
   'vault.empty': 'Tühjenda krüptitud andmed',
   'vault.emptyTitle': 'Tühjenda selle rakenduse krüptitud andmed',
   'vault.emptyBody':
     'Andmed, mille see rakendus kadunud võtmega krüptis, kustutatakse Sytuest ja luuakse uus võti. Ülejäänud konto jääb puutumata. Seda ei saa tagasi võtta.',
   'vault.emptyUnderstood': 'Saan aru, et kadunud võtmega krüptitud andmed kustutatakse',
+  'vault.emptyMailBody':
+    'Selle rakenduse krüptitud post kustutatakse Sytuest ja luuakse uus võti. Mail alustab uuesti koopiast, mille server säilitas, kui sinu post läks üle krüptimisele; kui see oli algusest peale krüptitud, alustab see tühjalt. Kaob see, mis on ainult seifis: post, mille oled saanud sellest ajast, kui see seal on, saadetu koopia ja sinu tehtud muudatused (kaustad, mustandid, allkirjad ja filtrid). Ajastatud saatmised, mis pole veel välja läinud, välja ei lähe. Selle seadme seaded ja ülejäänud konto jäävad puutumata. Seda ei saa tagasi võtta.',
+  'vault.emptyMailUnderstood':
+    'Saan aru, et kustutatakse saadud post ja Mailis tehtu sellest ajast, kui see on seifis',
   'vault.failed':
     'Krüptitud andmeid ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada.',
+  'vault.failedMail':
+    'Sinu krüptitud posti ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui see ikka ei avane, võid selle tühjendada; enne näed, mis kaob.',
+  'vault.accessDenied':
+    'Sinu kontol pole praegu selles organisatsioonis juurdepääsu oma krüptitud andmetele. Kui arvad, et see on viga, pöördu oma organisatsiooni haldajate poole.',
   'vault.moreInfo': 'Lisateave',
   'vault.attention': 'Sinu krüpteeritud andmed vajavad tähelepanu',
   'matrix.incoming': 'Kinnita see seade',
@@ -131,6 +153,9 @@ export const et: Catalog = {
   'shell.skipToContent': 'Hüppa sisu juurde',
   'shell.appSwitcher': 'Sytue One — komplekti rakendused',
   'shell.apps': 'Sytue One rakendused',
+  'shell.sections': 'Jaotised',
+  'shell.sections.home': 'Avaleht',
+  'shell.sections.open': 'Mine teise jaotisesse',
   'shell.shortcutHint': 'Kiirklahv: {keys}',
   'shell.shortcuts.title': 'Kiirklahvid',
   'shell.shortcuts.group': 'Kogu komplekt',
@@ -160,6 +185,8 @@ export const et: Catalog = {
     'See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see oled sina. Et avada rakendus sisselülitatud lukuga, logi sisse oma Sytue kontoga.',
   'shell.lock.rememberNotebook': 'Jäta meelde {metodo} abil selles seadmes',
   'shell.documentsProvider.openApp': 'Avage Sytue Drive, et näha siin oma faile.',
+  'shell.crash.notice': 'Eelmisel korral suleti {app} vea tõttu.',
+  'shell.crash.copy': 'Kopeeri raport',
   'shell.graphics.unsupported':
     'See rakendus vajab OpenGL 2.1-te, kuid selle arvuti graafikadraiver seda ei paku ({detalle}). Paigaldage või uuendage graafikakaardi draiverit. Ilma graafikakaardita (kaugtöölaud või virtuaalmasin) seda avada ei saa.',
   'shell.lock.reasonNotebook': 'avada oma krüpteeritud märkmik',
@@ -243,6 +270,8 @@ export const et: Catalog = {
   'notifications.mailUnread': { one: '{count} lugemata kiri', other: '{count} lugemata kirja' },
   'notifications.markAllRead': 'Märgi kõik loetuks',
   'notifications.kind.mail.message.received': 'Uus e-kiri saatjalt {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Sinu uus post ootab: ava Mail ja vii see hoidlasse. Muidu saadetakse see mõne päeva pärast saatjatele tagasi.',
   'notifications.kind.calendar.invitation': '{actor} kutsus teid: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Meeldetuletus: {title}',
   'notifications.kind.notes.reminder.due': 'Meeldetuletus: {title}',
@@ -336,6 +365,7 @@ export const et: Catalog = {
   'account.language': 'Keel',
   'account.languageRestart': 'Rakendub rakenduse järgmisel avamisel',
   'account.myAccount': 'Minu konto (Sytue ID)',
+  'account.deleteAccount': 'Kustuta minu konto',
   'account.signIn': 'Logi sisse',
   'account.signedOutTitle': 'Te pole sisse logitud',
   'account.signedOutDescription': "Logige sisse oma Sytue One'i kontoga, et näha siin oma andmeid.",
@@ -343,8 +373,11 @@ export const et: Catalog = {
   'account.signOutFailed':
     'Sellest seadmest väljalogimine ebaõnnestus. Drive võib olla endiselt ühendatud. Proovi uuesti.',
   'account.signOutPending.title': 'Üles laadimata märkmed',
+  'account.signOutPending.titleMixed': 'Saatmata muudatused',
   'account.signOutPending.body':
     'Notepadsil on selles seadmes märkmeid, mida pole veel üles laaditud ({count}). Välja logides need kustutatakse sellest.',
+  'account.signOutPending.bodyMixed':
+    'Selles seadmes on muudatusi, mida pole veel saadetud ({count}): Notepadsi märkmed, järjekorras e-kirjad või üleslaadimised. „Laadi üles ja logi välja“ saadab ainult märkmed ega saa seda teha, kuni Notes palub naasta serveri andmete juurde: see tuleb enne Notesis ära teha. Ülejäänu saadetakse, kui selle rakendus avatakse ühendusega. Loobumisel kustutatakse need muudatused sellest seadmest; need, mida hoiab mõni teine rakendus, võivad sinna krüpteerituna jääda, kuni see rakendus neid jälle kasutab.',
   'account.signOutPending.upload': 'Laadi üles ja logi välja',
   'account.signOutPending.discard': 'Loobu ja logi välja',
   'presence.online': 'Võrgus',
@@ -504,6 +537,18 @@ export const et: Catalog = {
   'widgets.openToUpdate': 'Värskendatakse, kui rakendus on avatud',
   'widgets.updatedAgo': 'Uuendatud {time}',
   'widgets.updatedAt': 'Uuendatud: {time}',
+  'widgets.allDay': 'Terve päev',
+  'widgets.now': 'Praegu',
+  'widgets.next': 'Järgmine',
+  'widgets.today': 'Täna',
+  'widgets.tomorrow': 'Homme',
+  'widgets.live': 'Otse',
+  'widgets.recent': 'Hiljutised',
+  'widgets.albums': 'Albumid',
+  'widgets.noEventsToday': 'Tänaseks pole midagi kavas.',
+  'widgets.greetingMorning': 'Tere hommikust',
+  'widgets.greetingAfternoon': 'Tere päevast',
+  'widgets.greetingEvening': 'Tere õhtust',
 
   'linkedServices.services': 'Teenused',
   'linkedServices.changed':

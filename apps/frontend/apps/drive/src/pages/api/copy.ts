@@ -16,6 +16,7 @@
  * cliente. Clean-room: SIN motores de terceros.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -46,7 +47,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: '{}',
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'copy_failed' }, res.status >= 500 ? 502 : res.status);
   // Reenvía el recurso creado tal cual (el cliente recarga la carpeta de todos modos).
   const text = await res.text();

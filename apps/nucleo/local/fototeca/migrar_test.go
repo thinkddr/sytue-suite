@@ -19,6 +19,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/contrato"
@@ -311,6 +312,13 @@ func TestLaFototecaDeAntesPasaASQLite(t *testing.T) {
 	if fototeca.HayQueMigrar(dir) {
 		t.Error("ya no hay que migrar")
 	}
+	// De lo borrado antes de migrar entra solo su lápida (lapidas.go): la purgada, sin su
+	// nombre, y el álbum borrado, sin su título.
+	// VISTO EN ROJO (2026-12-06): sin dejarlas en lápida al volcar, «la purgada entra con
+	// su nombre ("repetida.jpg") y el álbum borrado con su título ("Borrado")».
+	if nombre, titulo := lapidasMigradas(t, dir, antes.purgada, "sytue:2"); nombre != "" || titulo != "" {
+		t.Errorf("la purgada entra con su nombre (%q) y el álbum borrado con su título (%q)", nombre, titulo)
+	}
 	// Lo de después: purgar una migrada suelta su original del disco.
 	if err := f.Trash(ctx, antes.video); err != nil {
 		t.Fatal(err)
@@ -336,6 +344,24 @@ func TestLaFototecaDeAntesPasaASQLite(t *testing.T) {
 	if l, _, err := f.Timeline(ctx, "", 100, false, ""); err != nil || len(l) != len(antes.linea)-1 {
 		t.Error("tras reabrir:", len(l), err)
 	}
+}
+
+// lapidasMigradas son, leídos de la base de dir, el nombre de la foto purgada y el título
+// del álbum borrado de ese origen.
+func lapidasMigradas(t *testing.T, dir, purgada, origen string) (nombre, titulo string) {
+	t.Helper()
+	db, err := basesqlite.Lectura(filepath.Join(dir, fototeca.Fichero), time.Second, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := db.QueryRowContext(t.Context(), `SELECT nombre FROM fotos WHERE id = ?`, purgada).Scan(&nombre); err != nil {
+		t.Fatal("la purgada:", err)
+	}
+	if err := db.QueryRowContext(t.Context(), `SELECT titulo FROM albumes WHERE origen = ?`, origen).Scan(&titulo); err != nil {
+		t.Fatal("el álbum borrado:", err)
+	}
+	return nombre, titulo
 }
 
 // Un corte o un fallo a mitad no deja nada a medias: si falta un fichero que se cita, no

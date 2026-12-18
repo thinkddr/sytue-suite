@@ -38,6 +38,8 @@ import {
   ReaccionesRapidas,
   entradasDelMenu,
   useCopiarConAviso,
+  BARRA_EN_LINEA,
+  BARRA_FLOTANTE,
   type ContextoDelMenu,
 } from './AccionesDeMensaje.js';
 import { revelaPorToque } from '../lib/popover.js';
@@ -200,17 +202,18 @@ function MessageRow({
   return (
     <div
       ref={filaRef}
-      class="group hover:bg-bg-subtle relative flex gap-3 px-4 py-2 transition-colors duration-150"
+      class={cx(
+        'group hover:bg-bg-subtle relative flex flex-wrap gap-x-3 px-4 py-2 transition-colors duration-150',
+        tocado && 'bg-bg-subtle',
+      )}
     >
-      {/* Barra flotante como la del canal: al pasar el cursor, al foco por teclado
-          (opacity, no display:none, para que siga siendo tabulable) y, con el dedo,
-          al tocar el mensaje. */}
+      {/* La barra de acciones, como la del canal: flotante al pasar el cursor y al
+          foco por teclado (opacity, no display:none, para que siga siendo tabulable)
+          y, con el dedo, en línea bajo el mensaje al tocarlo. */}
       {vivo && !editando ? (
         <Toolbar
-          class={cx(
-            'sytue-popover-surface border-border absolute -top-2 right-3 z-10 flex items-center gap-0.5 rounded-md border p-0.5 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-            tocado ? 'opacity-100' : 'pointer-events-none opacity-0',
-          )}
+          class={tocado ? BARRA_EN_LINEA : cx(BARRA_FLOTANTE, '-top-2 right-3')}
+          {...(tocado ? { 'data-suelo-tactil': '' } : {})}
           aria-label={t('composer.messageActions')}
         >
           {onReact ? <ReaccionesRapidas m={m} onReact={onReact} t={t} /> : null}
@@ -448,7 +451,9 @@ export function ThreadPanel({
             </span>
             {[60, 45].map((w, i) => (
               <div key={i} class="flex gap-3">
-                <Skeleton width="2rem" height="2rem" class="shrink-0" />
+                <div class="w-9 shrink-0">
+                  <Skeleton circle width="2rem" height="2rem" />
+                </div>
                 <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
                   <Skeleton width="6rem" height="0.75rem" />
                   <Skeleton width={`${w}%`} height="0.75rem" />

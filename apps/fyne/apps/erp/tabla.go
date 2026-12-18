@@ -52,8 +52,6 @@ const (
 	// AltoFilaERP es el contenido de una fila: el botón `xs` de «Duplicar» (24) y el
 	// `py-2.5`. Con el filete de `divide-y` entre filas, 42,5. Medido.
 	AltoFilaERP float32 = 24 + 2*CeldaPY
-	// TrackingCabeceraERP es el `tracking-wider` del botón de orden.
-	TrackingCabeceraERP float32 = 0.05
 	// AnchoFlechaOrden es el `w-2` del hueco de la flecha y SeparaFlecha su `ml-1`.
 	AnchoFlechaOrden float32 = 2 * 0.25 * tema.Rem
 	SeparaFlecha     float32 = 1 * 0.25 * tema.Rem
@@ -72,6 +70,9 @@ type columnaERP struct {
 	clave   string
 	rotulo  string
 	derecha bool
+	// entera es la columna que no se parte en una tabla ancha: la referencia, las cifras
+	// y las fechas (`@3xl:whitespace-nowrap`). Ver TablaEntera.
+	entera bool
 	// fija es el ancho de las columnas que no entran en el reparto (casilla).
 	fija float32
 }
@@ -196,7 +197,7 @@ func lineasCelda(c celdaERP, cabe float32) []string {
 // sin mayúsculas, medido—, el `ml-1` y el hueco de la flecha. El `px-1` del botón se lo
 // come su `-mx-1`.
 func rotuloCabecera(rotulo string) float32 {
-	return ui.MedirEspaciado(rotulo, tema.TextoXS, ui.Negrita, TrackingCabeceraERP) + SeparaFlecha + AnchoFlechaOrden
+	return ui.MedirVersal(rotulo, tema.TextoXS, ui.Negrita) + SeparaFlecha + AnchoFlechaOrden
 }
 
 // RepartoERP es `table-layout: auto` para la tabla del ERP: el ancho de cada columna
@@ -262,19 +263,27 @@ func (l *Lista) columnasERP() []columnaERP {
 		col := columnaERP{clave: clave}
 		switch clave {
 		case "ref":
-			col.rotulo = "#"
+			col.rotulo, col.entera = "#", true
 		case "estado":
 			col.rotulo = l.t("list.sortBy")
 		default:
 			col.rotulo = clave
 			if c, hay := porClave[clave]; hay {
-				col.rotulo, col.derecha = c.Etiqueta, AlineadoDerecha(c.Tipo)
+				col.rotulo, col.derecha, col.entera = c.Etiqueta, AlineadoDerecha(c.Tipo), EnUnaLinea(c.Tipo)
 			}
 		}
 		cols = append(cols, col)
 	}
 	return append(cols, columnaERP{clave: "·duplicar"})
 }
+
+// TablaEntera es el `@3xl` de la caja de la tabla (48 rem con la raíz de 16): desde ese
+// ancho de CAJA —no de ventana— la referencia, las cifras y las fechas no se parten.
+// Con `table-layout: auto` todas las columnas encogen a la vez, y un nombre largo en
+// una fila bastaba para partir «21 nov 2026» en dos líneas y «FV-2026-00008» en dos o
+// tres en TODAS, con la columna del nombre medio vacía. Por debajo —la ficha abierta al
+// lado deja unos 700— todo en una línea no cabe y se parte como siempre.
+const TablaEntera float32 = 48 * 16
 
 // resolver mide la tabla para `ancho` (el de la caja menos sus dos bordes).
 func (l *Lista) resolver(ancho float32) tablaResuelta {
@@ -304,6 +313,14 @@ func (l *Lista) resolver(ancho float32) tablaResuelta {
 			t.celdas[f][i] = cel
 			maxs[i] = max(maxs[i], anchoCelda(cel))
 			mins[i] = max(mins[i], minCelda(cel))
+		}
+	}
+	if ancho >= TablaEntera {
+		// `white-space: nowrap`: el mínimo de la columna es su contenido entero.
+		for i, c := range cols {
+			if c.entera {
+				mins[i] = maxs[i]
+			}
 		}
 	}
 	t.anchos = RepartoERP(ancho, maxs, mins, fijas)
@@ -477,7 +494,7 @@ func (o *BotonOrden) CreateRenderer() fyne.WidgetRenderer {
 	r := &ordenRenderer{
 		o:      o,
 		aro:    ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
-		rotulo: ui.NuevoEspaciado(o.Rotulo, tema.TextoXS, ui.Negrita, tema.Color("text", v), TrackingCabeceraERP),
+		rotulo: ui.NuevoVersal(o.Rotulo, tema.TextoXS, ui.Negrita, tema.Color("text", v)),
 		flecha: canvas.NewText(o.flechaOrden(), tema.Color("indicator", v)),
 	}
 	r.flecha.TextStyle.Monospace = true

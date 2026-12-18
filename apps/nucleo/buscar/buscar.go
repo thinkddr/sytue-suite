@@ -17,6 +17,7 @@ package buscar
 import (
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -38,14 +39,29 @@ func Plegar(s string) string {
 		return strings.ToLower(s)
 	}
 	s = sueltas.Replace(strings.ToLower(s))
-	// A Chain retains mutable transform state. Each concurrent account/search
-	// owns its transformer; sharing one can corrupt text or panic.
-	sinMarcas := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+	// Una cadena guarda estado mientras transforma: cada llamada toma la suya del
+	// montón (plegadores) y la devuelve al acabar, así que dos goroutines no comparten
+	// nunca la misma. transform.String la reinicia antes de usarla.
+	sinMarcas, ok := plegadores.Get().(transform.Transformer)
+	if !ok {
+		sinMarcas = cadenaDePlegar()
+	}
 	out, _, err := transform.String(sinMarcas, s)
+	plegadores.Put(sinMarcas)
 	if err != nil {
 		return s
 	}
 	return out
+}
+
+// plegadores son las cadenas NFD → sin marcas → NFC ya montadas. Montar una en cada
+// llamada costaba sus búferes a cada texto con acentos: abrir Calendar con 20.000
+// eventos pliega el de cada evento y cada asistente, y eran 105 de los 1.207 MB que
+// asignaba (prueba de carga del almacén, PLAN-EDICION-LOCAL §5.6).
+var plegadores = sync.Pool{New: func() any { return cadenaDePlegar() }}
+
+func cadenaDePlegar() transform.Transformer {
+	return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 }
 
 // Contiene dice si aguja aparece en texto con la regla de Plegar. Una aguja vacía

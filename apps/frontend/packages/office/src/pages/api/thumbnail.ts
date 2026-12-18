@@ -13,6 +13,7 @@
  * servicio (403, 404) llega tal cual y la tesela vuelve al glifo del tipo.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
 import { json, requireId } from '../../lib/docsProxy';
 
@@ -20,7 +21,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const id = requireId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);
   // Solo dígitos: es la versión de la URL, no un parámetro libre hacia el servicio.

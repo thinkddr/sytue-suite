@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	_ "image/gif"  // los tres formatos que la web mete en un dataURL
 	_ "image/jpeg" //
 	_ "image/png"  //
 	"math"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -703,7 +705,18 @@ func claveDe(c Caja) string {
 //
 // Una URL http(s) NO se descarga aquí: un widget que hace peticiones al pintar es un
 // widget que se cuelga al pintar. Sale como marcador.
+var imagenesDiapos = struct {
+	mu sync.Mutex
+	m  map[string]image.Image
+}{m: map[string]image.Image{}}
+
 func imagenDe(src string) (image.Image, bool) {
+	imagenesDiapos.mu.Lock()
+	cached, ok := imagenesDiapos.m[src]
+	imagenesDiapos.mu.Unlock()
+	if ok {
+		return cached, cached != nil
+	}
 	coma := strings.IndexByte(src, ',')
 	if !strings.HasPrefix(src, "data:") || coma < 0 || !strings.Contains(src[:coma], ";base64") {
 		return nil, false
@@ -718,5 +731,17 @@ func imagenDe(src string) (image.Image, bool) {
 	if err != nil {
 		return nil, false
 	}
+	if _, yaRGBA := img.(*image.RGBA); !yaRGBA {
+		b := img.Bounds()
+		dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
+		img = dst
+	}
+	imagenesDiapos.mu.Lock()
+	if len(imagenesDiapos.m) > 256 {
+		imagenesDiapos.m = map[string]image.Image{}
+	}
+	imagenesDiapos.m[src] = img
+	imagenesDiapos.mu.Unlock()
 	return img, true
 }

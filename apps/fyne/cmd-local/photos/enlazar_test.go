@@ -15,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
 
 // De una carpeta, las fotos y los vídeos se ENLAZAN (FO-09): la fototeca no copia sus
@@ -111,6 +112,57 @@ func TestUnaCarpetaSeEnlazaYLoMovidoSeRecoloca(t *testing.T) {
 	}
 	if f, ok, err := repo.FotoPorHuella(t.Context(), huella(c)); err != nil || !ok || f.Externo != "" {
 		t.Fatal("con copiar, la foto debe estar copiada:", f, ok, err)
+	}
+}
+
+// TestUnVideoEnlazadoNoSeVuelveALeerEntero (FO-09): con la huella que ya sacó la copia, ni
+// el destino ni la fototeca vuelven a leer entero el vídeo que enlazan. Para verlo se les
+// da una huella bien formada que NO es la de sus bytes: si alguno lo leyera, la fototeca
+// apuntaría la de verdad. Si el fichero ha cambiado desde que se sacó (otra fecha), no se
+// fían de ella y lo leen. VISTO EN ROJO sin el `Leida` de enlazar y con el destino
+// sacando su propia huella: en los dos casos se leía entero y se apuntaba la de verdad.
+func TestUnVideoEnlazadoNoSeVuelveALeerEntero(t *testing.T) {
+	repo, cli := fototecaDePrueba(t)
+	dir := t.TempDir()
+	webm, err := os.ReadFile("../../video/testdata/dos-segundos.webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enlazar := func(nombre string, conocida func(os.FileInfo) privatePhotos.HuellaLeida) string {
+		t.Helper()
+		ruta := filepath.Join(dir, nombre)
+		if err := os.WriteFile(ruta, webm, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(ruta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := nuevoDestinoLocal(repo, cli)
+		d.carpetas, d.medir = func() []string { return []string{dir} }, medirVideo
+		if _, err := d.SubirLeido(t.Context(), ruta, nombre, "video/webm", conocida(info)); err != nil {
+			t.Fatal(err)
+		}
+		return ruta
+	}
+
+	otra := huella([]byte("no es este vídeo"))
+	ruta := enlazar("cumple.webm", func(info os.FileInfo) privatePhotos.HuellaLeida {
+		return privatePhotos.HuellaLeida{Suma: otra, Tamano: info.Size(), Modificado: info.ModTime()}
+	})
+	if f, ok, err := repo.FotoPorHuella(t.Context(), otra); err != nil || !ok || f.Externo != ruta || !f.EsVideo() {
+		t.Fatalf("con la huella de la copia, el vídeo se ha vuelto a leer: %+v %v %v", f, ok, err)
+	}
+
+	otraMas := huella([]byte("tampoco"))
+	ruta = enlazar("boda.webm", func(info os.FileInfo) privatePhotos.HuellaLeida {
+		return privatePhotos.HuellaLeida{Suma: otraMas, Tamano: info.Size(), Modificado: info.ModTime().Add(-time.Minute)}
+	})
+	if f, ok, err := repo.FotoPorHuella(t.Context(), huella(webm)); err != nil || !ok || f.Externo != ruta {
+		t.Fatalf("un vídeo cambiado desde su huella debe leerse: %+v %v %v", f, ok, err)
+	}
+	if _, ok, _ := repo.FotoPorHuella(t.Context(), otraMas); ok {
+		t.Fatal("se ha fiado de la huella de un vídeo que ha cambiado desde entonces")
 	}
 }
 

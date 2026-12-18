@@ -5,20 +5,24 @@ import type { Locale } from '@sytue/i18n';
 import { prefijoDeApp } from '@sytue/config/tokens';
 import { MatrixBrowserAuth } from '@sytue/offline/matrix/auth';
 import { MatrixSecurityError, type SuiteMatrix } from '@sytue/offline/matrix';
+import { useUltimo } from '@sytue/ui';
 import {
   PqVaultGate,
   MatrixSourceGate,
   type MatrixGateHost,
   type MatrixSourceGateHost,
 } from '@sytue/shell/vault';
-import { PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
+import type { PqVault } from '@sytue/offline/vault';
 import { PrivateMailClient } from '../client/privateMail.js';
-import { createVaultMailGate } from '../client/privateMailVault.js';
+import { aperturasDelTraspaso, createVaultMailGate } from '../client/privateMailVault.js';
+import { CorreoEnBovedaContext } from '../client/privateMailApi.js';
+import { DriveDeLaBoveda, DriveDeLaBovedaContext } from '../client/driveDeLaBoveda.js';
 import {
   almacenDelNavegador,
   almacenDePestana,
   aprenderRetirada,
   destinoCorreo,
+  destinoSinConmutador,
   elegirAlmacenCorreo,
   olvidarTraspaso,
   pedirTraspaso,
@@ -27,7 +31,12 @@ import {
   traspasoPedido,
   type DestinoCorreo,
 } from '../client/almacenCorreo.js';
-import { CorreoSinComprobar, PasarABoveda, TraspasoBoveda } from './TraspasoBoveda.js';
+import {
+  CorreoSinAcceso,
+  CorreoSinComprobar,
+  PasarABoveda,
+  TraspasoBoveda,
+} from './TraspasoBoveda.js';
 
 interface GateProps {
   actor: string;
@@ -46,20 +55,28 @@ interface GateProps {
  * La puerta del correo privado. Con `vault` (el conmutador de despliegue
  * `SYTUE_MAIL_BOVEDA`, ADR 0087), quien no tiene correo en Matrix lo abre en la
  * bóveda; a quien lo tiene en Matrix se le ofrece pasarlo a la bóveda (vaciándolo)
- * o seguir por ahora con Matrix. Sin el conmutador, siempre Matrix.
+ * o seguir por ahora con Matrix. Sin el conmutador, Matrix sin traspaso, salvo
+ * quien ya tiene el correo en la bóveda, que la sigue abriendo
+ * (`destinoSinConmutador`): apagarlo no puede dejarle sin correo.
  *
  * Si Rooms dice que Matrix está retirada (entrega 5), solo se ofrece pasar a la
  * bóveda, y la duda ya no abre Matrix: enseña «Reintentar». La puerta lo sabe solo
  * por lo que contesta Rooms, nunca por un conmutador propio.
+ *
+ * La duda nunca ofrece vaciar: sin respuesta de Rooms no se sabe si el correo ya
+ * está en la bóveda, y vaciar la tiraría con lo que tenga. Sin nada retirado se
+ * abre Matrix tal cual, sin la salida del traspaso; y si Matrix no abre, su sitio lo
+ * ocupa «Reintentar», que vuelve a preguntar a Rooms sin recargar la página: la duda
+ * pudo ser solo la red, y con el correo ya en la bóveda Matrix no abre nunca (su
+ * propio «Reintentar» solo insistía con Matrix). Y el 403 `storage_access_denied` no
+ * es una duda: la cuenta no tiene acceso, y se explica. La regla es la misma que la de
+ * la app nativa (`apps/fyne/cifrado/correo_boveda.go` y `aplicacion_correo.go`:
+ * `correoMatrixDudoso`).
  */
 export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined }) {
-  const [almacen, setAlmacen] = useState<DestinoCorreo | null>(props.vault ? null : 'matrix');
+  const [almacen, setAlmacen] = useState<DestinoCorreo | null>(null);
   const [intento, setIntento] = useState(0);
   useEffect(() => {
-    if (!props.vault) {
-      setAlmacen('matrix');
-      return;
-    }
     const controller = new AbortController();
     setAlmacen(null);
     void elegirAlmacenCorreo({
@@ -70,6 +87,12 @@ export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined
     })
       .then((elegido) => {
         if (controller.signal.aborted) return;
+        if (!props.vault) {
+          // La duda va a Matrix igual que sin ella, pero con la vuelta a preguntar si
+          // Matrix no abre: apagar el conmutador no puede quitar esa salida.
+          setAlmacen(elegido === 'dudoso' ? 'dudoso' : destinoSinConmutador(elegido));
+          return;
+        }
         const pestana = almacenDePestana();
         const destino = destinoCorreo(
           elegido,
@@ -97,6 +120,18 @@ export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined
     );
   if (almacen === 'reintentar')
     return <CorreoSinComprobar locale={props.locale} onRetry={() => setIntento((n) => n + 1)} />;
+  if (almacen === 'sinAcceso')
+    return <CorreoSinAcceso locale={props.locale} onRetry={() => setIntento((n) => n + 1)} />;
+  // La duda sin nada retirado: Matrix como hasta ahora, sin la salida de vaciar. Si
+  // Matrix no abre, «Reintentar» vuelve a preguntar a Rooms (y suelta Matrix al
+  // desmontarse), en vez de insistir con Matrix.
+  if (almacen === 'dudoso')
+    return (
+      <MatrixMailGate
+        {...props}
+        onFailed={() => setAlmacen((actual) => (actual === 'dudoso' ? 'reintentar' : actual))}
+      />
+    );
   if (almacen === 'elegir')
     return (
       <PasarABoveda
@@ -147,12 +182,14 @@ function VaultMailGate({
     if (!basePath) throw new MatrixSecurityError('unsupported');
     return createVaultMailGate({ actor, tenant, basePath });
   }, [actor, tenant]);
-  const nueva = useMemo(
-    () =>
-      traspaso
-        ? (options: PqVaultOpenOptions) => PqVault.reset({ ...options, handover: true })
-        : undefined,
-    [traspaso],
+  // El Drive de la bóveda de esta cuenta: uno por cuenta, cerrado al salir o cambiarla.
+  const drive = useMemo(() => new DriveDeLaBoveda(actor, tenant), [actor, tenant]);
+  useEffect(() => () => void drive.cerrar(), [drive]);
+  // Una por cuenta y montaje: otra cuenta empieza su traspaso desde cero.
+  const aperturas = useMemo(
+    () => (traspaso ? aperturasDelTraspaso() : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actor y tenant: una por cuenta.
+    [traspaso, actor, tenant],
   );
   const prepare = useMemo(
     () =>
@@ -173,12 +210,48 @@ function VaultMailGate({
       prepare={prepare}
       detach={gate.host.detach}
       close={gate.host.close}
-      {...(nueva ? { openVault: nueva, resetVault: nueva } : {})}
+      {...(aperturas ?? {})}
       {...(skeleton ? { skeleton: (franja: JSX.Element) => skeleton(franja) } : {})}
     >
-      {(vault) => children(gate.current(vault))}
+      {(vault) => (
+        // Lo que va por el servidor al lado del correo («Clientes de correo») no
+        // funciona con el buzón en la bóveda, y la app no lo ofrece
+        // (`useCorreoEnBoveda`). Drive sí: va contra el Drive de la bóveda, que se abre
+        // solo en cuanto el correo está abierto (`CalentarDrive`); y «Trae tus datos»,
+        // que entra por la cola cifrada de la cuenta.
+        <CorreoEnBovedaContext.Provider value>
+          <DriveDeLaBovedaContext.Provider value={drive}>
+            <CalentarDrive drive={drive} />
+            {children(gate.current(vault))}
+          </DriveDeLaBovedaContext.Provider>
+        </CorreoEnBovedaContext.Provider>
+      )}
     </PqVaultGate>
   );
+}
+
+/**
+ * Pide el Drive de la bóveda en segundo plano cuando el correo ya está abierto y el
+ * navegador está libre: así «Guardar en Drive» y «Adjuntar de Drive» lo encuentran
+ * abierto, sin que la persona desbloquee nada. No pinta nada.
+ */
+export function CalentarDrive({ drive }: { drive: DriveDeLaBoveda }): null {
+  useEffect(() => {
+    const ocioso = (
+      globalThis as {
+        requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (ocioso) {
+      const id = ocioso(() => drive.calentar(), { timeout: 5000 });
+      return () =>
+        (globalThis as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const id = setTimeout(() => drive.calentar(), 2000);
+    return () => clearTimeout(id);
+  }, [drive]);
+  return null;
 }
 
 /** Presenters belong to the captured application, never a mutable global account. */
@@ -188,6 +261,7 @@ function MatrixMailGate({
   locale,
   children,
   onTraspaso,
+  onFailed,
 }: {
   actor: string;
   tenant?: string | undefined;
@@ -195,10 +269,14 @@ function MatrixMailGate({
   children: (client: PrivateMailClient) => ComponentChildren;
   /** Solo con el conmutador de la bóveda: la salida para quien no puede abrir. */
   onTraspaso?: (() => void) | undefined;
+  /** Matrix se quedó en su fallo (`MatrixGateHost.failed`): solo en la duda. */
+  onFailed?: (() => void) | undefined;
 }) {
   // La salida se ofrece mientras el correo de Matrix no está abierto: a quien lo
   // abre no se le pone delante un «vaciar».
   const [abierto, setAbierto] = useState(false);
+  // El último aviso, sin rehacer la puerta (y su Matrix) en cada pintado.
+  const onFailedRef = useUltimo(onFailed);
   const gate = useMemo(() => {
     const basePath = prefijoDeApp('mail');
     if (!basePath) throw new MatrixSecurityError('unsupported');
@@ -220,6 +298,7 @@ function MatrixMailGate({
       bootstrap: canonical.refreshBootstrap,
       begin: (value) => canonical.begin(value),
       session: canonical,
+      failed: () => onFailedRef.current?.(),
       prepare: async (suite, signal, resolveLegacy) => {
         if (
           suite.bootstrap.actor !== actor ||
@@ -287,7 +366,7 @@ function MatrixMailGate({
       return entry.value;
     };
     return { host, legacyHost, current };
-  }, [actor, tenant]);
+  }, [actor, tenant, onFailedRef]);
   return (
     <>
       <MatrixSourceGate

@@ -122,6 +122,7 @@ export const bg: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Времето за отмяна е запазено',
   'settings.readingSaved': 'Настройките за четене са запазени',
+  'settings.onThisDevice': 'На това устройство',
   'settings.readingTitle': 'Четене',
   'settings.autoAdvanceTitle': 'След архивиране или изтриване',
   'settings.autoAdvanceDescription':
@@ -290,6 +291,14 @@ export const bg: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: няма съобщения',
   'list.emptyDescription':
     'Получените съобщения ще се появяват тук. Междувременно можете да напишете първото.',
+  'list.inboxEmptyTitle': 'Всичко е отметнато',
+  'list.inboxEmptyDescription':
+    'Във „Входящи“ не е останало нищо. Новите съобщения ще се появяват тук.',
+  'list.junkEmptyTitle': 'Няма спам',
+  'list.junkEmptyDescription':
+    'Съобщенията, които приличат на спам, попадат тук, далеч от „Входящи“.',
+  'list.trashEmptyTitle': 'Кошчето е празно',
+  'list.trashEmptyDescription': 'Изтритите съобщения остават тук, докато не изпразните кошчето.',
   'list.selectConversation': 'Избиране на разговор: {subject}',
   'list.unreadPrefix': 'Непрочетено. ',
   'list.messagesInThread': {
@@ -419,6 +428,8 @@ export const bg: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'На {date} {name} написа:',
   'reader.showQuoted': 'Покажи цитирания текст',
   'reader.hideQuoted': 'Скрий цитирания текст',
+  'reader.expandAll': 'Разгъване на всички',
+  'reader.collapseAll': 'Свиване на всички',
   'reader.unknownSender': 'Неизвестен адрес',
   'batch.toolbar': 'Групови действия',
   'batch.selected': { one: 'Избрани: {count}', other: 'Избрани: {count}' },
@@ -492,6 +503,9 @@ export const bg: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Съобщението споменава прикачен файл, но няма такъв. Да се изпрати ли все пак?',
   'compose.noAttachmentSend': 'Изпращане въпреки това',
+  'compose.noSubjectTitle': 'Изпращане без тема',
+  'compose.noSubjectBody': 'Съобщението няма тема. Да се изпрати ли все пак?',
+  'compose.noSubjectSend': 'Изпращане въпреки това',
   'compose.sendFailed': 'Съобщението не можа да се изпрати',
   'compose.sendForbidden':
     'Пощенската ви кутия не може да изпраща от този адрес. Проверете полето „От“.',
@@ -502,7 +516,16 @@ export const bg: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Дата и час',
   'compose.scheduleFuture': 'Изберете дата и час в бъдещето',
   'compose.scheduled': 'Изпращането е насрочено',
+  'compose.sendAfterMerge':
+    'В момента организацията се обединява. Изпращането е поискано и писмото ще излезе, когато обединяването приключи. Това устройство ще продължи да опитва, докато пощата ви е отворена.',
+  'compose.scheduleAfterMerge':
+    'В момента организацията се обединява. Изпращането е поискано за този час и ще бъде насрочено, когато обединяването приключи. Това устройство ще продължи да опитва, докато пощата ви е отворена.',
   'compose.scheduleFailed': 'Изпращането не можа да се насрочи',
+  'compose.sendUnconfirmed': 'Изпращането не можа да се потвърди',
+  'compose.sendUnconfirmedBody':
+    'Възможно е съобщението вече да е изпратено. Ако опитате отново, няма да бъде изпратено два пъти.',
+  'compose.scheduleUnconfirmedBody':
+    'Възможно е изпращането вече да е насрочено. Ако опитате отново, няма да бъде насрочено два пъти.',
   'editor.toolbar': 'Форматиране на съобщението',
   'editor.rule': 'Хоризонтална линия',
   'editor.image': 'Вмъкване на изображение',
@@ -603,6 +626,10 @@ export const bg: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Тази папка е празна.',
   'drive.loadMoreFailed': 'Не можаха да се заредят още файлове.',
   'drive.footer': 'Изберете файл, за да го прикачите като връзка към Sytue Drive.',
+  'drive.footerVault': 'Изберете файл, за да го прикачите. Дешифрира се на това устройство.',
+  'drive.vaultSignIn': 'Влезте отново в Sytue ID, за да отключите шифрования си Drive.',
+  'drive.vaultPending':
+    'Вашият Drive все още преминава към шифроване от край до край. Отворете го в Sytue Drive, за да приключите.',
   'scheduled.title': 'Насрочени изпращания',
   'scheduled.loading': 'Зареждане на насрочените изпращания',
   'scheduled.loadError': 'Насрочените изпращания не можаха да се заредят.',
@@ -616,6 +643,43 @@ export const bg: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Твърде късно е за отмяна; съобщението вече е изпратено',
   'scheduled.timeUpdated': 'Часът е обновен',
   'scheduled.rescheduleGone': 'Твърде късно е за промяна на часа; съобщението вече е изпратено',
+  'scheduled.skippedTitle': 'Няма да бъдат изпратени',
+  'scheduled.skippedTraspaso':
+    'Не е изпратено: отменено е при преместването на пощата ви в трезора или при изпразването му. Ако още е нужно, напишете го отново.',
+  'scheduled.skippedDudoso':
+    'Възможно е да е изпратено. Проверете изпратените, преди да го напишете отново.',
+  'scheduled.skippedCancelando':
+    'Отменя се: оттук не се изпраща и ще бъде отменено веднага щом сървърът за изпращане отговори.',
+  'scheduled.skippedNoVale': 'Не може да бъде изпратено оттук.',
+  'scheduled.skippedSalio':
+    'Изпратено е, преди да може да се отмени. Няма нужда да го пишете отново.',
+  'scheduled.skippedDiscard': 'Премахване от списъка',
+  'scheduled.skippedDiscardError':
+    'Премахването от списъка не беше успешно. Опитайте отново по-късно.',
+  'scheduled.skippedNotice': 'Има изпращания за преглед в Насрочени изпращания.',
+  'scheduled.skippedView': 'Преглед',
+  'scheduled.retainedTitle': 'От сървъра, неизпратени',
+  'scheduled.retainedBody':
+    'Бяха в опашката на сървъра, когато пощата ви беше преместена в трезора, и не се изпращат сами.',
+  'scheduled.retainedSend': 'Изпращане',
+  'scheduled.retainedConfirmNow': 'Ще бъде изпратено сега.',
+  'scheduled.retainedConfirmAt': 'Ще бъде изпратено на {date}.',
+  'scheduled.retainedQueued': 'Готово: ще бъде изпратено в насроченото време.',
+  'scheduled.retainedAlready':
+    'Изпращането му вече е поискано, оттук или от друго устройство, и не може да се поиска отново.',
+  'scheduled.retainedError': 'Не можа да бъде изпратено. Опитайте отново по-късно.',
+  'scheduled.retainedNoLlego':
+    'Не е доставено, въпреки че е в изпратените, и няма да се опитва отново. Ако още е нужно, напишете го отново.',
+  'scheduled.retainedDudoso':
+    'Не се знае дали е доставено: това, че е в изпратените, не означава, че е изпратено. При нужда попитайте, преди да го напишете отново.',
+  'scheduled.retainedDiscardStarted':
+    'Изпращането му вече е поискано, затова не може да се премахне. Ако още е в списъка по-горе, отменете го там.',
+  'scheduled.retainedPending':
+    'Изпращането е поискано, но още не можа да се потвърди. Това устройство ще продължи да опитва, докато пощата ви е отворена. Ще го видите в списъка по-горе, където можете да го отмените.',
+  'scheduled.retainedRemoved':
+    'Премахнато или отменено е от друго устройство и няма да бъде изпратено. Ако още е нужно, напишете го отново.',
+  'scheduled.retainedRemovedDraft':
+    'Премахнато или отменено е от друго устройство и няма да бъде изпратено. Ще го намерите в „Чернови“, ако още ви трябва.',
   'labels.title': 'Етикети',
   'labels.whatTitle': 'Какво е етикет',
   'labels.whatBody':

@@ -172,6 +172,11 @@ const maxEnlace = 8 << 10
 
 // escuchar abre el enchufe y entrega lo que llegue. Vuelve cuando ctx muere.
 func escuchar(ctx context.Context, id string, entregar func(*url.URL)) {
+	// Con el ctx ya cancelado (la app se cierra antes de que esto llegara a correr) no se
+	// crea la carpeta ni el enchufe: nadie lo borraría.
+	if ctx.Err() != nil {
+		return
+	}
 	ruta, err := enchufe(id)
 	if err != nil {
 		slog.Warn("sesion: sin carpeta de caché no hay instancia única", "error", err)
@@ -222,10 +227,27 @@ func recibirDelEnchufe(c net.Conn, entregar func(*url.URL)) {
 // aparecer trae la ventana al frente: quien pulsa un documento espera verlo, no que la
 // app lo cargue detrás de la ventana en la que estaba. `Show` es por la app que vive en
 // la bandeja ([Residente]) con la ventana escondida; en una visible no hace nada.
+// Omite la ventana auxiliar interna `"SystrayMonitor"` que Fyne crea para la bandeja.
 func aparecer(a fyne.App) {
+	if a == nil || a.Driver() == nil {
+		return
+	}
+	residenteMu.Lock()
+	residente := ventanaResidente
+	residenteMu.Unlock()
+	if residente != nil {
+		for _, w := range a.Driver().AllWindows() {
+			if w == residente {
+				MostrarVentana(w)
+				return
+			}
+		}
+	}
 	for _, w := range a.Driver().AllWindows() {
-		w.Show()
-		w.RequestFocus()
+		if w.Title() == "SystrayMonitor" {
+			continue
+		}
+		MostrarVentana(w)
 		return
 	}
 }

@@ -21,8 +21,9 @@ const baseCafe = `{"id":"b9","name":"Café de la esquina","description":"Proveed
 func TestMisBasesSeBuscanConPlegar(t *testing.T) {
 	p, _, w := montar(t, map[string]string{"GET /bases": "[" + baseClientes + "," + basePedidos + "," + baseCafe + "]"})
 	capturar(t, w, "lista-descripcion")
-	// La descripción va en la fila: su primera línea.
-	if got := textos(w); !strings.Contains(got, "Café de la esquina, Proveedores y pedidos, Actualizada") {
+	// La descripción va en la fila, en un párrafo de hasta dos líneas como en la web
+	// (`line-clamp-2`): sus saltos de línea son un espacio.
+	if got := textos(w); !strings.Contains(got, "Café de la esquina, Proveedores y pedidos segunda línea, Actualizada") {
 		t.Fatalf("la fila no lleva la descripción:\n%s", got)
 	}
 	if p.buscar == nil {

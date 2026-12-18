@@ -11,6 +11,7 @@
  * impone el control-plane. NUNCA expone tokens.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth.js';
 import { loadServiceLogs } from '../../../lib/cloud.js';
 
@@ -18,7 +19,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const params = new URL(ctx.request.url).searchParams;
   const service = params.get('service')?.trim();

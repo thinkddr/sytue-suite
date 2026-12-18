@@ -236,23 +236,27 @@ func TestLaPreguntaOpcionalMideLoQueLaWeb(t *testing.T) {
 	}{
 		{
 			fyne.NewSize(1280, 800),
-			caja{440, 294, 400, 212},       // panel
-			caja{25, 24, 263.203, 26},      // título, sin los dos puntos (re-medido el 2026-10-17)
-			caja{25, 74, 190.094, 18},      // etiqueta, también sin ellos
-			caja{25, 98, 350, 36},          // campo
-			caja{343, 21, 32, 32},          // aspa
-			caja{195.078, 155, 88.406, 36}, // «Cancelar»
-			caja{291.484, 155, 83.516, 36}, // «Guardar»
+			caja{440, 294, 400, 212},            // panel
+			caja{25, 24, 268.35938, 26},         // título, sin los dos puntos (re-medido el 2026-10-17)
+			caja{25, 74, 193.73438, 18},         // etiqueta, también sin ellos
+			caja{25, 98, 350, 36},               // campo
+			caja{343, 21, 32, 32},               // aspa
+			caja{192.375, 155, 89.421875, 36},   // «Cancelar»
+			caja{289.79688, 155, 85.203125, 36}, // «Guardar»
 		},
 		{
 			fyne.NewSize(360, 740),
-			caja{0, 521, 360, 219},    // panel: la hoja
-			caja{24, 24, 263.203, 26}, // título: sin los dos puntos cabe en una línea
-			caja{24, 74, 190.094, 18}, // etiqueta
-			caja{24, 98, 312, 36},     // campo
-			caja{304, 21, 32, 32},     // aspa: h-8 w-8 shrink-0
-			caja{24, 155, 152, 44},    // «Cancelar»: media fila y 44 de alto
-			caja{184, 155, 152, 44},   // «Guardar», el principal a la derecha
+			// Con IBM Plex Sans el título mide 268,33 y su hueco son 268 (360 − `px-6` −
+			// `gap-3` − el aspa de 32): salta a DOS líneas, «Etiqueta de la versión» y
+			// «(opcional)», y todo lo de debajo baja 20. Medido en Chromium el 2026-12-06
+			// con el mismo marcado: `h2` de 268×52 y el aspa centrada en él, 10 más abajo.
+			caja{0, 501, 360, 239},      // panel: la hoja
+			caja{24, 21, 180.76562, 52}, // título: dos líneas; el ancho es el de la más larga
+			caja{24, 94, 193.73438, 18}, // etiqueta
+			caja{24, 118, 312, 36},      // campo
+			caja{304, 31, 32, 32},       // aspa: h-8 w-8 shrink-0, centrada en las dos líneas
+			caja{24, 175, 152, 44},      // «Cancelar»: media fila y 44 de alto
+			caja{184, 175, 152, 44},     // «Guardar», el principal a la derecha
 		},
 	} {
 		w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))

@@ -12,7 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/calendario"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 )
 
 // serieConExcepciones es la serie de la cuenta con dos excepciones: la de la cuarta
@@ -37,11 +37,11 @@ func serieConExcepciones(inicio time.Time) string {
 func TestMoverLaSerieMueveSusExdateYSusExcepciones(t *testing.T) {
 	repos := []struct {
 		nombre string
-		nuevo  func(*almacen.Recursos) (*privateCalendar.Repository, error)
+		nuevo  func(*almanaque.Almanaque) (*privateCalendar.Repository, error)
 		forma  bool
 	}{
 		{"Sytue Office", nuevoRepositorio, true},
-		{"sin las opciones", func(r *almacen.Recursos) (*privateCalendar.Repository, error) { return privateCalendar.New(r.Config) }, false},
+		{"sin las opciones", sinOpciones, false},
 	}
 	for _, repo := range repos {
 		for _, desde := range []int{0, 2} {

@@ -33,10 +33,19 @@ import {
   useUltimo,
   Modal,
   useEnHoja,
+  useToast,
 } from '@sytue/ui';
 import { EventNotes } from './EventNotes.js';
 import { GuestList } from './GuestList.js';
-import { parseGuests, parseOrganizer, parseTransp, type GuestStatus } from '../lib/ical.js';
+import {
+  parseGuests,
+  parseOrganizer,
+  parseRecurrence,
+  parseTransp,
+  tieneRepeticion,
+  WORKWEEK,
+  type GuestStatus,
+} from '../lib/ical.js';
 import { descargarIcs } from '../lib/icsDescarga.js';
 import type { GridEvent } from './CalendarGrid.js';
 import { eventInstant, parseTzid } from './dates.js';
@@ -76,6 +85,42 @@ interface Props {
    * respuesta se guardó ni cuál fue. «pending» o sin dato: ninguno marcado.
    */
   respuesta?: GuestStatus | undefined;
+  /**
+   * El nombre del calendario del evento. Lo pone el padre solo cuando hay más de uno:
+   * con un solo calendario, decir de cuál es no dice nada.
+   */
+  calendario?: string | undefined;
+  /**
+   * El redactor de Mail con el organizador y los invitados (sin quien mira) y el título
+   * de asunto. Lo pone el padre solo si hay a quién escribir; sin él, no hay botón.
+   */
+  escribir?: string | undefined;
+}
+
+/**
+ * La línea «se repite» de la vista rápida. Una regla de las que crea el formulario se
+ * llama como su opción («Semanalmente», «Cada día laborable…»); cualquier otra —cada dos
+ * semanas, el segundo lunes de cada mes— es «Se repite con una pauta personalizada»,
+ * porque decir «Semanalmente» de algo que va cada dos semanas sería mentir. null: no se
+ * repite.
+ */
+export function repeticionDe(t: T, ical: string | undefined): string | null {
+  if (!ical || !tieneRepeticion(ical)) return null;
+  const rec = parseRecurrence(ical);
+  if (!rec || (rec.interval ?? 1) > 1) return t('popover.repeatsCustom');
+  if (rec.freq === 'WEEKLY' && (rec.byday ?? []).join(',') === WORKWEEK.join(',')) {
+    return t('event.repeatWeekdays');
+  }
+  switch (rec.freq) {
+    case 'DAILY':
+      return t('event.repeatDaily');
+    case 'WEEKLY':
+      return t('event.repeatWeekly');
+    case 'MONTHLY':
+      return t('event.repeatMonthly');
+    default:
+      return t('event.repeatYearly');
+  }
 }
 
 /**
@@ -118,6 +163,23 @@ function whenLabel(t: T, locale: Locale, event: GridEvent): string {
   return formatWhen(t, locale, start, end, /^\d{8}$/.test(event.start));
 }
 
+/**
+ * Los detalles del evento en texto plano, para pegarlos en un correo o en un chat:
+ * título, cuándo, repetición, lugar y videollamada, uno por línea, y la descripción tras
+ * una línea en blanco. Lo que el evento no tiene no deja línea vacía.
+ */
+export function textoDetalles(t: T, locale: Locale, event: GridEvent): string {
+  const cabeza = [
+    event.summary || t('event.untitled'),
+    whenLabel(t, locale, event),
+    repeticionDe(t, event.ical),
+    event.location?.trim(),
+    event.conferenceUrl?.trim(),
+  ].filter((s): s is string => Boolean(s));
+  const descripcion = event.description?.trim();
+  return descripcion ? `${cabeza.join('\n')}\n\n${descripcion}` : cabeza.join('\n');
+}
+
 export function EventPopover({
   t,
   locale,
@@ -130,6 +192,8 @@ export function EventPopover({
   onDuplicate,
   onResponder,
   respuesta,
+  calendario,
+  escribir,
 }: Props): JSX.Element | null {
   const panelRef = useRef<HTMLDivElement>(null);
   // Elemento a devolver el foco al cerrar por teclado; sí por Esc/X, no por clic
@@ -143,6 +207,7 @@ export function EventPopover({
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   // En el teléfono, la hoja de los diálogos: el foco, Escape y el cierre los lleva `Modal`.
   const enHoja = useEnHoja();
+  const toast = useToast();
   // Quién organiza y qué ha contestado cada invitado: del iCalendar crudo, que es
   // lo único que trae el evento de la rejilla. Una vez por evento, no en cada
   // render (el popover se repinta al recolocarse).
@@ -277,6 +342,32 @@ export function EventPopover({
   // «Disponible»: se dice en el detalle, porque en la rejilla se ve igual que cualquier
   // otro y es lo que explica que nadie te lo cuente como ocupado.
   const libre = parseTransp(event.ical) === 'TRANSPARENT';
+  const repeticion = repeticionDe(t, event.ical);
+  // Las dos líneas con glifo: la repetición, bajo el «cuándo» que matiza, y el
+  // calendario, tras el lugar. El glifo dice qué es cada una sin rótulo a la vista
+  // (el `<dt>` oculto lo dice al lector de pantalla) y va en la COLUMNA DEL PUNTO —el
+  // hueco de 10 px más `gap-2` que el texto tiene a su izquierda—, para que todos los
+  // textos del detalle empiecen en la misma línea. En el panel esa columna queda fuera
+  // del `pl-[18px]` del detalle; en la hoja es la del punto del «cuándo».
+  const conGlifo = (
+    clave: 'repeticion' | 'calendario',
+    glifo: 'rotate' | 'calendar',
+    rotulo: string,
+    texto: string,
+    hoja: boolean,
+  ): JSX.Element => (
+    <div class={cx('text-text-muted min-w-0', hoja ? 'text-sm' : 'text-xs')}>
+      <dt class="sr-only">{rotulo}</dt>
+      <dd data-linea={clave} class={cx('flex min-w-0 items-center gap-2', !hoja && '-ml-[18px]')}>
+        <span class="flex w-2.5 shrink-0 justify-center">
+          <Icon name={glifo} size={hoja ? 14 : 12} class="shrink-0" />
+        </span>
+        <span class="truncate" title={texto}>
+          {texto}
+        </span>
+      </dd>
+    </div>
+  );
   const readOnly = Boolean(event.readOnly);
   const titulo = event.summary || t('event.untitled');
   // Llevarse el evento fuera (a otro calendario, a alguien de fuera de la organización):
@@ -294,6 +385,17 @@ export function EventPopover({
         {t('popover.downloadIcs')}
       </Button>
     ) : null;
+  // «Copiar detalles»: el evento en texto plano al portapapeles, para pegarlo en un
+  // correo o un chat sin copiar cada línea a mano. El panel sigue abierto: copiar no
+  // acaba con lo que se estaba mirando.
+  async function copiarDetalles(ev: GridEvent): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(textoDetalles(t, locale, ev));
+      toast.notify({ tone: 'success', title: t('popover.detailsCopied') });
+    } catch {
+      toast.notify({ tone: 'danger', title: t('popover.copyFailed') });
+    }
+  }
   // Las acciones de la hoja, en el pie del diálogo: «Eliminar» arriba y la pareja
   // Duplicar | Editar debajo, con el principal abajo a la derecha.
   const acciones = (): JSX.Element =>
@@ -370,6 +472,9 @@ export function EventPopover({
                 <dd>{when}</dd>
               </div>
             ) : null}
+            {repeticion
+              ? conGlifo('repeticion', 'rotate', t('event.repeat'), repeticion, true)
+              : null}
             {libre ? (
               <div class="text-text-muted text-sm">
                 <dt class="sr-only">{t('event.showAs')}</dt>
@@ -382,6 +487,9 @@ export function EventPopover({
                 <dd>{event.location}</dd>
               </div>
             ) : null}
+            {calendario
+              ? conGlifo('calendario', 'calendar', t('event.calendar'), calendario, true)
+              : null}
             {event.description ? (
               <div class="text-text text-sm break-words">
                 <dt class="sr-only">{t('popover.description')}</dt>
@@ -390,6 +498,19 @@ export function EventPopover({
             ) : null}
           </dl>
           <GuestList t={t} organizer={organizer} guests={guests} large />
+          {escribir ? (
+            <div class="flex">
+              <Button
+                href={escribir}
+                target="_blank"
+                rel="noreferrer"
+                variant="ghost"
+                leadingIcon={<Icon name="mail" size={16} />}
+              >
+                {t('popover.emailGuests')}
+              </Button>
+            </div>
+          ) : null}
           {event.conferenceUrl ? (
             <Button
               href={event.conferenceUrl}
@@ -425,6 +546,17 @@ export function EventPopover({
             </div>
           ) : null}
           {readOnly ? <p class="sytue-meta">{t('popover.readOnly')}</p> : null}
+          {/* Al final del cuerpo y a su ancho, como «Descargar .ics» en Fyne: está a
+              mano sin competir con las acciones del pie. */}
+          <div class="flex">
+            <Button
+              variant="ghost"
+              leadingIcon={<Icon name="copies" size={16} />}
+              onClick={() => void copiarDetalles(event)}
+            >
+              {t('popover.copyDetails')}
+            </Button>
+          </div>
         </div>
       </Modal>
     );
@@ -463,6 +595,16 @@ export function EventPopover({
           variant="ghost"
           size="sm"
           iconOnly
+          aria-label={t('popover.copyDetails')}
+          title={t('popover.copyDetails')}
+          onClick={() => void copiarDetalles(event)}
+          class="-mt-0.5 shrink-0"
+          leadingIcon={<Icon name="copies" size={16} />}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
           aria-label={t('common.close')}
           onClick={onClose}
           class="-mt-0.5 -mr-1 shrink-0"
@@ -477,6 +619,7 @@ export function EventPopover({
             <dd>{when}</dd>
           </div>
         ) : null}
+        {repeticion ? conGlifo('repeticion', 'rotate', t('event.repeat'), repeticion, false) : null}
         {libre ? (
           <div class="text-text-muted text-xs">
             <dt class="sr-only">{t('event.showAs')}</dt>
@@ -491,6 +634,9 @@ export function EventPopover({
             </dd>
           </div>
         ) : null}
+        {calendario
+          ? conGlifo('calendario', 'calendar', t('event.calendar'), calendario, false)
+          : null}
         {event.conferenceUrl ? (
           <div class="min-w-0 text-xs">
             <dt class="sr-only">{t('popover.conference')}</dt>
@@ -521,6 +667,24 @@ export function EventPopover({
       {organizer || guests.length > 0 ? (
         <div class="mt-2.5 pl-[18px]">
           <GuestList t={t} organizer={organizer} guests={guests} />
+          {/* Escribirles a todos de una vez, sin copiar las direcciones una a una: el
+              redactor de Mail en otra pestaña, con el título de asunto. */}
+          {escribir ? (
+            <Button
+              href={escribir}
+              target="_blank"
+              rel="noreferrer"
+              variant="ghost"
+              // `xs`, el cuerpo del detalle, y en varias líneas si hace falta: en el
+              // `w-72` del panel la frase entera no cabe en `sm` y acababa en «…».
+              size="xs"
+              multilinea
+              class="mt-1.5 -ml-2"
+              leadingIcon={<Icon name="mail" size={14} />}
+            >
+              {t('popover.emailGuests')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

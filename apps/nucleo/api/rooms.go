@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -267,6 +268,22 @@ func (r *Rooms) DeleteChannel(ctx context.Context, canal string) error {
 // esconde lo anterior; los demás lo conservan. Si alguien vuelve a escribir, reaparece.
 func (r *Rooms) HideDirect(ctx context.Context, canal string) error {
 	return r.sinCuerpo(ctx, http.MethodPost, "/channels/"+url.PathEscape(canal)+"/hide")
+}
+
+// MakeChannelPrivate pasa un canal público a privado, y solo en ese sentido: lo hace
+// quien lo administra (el canal o el equipo) y está dentro. Devuelve el canal ya
+// privado; pedirlo sobre uno que ya lo era contesta igual. Los canales por defecto del
+// equipo contestan 409 `default_channel` (EsCanalPorDefecto).
+func (r *Rooms) MakeChannelPrivate(ctx context.Context, canal string) (RoomsChannel, error) {
+	return JSON[RoomsChannel](ctx, r.c, Request{Method: http.MethodPost, Path: "/channels/" + url.PathEscape(canal) + "/make-private"})
+}
+
+// EsCanalPorDefecto dice si err es el 409 de querer hacer privado un canal por defecto
+// del equipo: tiene su propia explicación (todo el que entra en el equipo está en él),
+// no el «no se pudo» de cualquier otro fallo.
+func EsCanalPorDefecto(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusConflict && e.Code() == "default_channel"
 }
 
 // RoomsCategoryPatch es lo que cambia de una categoría; lo que va a nil no se toca.

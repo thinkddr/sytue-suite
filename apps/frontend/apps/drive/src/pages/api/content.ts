@@ -14,6 +14,7 @@
  */
 import type { APIRoute } from 'astro';
 import { HttpError, upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 import { respuestaDeContenido } from '../../lib/respuesta-contenido';
 
@@ -34,7 +35,7 @@ function basename(path: string): string {
 
 export const GET: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const path = url.searchParams.get('path');
@@ -63,7 +64,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const PUT: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const path = url.searchParams.get('path');

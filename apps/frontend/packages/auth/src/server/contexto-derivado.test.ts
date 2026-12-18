@@ -44,7 +44,8 @@ test('cambia params (y request si se pide) sin evaluar los getters del original'
 
 test('copiar con `...` sí evalúa el getter: es exactamente lo que se evita', () => {
   const { ctx, lecturas } = contextoConGetter();
-  void { ...ctx, params: {} };
+  const copia = { ...ctx, params: {} };
+  expect(copia.params).toEqual({});
   expect(lecturas()).toBe(1);
 });
 

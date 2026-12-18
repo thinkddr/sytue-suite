@@ -67,7 +67,7 @@ func (d *PDFDoc) reconstruirXref() bool {
 		return false
 	}
 	d.xref = nuevo
-	d.objs = map[int]pdfObj{}
+	d.objs, d.flujosAbiertos = map[int]pdfObj{}, nil
 	d.reparado = true
 
 	// El tráiler también puede estar roto o no existir. Se busca el último que

@@ -511,7 +511,7 @@ func rectanguloDeMarca(m Marca, pag Pagina, zoom float64, v tema.Variante) fyne.
 }
 
 // numeroDePagina es el rótulo de debajo del papel y de la miniatura; va con
-// `tabular-nums` ([tabular]): las cifras de serie de Figtree son proporcionales.
+// `tabular-nums` ([tabular]), como en la web.
 func numeroDePagina(n int) string { return strconv.Itoa(n) }
 
 // enlaceHoja es una zona pulsable del documento: un salto interno o una dirección.

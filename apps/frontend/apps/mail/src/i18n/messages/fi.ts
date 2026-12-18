@@ -122,6 +122,7 @@ export const fi: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Perumisaika tallennettu',
   'settings.readingSaved': 'Lukemisasetukset tallennettu',
+  'settings.onThisDevice': 'Tällä laitteella',
   'settings.readingTitle': 'Lukeminen',
   'settings.autoAdvanceTitle': 'Arkistoinnin tai poistamisen jälkeen',
   'settings.autoAdvanceDescription': 'Mikä avautuu, kun luettava keskustelu poistuu kansiosta.',
@@ -289,6 +290,13 @@ export const fi: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: ei viestejä',
   'list.emptyDescription':
     'Saamasi viestit näkyvät täällä. Sillä välin voit kirjoittaa ensimmäisen itse.',
+  'list.inboxEmptyTitle': 'Kaikki hoidettu',
+  'list.inboxEmptyDescription': 'Saapuneissa ei ole enää mitään. Uudet viestit näkyvät täällä.',
+  'list.junkEmptyTitle': 'Ei roskapostia',
+  'list.junkEmptyDescription':
+    'Roskapostilta näyttävät viestit päätyvät tänne, erilleen saapuneista.',
+  'list.trashEmptyTitle': 'Roskakori on tyhjä',
+  'list.trashEmptyDescription': 'Poistamasi viestit pysyvät täällä, kunnes tyhjennät roskakorin.',
   'list.selectConversation': 'Valitse keskustelu: {subject}',
   'list.unreadPrefix': 'Lukematon. ',
   'list.messagesInThread': { one: 'Ketjussa {count} viesti', other: 'Ketjussa {count} viestiä' },
@@ -409,6 +417,8 @@ export const fi: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{name} kirjoitti {date}:',
   'reader.showQuoted': 'Näytä lainattu teksti',
   'reader.hideQuoted': 'Piilota lainattu teksti',
+  'reader.expandAll': 'Laajenna kaikki',
+  'reader.collapseAll': 'Tiivistä kaikki',
   'reader.unknownSender': 'Tuntematon lähettäjä',
   'batch.toolbar': 'Joukkotoiminnot',
   'batch.selected': { one: '{count} valittu', other: '{count} valittu' },
@@ -478,6 +488,9 @@ export const fi: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Viestissä mainitaan liite, mutta yhtään liitettä ei ole lisätty. Lähetetäänkö silti?',
   'compose.noAttachmentSend': 'Lähetä silti',
+  'compose.noSubjectTitle': 'Lähetä ilman aihetta',
+  'compose.noSubjectBody': 'Viestillä ei ole aihetta. Lähetetäänkö silti?',
+  'compose.noSubjectSend': 'Lähetä silti',
   'compose.sendFailed': 'Viestiä ei voitu lähettää',
   'compose.sendForbidden':
     'Postilaatikkosi ei voi lähettää tästä osoitteesta. Tarkista Lähettäjä-kenttä.',
@@ -488,7 +501,16 @@ export const fi: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Päivä ja aika',
   'compose.scheduleFuture': 'Valitse tuleva päivä ja aika',
   'compose.scheduled': 'Lähetys ajastettu',
+  'compose.sendAfterMerge':
+    'Organisaatiota yhdistetään parhaillaan. Lähettämistä on pyydetty, ja viesti lähtee, kun yhdistäminen on valmis. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki.',
+  'compose.scheduleAfterMerge':
+    'Organisaatiota yhdistetään parhaillaan. Lähettämistä on pyydetty siksi ajaksi, ja se ajastetaan, kun yhdistäminen on valmis. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki.',
   'compose.scheduleFailed': 'Lähetystä ei voitu ajastaa',
+  'compose.sendUnconfirmed': 'Lähetystä ei voitu vahvistaa',
+  'compose.sendUnconfirmedBody':
+    'Viesti on ehkä jo lähtenyt. Jos yrität uudelleen, sitä ei lähetetä kahdesti.',
+  'compose.scheduleUnconfirmedBody':
+    'Lähetys on ehkä jo ajastettu. Jos yrität uudelleen, sitä ei ajasteta kahdesti.',
   'editor.toolbar': 'Viestin muotoilu',
   'editor.rule': 'Vaakaviiva',
   'editor.image': 'Lisää kuva',
@@ -588,6 +610,10 @@ export const fi: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tämä kansio on tyhjä.',
   'drive.loadMoreFailed': 'Lisää tiedostoja ei voitu ladata.',
   'drive.footer': 'Valitse tiedosto liittääksesi sen linkkinä Sytue Driveen.',
+  'drive.footerVault': 'Valitse liitettävä tiedosto. Sen salaus puretaan tällä laitteella.',
+  'drive.vaultSignIn': 'Kirjaudu uudelleen Sytue ID:hen, jotta salattu Drive avautuu.',
+  'drive.vaultPending':
+    'Drivesi siirtyy vielä päästä päähän -salaukseen. Viimeistele siirto avaamalla se Sytue Drivessa.',
   'scheduled.title': 'Ajastetut lähetykset',
   'scheduled.loading': 'Ladataan ajastettuja lähetyksiä',
   'scheduled.loadError': 'Ajastettuja lähetyksiä ei voitu ladata.',
@@ -601,6 +627,43 @@ export const fi: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Perumiseen on liian myöhäistä; viesti on jo lähtenyt',
   'scheduled.timeUpdated': 'Aika päivitetty',
   'scheduled.rescheduleGone': 'Uudelleenajastukseen on liian myöhäistä; viesti on jo lähtenyt',
+  'scheduled.skippedTitle': 'Ei lähetetä',
+  'scheduled.skippedTraspaso':
+    'Ei lähetetty: se peruttiin, kun postisi siirrettiin holviin tai holvi tyhjennettiin. Jos sitä yhä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.skippedDudoso':
+    'Se on ehkä lähetetty. Tarkista lähetetyt ennen kuin kirjoitat sen uudelleen.',
+  'scheduled.skippedCancelando':
+    'Peruutetaan: sitä ei lähetetä täältä, ja se perutaan heti, kun lähetyspalvelin vastaa.',
+  'scheduled.skippedNoVale': 'Ei voi lähteä täältä.',
+  'scheduled.skippedSalio':
+    'Se lähti ennen kuin sen ehti perua. Sitä ei tarvitse kirjoittaa uudelleen.',
+  'scheduled.skippedDiscard': 'Poista luettelosta',
+  'scheduled.skippedDiscardError':
+    'Luettelosta poistaminen ei onnistunut. Yritä myöhemmin uudelleen.',
+  'scheduled.skippedNotice': 'Ajastetuissa lähetyksissä on tarkistettavaa.',
+  'scheduled.skippedView': 'Näytä',
+  'scheduled.retainedTitle': 'Palvelimelta, lähettämättä',
+  'scheduled.retainedBody':
+    'Nämä olivat palvelimen jonossa, kun postisi siirrettiin holviin, eivätkä ne lähde itsestään.',
+  'scheduled.retainedSend': 'Lähetä',
+  'scheduled.retainedConfirmNow': 'Se lähtee nyt.',
+  'scheduled.retainedConfirmAt': 'Se lähtee {date}.',
+  'scheduled.retainedQueued': 'Valmis: se lähtee suunniteltuun aikaan.',
+  'scheduled.retainedAlready':
+    'Lähettämistä on jo pyydetty, täältä tai toiselta laitteelta, eikä sitä voi pyytää uudelleen.',
+  'scheduled.retainedError': 'Lähettäminen ei onnistunut. Yritä myöhemmin uudelleen.',
+  'scheduled.retainedNoLlego':
+    'Se ei tavoittanut vastaanottajia, vaikka se on lähetetyissä, eikä sitä yritetä uudelleen. Jos sitä yhä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.retainedDudoso':
+    'Ei tiedetä, tavoittiko se vastaanottajat: se, että viesti on lähetetyissä, ei tarkoita, että se lähti. Kysy tarvittaessa vastaanottajilta ennen kuin kirjoitat sen uudelleen.',
+  'scheduled.retainedDiscardStarted':
+    'Lähettämistä on jo pyydetty, joten sitä ei voi poistaa. Jos se on yhä yllä olevassa luettelossa, peru se siellä.',
+  'scheduled.retainedPending':
+    'Lähettämistä on pyydetty, mutta sitä ei ole vielä voitu vahvistaa. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki. Näet sen yllä olevassa luettelossa, jossa voit perua sen.',
+  'scheduled.retainedRemoved':
+    'Se poistettiin tai peruttiin toisella laitteella, eikä sitä lähetetä. Jos sitä vielä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.retainedRemovedDraft':
+    'Se poistettiin tai peruttiin toisella laitteella, eikä sitä lähetetä. Se on Luonnoksissa, jos tarvitset sitä vielä.',
   'labels.title': 'Tunnisteet',
   'labels.whatTitle': 'Mikä tunniste on',
   'labels.whatBody':

@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 )
 
 func abrir[T almacen.Inicializable](t *testing.T, dir, producto string, nuevo func(*almacen.Recursos) (T, error)) T {
@@ -33,6 +34,28 @@ func abrir[T almacen.Inicializable](t *testing.T, dir, producto string, nuevo fu
 	return repo
 }
 
+// abrirCalendar abre un almanaque nuevo y el repositorio de Calendar sobre él con nuevo:
+// nuevoRepositorio, como lo abre esta app, o sinOpciones. Quien llama lo cierra.
+func abrirCalendar(t *testing.T, nuevo func(*almanaque.Almanaque) (*privateCalendar.Repository, error)) *privateCalendar.Repository {
+	t.Helper()
+	x, err := almanaque.Abrir(t.Context(), t.TempDir(), "instalacion-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := nuevo(x)
+	if err != nil {
+		x.Close()
+		t.Fatal(err)
+	}
+	return repo
+}
+
+// sinOpciones es el repositorio de Calendar sobre x sin lo que pide esta edición: el de
+// la edición conectada.
+func sinOpciones(x *almanaque.Almanaque) (*privateCalendar.Repository, error) {
+	return privateCalendar.NewSobre(x.Scope(), x)
+}
+
 // El calendario de cumpleaños sale de Contacts, de solo lectura, con la edad cuando se
 // sabe el año y el 29 de febrero el 28 en los años que no son bisiestos.
 func TestCalendarioDeCumpleanos(t *testing.T) {
@@ -40,7 +63,7 @@ func TestCalendarioDeCumpleanos(t *testing.T) {
 	dirContactos := t.TempDir()
 	cts := abrir(t, dirContactos, "contacts", func(r *almacen.Recursos) (*contacts.Repository, error) { return contacts.New(r.Config) })
 	t.Cleanup(cts.Close)
-	cal := abrir(t, t.TempDir(), "calendar", func(r *almacen.Recursos) (*privateCalendar.Repository, error) { return privateCalendar.New(r.Config) })
+	cal := abrirCalendar(t, sinOpciones)
 	t.Cleanup(cal.Close)
 
 	datos := &conCumpleanos{

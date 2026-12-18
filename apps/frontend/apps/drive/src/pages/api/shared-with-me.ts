@@ -11,6 +11,7 @@
  * la verja de acceso. El token NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { toResource, type RawNode } from '../../lib/nodes';
 
@@ -32,7 +33,7 @@ type RawShared = RawNode & {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/shared-with-me');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'shared_failed' }, res.status >= 500 ? 502 : res.status);
   const body = (await res.json()) as { items?: RawShared[] };
   const items = (body.items ?? []).map((n) => ({

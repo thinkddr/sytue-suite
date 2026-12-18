@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,6 +105,154 @@ func TestLaFichaDiceLoQueDiceLaWeb(t *testing.T) {
 	}
 }
 
+// TestUnValorLargoNoSacaLaFichaDeLaVentana: un correo que no cabe en su columna se parte
+// en líneas DENTRO de ella, la empresa se reparte, y ni la fila ni la ficha piden más
+// ancho que el que hay: el botón de copiar acaba en el borde de la columna, a la altura
+// del primer renglón. A 390 (el teléfono) y a 1280.
+//
+// VISTO EN ROJO devolviendo el ancho del valor al mínimo de `filaCampo` y el
+// `ui.Enlace` a la fila: la ficha pedía 600 px de ancho en una ventana de 390, con
+// «Editar» y la tarjeta cortados por el borde.
+func TestUnValorLargoNoSacaLaFichaDeLaVentana(t *testing.T) {
+	const correo = "maximiliano.fernandez.de.cordoba@departamento-internacional.ejemplo.test"
+	for _, ventana := range []float32{390, 1280} {
+		p := pantallaDeMuestra(t)
+		p.Ventana = ventana
+		c := api.Contact{
+			ID: "largo", UID: "largo", FormattedName: "Maximiliano Fernández de Córdoba y Álvarez de Toledo",
+			Emails:       []api.ContactEmail{{Email: correo, Type: "work"}},
+			Phones:       []api.ContactPhone{{Phone: "+34 600 11 22 33", Type: "cell"}},
+			Organization: "Consorcio Internacional de Cooperación Transfronteriza",
+		}
+		p.Seleccionado = &c
+		ancho := p.anchoValor()
+
+		columna, es := p.valoresTipados(correosTipados(c), "primary-text", "mailto:", "detail.emailCopied").(*fyne.Container)
+		if !es || len(columna.Objects) != 1 {
+			t.Fatalf("a %v la columna de correos no es una fila", ventana)
+		}
+		fila := columna.Objects[0].(*fyne.Container)
+		m := fila.MinSize()
+		if m.Width > ancho+0.01 {
+			t.Errorf("a %v la fila del correo pide %v de ancho y su columna mide %v", ventana, m.Width, ancho)
+		}
+		fila.Resize(fyne.NewSize(ancho, m.Height))
+		enlace, etiqueta, copiar := fila.Objects[0], fila.Objects[1], fila.Objects[2]
+		if _, partido := enlace.(*enlacePartido); !partido {
+			t.Fatalf("a %v el correo largo es un %T y debería partirse en líneas", ventana, enlace)
+		}
+		if lineas := enlace.Size().Height / tema.TextoBase.Linea; lineas < 2 {
+			t.Errorf("a %v el correo va en %v renglón(es) y no cabe en uno", ventana, lineas)
+		}
+		if fin := copiar.Position().X + copiar.Size().Width; fin > ancho+0.01 {
+			t.Errorf("a %v el botón de copiar acaba en x = %v y la columna mide %v", ventana, fin, ancho)
+		}
+		// `-my-px`: centrado en el primer renglón, no en el bloque de varias líneas.
+		if y, quiero := copiar.Position().Y, (tema.TextoBase.Linea-copiar.Size().Height)/2; y != quiero {
+			t.Errorf("a %v el botón de copiar va en y = %v y el primer renglón lo centra en %v", ventana, y, quiero)
+		}
+		// La etiqueta baja a su renglón, bajo el valor y sin pisarlo.
+		if y := etiqueta.Position().Y; y < enlace.Size().Height {
+			t.Errorf("a %v la etiqueta va en y = %v, encima del valor (que mide %v)", ventana, y, enlace.Size().Height)
+		}
+
+		// Un teléfono no se parte nunca, y con sitio todo va en un renglón, como antes.
+		tel := p.valoresTipados(telefonosTipados(c), "text", "tel:", "detail.phoneCopied").(*fyne.Container).Objects[0].(*fyne.Container)
+		if _, es := tel.Objects[0].(*ui.Enlace); !es {
+			t.Errorf("a %v el teléfono es un %T y va siempre en un renglón", ventana, tel.Objects[0])
+		}
+		if h := tel.MinSize().Height; h != tema.TextoBase.Linea {
+			t.Errorf("a %v la fila del teléfono mide %v de alto y es un renglón de %v", ventana, h, tema.TextoBase.Linea)
+		}
+
+		// La ficha entera no pide más ancho que su columna.
+		hueco := p.anchoTarjeta() + 2*RellenoFicha(ventana)
+		if w := p.ficha().(*container.Scroll).Content.MinSize().Width; w > hueco+0.01 {
+			t.Errorf("a %v la ficha pide %v de ancho y tiene %v", ventana, w, hueco)
+		}
+	}
+}
+
+// TestElRotuloComparteLineaBaseConSuValor: `items-baseline` en la fila del `<dl>`. El
+// rótulo (`text-sm`) baja hasta compartir línea base con el primer renglón de su valor
+// (`text-base`), y en «Etiquetas» con «Sin etiquetas», que va centrado en un renglón tan
+// alto como el botón «Añadir» (más alto aún con el dedo).
+//
+// VISTO EN ROJO con la `bajada` a cero (el `items-start` de antes): en «Etiquetas» el
+// rótulo quedaba varios píxeles por encima de lo que rotula, y el doble con el dedo.
+func TestElRotuloComparteLineaBaseConSuValor(t *testing.T) {
+	baseDe := func(fila fyne.CanvasObject) (rotulo, valor float32) {
+		c := fila.(*fyne.Container)
+		if _, es := c.Layout.(*filetArriba); es {
+			c = c.Objects[0].(*fyne.Container)
+		}
+		c.Resize(fyne.NewSize(672, c.MinSize().Height))
+		return c.Objects[0].Position().Y + lineaBase(tema.TextoSM), c.Objects[1].Position().Y
+	}
+	v := tema.Claro
+	p := pantallaDeMuestra(t)
+	rotulo, valor := baseDe(p.campo("Organización", textoORaya("Analytical Engines"), v, true))
+	if quiero := valor + lineaBase(tema.TextoBase); rotulo != quiero {
+		t.Errorf("la línea base del rótulo cae en %v y la del valor en %v", rotulo, quiero)
+	}
+
+	for _, tactil := range []bool{false, true} {
+		func() {
+			defer ui.TactilDePrueba(tactil)()
+			p := pantallaDeMuestra(t)
+			p.AlEtiquetar = func(api.ContactGroup, api.Contact) {}
+			f := fichaDeMuestra()
+			etiquetas := p.etiquetasDe(f)
+			hijos := etiquetas.(*fyne.Container).Objects
+			if len(hijos) != 2 {
+				t.Fatalf("sin etiquetas la fila lleva %d piezas y son «Sin etiquetas» y «Añadir»", len(hijos))
+			}
+			// El renglón mide lo que el botón, y «Sin etiquetas» va centrado en él.
+			renglon := hijos[1].MinSize().Height
+			if renglon <= tema.TextoBase.Linea {
+				t.Fatalf("táctil=%v: el botón mide %v y debería ser más alto que el renglón de texto", tactil, renglon)
+			}
+			rotulo, valor := baseDe(p.campoCon("Etiquetas", etiquetas, v, true, baseDeEtiquetas(etiquetas, p.anchoValor())))
+			quiero := valor + (renglon-tema.TextoBase.Linea)/2 + lineaBase(tema.TextoBase)
+			if d := rotulo - quiero; d > 0.01 || d < -0.01 {
+				t.Errorf("táctil=%v: la línea base de «Etiquetas» cae en %v y la de «Sin etiquetas» en %v", tactil, rotulo, quiero)
+			}
+		}()
+	}
+}
+
+// TestElNombreLargoOcupaDosRenglonesEnElTelefono: `max-sm:line-clamp-2`. En el teléfono
+// la cabecera va apilada y un nombre que no cabe en un renglón ocupa dos (y ahí sí
+// acaba en elipsis); en escritorio sigue en uno, truncado. Uno corto no cambia de alto.
+//
+// VISTO EN ROJO sin el párrafo: el nombre largo medía un renglón, cortado.
+func TestElNombreLargoOcupaDosRenglonesEnElTelefono(t *testing.T) {
+	const largo = "Maximiliano Fernández de Córdoba y Álvarez de Toledo"
+	renglon := ui.EscalonTitulo(2).Linea
+	nombreDe := func(ventana float32, nombre string) (alto float32, lineas []string) {
+		p := pantallaDeMuestra(t)
+		p.Ventana = ventana
+		c := api.Contact{ID: "x", UID: "x", FormattedName: nombre}
+		caja := p.identidad(c, tema.Claro).(*fyne.Container)
+		l := caja.Layout.(*identidad)
+		if l.partido == nil {
+			return renglon, []string{nombre}
+		}
+		return ui.AltoParrafo(l.partido, l.partido.Ancho), ui.LineasDe(l.partido, l.partido.Ancho)
+	}
+	if alto, lineas := nombreDe(390, largo); alto != 2*renglon || len(lineas) != 2 {
+		t.Errorf("a 390 el nombre largo mide %v (%d renglones) y son dos de %v", alto, len(lineas), renglon)
+	} else if u := lineas[1]; !strings.HasSuffix(u, "…") {
+		t.Errorf("el segundo renglón es %q y debería acabar en elipsis", u)
+	}
+	if alto, _ := nombreDe(390, "Ada Lovelace"); alto != renglon {
+		t.Errorf("a 390 un nombre corto mide %v y es un renglón de %v", alto, renglon)
+	}
+	if alto, _ := nombreDe(1280, largo); alto != renglon {
+		t.Errorf("a 1280 el nombre mide %v y va en un renglón de %v, truncado", alto, renglon)
+	}
+}
+
 // TestElValorDelDlEmpiezaDondeLaWeb: ContactDetail.tsx usa px-6 (24) + columna
 // de 8rem (128) + gap-4 (16) = 168 px; bajo sm: px-4 + 6.5rem + gap-4 = 136.
 func TestElValorDelDlEmpiezaDondeLaWeb(t *testing.T) {
@@ -124,47 +273,72 @@ func TestElValorDelDlEmpiezaDondeLaWeb(t *testing.T) {
 }
 
 // TestLaEstrellaDeLaFichaNoTieneFondo: el `FavoriteToggle` no es un botón secundario;
-// no lleva `bg-surface`, así que dentro de su borde se ve el papel de la ficha.
+// no lleva `bg-surface`, así que dentro de su borde se ve lo que la ficha tiene detrás,
+// que en Carril es el lienzo (`bg`).
 func TestLaEstrellaDeLaFichaNoTieneFondo(t *testing.T) {
-	// En oscuro bg (#131313) y surface (#222222) son distintos: pintar surface
-	// en el botón falla aunque la paleta clara tenga ambos fondos blancos.
+	// En oscuro `bg` (#161b1d) y `surface` (#1d2224) quedan a siete niveles: pintar
+	// `surface` en el botón falla. El claro, y la hoja de Marco, los mira la prueba de abajo.
 	tema.Elegir("oscuro")
 	t.Cleanup(func() { tema.Elegir("") })
 	b := nuevoBotonEstrella(false, "Destacar", nil)
 	img := pintarObjeto(t, b, fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
-	papel, superficie := tema.Color("bg", tema.Oscuro), tema.Color("surface", tema.Oscuro)
+	lienzo, superficie := tema.Color("bg", tema.Oscuro), tema.Color("surface", tema.Oscuro)
 	var lado float32 = LadoEstrellaFicha
 	mitad := int(lado / 2)
 	got := px(img, 4, mitad)
-	if !mismoColor(got, papel) || mismoColor(got, superficie) {
-		t.Errorf("dentro del borde se pinta %v; la web deja ver el papel %v", got, papel)
+	if !mismoColor(got, lienzo) || mismoColor(got, superficie) {
+		t.Errorf("dentro del borde se pinta %v; la web deja ver el lienzo %v", got, lienzo)
 	}
-	// El `rgba(tinta, .12)` del borde se ve sobre el papel, que es lo que hay detrás.
-	if borde, quiero := px(img, mitad, 0), tokens.SobreSRGB(tokens.Crudo("border", tema.Oscuro), papel); !mismoColor(borde, quiero) {
-		t.Errorf("el borde de arriba es %v y es `border` sobre el papel (%v)", borde, quiero)
+	// El `rgba(tinta, .14)` del borde se ve sobre el lienzo, que es lo que hay detrás.
+	if borde, quiero := px(img, mitad, 0), tokens.SobreSRGB(tokens.Crudo("border", tema.Oscuro), lienzo); !mismoColor(borde, quiero) {
+		t.Errorf("el borde de arriba es %v y es `border` sobre el lienzo (%v)", borde, quiero)
 	}
 }
 
-// TestLaEstrellaSobrePapelEsBlancaComoLaHoja: sin fondo, dentro del borde se ve la hoja.
-// Sobre el cromo «papel» la hoja es `sheet-bg` (blanca) y `bg` es el gris del marco.
-// VISTO EN ROJO (2026-11-06): la estrella pintaba `bg` y salía un cuadro gris en la
-// ficha blanca.
-func TestLaEstrellaSobrePapelEsBlancaComoLaHoja(t *testing.T) {
-	tema.ElegirCromo(tema.CromoPapel)
+// TestLaEstrellaDejaVerLaHoja: sin fondo, dentro del borde se ve la hoja, que es donde
+// ContactDetail.tsx pone la cabecera de la ficha (el `main` de AppShell no lleva fondo,
+// y la tarjeta blanca empieza más abajo, con los datos); y el borde es `border` sobre ella.
+//
+// Qué relleno la delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
+// zona de trabajo, y lo que no es son el papel (`surface`) —el relleno de un botón
+// secundario: un cuadro blanco entre los botones de la cabecera— y el marco
+// (`frame-bg`). En el Marco de color del traslúcido la hoja es la superficie elevada, y
+// ahí lo que se cuela es un `bg` a secas, que sobre papel no se nota.
+//
+// VISTO EN ROJO (2026-11-06): la estrella pintaba `bg`, entonces el gris del marco, y
+// salía un cuadro gris en una ficha que era blanca. Es lo que hoy caza el caso
+// traslúcido, y solo él.
+//
+// VISTO EN ROJO (2026-12-06): con el relleno en `surface` o en `frame-bg` fallan los dos
+// casos, por dentro y en el borde.
+func TestLaEstrellaDejaVerLaHoja(t *testing.T) {
 	tema.ElegirForma("marco")
-	t.Cleanup(func() { tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
-	b := nuevoBotonEstrella(false, "Destacar", nil)
-	img := pintarObjeto(t, b, fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
-	hoja, marco := tema.Color("sheet-bg", tema.Claro), tema.Color("bg", tema.Claro)
-	if mismoColor(hoja, marco) {
-		t.Fatal("sobre papel la hoja y el marco deberían ser distintos")
-	}
-	mitad := int(LadoEstrellaFicha / 2)
-	if got := px(img, 4, mitad); !mismoColor(got, hoja) {
-		t.Errorf("dentro del borde se pinta %v y la hoja es %v", got, hoja)
-	}
-	if got, quiero := px(img, mitad, 0), ui.BordeSobre("border", "sheet-bg", tema.Claro); !mismoColor(got, quiero) {
-		t.Errorf("el borde de arriba es %v y es `border` sobre la hoja (%v)", got, quiero)
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
+	for _, c := range []struct {
+		modo, cromo string
+		v           tema.Variante
+		noEs        []string
+	}{
+		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
+		{"traslucido", "", tema.Translucido, []string{"bg"}},
+	} {
+		tema.Elegir(c.modo)
+		tema.ElegirCromo(c.cromo)
+		hoja := tema.Color("sheet-bg", c.v)
+		for _, otro := range c.noEs {
+			if mismoColor(hoja, tema.Color(otro, c.v)) {
+				t.Fatalf("%s, cromo %q: la hoja y `%s` deberían ser distintos", c.modo, c.cromo, otro)
+			}
+		}
+		b := nuevoBotonEstrella(false, "Destacar", nil)
+		img := pintarObjeto(t, b, fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
+		mitad := int(LadoEstrellaFicha / 2)
+		if got := px(img, 4, mitad); !mismoColor(got, hoja) {
+			t.Errorf("%s, cromo %q: dentro del borde se pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
+		}
+		if got, quiero := px(img, mitad, 0), ui.BordeSobre("border", "sheet-bg", c.v); !mismoColor(got, quiero) {
+			t.Errorf("%s, cromo %q: el borde de arriba es %v y es `border` sobre la hoja (%v)", c.modo, c.cromo, got, quiero)
+		}
 	}
 }
 

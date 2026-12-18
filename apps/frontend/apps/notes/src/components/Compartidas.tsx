@@ -15,6 +15,7 @@ import type { SharedNote } from '../client/notesApi.js';
 import type { useT } from '../i18n/index.js';
 import { Glyph } from './glyphs.js';
 import { NoteCard } from './NoteCard.js';
+import { FalloDePagina, VacioDePagina } from './EstadosPagina.js';
 
 const nada = (): void => undefined;
 
@@ -22,6 +23,8 @@ export function PanelCompartidas({
   t,
   locale,
   notas,
+  fallo = false,
+  onReintentar,
   abierta,
   onAbrir,
   onCambio,
@@ -30,6 +33,9 @@ export function PanelCompartidas({
   locale: Locale;
   /** null mientras carga. */
   notas: SharedNote[] | null;
+  /** No han llegado: se dice, no se enseña «nadie te ha compartido nada». */
+  fallo?: boolean;
+  onReintentar?: () => void;
   abierta: string | null;
   onAbrir: (id: string | null) => void;
   onCambio: (
@@ -44,6 +50,16 @@ export function PanelCompartidas({
   const nivel = (n: SharedNote) =>
     tc(n.permission === 'write' ? 'sharePeople.write' : 'sharePeople.read');
 
+  if (fallo && onReintentar) {
+    return (
+      <div class="notes-col notes-page">
+        <div class="notes-page-head">
+          <h2 class="notes-page-title">{tc('sharedWithMe.title')}</h2>
+        </div>
+        <FalloDePagina t={t} onReintentar={onReintentar} />
+      </div>
+    );
+  }
   if (notas === null) {
     // La página ya tiene su título mientras llegan las notas: filas de carga con las dos
     // líneas de cada fila (título y quién la compartió), no una rueda en medio de la nada.
@@ -96,7 +112,7 @@ export function PanelCompartidas({
         <h2 class="notes-page-title">{tc('sharedWithMe.title')}</h2>
       </div>
       {notas.length === 0 ? (
-        <p class="text-text-subtle text-base">{tc('sharedWithMe.empty')}</p>
+        <VacioDePagina frase={tc('sharedWithMe.empty')} icono="users" />
       ) : (
         <ul class="notes-rows">
           {notas.map((n) => (

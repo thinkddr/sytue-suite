@@ -272,7 +272,7 @@ for arq in "${arquitecturas[@]}"; do
       case "${base%@*}@$arq" in
         debian:bookworm-slim*@amd64) digest="sha256:f3034a6ec3c1205360777c4aae76234998866ad18806ae62b63a3f84ccad782b" ;;
         debian:bookworm-slim*@arm64) digest="sha256:0c8bbb8e987a035fe1d9704eb2e571b7e9a836e1caa46345290674b45b69e417" ;;
-        *) digest="$(timeout 300 crane digest --platform "linux/$arq" "$base")" ;;
+        *) digest="$(crane_reintentando 300 digest --platform "linux/$arq" "$base")" ;;
       esac
     fi
     { echo "FROM ${base%@*}@$digest"
@@ -300,8 +300,8 @@ for arq in "${arquitecturas[@]}"; do
       --build-arg "COMMIT=$COMMIT" -f "$ctx/Dockerfile" --push "$ref" "$ctx"
   elif [ "$ajeno" = 0 ]; then
     # EL CAMINO NORMAL: la imagen entera es la base + los binarios.
-    timeout 600 crane append --platform "linux/$arq" -b "$base" -f "$tmp/capa-$arq.tar" -t "$ref"
-    timeout 300 crane mutate "$ref" -t "$ref" --set-platform "linux/$arq" "${mutaciones[@]}"
+    crane_reintentando 600 append --platform "linux/$arq" -b "$base" -f "$tmp/capa-$arq.tar" -t "$ref"
+    crane_reintentando 300 mutate "$ref" -t "$ref" --set-platform "linux/$arq" "${mutaciones[@]}"
   elif [ "${#publicadas[@]}" -eq 0 ] && [ "$arq" != "$nativa" ]; then
     # EL SERVICIO LLEVA ALGO QUE NO ES UN BINARIO y la lista NO trae la nativa
     # (Analytics en el perfil completo va solo a amd64). Construir el Dockerfile aquí
@@ -314,8 +314,8 @@ for arq in "${arquitecturas[@]}"; do
     # caché y la repetición solo vuelve a subir.
     reintentar 3 15 timeout 3000 "$construir" --build-arg "VERSION=$TAG" --build-arg "COMMIT=$COMMIT" \
       -f "$df" --push "$base_nativa" .
-    timeout 600 crane append -b "$base_nativa" -f "$tmp/capa-$arq.tar" -t "$ref"
-    timeout 300 crane mutate "$ref" -t "$ref" --set-platform "linux/$arq"
+    crane_reintentando 600 append -b "$base_nativa" -f "$tmp/capa-$arq.tar" -t "$ref"
+    crane_reintentando 300 mutate "$ref" -t "$ref" --set-platform "linux/$arq"
   elif [ "${#publicadas[@]}" -eq 0 ]; then
     # EL SERVICIO LLEVA ALGO QUE NO ES UN BINARIO. Eso lo produce la etapa de
     # compilación del Dockerfile y reproducirlo aquí sería copiarlo: la
@@ -328,8 +328,8 @@ for arq in "${arquitecturas[@]}"; do
     # ejecutable.
     # ponytail: techo conocido. Se quita el día que la parte que no es binario
     # salga de un guion que compartan el Dockerfile y este fichero.
-    timeout 600 crane append -b "${publicadas[0]}" -f "$tmp/capa-$arq.tar" -t "$ref"
-    timeout 300 crane mutate "$ref" -t "$ref" --set-platform "linux/$arq"
+    crane_reintentando 600 append -b "${publicadas[0]}" -f "$tmp/capa-$arq.tar" -t "$ref"
+    crane_reintentando 300 mutate "$ref" -t "$ref" --set-platform "linux/$arq"
   fi
   publicadas+=("$ref")
 done
@@ -341,5 +341,5 @@ done
 # cada uno se lleva lo suyo. Sin él habría que acordarse de escribir el sufijo.
 declare -a manifiestos=()
 for ref in "${publicadas[@]}"; do manifiestos+=(-m "$ref"); done
-timeout 300 crane index append "${manifiestos[@]}" -t "$DESTINO/$nombre:$TAG"
+crane_reintentando 300 index append "${manifiestos[@]}" -t "$DESTINO/$nombre:$TAG"
 echo "   ✓ $DESTINO/$nombre:$TAG → ${publicadas[*]}"

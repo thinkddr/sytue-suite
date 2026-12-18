@@ -46,6 +46,41 @@ export const hu: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} visszaállítva',
   'gestion.bajas.reactivar': 'Fel van függesztve: a hozzáféréshez aktiválja a címtárban.',
   'gestion.bajas.fallo': 'A fiókot nem sikerült visszaállítani',
+  'gestion.retenidas.titulo': 'Távozott személyek visszatartott alkalmazásai',
+  'gestion.retenidas.ayuda':
+    'Amikor valaki egy alkalmazást a privát széfjébe helyezett, az adatainak szerveren lévő másolata befagyott. Ha már nincs itt, hogy feloldja, visszaállíthatja a szerveren lévő adatokra. A Mail innen soha nem oldható fel.',
+  'gestion.retenidas.personales':
+    'A(z) {drive} és a(z) {hub} a személyé: itt csak akkor oldhatók fel, ha a fiók már nem térhet vissza.',
+  'gestion.retenidas.situacion.former_member': 'Már nem tag',
+  'gestion.retenidas.situacion.deleted': 'Fiók törölve',
+  'gestion.retenidas.situacion.erasing': 'Fiók törlése folyamatban',
+  'gestion.retenidas.situacion.closed': 'Fiók lezárva',
+  'gestion.retenidas.situacion.restorable': 'Lezárva, még visszaállítható',
+  'gestion.retenidas.situacion.unknown': 'Ismeretlen fiók',
+  'gestion.retenidas.desde': 'befagyasztva ekkor óta: {when}',
+  'gestion.retenidas.noSoltable': 'innen nem oldható fel',
+  'gestion.retenidas.salio': 'Távozott a szervezetből: {when}.',
+  'gestion.retenidas.salioAntes': 'Távozott a szervezetből: {date} előtt.',
+  'gestion.retenidas.gracia':
+    'Ha {date} előtt visszatér, az alkalmazásait úgy találja, ahogy hagyta. A mostani feloldás nem várja meg azt a napot, és nem vonható vissza.',
+  'gestion.retenidas.soltar': 'Feloldás',
+  'gestion.retenidas.confirmarTitulo':
+    'Visszaállítja {name} alkalmazásait a szerveren lévő adatokra?',
+  'gestion.retenidas.confirmar':
+    'Visszatérnek a szerveren lévő adatokhoz, ahogy a befagyasztáskor voltak: {products}. A személy értesítést kap, ha a fiókja még nyitva van, és egy másik szervezethez tartozik.',
+  'gestion.retenidas.entiendo':
+    'Tudomásul veszem, hogy elvész, amit a befagyasztás után csak a széfbe írtak',
+  'gestion.retenidas.resultado.released': 'Újra a szerveren lévő adatokon: {products}',
+  'gestion.retenidas.resultado.stale':
+    'A lista betöltése óta megváltozott; semmi sem történt: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Ennél a fióknál nem oldható fel: {products}',
+  'gestion.retenidas.resultado.merging':
+    'A szervezet összevonása folyamatban van; semmi sem lett feloldva. Próbálja újra, amikor befejeződött: {products}',
+  'gestion.retenidas.resultado.error': 'Nem sikerült feloldani; próbálja újra: {products}',
+  'gestion.retenidas.nada': 'Ennek a személynek már nincs itt semmi visszatartva',
+  'gestion.retenidas.esMiembro': 'Ismét tag: az alkalmazásait csak ő maga oldhatja fel',
+  'gestion.retenidas.fallo':
+    'A feloldás nem fejeződött be: nézze meg a listában, mi van még visszatartva.',
   'gestion.directorio.exportar': 'CSV exportálása',
   'gestion.dispositivos.buscar': 'Személy, eszköz vagy IP keresése',
   'gestion.dispositivos.confianza': 'Szűrés megbízhatóság szerint',
@@ -79,6 +114,8 @@ export const hu: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'a fiók le van zárva',
   'gestion.lote.codigo.last_owner': 'a szervezet utolsó tulajdonosa',
   'gestion.lote.codigo.last_admin': 'a szervezet utolsó rendszergazdája',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'a Rooms nem erősítette meg; semmi sem változott, próbálja újra, amikor a Rooms újra elérhető',
   'gestion.lote.codigo.error': 'váratlan hiba; próbálja újra',
   'gestion.lote.seleccionarVisibles': 'Összes látható kijelölése ({count})',
   'gestion.lote.recortado':

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"syscall/js"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -25,7 +26,15 @@ func newDocumentos() *documentos { return &documentos{session: pdf.NewDeviceSess
 
 func fallo(err error) any {
 	f := pdf.DescribeDeviceError(err)
-	return map[string]any{"error": map[string]any{"codigo": f.Code, "mensaje": f.Message}}
+	cuerpo := map[string]any{"codigo": f.Code, "mensaje": f.Message}
+	if len(f.Params) > 0 {
+		params := make(map[string]any, len(f.Params))
+		for k, v := range f.Params {
+			params[k] = v
+		}
+		cuerpo["params"] = params
+	}
+	return map[string]any{"error": cuerpo}
 }
 
 func texto(value js.Value) (string, error) {
@@ -75,6 +84,12 @@ func edicion(edit pdf.DeviceEdit) any {
 	}
 	if edit.Replacements != nil {
 		out["reemplazos"] = *edit.Replacements
+	}
+	if edit.SubstitutedLetters > 0 {
+		out["letras_sustituidas"] = edit.SubstitutedLetters
+	}
+	if edit.RemovedImages > 0 {
+		out["imagenes_quitadas"] = edit.RemovedImages
 	}
 	return out
 }
@@ -322,10 +337,53 @@ func (d *documentos) adjuntoJS(_ context.Context, req js.Value) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := d.session.Attachment(id, nombre)
+	fields := map[string]string{"nombre": nombre}
+	if c := req.Get("cual"); c.Type() == js.TypeNumber {
+		fields["cual"] = strconv.Itoa(c.Int())
+	}
+	out, err := d.session.Attachment(id, fields)
 	if err != nil {
 		return fallo(err), nil
 	}
 	// Siempre como bytes opacos: el tipo que declara el documento no decide nada.
 	return cuerpo(out, "application/octet-stream"), nil
+}
+
+// certificadoJS abre con el certificado de la persona un PDF cifrado para él
+// (Adobe.PubSec) y devuelve la ficha que después va como `clave` al abrirlo: el
+// `.p12` (o los dos PEM) y su contraseña no salen del dispositivo, ni se guardan.
+func (d *documentos) certificadoJS(_ context.Context, req js.Value) (any, error) {
+	raw, err := webport.BytesArg(req.Get("pdf"), pdf.MaxPDFBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(raw)
+	files := map[string][]byte{}
+	// El certificado y su clave no se quedan en la memoria del motor.
+	defer func() {
+		for _, b := range files {
+			clear(b)
+		}
+	}()
+	for _, campo := range []string{"pkcs12", "certificado", "clave_priv"} {
+		value := req.Get(campo)
+		if value.Type() == js.TypeUndefined {
+			continue
+		}
+		b, err := webport.BytesArg(value, pdf.MaxOperationFileBytes)
+		if err != nil {
+			return nil, err
+		}
+		files[campo] = b
+	}
+	claveP12, err := texto(req.Get("clave_p12"))
+	if err != nil {
+		return nil, err
+	}
+	ficha, err := pdf.UnlockWithCertificate(raw, files, map[string]string{"clave_p12": claveP12})
+	if err != nil {
+		f := pdf.DescribeUnlockError(err, "PDF")
+		return map[string]any{"error": map[string]any{"codigo": f.Code, "mensaje": f.Message}}, nil
+	}
+	return map[string]any{"clave": ficha}, nil
 }

@@ -227,7 +227,16 @@ func TestMatrixAuthoritySQLRejectsRollbackMissingEvidenceAndTenantEscape(t *test
 	}
 }
 
-func TestMatrixAuthorityRevocationGenerationCommitsBeforeRemoteWithdrawal(t *testing.T) {
+// Una retirada decidida, de la cuenta o de una organización, niega la autoridad
+// de almacenamiento desde que se marca, aunque la retirada en Synapse falle; al
+// reintentarla con éxito la autoridad queda revocada en la generación siguiente
+// con una sola entrada nueva en su historial. Se llamaba
+// TestMatrixAuthorityRevocationGenerationCommitsBeforeRemoteWithdrawal, pero la
+// revocación de la autoridad se confirma ya después de la retirada en Synapse: la
+// de la cuenta desde R2 (confirmarCuentaTx) y la de una organización desde la
+// tanda 9a (confirmarOrganizacionTx). Lo que niega mientras tanto es la marca del
+// espejo. Las expectativas son las mismas.
+func TestMatrixAuthorityDeniedWhileRemoteWithdrawalFailsAndRevokedOnceOnRetry(t *testing.T) {
 	for _, kind := range []string{"identity", "tenant"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newAuthorityFixture(t)
@@ -238,9 +247,9 @@ func TestMatrixAuthorityRevocationGenerationCommitsBeforeRemoteWithdrawal(t *tes
 			}
 			apply := func() error {
 				if kind == "identity" {
-					return f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, func(context.Context) error { return nil })
+					return f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 3, store.OrdenDecidida, func(context.Context) error { return nil })
 				}
-				return f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, func(context.Context) error { return nil })
+				return f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, store.OrdenDecidida, func(context.Context) error { return nil })
 			}
 			remoteFailure := errors.New("artificial remote withdrawal failure")
 			f.gate.err = remoteFailure
@@ -313,7 +322,7 @@ func TestMatrixAuthorityActionRequiresSignedCurrentGeneration(t *testing.T) {
 		t.Fatal("old proof survived remote device revocation")
 	}
 	f.gate.keys.Origin.DeviceActive = true
-	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 4, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 4, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.VerifyMatrixStorageAction(ctx, f.scope.Subject, f.scope.Product, action, proof); !errors.Is(err, domain.ErrForbidden) {
@@ -328,10 +337,10 @@ func TestMatrixAuthorityResumeKeepsPinAndRejectsOldGeneration(t *testing.T) {
 	if _, err := f.st.ConfirmMatrixRoot(ctx, f.scope.Subject, f.scope.Product, f.sign(t, first.Action)); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "active", 4, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "active", 4, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	challenge, err := f.st.MatrixRootChangeChallenge(ctx, f.scope.Subject, f.scope.Product, "root.resume", f.epoch, f.target)

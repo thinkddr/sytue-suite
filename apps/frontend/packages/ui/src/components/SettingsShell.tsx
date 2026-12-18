@@ -100,14 +100,18 @@ function CabeceraAjustes({
 }): JSX.Element {
   const Heading = `h${level}` as 'h1';
   return (
+    // El título pide una BASE (16rem) y crece desde ella; ver la misma nota en
+    // `SettingsSection`. Con `flex-1` —base 0— la fila no saltaba nunca, y en un teléfono
+    // «Inicio de sesión único» salía en tres renglones y su descripción en siete junto a
+    // «Conectar un proveedor». Si no caben las dos cosas, el botón baja a su renglón.
     <div class="flex flex-wrap items-start gap-4">
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 grow basis-64">
         <Heading class="sytue-h2 text-text">{title}</Heading>
         {description ? (
           <p class="text-text-muted mt-1.5 max-w-2xl text-base leading-relaxed">{description}</p>
         ) : null}
       </div>
-      {actions ? <div class="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div class="flex max-w-full shrink-0 items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -344,14 +348,19 @@ export function SettingsSection({
   class: cls,
 }: SettingsSectionProps): JSX.Element {
   const header = (
+    // El título pide una BASE (12rem) y crece desde ella. Con `flex-1` —base 0— la fila no
+    // saltaba nunca: una base 0 cabe siempre, así que con unas acciones anchas (un
+    // buscador de 15rem, un conmutador con su etiqueta) en un teléfono el título se
+    // quedaba con 110 px y su descripción en cinco renglones al lado. Ahora, si no caben
+    // las dos cosas, las acciones bajan a su renglón; con sitio no cambia nada.
     <div class="flex flex-wrap items-start gap-3">
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 grow basis-48">
         <h2 class="sytue-h4 text-text">{title}</h2>
         {description ? (
           <p class="text-text-muted mt-1 max-w-2xl text-sm leading-relaxed">{description}</p>
         ) : null}
       </div>
-      {actions ? <div class="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div class="flex max-w-full shrink-0 items-center gap-2">{actions}</div> : null}
     </div>
   );
   if (plain) {

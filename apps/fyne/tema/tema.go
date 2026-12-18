@@ -54,25 +54,46 @@ const (
 // aplicación, y entra en pánico como regexp.MustCompile.
 func Color(nombre string, v Variante) color.NRGBA { return tokens.Color(nombre, v) }
 
-// Las seis caras de Figtree, como recursos de Fyne. Se construyen una vez: cada
-// `fyne.NewStaticResource` que se repita es una cara más que el cacheador de fuentes
-// trata como distinta.
+// Las seis caras de la INTERFAZ —IBM Plex Sans (ADR 0092)—, como recursos de Fyne. Se
+// construyen una vez: cada `fyne.NewStaticResource` que se repita es una cara más que el
+// cacheador de fuentes trata como distinta.
 var (
-	Regular   = fyne.NewStaticResource("Figtree-Regular.ttf", fuentes.Leer("Figtree-Regular.ttf"))
-	Media     = fyne.NewStaticResource("Figtree-Medium.ttf", fuentes.Leer("Figtree-Medium.ttf"))
-	SemiNegra = fyne.NewStaticResource("Figtree-SemiBold.ttf", fuentes.Leer("Figtree-SemiBold.ttf"))
-	Negra     = fyne.NewStaticResource("Figtree-Bold.ttf", fuentes.Leer("Figtree-Bold.ttf"))
-	// ExtraNegra es el 800 de los títulos de la hoja en la forma Marco.
-	ExtraNegra = fyne.NewStaticResource(fuentes.ExtraNegra, fuentes.Leer(fuentes.ExtraNegra))
-	Cursiva    = fyne.NewStaticResource("Figtree-Italic.ttf", fuentes.Leer("Figtree-Italic.ttf"))
+	Regular   = cara(fuentes.Nombres[0])
+	Media     = cara(fuentes.Nombres[1])
+	SemiNegra = cara(fuentes.Nombres[2])
+	Negra     = cara(fuentes.Nombres[3])
+	// ExtraNegra es lo que se pinta cuando alguien pide el 800: la familia de la interfaz
+	// acaba en 700, así que es la MISMA cara que Negra (el navegador hace lo mismo con
+	// `font-weight: 800` sobre una familia que no lo trae). Se queda con nombre propio
+	// porque `ui.ExtraNegrita` sigue existiendo como peso.
+	ExtraNegra = Negra
+	Cursiva    = cara(fuentes.Nombres[4])
 	// NegraCursiva es la negrita cursiva DE VERDAD: sin ella, `<b><i>` salía en cursiva
 	// sin negrita, porque Fyne no engorda una cara como hace el navegador.
-	NegraCursiva = fyne.NewStaticResource("Figtree-BoldItalic.ttf", fuentes.Leer("Figtree-BoldItalic.ttf"))
+	NegraCursiva = cara(fuentes.Nombres[5])
 	// Mono es `font-mono`: JetBrains Mono, la primera de la pila de la web.
-	Mono = fyne.NewStaticResource(fuentes.Mono, fuentes.Leer(fuentes.Mono))
+	Mono = cara(fuentes.Mono)
 	// Matematica es la reserva de símbolos, con una versión común a todos los SO.
-	Matematica = fyne.NewStaticResource(fuentes.Matematica, fuentes.Leer(fuentes.Matematica))
+	Matematica = cara(fuentes.Matematica)
 )
+
+// Las seis caras del CONTENIDO de los documentos —Figtree, `--font-document` en la web—.
+// Las usan los motores de Docus, Diapos y Calcus para el texto que la persona escribe; la
+// interfaz que rodea al documento (cinta, paneles, barras) va con las de arriba. Son las
+// que la suite entera llevaba hasta el ADR 0092 y se quedan aquí para que un documento
+// guardado se componga igual que el día que se escribió.
+var (
+	DocRegular      = cara(fuentes.Documento[0])
+	DocMedia        = cara(fuentes.Documento[1])
+	DocSemiNegra    = cara(fuentes.Documento[2])
+	DocNegra        = cara(fuentes.Documento[3])
+	DocCursiva      = cara(fuentes.Documento[4])
+	DocNegraCursiva = cara(fuentes.Documento[5])
+)
+
+func cara(nombre string) *fyne.StaticResource {
+	return fyne.NewStaticResource(nombre, fuentes.Leer(nombre))
+}
 
 // Sytue es el `fyne.Theme` de la suite. El cero vale: la variante la decide Fyne con
 // `fyne.ThemeVariant`, que es lo que sigue a `prefers-color-scheme`.
@@ -316,14 +337,14 @@ func caraDe(s fyne.TextStyle) fyne.Resource {
 	return nil
 }
 
-// Font devuelve Figtree. Es la razón principal de que este tipo exista: `canvas.Text`
-// resuelve su cara por el tema de la aplicación, así que sin esto la suite se pinta con
-// la letra de serie de Fyne.
+// Font devuelve la letra de la interfaz, IBM Plex Sans (ADR 0092). Es la razón principal
+// de que este tipo exista: `canvas.Text` resuelve su cara por el tema de la aplicación,
+// así que sin esto la suite se pinta con la letra de serie de Fyne.
 //
-// ponytail: no hay respaldo con griego ni cirílico, igual que en Gio. Figtree no los
-// trae; se cierra añadiendo los estáticos de Inter a `apps/nucleo/fuentes` y una pila
-// de respaldo. Hasta entonces Fyne cae a su propia fuente para esos alfabetos, que se
-// leen pero no con la letra de la web.
+// Plex trae griego y cirílico, así que los 26 idiomas de la interfaz salen con la misma
+// familia que en la web. Con Figtree, que no los trae, Fyne caía a su propia fuente para
+// esos alfabetos. El contenido de un documento, que sigue en Figtree, pide sus caras por
+// recurso (`Doc*`) y no pasa por aquí.
 func (Sytue) Font(s fyne.TextStyle) fyne.Resource {
 	if r := caraDe(s); r != nil {
 		return r

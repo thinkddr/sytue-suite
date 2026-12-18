@@ -11,6 +11,7 @@ import (
 	"slices"
 	"testing"
 
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	castdb "git.sytue.eu/sytue/one/services/cast/db"
 	docsdb "git.sytue.eu/sytue/one/services/docs/db"
@@ -56,7 +57,7 @@ func TestDatosDeLaPersonaExistenYSeBorran(t *testing.T) {
 			}
 			h := pgtest.New(t, e.fsys, e.dir)
 			ctx := context.Background()
-			tablas, sinPolitica, err := tenantTables(ctx, h.Pool)
+			tablas, sinPolitica, err := pg.ConsultaTablasConTenant(ctx, h.Pool)
 			if err != nil {
 				t.Fatal(err)
 			}

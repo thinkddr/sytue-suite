@@ -145,7 +145,7 @@ func (s *Suite) conductorAvisos() conductorAvisos {
 // YES) y un widget que publicar. Es lo que enseña el interruptor.
 func (s *Suite) DespertarDisponible() bool {
 	c := s.conductorAvisos()
-	return c != nil && s.publicadorWidget() != nil && c.RemoteNotificationsAvailable()
+	return c != nil && s.hayPublicadorWidget() && c.RemoteNotificationsAvailable()
 }
 
 // PonerDespertar enciende o apaga «Actualizar los widgets con la app cerrada» para las
@@ -192,7 +192,7 @@ func (s *Suite) levantarVetoDespertar() {
 // donde se nota que se quitó un widget).
 func (s *Suite) iniciarDespertar() {
 	c := s.conductorAvisos()
-	if c == nil || s.publicadorWidget() == nil {
+	if c == nil || !s.hayPublicadorWidget() {
 		return
 	}
 	c.OnRemoteNotification(s.avisoSilencioso)
@@ -301,7 +301,7 @@ func (s *Suite) sincronizarDespertar() {
 
 func (s *Suite) unaVueltaDespertar() {
 	c := s.conductorAvisos()
-	if c == nil || s.app == nil || s.Hub == nil || !c.RemoteNotificationsAvailable() || s.publicadorWidget() == nil {
+	if c == nil || s.app == nil || s.Hub == nil || !c.RemoteNotificationsAvailable() || !s.hayPublicadorWidget() {
 		return
 	}
 	// Con el teléfono bloqueado no se lee ni si la suite está bloqueada ni el llavero:

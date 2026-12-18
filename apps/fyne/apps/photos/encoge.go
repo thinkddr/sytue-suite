@@ -135,6 +135,37 @@ func (f FilaEncoge) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
+// sinPartir es la pieza con `whitespace-nowrap`: no baja de su línea entera.
+func sinPartir(p PiezaFlex) PiezaFlex {
+	p.Min = p.Max
+	return p
+}
+
+// DosRenglones apila dos hijos a todo el ancho, con Hueco entre ellos y RellenoY arriba
+// y abajo: la fila que se ha partido en dos con `flex-wrap` y un hijo en `basis-full`.
+type DosRenglones struct{ Hueco, RellenoY float32 }
+
+var _ fyne.Layout = DosRenglones{}
+
+// AltoCon es el alto a ese ancho: el de cada renglón repartido a él.
+func (d DosRenglones) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return 2*d.RellenoY + ui.AltoA(objs[0], ancho) + d.Hueco + ui.AltoA(objs[1], ancho)
+}
+
+// MinSize es el del renglón más ancho en su mínimo.
+func (d DosRenglones) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ancho := max(objs[0].MinSize().Width, objs[1].MinSize().Width)
+	return fyne.NewSize(ancho, d.AltoCon(objs, ancho))
+}
+
+func (d DosRenglones) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	h := ui.AltoA(objs[0], t.Width)
+	objs[0].Move(fyne.NewPos(0, d.RellenoY))
+	objs[0].Resize(fyne.NewSize(t.Width, h))
+	objs[1].Move(fyne.NewPos(0, d.RellenoY+h+d.Hueco))
+	objs[1].Resize(fyne.NewSize(t.Width, ui.AltoA(objs[1], t.Width)))
+}
+
 // PiezaParrafo es la pieza de un párrafo de una sola cara: su línea entera y su palabra
 // más larga.
 func PiezaParrafo(p *ui.Parrafo) PiezaFlex {
@@ -186,21 +217,19 @@ type VersalRepartido struct {
 	Escalon tema.Escalon
 	Peso    ui.Peso
 	Tinta   color.NRGBA
-	// Tracking es el `letter-spacing` en em (ui.TrackingOverline, ui.TrackingWider).
-	Tracking float32
 }
 
 var _ fyne.Widget = (*VersalRepartido)(nil)
 
 // NuevoVersalRepartido crea el rótulo.
-func NuevoVersalRepartido(texto string, e tema.Escalon, p ui.Peso, c color.NRGBA, tracking float32) *VersalRepartido {
-	v := &VersalRepartido{Texto: texto, Escalon: e, Peso: p, Tinta: c, Tracking: tracking}
+func NuevoVersalRepartido(texto string, e tema.Escalon, p ui.Peso, c color.NRGBA) *VersalRepartido {
+	v := &VersalRepartido{Texto: texto, Escalon: e, Peso: p, Tinta: c}
 	v.ExtendBaseWidget(v)
 	return v
 }
 
 func (v *VersalRepartido) medir(s string) float32 {
-	return ui.MedirVersalCon(s, v.Escalon, v.Peso, v.Tracking)
+	return ui.MedirVersal(s, v.Escalon, v.Peso)
 }
 
 // Lineas es el rótulo partido a ese ancho.
@@ -239,7 +268,7 @@ func (r *versalRepartidoRenderer) Layout(t fyne.Size) {
 	if l := r.v.Lineas(t.Width); !slices.Equal(l, r.hechas) {
 		r.hechas, r.lineas, r.objetos = l, nil, nil
 		for _, s := range l {
-			vs := ui.NuevoVersalCon(s, r.v.Escalon, r.v.Peso, r.v.Tinta, r.v.Tracking)
+			vs := ui.NuevoVersal(s, r.v.Escalon, r.v.Peso, r.v.Tinta)
 			r.lineas = append(r.lineas, vs)
 			r.objetos = append(r.objetos, vs.Objetos()...)
 		}

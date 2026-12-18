@@ -56,17 +56,17 @@ var (
 
 // cliente es el de todas las descargas: sin tarro de cookies, con su tiempo y sin
 // redirecciones fuera de la web.
-var cliente = &http.Client{
-	Timeout: Tiempo,
-	CheckRedirect: func(r *http.Request, previas []*http.Request) error {
-		if len(previas) >= maxSaltos {
-			return fmt.Errorf("externo: más de %d redirecciones", maxSaltos)
-		}
-		if !esWeb(r.URL) {
-			return ErrNoWeb
-		}
-		return nil
-	},
+var cliente = &http.Client{Timeout: Tiempo, CheckRedirect: soloWeb}
+
+// soloWeb son los topes de las redirecciones: cuántas y solo a http(s).
+func soloWeb(r *http.Request, previas []*http.Request) error {
+	if len(previas) >= maxSaltos {
+		return fmt.Errorf("externo: más de %d redirecciones", maxSaltos)
+	}
+	if !esWeb(r.URL) {
+		return ErrNoWeb
+	}
+	return nil
 }
 
 func esWeb(u *url.URL) bool {
@@ -75,15 +75,32 @@ func esWeb(u *url.URL) bool {
 
 // Bajar trae el cuerpo de una URL http(s) de fuera, hasta `tope` bytes, y su tipo.
 func Bajar(ctx context.Context, direccion string, tope int64) ([]byte, string, error) {
+	return BajarCon(ctx, nil, direccion, tope)
+}
+
+// BajarCon es [Bajar] con el cliente de quien llama: el portero de red de Sytue
+// Office, o el de una prueba con su servidor TLS. Los topes son los mismos: sin
+// tarro de cookies, las redirecciones de [Bajar] y su tiempo si el cliente no
+// trae otro. nil es el cliente de [Bajar].
+func BajarCon(ctx context.Context, c *http.Client, direccion string, tope int64) ([]byte, string, error) {
 	u, err := url.Parse(direccion)
 	if err != nil || !esWeb(u) {
 		return nil, "", ErrNoWeb
+	}
+	usar := cliente
+	if c != nil {
+		copia := *c
+		copia.Jar, copia.CheckRedirect = nil, soloWeb
+		if copia.Timeout <= 0 {
+			copia.Timeout = Tiempo
+		}
+		usar = &copia
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
 		return nil, "", err
 	}
-	resp, err := cliente.Do(req)
+	resp, err := usar.Do(req)
 	if err != nil {
 		return nil, "", err
 	}

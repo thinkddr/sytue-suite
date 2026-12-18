@@ -60,6 +60,10 @@ import (
 // con `titulo` y `texto`, ya traducidos. Aquí no hay web a la que caer —el navegador no ve
 // el disco de nadie—, y callarse es el fallo que §13.6 prohíbe.
 //
+// Es de su producto: en la suite de una sección (Seccion), lo que se suelta sobre `w` —el
+// apoderado de su ventana— es de esa sección y de ninguna otra, y un fichero de la
+// máquina que el reparto le da (api.AppQueAbre) lo abre ella.
+//
 // ponytail: es un aviso del SISTEMA y no uno de la ventana (`ui.PilaAvisos`) porque la
 // ventana no tiene todavía una pila montada que la sesión pueda alcanzar. Cuando la barra
 // de la suite monte la suya, el aviso va ahí.
@@ -71,18 +75,22 @@ func (s *Suite) AceptarFicheros(w fyne.Window, titulo, texto string) {
 // servicio un fichero local abierto desde el sistema (FYP-02). Se llama en el hilo de
 // la interfaz; si la persona acepta, llama a `aceptar` indicando si quiere recordar su
 // elección en este dispositivo.
+//
+// Es de su producto, como AlNoEncontrar: una sección que no apunta el suyo pregunta con
+// el del principal (el de la barra de la suite).
 func (s *Suite) AlConfirmarSubidaLocal(f func(w fyne.Window, nombre string, aceptar func(recordar bool))) {
 	s.mu.Lock()
-	s.confirmarLocal = f
+	s.receptoresLocked().confirmarLocal = f
 	s.mu.Unlock()
 }
 
 func (s *Suite) aceptarFicheros(w fyne.Window, alFallar func()) {
 	s.mu.Lock()
-	s.ventanaLocal = w
-	s.alFallarLocal = alFallar
-	antes := s.localesAntes
-	s.localesAntes = nil
+	r := s.receptoresLocked()
+	r.ventanaLocal = w
+	r.alFallarLocal = alFallar
+	antes := r.localesAntes
+	r.localesAntes = nil
 	s.mu.Unlock()
 	for _, f := range antes {
 		f()
@@ -90,10 +98,13 @@ func (s *Suite) aceptarFicheros(w fyne.Window, alFallar func()) {
 	s.predeterminarUnaVez()
 	// ponytail: una ventana, un documento. Si se sueltan varios, se abren todos por el
 	// mismo camino y se queda el último que termina de convertirse.
+	//
+	// Lo soltado es de ESTE producto: no se reparte (un `.png` soltado en Docus no abre
+	// Photos; se queda en Docus, que no lo abre, como suelta).
 	w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
 		for _, uri := range uris {
 			if u, err := url.Parse(uri.String()); err == nil {
-				s.recibirURL(u)
+				s.recibirURLPara(u, true)
 			}
 		}
 	})
@@ -127,13 +138,18 @@ func (s *Suite) predeterminarUnaVez() {
 // abrirLocal es la rama de AlAbrirFichero para un fichero de la máquina.
 func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Context, api.Apertura) error) {
 	s.mu.Lock()
-	alFallar := s.alFallarLocal
-	w := s.ventanaLocal
-	confirmar := s.confirmarLocal
-	if alFallar == nil && !s.arrancada {
-		// Arrancar con el fichero (el caso de «Abrir con» con la app cerrada): llega antes
-		// de que el `main` llame a AceptarFicheros, y se guarda para entonces.
-		s.localesAntes = append(s.localesAntes, func() { s.abrirLocal(producto, uri, cargar) })
+	r := s.receptoresLocked()
+	alFallar := r.alFallarLocal
+	w := r.ventanaLocal
+	confirmar := r.confirmarLocal
+	if confirmar == nil {
+		confirmar = s.principal.confirmarLocal
+	}
+	if alFallar == nil && (!s.arrancada || r.montando) {
+		// Arrancar con el fichero (el caso de «Abrir con» con la app cerrada), o montar la
+		// sección por él: llega antes de que el `main` —o el Montar de la sección— llame a
+		// AceptarFicheros, y se guarda para entonces.
+		r.localesAntes = append(r.localesAntes, func() { s.abrirLocal(producto, uri, cargar) })
 		s.mu.Unlock()
 		return
 	}

@@ -24,13 +24,90 @@ import { isIP } from 'node:net';
 
 /** Formatos rasterizados que el navegador solo decodifica como píxeles (sin SVG). */
 export const IMAGEN_REMOTA_SEGURA =
-  /^image\/(jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+  /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 /** Tope por imagen remota (10 MiB). */
 export const TOPE_BYTES_IMAGEN_REMOTA = 10 * 1024 * 1024;
 
-const MAX_REDIRECCIONES = 3;
+const MAX_REDIRECCIONES = 6;
 const TIMEOUT_MS = 10_000;
+const USER_AGENT_PROXY = 'Mozilla/5.0 (compatible; SytueMail/1.0)';
+
+function normalizarTipoImagen(tipo: string): string {
+  if (tipo === 'image/jpg' || tipo === 'image/pjpeg') return 'image/jpeg';
+  return tipo;
+}
+
+/** Detecta formatos rasterizados por firma binaria cuando el servidor manda `octet-stream`. */
+function detectarTipoImagenRaster(bytes: Uint8Array): string | null {
+  if (bytes.length >= 8) {
+    if (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    ) {
+      return 'image/png';
+    }
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return 'image/gif';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    return 'image/bmp';
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x00 &&
+    bytes[2] === 0x01 &&
+    bytes[3] === 0x00
+  ) {
+    return 'image/x-icon';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70 &&
+    bytes[8] === 0x61 &&
+    bytes[9] === 0x76 &&
+    bytes[10] === 0x69 &&
+    (bytes[11] === 0x66 || bytes[11] === 0x73)
+  ) {
+    return 'image/avif';
+  }
+  return null;
+}
 
 export type ResolverDns = (hostname: string) => Promise<readonly string[]>;
 
@@ -195,6 +272,7 @@ export async function descargarImagenRemota(
         referrerPolicy: 'no-referrer',
         headers: {
           accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.1',
+          'user-agent': USER_AGENT_PROXY,
         },
         signal,
       });
@@ -221,8 +299,11 @@ export async function descargarImagenRemota(
       return { ok: false, status: 502, error: 'upstream_status' };
     }
 
-    const tipo = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-    if (!IMAGEN_REMOTA_SEGURA.test(tipo)) {
+    const tipoCrudo = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    const tipoDeclaradoSeguro = IMAGEN_REMOTA_SEGURA.test(tipoCrudo);
+    const puedeOlfatear =
+      !tipoCrudo || tipoCrudo === 'application/octet-stream' || tipoCrudo === 'binary/octet-stream';
+    if (!tipoDeclaradoSeguro && !puedeOlfatear) {
       void res.body?.cancel();
       return { ok: false, status: 415, error: 'unsupported_media_type' };
     }
@@ -265,6 +346,12 @@ export async function descargarImagenRemota(
       bytes.set(t, offset);
       offset += t.byteLength;
     }
+    const tipo = tipoDeclaradoSeguro
+      ? normalizarTipoImagen(tipoCrudo)
+      : detectarTipoImagenRaster(bytes);
+    if (!tipo) {
+      return { ok: false, status: 415, error: 'unsupported_media_type' };
+    }
     return { ok: true, bytes, contentType: tipo };
   }
 
@@ -280,20 +367,37 @@ export function neutralizarProxyEnCuerpo(html: string): string {
   return html.replace(/\/api\/remote-image\b/gi, '/api/blocked-image');
 }
 
+function normalizarUrlEnHtml(raw: string): string {
+  const decodificada = raw
+    .trim()
+    .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&')
+    .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+    .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'");
+  // Muchos boletines aún escriben `http://cdn...`; el proxy exige HTTPS, así que
+  // promovemos a `https://` para que el proxy pueda servirla con seguridad.
+  return decodificada.replace(/^http:\/\//i, 'https://');
+}
+
 /**
- * Reescribe las URL `https://…` de imágenes remotas del cuerpo HTML (`src`,
- * `background`, `poster`, `srcset` y `url(…)` en estilos) para que pasen por el
- * proxy del BFF cuando la persona pulsa «Mostrar imágenes».
+ * Reescribe las URL `https://…` (y `http://…` promovidas a HTTPS) de imágenes
+ * remotas del cuerpo HTML (`src`, `background`, `poster`, `srcset` y `url(…)`
+ * en estilos) para que pasen por el proxy del BFF cuando la persona pulsa
+ * «Mostrar imágenes».
  */
 export function reescribirImagenesRemotas(
   html: string,
   proxyUrlDe: (urlRemota: string) => string,
 ): string {
-  const conAtributos = html.replace(
-    /(\s(?:src|background|poster)\s*=\s*)(["'])(https:\/\/[^"'\s>]+)\2/gi,
-    (_m, prefijo: string, comilla: string, url: string) =>
-      `${prefijo}${comilla}${proxyUrlDe(url)}${comilla}`,
-  );
+  const conAtributos = html
+    .replace(
+      /(\s(?:src|background|poster)\s*=\s*)(["'])\s*(https?:\/\/[^"'>]+?)\s*\2/gi,
+      (_m, prefijo: string, comilla: string, url: string) =>
+        `${prefijo}${comilla}${proxyUrlDe(normalizarUrlEnHtml(url))}${comilla}`,
+    )
+    .replace(
+      /(\s(?:src|background|poster)\s*=\s*)(https?:\/\/[^\s"'<>`]+)/gi,
+      (_m, prefijo: string, url: string) => `${prefijo}"${proxyUrlDe(normalizarUrlEnHtml(url))}"`,
+    );
   const conSrcset = conAtributos.replace(
     /(\ssrcset\s*=\s*)(["'])([^"']+)\2/gi,
     (_m, prefijo: string, comilla: string, valor: string) => {
@@ -301,9 +405,9 @@ export function reescribirImagenesRemotas(
         .split(',')
         .map((entrada) => {
           const limpio = entrada.trim();
-          if (!/^https:\/\//i.test(limpio)) return entrada;
+          if (!/^https?:\/\//i.test(limpio)) return entrada;
           const partes = limpio.split(/\s+/);
-          const url = partes[0]!;
+          const url = normalizarUrlEnHtml(partes[0]!);
           const resto = partes.slice(1).join(' ');
           return resto ? `${proxyUrlDe(url)} ${resto}` : proxyUrlDe(url);
         })
@@ -312,10 +416,15 @@ export function reescribirImagenesRemotas(
     },
   );
   return conSrcset.replace(
-    /url\(\s*(["']?)(https:\/\/[^"')]+)\1\s*\)/gi,
-    (_m, comilla: string, url: string) => {
-      const q = comilla || '"';
-      return `url(${q}${proxyUrlDe(url)}${q})`;
+    /url\(\s*(["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*(https?:\/\/[^"')]+?)\s*(?:\1)?\s*\)/gi,
+    (_m, comilla: string | undefined, url: string) => {
+      // Quita una posible entidad de comilla de cierre si vino pegada al final.
+      const limpia = url.replace(/(?:&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)+$/i, '');
+      const destino = proxyUrlDe(normalizarUrlEnHtml(limpia));
+      // Si no había comillas en `url(...)` (p. ej. dentro de `style="background: url(...)"`),
+      // NO inyectar `"` porque cerraría prematuramente el atributo HTML `style="..."`.
+      const q = comilla ?? '';
+      return `url(${q}${destino}${q})`;
     },
   );
 }

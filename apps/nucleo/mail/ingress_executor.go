@@ -74,7 +74,14 @@ func (e IngressExecutor) reconcile(ctx context.Context, task ingress.Task, targe
 		if document.Operation != task.ID {
 			return ErrConflict
 		}
-		done, err := e.Repository.alreadyStored(ctx, snapshot, message.ID, task.ID, metadata, checksum)
+		// Lo importado se guardó en la carpeta que eligió el receptor: se compara
+		// con ese sobre, que solo puede diferir del de la cola en mailbox_id.
+		expected, err := adoptEnvelope(metadata, document.Envelope)
+		if err != nil {
+			return err
+		}
+		defer clear(expected)
+		done, err := e.Repository.alreadyStored(ctx, snapshot, message.ID, task.ID, expected, checksum)
 		if err != nil {
 			return err
 		}

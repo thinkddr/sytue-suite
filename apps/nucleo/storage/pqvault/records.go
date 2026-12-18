@@ -126,7 +126,9 @@ func (v *Vault) Put(ctx context.Context, transaction string, record storage.Reco
 	if err != nil {
 		return ref, err
 	}
-	accepted, err := v.Read(ctx, ref)
+	// La comprobación de que el servidor guardó exactamente esto va siempre contra el
+	// servidor, nunca contra el espejo.
+	accepted, err := v.leerDelServidor(ctx, ref)
 	if err != nil {
 		return ref, err
 	}
@@ -134,6 +136,7 @@ func (v *Vault) Put(ctx context.Context, transaction string, record storage.Reco
 	if !record.MatchesExact(accepted) {
 		return ref, ErrIdentity
 	}
+	v.espejo.recordar(ref.EventID, accepted)
 	return ref, nil
 }
 
@@ -232,7 +235,30 @@ func (v *Vault) fragment(ctx context.Context, ref storage.Reference, identity *p
 
 // Read abre y autentica un registro: el sobre (con la identidad de la bóveda) y la
 // prueba de propietario. Un fragmento suelto no es un registro.
+// Read lee un registro. El que ya se abrió y se comprobó (al recorrer el historial o al
+// leerlo antes) no se pide otra vez: un registro no cambia nunca.
 func (v *Vault) Read(ctx context.Context, ref storage.Reference) (storage.Record, error) {
+	_, owner, err := v.keys()
+	clear(owner)
+	if err != nil {
+		return storage.Record{}, err
+	}
+	if !ref.Valid() || ref.RoomID != v.vaultID {
+		return storage.Record{}, ErrIdentity
+	}
+	if record, ok := v.espejo.conocido(ref.EventID); ok {
+		return record, nil
+	}
+	record, err := v.leerDelServidor(ctx, ref)
+	if err != nil {
+		return storage.Record{}, err
+	}
+	v.espejo.recordar(ref.EventID, record)
+	return record, nil
+}
+
+// leerDelServidor pide el registro al servidor, lo abre y comprueba su prueba.
+func (v *Vault) leerDelServidor(ctx context.Context, ref storage.Reference) (storage.Record, error) {
 	wire, err := v.fetch(ctx, ref)
 	if err != nil {
 		return storage.Record{}, err
@@ -311,13 +337,84 @@ type Page struct {
 	Next    string
 }
 
-// History lee una página del historial antes de `cursor` y autentica cada registro.
-// Un registro que no abre o cuya prueba no verifica corta la lectura: nunca se
-// devuelve una página a medias como si fuera completa.
+// History lee una página del historial antes de `cursor` y autentica cada registro, de
+// cualquier papel. Un registro que no abre o cuya prueba no verifica corta la lectura:
+// nunca se devuelve una página a medias como si fuera completa. Va siempre al
+// servidor; el catálogo no pasa por aquí sino por indices.
 func (v *Vault) History(ctx context.Context, cursor string, limit int) (Page, error) {
-	if _, _, err := v.keys(); err != nil {
+	_, owner, err := v.keys()
+	clear(owner)
+	if err != nil {
 		return Page{}, err
 	}
+	return v.historialDelServidor(ctx, cursor, limit)
+}
+
+// indices es History para el catálogo: la misma página (mismo corte, mismo cursor,
+// mismo Scanned), pero solo con los registros de índice, que es lo único que el
+// catálogo lee de ella.
+//
+// Sin cursor se pregunta al servidor qué hay de nuevo; el resto sale del espejo, que
+// solo pide por abajo lo que aún no tenga (espejo.go).
+func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, error) {
+	_, owner, err := v.keys()
+	clear(owner)
+	if err != nil {
+		return Page{}, err
+	}
+	antes, ok := cursorEspejo(cursor)
+	if !ok || limit < 1 || limit > paginaServidor {
+		// Lo que el espejo no entiende lo decide el servidor, como siempre.
+		page, err := v.historialDelServidor(ctx, cursor, limit)
+		if err != nil {
+			return Page{}, err
+		}
+		soloIndices := page.Entries[:0]
+		for _, entry := range page.Entries {
+			if entry.Record.Role == rolIndice {
+				soloIndices = append(soloIndices, entry)
+			} else {
+				clear(entry.Record.Payload)
+			}
+		}
+		page.Entries = soloIndices
+		return page, nil
+	}
+	e := &v.espejo
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if cursor == "" {
+		if err := v.refrescarCabeza(ctx); err != nil {
+			return Page{}, err
+		}
+	}
+	inicio := e.indiceBajo(antes)
+	// Hace falta saber si queda algo después de esta página: uno más, o el final.
+	for !e.completo && len(e.tramo)-inicio <= limit {
+		if err := v.extenderAbajo(ctx); err != nil {
+			return Page{}, err
+		}
+		inicio = e.indiceBajo(antes)
+	}
+	fin := min(inicio+limit, len(e.tramo))
+	out := Page{Scanned: fin - inicio}
+	for _, entrada := range e.tramo[inicio:fin] {
+		if entrada.registro == nil {
+			continue
+		}
+		out.Entries = append(out.Entries, storage.RecordEntry{
+			Reference: storage.Reference{RoomID: v.vaultID, EventID: entrada.id},
+			Record:    clonarRegistro(*entrada.registro),
+		})
+	}
+	if len(e.tramo) > fin && fin > inicio {
+		out.Next = strconv.FormatInt(e.tramo[fin-1].seq, 10)
+	}
+	return out, ctx.Err()
+}
+
+// historialDelServidor es una página pedida tal cual al servidor, sin espejo.
+func (v *Vault) historialDelServidor(ctx context.Context, cursor string, limit int) (Page, error) {
 	page, err := v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, limit)
 	if err != nil {
 		return Page{}, err

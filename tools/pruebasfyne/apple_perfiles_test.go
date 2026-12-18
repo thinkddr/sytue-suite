@@ -419,7 +419,10 @@ R["casos"] = []
 for fechas in ((None, None), (None, CADUCA), ("ausente", CADUCA), (42, CADUCA), ({"fecha": CADUCA}, None), (False, CADUCA)):
     asc = API()
     asc.perfiles = [perfil("primero", "otro-certificado"), perfil("cms-invalido", autorizado=False), perfil("vigente")]
-    for item, fecha in zip(asc.perfiles, (*fechas, fechas[-1]), strict=True):
+    # Sin zip(strict=True): el python3 del Mac de los widgets es anterior a 3.10.
+    pares = (*fechas, fechas[-1])
+    assert len(asc.perfiles) == len(pares)
+    for item, fecha in zip(asc.perfiles, pares):
         if fecha == "ausente":
             item["attributes"].pop("createdDate")
         else:

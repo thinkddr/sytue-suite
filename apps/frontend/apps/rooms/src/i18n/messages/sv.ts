@@ -167,6 +167,13 @@ export const sv: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Ta bort ”{name}” för alla? Dess meddelanden kommer inte längre att vara tillgängliga. Det går inte att ångra.',
   'channel.deleteFailed': 'Kanalen kunde inte tas bort.',
+  'channel.makePrivate': 'Gör kanalen privat',
+  'channel.confirmMakePrivate':
+    'Göra ”{name}” privat? Från och med nu ser och hittar bara medlemmarna den i sökningen; resten av teamet ser den inte längre och kan inte gå med. Meddelandena finns kvar. En privat kanal kan inte göras offentlig igen.',
+  'channel.makePrivateFailed': 'Kanalen kunde inte göras privat.',
+  'channel.makePrivateDefault':
+    'Teamets standardkanaler förblir offentliga: alla som går med i teamet läggs till i dem.',
+  'channel.nowPrivate': '”{name}” är nu privat: bara medlemmarna ser den.',
   'dm.delete': 'Ta bort chatten',
   'dm.confirmDelete':
     'Ta bort chatten med {name}? Den tas bara bort för dig: de andra behåller den. Om någon skriver igen kommer den tillbaka med bara de nya meddelandena.',

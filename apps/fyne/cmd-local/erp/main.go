@@ -72,6 +72,9 @@ func main() {
 	p.Salida = salidaFactura(l)
 	// «Comprobar en VIES» el NIF-IVA de un contacto o de la propuesta de Sytue AI (vies.go).
 	p.ComprobarVIES = comprobarVIES(l)
+	// «Comprobar la web y el correo» de un contacto o de la propuesta de Sytue AI
+	// (webcorreo.go).
+	p.ComprobarWebCorreo = comprobarWebCorreo(l)
 	p.Yo = func() string { return localerp.Persona }
 	p.Atajos(w.Canvas(), nil)
 	if n := l.Espacio.Perfil.Nombre; n != "" {

@@ -47,6 +47,39 @@ export const mt: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     "Huwa sospiż: erġa' attivah fid-direttorju biex terġa' tagħtih aċċess.",
   'gestion.bajas.fallo': "Il-kont ma setax jerġa' jinġieb",
+  'gestion.retenidas.titulo': 'Apps miżmuma ta’ persuni li telqu',
+  'gestion.retenidas.ayuda':
+    'Meta xi ħadd ressaq app lejn il-kaxxaforti privata tiegħu, il-kopja fuq is-server tad-dejta tiegħu fiha ġiet iffriżata. Jekk il-persuna m’għadhiex hawn biex tħalliha, tista’ terġa’ tressaqha lejn id-dejta fuq is-server. Il-Mail qatt ma jinħeles minn hawn.',
+  'gestion.retenidas.personales':
+    '{drive} u {hub} huma tal-persuna: jistgħu jinħelsu hawn biss meta l-kont ma jkunx jista’ jerġa’ lura.',
+  'gestion.retenidas.situacion.former_member': 'M’għadux membru',
+  'gestion.retenidas.situacion.deleted': 'Kont imħassar',
+  'gestion.retenidas.situacion.erasing': 'Kont qed jitħassar',
+  'gestion.retenidas.situacion.closed': 'Kont magħluq',
+  'gestion.retenidas.situacion.restorable': 'Magħluq, għadu jista’ jiġi rrestawrat',
+  'gestion.retenidas.situacion.unknown': 'Kont mhux magħruf',
+  'gestion.retenidas.desde': 'iffriżat minn {when}',
+  'gestion.retenidas.noSoltable': 'ma jistax jinħeles minn hawn',
+  'gestion.retenidas.salio': 'Ħruġ mill-organizzazzjoni: {when}.',
+  'gestion.retenidas.salioAntes': 'Ħruġ mill-organizzazzjoni: qabel {date}.',
+  'gestion.retenidas.gracia':
+    'Jekk il-persuna terġa’ lura qabel {date}, issib l-apps kif ħallithom. Il-ħelsien issa ma jistenniex dak il-jum u ma jistax jitreġġa’ lura.',
+  'gestion.retenidas.soltar': 'Eħles',
+  'gestion.retenidas.confirmarTitulo': 'Terġa’ tressaq l-apps ta’ {name} lejn id-dejta tas-server?',
+  'gestion.retenidas.confirmar':
+    'Jerġgħu lura għad-dejta fuq is-server kif kienet meta ġiet iffriżata: {products}. Il-persuna tiġi avżata jekk il-kont tagħha għadu miftuħ u tagħmel parti minn organizzazzjoni oħra.',
+  'gestion.retenidas.entiendo':
+    'Nifhem li jintilef dak li nkiteb biss fil-kaxxaforti wara l-iffriżar',
+  'gestion.retenidas.resultado.released': 'Lura fuq id-dejta tas-server: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Inbidel minn meta ttella’ l-elenku; ma sar xejn: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Ma jistax jinħeles għal dan il-kont: {products}',
+  'gestion.retenidas.resultado.merging':
+    'L-organizzazzjoni qed tingħaqad; ma nħeles xejn. Erġa’ pprova meta titlesta l-għaqda: {products}',
+  'gestion.retenidas.resultado.error': 'Ma setax jinħeles; erġa’ pprova: {products}',
+  'gestion.retenidas.nada': 'Din il-persuna m’għandha xejn miżmum hawn aktar',
+  'gestion.retenidas.esMiembro': 'Reġa’ sar membru: il-persuna biss tista’ teħles l-apps tagħha',
+  'gestion.retenidas.fallo': 'Il-ħelsien ma ntemmx: iċċekkja l-elenku biex tara x’għadu miżmum.',
   'gestion.directorio.exportar': 'Esporta CSV',
   'gestion.dispositivos.buscar': 'Fittex persuna, apparat jew IP',
   'gestion.dispositivos.confianza': 'Iffiltra skont il-fiduċja',
@@ -81,6 +114,8 @@ export const mt: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'il-kont huwa magħluq',
   'gestion.lote.codigo.last_owner': 'l-aħħar sid tal-organizzazzjoni',
   'gestion.lote.codigo.last_admin': 'l-aħħar amministratur tal-organizzazzjoni',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms ma kkonfermahiex; ma nbidel xejn, erġa’ pprova meta Rooms jerġa’ jkun disponibbli',
   'gestion.lote.codigo.error': "żball mhux mistenni; erġa' pprova",
   'gestion.lote.seleccionarVisibles': 'Agħżel dawk kollha viżibbli ({count})',
   'gestion.lote.recortado':

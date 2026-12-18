@@ -19,10 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
-	"git.sytue.eu/sytue/one/apps/nucleo/notes"
+	sqlnotas "git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos" // en notas(), «cuadernos» son los de la copia
 	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
 
@@ -144,6 +143,10 @@ type repartidor struct {
 	enDrive    map[int64][]string
 	huellas    map[string]string
 	reclamados map[string]bool
+	// puestos es dónde ha quedado en esta vuelta cada fichero de la copia que se ha
+	// dejado en Drive, por su ruta en la copia: las notas que enlazaban un fichero de
+	// Drive apuntan a él (ficheroDeDrive).
+	puestos map[string]string
 }
 
 func (r *repartidor) parte(p string) *Parte {
@@ -170,7 +173,7 @@ func Traer(ctx context.Context, ruta string, d Destino) (_ Informe, errFinal err
 	r := &repartidor{
 		ctx: ctx, d: d, vistos: map[string]int{}, partes: map[string]*Parte{}, raizDrive: drive,
 		carpeta: filepath.Join(drive, "Traído de Sytue "+ahora().Format("2006-01-02")), mem: leerMemoria(drive),
-		copia: fechaDeCopia(c.Raiz), hoy: ahora().Format("2006-01-02"),
+		copia: fechaDeCopia(c.Raiz), hoy: ahora().Format("2006-01-02"), puestos: map[string]string{},
 	}
 	// Lo que se ha dejado, apuntado aunque la vuelta se corte o falle a medias.
 	defer func() {
@@ -191,7 +194,6 @@ func Traer(ctx context.Context, ruta string, d Destino) (_ Informe, errFinal err
 	}{
 		{"calendar", r.calendario},
 		{"contacts", r.contactos},
-		{"notes", r.notas},
 		{"docs", r.documentos},
 		{"mail", r.correo},
 		// Photos antes que Drive: se queda con los originales de sus fotos (que vienen en
@@ -202,6 +204,9 @@ func Traer(ctx context.Context, ruta string, d Destino) (_ Informe, errFinal err
 			return resto, err
 		}},
 		{"drive", r.drive},
+		// Las notas, tras Drive: las que enlazaban un fichero suyo apuntan a donde ha
+		// quedado.
+		{"notes", r.notas},
 	}
 	var errs []error
 	hechos := map[string]bool{}
@@ -331,11 +336,6 @@ func (r *repartidor) unico(ruta string) string {
 	}
 }
 
-// abrirAlmacen abre el almacén en claro de producto, como `local.App.Almacen`.
-func (r *repartidor) abrirAlmacen(producto string) (*almacen.Recursos, error) {
-	return almacen.Abrir(r.ctx, filepath.Join(r.d.Datos, "Datos", producto), producto, r.d.Sujeto)
-}
-
 // ----- Notepads -----
 
 // cuadernoDeLaCopia es un cuaderno de la copia: su HTML nativo y lo que dice su volcado
@@ -463,25 +463,21 @@ func enOrden(cs []cuadernoDeLaCopia) []cuadernoDeLaCopia {
 // traerCuadernos abre Notepads y trae los cuadernos en orden. Marca en copiar el HTML de
 // los que no han entrado enteros.
 func (r *repartidor) traerCuadernos(cs []cuadernoDeLaCopia, p *Parte, copiar map[string]bool) error {
-	rec, err := r.abrirAlmacen("notes")
-	if err != nil {
-		return err
-	}
-	defer rec.Cerrar()
-	// NewLocal: el almacén de Notepads de Sytue Office puede tener notas de imagen con
-	// la imagen dentro y enlaces a ficheros (N-06, N-07), que New no lee.
-	n, err := notes.NewLocal(rec.Config)
+	// Los cuadernos de Notepads de Sytue Office (`local/cuadernos`, SQLite); la primera
+	// vez pasa a ellos el almacén de registros de antes, como al abrir Notepads (las apps
+	// que escriben en Notepads están cerradas: [Escriben]). El repositorio es el de
+	// Notepads con las reglas de Sytue Office: notas de imagen con la imagen dentro y
+	// enlaces a ficheros (N-06, N-07).
+	n, err := sqlnotas.AbrirRepositorio(r.ctx, filepath.Join(r.d.Datos, "Datos", "notes"), r.d.Sujeto, sqlnotas.Opciones{})
 	if err != nil {
 		return err
 	}
 	defer n.Close()
-	if err := almacen.Preparar(r.ctx, n); err != nil {
-		return err
-	}
 	traidos, err := n.LoTraido(r.ctx)
 	if err != nil {
 		return err
 	}
+	traidos.FicheroDeDrive = r.ficheroDeDrive
 	for _, c := range enOrden(cs) {
 		if err := r.ctx.Err(); err != nil {
 			return err
@@ -514,6 +510,39 @@ func (r *repartidor) traerCuadernos(cs []cuadernoDeLaCopia, p *Parte, copiar map
 		}
 	}
 	return nil
+}
+
+// ficheroDeDrive es el enlace `file:///` a donde ha quedado en esta vuelta el fichero de
+// Drive de la copia que se llama nombre: el único con ese nombre exacto o, si no hay
+// ninguno, el único con ese nombre sin mirar mayúsculas (el título de una nota no siempre
+// las respeta). Con varios no se sabe cuál era, y "": mejor sin enlace que con uno a otro.
+func (r *repartidor) ficheroDeDrive(nombre string) string {
+	var exactos, parecidos []string
+	for ruta, donde := range r.puestos {
+		if !strings.HasPrefix(ruta, "drive/files/") {
+			continue
+		}
+		switch base := path.Base(ruta); {
+		case base == nombre:
+			exactos = append(exactos, donde)
+		case strings.EqualFold(base, nombre):
+			parecidos = append(parecidos, donde)
+		}
+	}
+	var unico string
+	switch {
+	case len(exactos) == 1:
+		unico = exactos[0]
+	case len(exactos) == 0 && len(parecidos) == 1:
+		unico = parecidos[0]
+	default:
+		return ""
+	}
+	enlace, err := biblioteca.FuenteDe(unico)
+	if err != nil {
+		return ""
+	}
+	return enlace
 }
 
 // ----- Drive -----

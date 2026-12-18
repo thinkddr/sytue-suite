@@ -6,7 +6,9 @@
  *
  * - el @usuario nuevo va con la contraseña y, al cambiar, la tarjeta enseña el nuevo;
  *   cada negativa de Sytue ID se dice con su aviso (la reserva de 30 días, la cuenta
- *   personal);
+ *   personal sin buzón que mudar);
+ * - en una cuenta personal el @usuario es la dirección: se avisa ANTES de que cambiarlo
+ *   la cambia, y después se dice cuál es la nueva;
  * - el móvil va en dos pasos: el código por SMS y la confirmación, y no se enseña
  *   como guardado hasta confirmar; una cuenta sin móvil lo ofrece para añadir;
  * - que el número ya es de otra cuenta se dice tras el código, y se vuelve a empezar.
@@ -18,7 +20,7 @@ import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
 import { en } from '../i18n/messages/en.js';
 import { olvidarLecturas } from '../lib/primeraLectura.js';
-import { falloDeMovil, falloDeUsuario } from '../lib/accesoCuenta.js';
+import { falloDeCorreo, falloDeMovil, falloDeUsuario } from '../lib/accesoCuenta.js';
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register({ url: 'https://id.sytue.test/account/' });
@@ -109,6 +111,35 @@ describe('@usuario', () => {
     expect((document.getElementById('rec-usuario') as HTMLInputElement).value).toBe('@ana.nueva');
   });
 
+  // VISTO EN ROJO con la tarjeta de antes: no había aviso de dirección que esperar.
+  test('en una cuenta personal avisa antes de que cambia la dirección, y dice la nueva', async () => {
+    await montar({ username: 'marta', username_is_address: true });
+    await esperar(() => texto().includes(en['recovery.username.address_hint']));
+    expect(texto()).not.toContain(en['recovery.username.hint']);
+    respuestas['PUT /api/username'] = [
+      200,
+      { username: 'marta.otra', address: 'marta.otra@sytue.test' },
+    ];
+    await act(async () => {
+      escribir('rec-password', 'secreta-larga');
+      escribir('rec-usuario-nuevo', 'marta.otra');
+    });
+    await enviar('usuario');
+    await esperar(() =>
+      texto().includes(
+        t('recovery.username.address_changed', { address: 'marta.otra@sytue.test' }),
+      ),
+    );
+    expect((document.getElementById('rec-usuario') as HTMLInputElement).value).toBe('@marta.otra');
+  });
+
+  // VISTO EN ROJO enseñando el aviso de dirección a todo el mundo.
+  test('en una organización no habla de dirección', async () => {
+    await montar({ username: 'ana', username_is_address: false });
+    await esperar(() => texto().includes(en['recovery.username.hint']));
+    expect(texto()).not.toContain(en['recovery.username.address_hint']);
+  });
+
   test('la reserva de 30 días y la cuenta personal se dicen con su aviso', async () => {
     for (const [code, clave] of [
       ['username_recent', 'recovery.username.recent'],
@@ -174,11 +205,73 @@ describe('móvil', () => {
 
 test('cada código de Sytue ID tiene su aviso; lo desconocido es «no se ha podido»', () => {
   expect(falloDeUsuario(409, 'username_taken')).toBe('taken');
-  expect(falloDeUsuario(401, '')).toBe('wrong_password');
   expect(falloDeUsuario(500, 'otro')).toBe('failed');
   expect(falloDeMovil(429, 'code_wait')).toBe('wait');
   expect(falloDeMovil(429, 'sms_limit')).toBe('limit');
   expect(falloDeMovil(410, 'code_expired')).toBe('code_expired');
   expect(falloDeMovil(503, 'sms_unavailable')).toBe('unavailable');
   expect(falloDeMovil(502, '')).toBe('failed');
+});
+
+/*
+ * UN 401 NO ES SIEMPRE LA CONTRASEÑA (D25).
+ *
+ * Sytue ID contesta 401 a la contraseña que no vale (`wrong_password`), pero también
+ * a un token que ya no vale (`unauthorized`), y el BFF a quien no tiene sesión
+ * (`unauthenticated`). Decir «la contraseña no es correcta» a quien se le ha caducado
+ * la sesión le hacía reescribirla hasta el 429: lo suyo es volver a entrar.
+ */
+// VISTO EN ROJO (2026-12-13): con «cualquier 401 es la contraseña»,
+// `falloDeUsuario(401, 'unauthenticated')` daba "wrong_password" y no "sesion"; y con
+// «cualquier 401 es la sesión», `wrong_password` daba "sesion".
+test('solo `wrong_password` es la contraseña; la sesión caída es volver a entrar', () => {
+  for (const fallo of [falloDeUsuario, falloDeMovil, falloDeCorreo]) {
+    expect(fallo(401, 'wrong_password')).toBe('wrong_password');
+    expect(fallo(401, 'unauthenticated')).toBe('sesion');
+    expect(fallo(401, 'unauthorized')).toBe('sesion');
+    expect(fallo(401, '')).toBe('sesion');
+    expect(fallo(401, 'mfa_not_verified')).toBe('failed');
+  }
+  expect(falloDeCorreo(400, 'bad_request')).toBe('invalid');
+  expect(falloDeCorreo(503, 'unavailable')).toBe('failed');
+  // El SMS que no sale es «ahora no se pueden mandar», no «no se ha podido guardar».
+  expect(falloDeMovil(502, 'sms_failed')).toBe('unavailable');
+});
+
+describe('la sesión caída', () => {
+  // VISTO EN ROJO (2026-12-13): con «cualquier 401 es la contraseña», el aviso de la
+  // sesión caída no llegaba a salir en ninguna de las tres secciones.
+  test.each([
+    ['correo', 'PUT /api/recovery-email', 'rec-nuevo', 'ana@fuera.example'],
+    ['usuario', 'PUT /api/username', 'rec-usuario-nuevo', 'ana.otra'],
+    ['movil', 'PUT /api/phone', 'rec-movil-nuevo', '+34611222333'],
+  ] as const)(
+    '%s: manda a volver a entrar, no a reescribir la contraseña',
+    async (seccion, clave, campo, valor) => {
+      await montar({ username: 'ana' });
+      respuestas[clave] = [401, { error: { code: 'unauthenticated', message: 'Sign in again.' } }];
+      await act(async () => {
+        escribir('rec-password', 'secreta-larga');
+        escribir(campo, valor);
+      });
+      await enviar(seccion);
+      await esperar(() => texto().includes(en['security.session_expired']));
+      expect(texto()).not.toContain(en['recovery.wrong_password']);
+      expect(texto()).toContain(en['security.password.signin_again']);
+    },
+  );
+
+  // VISTO EN ROJO (2026-12-13): con «cualquier 401 es la sesión», el aviso de la
+  // contraseña no llegaba a salir.
+  test('la contraseña que no vale sí se dice como tal', async () => {
+    await montar({ username: 'ana' });
+    respuestas['PUT /api/recovery-email'] = [401, { error: { code: 'wrong_password' } }];
+    await act(async () => {
+      escribir('rec-password', 'no-es-esta');
+      escribir('rec-nuevo', 'ana@fuera.example');
+    });
+    await enviar('correo');
+    await esperar(() => texto().includes(en['recovery.wrong_password']));
+    expect(texto()).not.toContain(en['security.session_expired']);
+  });
 });

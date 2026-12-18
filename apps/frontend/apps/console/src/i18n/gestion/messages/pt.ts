@@ -46,6 +46,41 @@ export const pt: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} restaurada',
   'gestion.bajas.reactivar': 'Está suspensa: reative-a no diretório para devolver o acesso.',
   'gestion.bajas.fallo': 'Não foi possível restaurar a conta',
+  'gestion.retenidas.titulo': 'Apps retidas de quem saiu',
+  'gestion.retenidas.ayuda':
+    'Quando alguém passou uma app para o seu cofre privado, a cópia no servidor dos seus dados nela foi congelada. Se essa pessoa já não está para a libertar, pode devolvê-la aos dados do servidor. O Mail nunca é libertado a partir daqui.',
+  'gestion.retenidas.personales':
+    '{drive} e {hub} pertencem à pessoa: só podem ser libertados aqui quando a conta já não pode voltar.',
+  'gestion.retenidas.situacion.former_member': 'Já não é membro',
+  'gestion.retenidas.situacion.deleted': 'Conta eliminada',
+  'gestion.retenidas.situacion.erasing': 'Conta a ser eliminada',
+  'gestion.retenidas.situacion.closed': 'Conta fechada',
+  'gestion.retenidas.situacion.restorable': 'Fechada, ainda pode ser restaurada',
+  'gestion.retenidas.situacion.unknown': 'Conta desconhecida',
+  'gestion.retenidas.desde': 'congelada desde {when}',
+  'gestion.retenidas.noSoltable': 'não pode ser libertada a partir daqui',
+  'gestion.retenidas.salio': 'Saiu da organização {when}.',
+  'gestion.retenidas.salioAntes': 'Saiu da organização antes de {date}.',
+  'gestion.retenidas.gracia':
+    'Se a pessoa voltar antes de {date}, encontra as suas apps como as deixou. Libertá-las agora não espera por esse dia e não pode ser anulado.',
+  'gestion.retenidas.soltar': 'Libertar',
+  'gestion.retenidas.confirmarTitulo': 'Devolver as apps de {name} aos dados do servidor?',
+  'gestion.retenidas.confirmar':
+    'Voltam aos dados do servidor tal como estavam quando foram congeladas: {products}. A pessoa é avisada se a sua conta continuar aberta e pertencer a outra organização.',
+  'gestion.retenidas.entiendo':
+    'Compreendo que se perde o que foi escrito apenas no cofre depois do congelamento',
+  'gestion.retenidas.resultado.released': 'De volta aos dados do servidor: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Mudou desde que a lista foi carregada; nada foi feito: {products}',
+  'gestion.retenidas.resultado.not_releasable':
+    'Não pode ser libertada para esta conta: {products}',
+  'gestion.retenidas.resultado.merging':
+    'A fusão da organização está em curso; nada foi libertado. Tente novamente quando terminar: {products}',
+  'gestion.retenidas.resultado.error': 'Não foi possível libertar; tente novamente: {products}',
+  'gestion.retenidas.nada': 'Esta pessoa já não tem nada retido aqui',
+  'gestion.retenidas.esMiembro': 'Voltou a ser membro: só essa pessoa pode libertar as suas apps',
+  'gestion.retenidas.fallo':
+    'A libertação não terminou: consulte a lista para ver o que continua retido.',
   'gestion.directorio.exportar': 'Exportar CSV',
   'gestion.dispositivos.buscar': 'Procurar pessoa, dispositivo ou IP',
   'gestion.dispositivos.confianza': 'Filtrar por confiança',
@@ -81,6 +116,8 @@ export const pt: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'a conta está encerrada',
   'gestion.lote.codigo.last_owner': 'último proprietário da organização',
   'gestion.lote.codigo.last_admin': 'último administrador da organização',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'o Rooms não o confirmou; nada foi alterado, tente novamente quando o Rooms voltar',
   'gestion.lote.codigo.error': 'erro inesperado; tente novamente',
   'gestion.lote.seleccionarVisibles': 'Selecionar todas as visíveis ({count})',
   'gestion.lote.recortado':

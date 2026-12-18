@@ -130,10 +130,14 @@ func guardarCuenta(cuenta string, t Tokens) error {
 }
 
 // Los demás secretos, en el mismo servicio del llavero con su propia cuenta. En base64:
-// el llavero guarda texto.
+// el llavero guarda texto. En macOS firmado con Developer ID se usa el llavero de
+// protección de datos (mismo almacén que la Mac App Store).
 func leerSecreto(cuenta string) ([]byte, error) {
 	if cuentaCompartida(cuenta) {
 		return leerSecretoCompartido(cuenta)
+	}
+	if usaSecretoPrivadoApple() {
+		return leerSecretoPrivadoApple(cuenta)
 	}
 	return leerSecretoLegado(cuenta)
 }
@@ -153,12 +157,19 @@ func guardarSecreto(cuenta string, datos []byte) error {
 	if cuentaCompartida(cuenta) {
 		return guardarSecretoCompartido(cuenta, datos)
 	}
+	if usaSecretoPrivadoApple() {
+		return guardarSecretoPrivadoApple(cuenta, datos)
+	}
 	return keyring.Set(llaveroServicio, cuenta, base64.StdEncoding.EncodeToString(datos))
 }
 
 func borrarSecreto(cuenta string) error {
 	if cuentaCompartida(cuenta) {
 		if err := borrarSecretoCompartido(cuenta); err != nil {
+			return err
+		}
+	} else if usaSecretoPrivadoApple() {
+		if err := borrarSecretoPrivadoApple(cuenta); err != nil {
 			return err
 		}
 	}

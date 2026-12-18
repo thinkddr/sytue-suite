@@ -60,8 +60,14 @@ func TestCreateCheckoutPinsPriceAndIdempotency(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"id":"cst_123456"}`))
 		case "/payments":
-			if got := r.Header.Get("Idempotency-Key"); got != "sytue-first-payment-org-123456-2" {
+			if got := r.Header.Get("Idempotency-Key"); got != "sytue-first-payment-org-123456-2-500" {
 				t.Errorf("payment Idempotency-Key=%q", got)
+			}
+			var body struct {
+				Metadata map[string]any `json:"metadata"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Metadata["unit_price_cents"] != float64(250) {
+				t.Errorf("los metadatos del pago no dicen el precio contratado: %v (%v)", body.Metadata, err)
 			}
 			_, _ = w.Write([]byte(`{
 				"id":"tr_123456",
@@ -74,7 +80,8 @@ func TestCreateCheckoutPinsPriceAndIdempotency(t *testing.T) {
 	defer srv.Close()
 	m := New("live_test", "")
 	m.baseURL = srv.URL
-	checkout, err := m.CreateCheckout(context.Background(), "", "org-123456", "a@example.eu", "A", 2, 1000,
+	// Dos plazas de un centro educativo: 2 × 2,50 EUR, no el precio del Pro.
+	checkout, err := m.CreateCheckout(context.Background(), "", "org-123456", "a@example.eu", "A", 2, 500,
 		"https://one.sytue.eu/return", "https://id.sytue.eu/webhook")
 	if err != nil || checkout.CustomerID != "cst_123456" || checkout.PaymentID != "tr_123456" {
 		t.Fatalf("CreateCheckout=%+v,%v", checkout, err)
@@ -84,7 +91,31 @@ func TestCreateCheckoutPinsPriceAndIdempotency(t *testing.T) {
 	}
 	if _, err := m.CreateCheckout(context.Background(), "cst_123456", "org-123456", "a@example.eu", "A", 2, 1199,
 		"https://one.sytue.eu/return", "https://id.sytue.eu/webhook"); err == nil {
-		t.Fatal("un importe distinto de 6 EUR por asiento debe rechazarse")
+		t.Fatal("un importe que no es el de ningún plan por asiento debe rechazarse")
+	}
+}
+
+// Dos checkouts de la misma organización y las mismas plazas con distinto importe
+// (el Pro y después el Enterprise, o el Pro antes y después del descuento
+// educativo) son dos pagos distintos: con la misma clave de idempotencia, Mollie
+// devolvía el primero y se cobraba el plan que ya no se quería.
+func TestElPrimerPagoDistingueElImporte(t *testing.T) {
+	var claves []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claves = append(claves, r.Header.Get("Idempotency-Key"))
+		_, _ = w.Write([]byte(`{"id":"tr_123456","_links":{"checkout":{"href":"https://checkout.mollie.com/checkout/test"}}}`))
+	}))
+	defer srv.Close()
+	m := New("live_test", "")
+	m.baseURL = srv.URL
+	for _, importe := range []int{3 * 500, 3 * 2500, 3 * 250} {
+		if _, err := m.CreateCheckout(context.Background(), "cst_123456", "org-123456", "a@example.eu", "A", 3, importe,
+			"https://one.sytue.eu/return", "https://id.sytue.eu/webhook"); err != nil {
+			t.Fatalf("CreateCheckout(%d): %v", importe, err)
+		}
+	}
+	if len(claves) != 3 || claves[0] == claves[1] || claves[1] == claves[2] || claves[0] == claves[2] {
+		t.Fatalf("tres importes distintos comparten clave de idempotencia: %q", claves)
 	}
 }
 
@@ -149,7 +180,7 @@ func TestEnsureSubscriptionUsesPersistentMarkerAndIdempotencyKey(t *testing.T) {
 				return
 			}
 			metadata, _ := body["metadata"].(map[string]any)
-			if metadata["initial_payment_id"] != "tr_123456" {
+			if metadata["initial_payment_id"] != "tr_123456" || metadata["unit_price_cents"] != float64(2500) {
 				t.Errorf("metadata sin marcador persistente: %#v", metadata)
 				http.Error(w, "bad metadata", http.StatusBadRequest)
 				return
@@ -163,7 +194,7 @@ func TestEnsureSubscriptionUsesPersistentMarkerAndIdempotencyKey(t *testing.T) {
 	m := New("live_test", "")
 	m.baseURL = srv.URL
 	id, err := m.EnsureSubscription(context.Background(), "cst_123456", "org", "tr_123456",
-		1, 500, time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC), "https://id.sytue.eu/billing/webhooks/mollie")
+		1, 2500, time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC), "https://id.sytue.eu/billing/webhooks/mollie")
 	if err != nil || id != "sub_123456" {
 		t.Fatalf("EnsureSubscription=%q,%v", id, err)
 	}
@@ -190,6 +221,60 @@ func TestEnsureSubscriptionReusesProviderRecord(t *testing.T) {
 		1, 500, time.Now(), "https://id.sytue.eu/billing/webhooks/mollie")
 	if err != nil || id != "sub_existing" {
 		t.Fatalf("EnsureSubscription=%q,%v", id, err)
+	}
+}
+
+// Bajarle el precio a un contrato vivo cambia el importe de su suscripción en
+// Mollie y conserva sus metadatos —el initial_payment_id es lo que impide que un
+// webhook repetido del primer pago cree otra—; un importe que no es de contrato
+// no llega a Mollie.
+func TestCambiarImporteDeSuscripcionConservaElMarcador(t *testing.T) {
+	const ruta = "/customers/cst_colegio01/subscriptions/sub_colegio01"
+	f, m := nuevoFalso(t, map[string]string{
+		"GET " + ruta: `{"id":"sub_colegio01","metadata":{"org_id":"org1","seats":4,` +
+			`"unit_price_cents":500,"initial_payment_id":"tr_primero01"}}`,
+		"PATCH " + ruta: `{"id":"sub_colegio01"}`,
+	})
+	if err := m.CambiarImporteDeSuscripcion(context.Background(), "cst_colegio01", "sub_colegio01", 4, 1000); err != nil {
+		t.Fatalf("CambiarImporteDeSuscripcion: %v", err)
+	}
+	cuerpo := f.cuerpos["PATCH "+ruta]
+	importe, _ := cuerpo["amount"].(map[string]any)
+	meta, _ := cuerpo["metadata"].(map[string]any)
+	if importe["value"] != "10.00" || importe["currency"] != "EUR" {
+		t.Fatalf("importe mandado: %v", importe)
+	}
+	if meta["unit_price_cents"] != float64(250) || meta["seats"] != float64(4) ||
+		meta["initial_payment_id"] != "tr_primero01" || meta["org_id"] != "org1" {
+		t.Fatalf("metadatos mandados: %v", meta)
+	}
+	if f.claves["PATCH "+ruta] == "" {
+		t.Fatal("el PATCH salió sin Idempotency-Key")
+	}
+
+	// 4 × 3 EUR no es el precio de ningún plan: ni se pregunta a Mollie.
+	antes := len(f.pedidas)
+	if err := m.CambiarImporteDeSuscripcion(context.Background(), "cst_colegio01", "sub_colegio01", 4, 1200); err == nil {
+		t.Fatal("aceptó un importe que no es de contrato")
+	}
+	if len(f.pedidas) != antes {
+		t.Fatalf("un importe inválido llegó a Mollie: %v", f.pedidas[antes:])
+	}
+}
+
+// El webhook juzga una mensualidad por el precio que regía cuando Mollie la creó.
+func TestGetPaymentLeeCuandoSeCreo(t *testing.T) {
+	_, m := nuevoFalso(t, map[string]string{
+		"GET /payments/tr_mensual01": `{"id":"tr_mensual01","status":"pending","customerId":"cst_colegio01",` +
+			`"subscriptionId":"sub_colegio01","amount":{"currency":"EUR","value":"20.00"},` +
+			`"createdAt":"2026-12-01T08:00:00+00:00"}`,
+	})
+	p, err := m.GetPayment(context.Background(), "tr_mensual01")
+	if err != nil {
+		t.Fatalf("GetPayment: %v", err)
+	}
+	if !p.CreatedAt.Equal(time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)) {
+		t.Fatalf("CreatedAt = %v", p.CreatedAt)
 	}
 }
 

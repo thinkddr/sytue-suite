@@ -198,6 +198,41 @@ func scimErr(w http.ResponseWriter, status int, detail string) {
 	})
 }
 
+// detalleRoomsSinConfirmar es lo que dice SCIM cuando desaprovisionar no se pudo
+// hacer porque Rooms no confirmó la revocación de Matrix.
+const detalleRoomsSinConfirmar = "Rooms no confirmó que esta persona haya perdido el acceso a Rooms, " +
+	"así que no se ha cambiado nada. Reintenta cuando Rooms vuelva."
+
+// reintentarTrasRooms son los segundos que se sugieren al proveedor antes de
+// repetir (Retry-After). Entra y Okta reintentan los 5xx por su cuenta; esto
+// solo les dice que no es un fallo permanente.
+const reintentarTrasRooms = "60"
+
+// scimErrEscritura responde el fallo de una escritura sobre un usuario.
+//
+// Desaprovisionar —DELETE, o PUT y PATCH con active=false— sigue fallando cerrado
+// si Rooms no confirma la revocación de Matrix (store.suspendExternalAccount; ADR
+// 0091, enmienda del 2026-12-07): no cambia nada y el directorio tiene que
+// repetirlo. Con el 500 genérico de antes, quien miraba el registro del
+// aprovisionamiento en Entra u Okta no podía saber que bastaba esperar a Rooms.
+// Ahora es un 503 con la causa y Retry-After.
+//
+// Una cuenta ya cerrada tampoco se actualiza: la verja anti-resurrección de
+// store.UpdateUser responde domain.ErrNotFound, y para el directorio eso es «no
+// existe» (404, RFC 7644 §3.12), que no reintenta. Con el 500 lo reintentaba sin
+// fin. Lo demás, el 500 de siempre.
+func scimErrEscritura(w http.ResponseWriter, err error, generico string) {
+	switch {
+	case errors.Is(err, store.ErrRoomsNoContesta):
+		w.Header().Set("Retry-After", reintentarTrasRooms)
+		scimErr(w, http.StatusServiceUnavailable, detalleRoomsSinConfirmar)
+	case errors.Is(err, domain.ErrNotFound):
+		scimErr(w, http.StatusNotFound, "usuario no encontrado")
+	default:
+		scimErr(w, http.StatusInternalServerError, generico)
+	}
+}
+
 // ListUsers implementa GET /Users con filtro básico userName eq y paginación.
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -340,7 +375,7 @@ func (h *Handler) ReplaceUser(w http.ResponseWriter, r *http.Request) {
 	applySCIMAttrs(&existing, in)
 	updated, err := h.saveUser(r.Context(), existing)
 	if err != nil {
-		scimErr(w, http.StatusInternalServerError, "error al actualizar usuario")
+		scimErrEscritura(w, err, "error al actualizar usuario")
 		return
 	}
 	writeSCIM(w, http.StatusOK, h.toSCIM(updated))
@@ -412,7 +447,7 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.saveUser(r.Context(), existing)
 	if err != nil {
-		scimErr(w, http.StatusInternalServerError, "error al actualizar usuario")
+		scimErrEscritura(w, err, "error al actualizar usuario")
 		return
 	}
 	writeSCIM(w, http.StatusOK, h.toSCIM(updated))
@@ -429,7 +464,7 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.store.DeleteUser(r.Context(), nil, id); err != nil {
-		scimErr(w, http.StatusInternalServerError, "error al eliminar usuario")
+		scimErrEscritura(w, err, "error al eliminar usuario")
 		return
 	}
 	_ = h.store.Audit(r.Context(), nil, store.AuditEntry{Action: "scim.user.deleted", Target: id, IP: clientIP(r)})

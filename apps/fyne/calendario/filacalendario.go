@@ -277,7 +277,7 @@ func nuevaInsigniaPermiso(texto string, editar bool) *insigniaPermiso {
 	if !editar {
 		borde.A = 0xff
 	}
-	i.caja = ui.NuevaCaja(color.NRGBA{}, borde, tema.RadioPill)
+	i.caja = ui.NuevaCaja(color.NRGBA{}, borde, tema.RadioSM)
 	i.rotulo = ui.Texto(texto, tema.Texto2XS, ui.SemiNegrita, tema.Color("sidebar-fg", v))
 	i.pintar(v, false)
 	return i

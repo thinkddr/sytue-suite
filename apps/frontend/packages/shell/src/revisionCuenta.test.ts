@@ -55,13 +55,30 @@ describe('revisionDeCuenta', () => {
     expect(conLlave.dos_pasos).toEqual(['ok', 0]);
   });
 
-  test('sin correo ni móvil de recuperación: aviso; con solo móvil, bien', () => {
+  // VISTO EN ROJO (2026-12-07): con el criterio de antes (`recovery_email || phone`)
+  // el móvil solo daba «bien», y Sytue ID diciendo que no hay forma de volver sin
+  // entrar no cambiaba nada.
+  test('sin correo de recuperación ni passkey: aviso; el móvil no recupera', () => {
     expect(
       estados({ ...todoBien, me: { mfa_enabled: true, recovery_email: ' ' } }).recuperacion,
     ).toEqual(['aviso', 1]);
-    expect(
-      estados({ ...todoBien, me: { mfa_enabled: true, phone: '+34600000000' } }).recuperacion,
-    ).toEqual(['ok', 0]);
+    // Un /me de verdad trae el móvil, aunque el criterio ya no lo mire.
+    const conMovil = { mfa_enabled: true, phone: '+34600000000' };
+    expect(estados({ ...todoBien, me: conMovil }).recuperacion).toEqual(['aviso', 1]);
+  });
+
+  test('lo que dice Sytue ID manda; una passkey devuelve el acceso; sin saber de ellas, no sale', () => {
+    const me = (recoverable_without_signin: boolean) => ({
+      mfa_enabled: true,
+      recoverable_without_signin,
+    });
+    expect(estados({ ...todoBien, me: me(true) }).recuperacion).toEqual(['ok', 0]);
+    expect(estados({ ...todoBien, me: me(false) }).recuperacion).toEqual(['aviso', 1]);
+    expect(estados({ ...todoBien, me: me(false), passkeys: [{ id: 'k' }] }).recuperacion).toEqual([
+      'ok',
+      0,
+    ]);
+    expect(estados({ ...todoBien, me: me(false), passkeys: null }).recuperacion).toBeUndefined();
   });
 
   test('cuenta las sesiones de otros equipos, las contraseñas sin uso y los dispositivos dormidos', () => {
@@ -133,10 +150,19 @@ describe('primerosPasos', () => {
     const sinCodigo = { ...lista, me: { ...lista.me, mfa_enabled: false } };
     expect(claves(sinCodigo)).toEqual(['dos_pasos']);
     expect(claves({ ...sinCodigo, passkeys: [{ id: 'k' }] })).toEqual([]);
-    // Con solo el móvil de recuperación también está cumplida.
-    expect(
-      claves({ ...lista, me: { mfa_enabled: true, phone: '+34600000000', has_avatar: true } }),
-    ).toEqual([]);
+  });
+
+  // VISTO EN ROJO (2026-12-07): con el criterio de antes el móvil cumplía el paso y la
+  // cuenta recién creada por @usuario no veía nada.
+  test('el móvil no cumple la recuperación; una passkey o Sytue ID sí', () => {
+    const conMovil = { mfa_enabled: true, phone: '+34600000000', has_avatar: true };
+    expect(claves({ ...lista, me: conMovil })).toEqual(['recuperacion']);
+    const sinSalida = { mfa_enabled: true, recoverable_without_signin: false, has_avatar: true };
+    expect(claves({ ...lista, me: sinSalida })).toEqual(['recuperacion']);
+    expect(claves({ ...lista, me: sinSalida, passkeys: [{ id: 'k' }] })).toEqual([]);
+    expect(claves({ ...lista, me: { ...sinSalida, recoverable_without_signin: true } })).toEqual(
+      [],
+    );
   });
 
   test('lo que no ha llegado no pide nada: ni /me, ni passkeys, ni contraseñas', () => {

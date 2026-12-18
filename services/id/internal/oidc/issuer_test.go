@@ -4,43 +4,26 @@
 package oidc
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"testing"
 	"time"
 
 	"github.com/lestrrat-go/jwx/v2/jwa"
 	"github.com/lestrrat-go/jwx/v2/jwk"
+
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 )
 
 // kmWithKey construye un KeyManager en memoria con una clave activa (privada +
-// pública), sin tocar la base de datos, para probar la emisión/firma/JWKS.
+// pública), sin tocar la base de datos, para probar la emisión/firma/JWKS. La
+// clave es la de authntest, con su KID.
 func kmWithKey(t *testing.T) (*KeyManager, jwk.Set) {
 	t.Helper()
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("RSA: %v", err)
-	}
-	priv, err := jwk.FromRaw(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = priv.Set(jwk.KeyIDKey, "kid-1")
-	_ = priv.Set(jwk.AlgorithmKey, jwa.RS256)
-	pub, err := jwk.FromRaw(raw.Public())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = pub.Set(jwk.KeyIDKey, "kid-1")
-	_ = pub.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pub.Set(jwk.KeyUsageKey, "sig")
-
-	km := &KeyManager{keys: []keyEntry{{kid: "kid-1", alg: jwa.RS256, private: priv, public: pub, active: true}}}
+	e := authntest.NuevaClave(t)
+	km := &KeyManager{keys: []keyEntry{{
+		kid: authntest.KID, alg: jwa.RS256, private: e.ClavePrivada(), public: e.ClavePublica(), active: true,
+	}}}
 	km.active = &km.keys[0]
-
-	set := jwk.NewSet()
-	_ = set.AddKey(pub)
-	return km, set
+	return km, e.JWKS()
 }
 
 func TestIssueIDToken(t *testing.T) {
@@ -138,8 +121,8 @@ func TestPublicJWKS(t *testing.T) {
 	if set.Len() != 1 {
 		t.Fatalf("JWKS debe tener 1 clave, tiene %d", set.Len())
 	}
-	if _, ok := set.LookupKeyID("kid-1"); !ok {
-		t.Fatal("la clave kid-1 debe estar en el JWKS público")
+	if _, ok := set.LookupKeyID(authntest.KID); !ok {
+		t.Fatalf("la clave %s debe estar en el JWKS público", authntest.KID)
 	}
 }
 

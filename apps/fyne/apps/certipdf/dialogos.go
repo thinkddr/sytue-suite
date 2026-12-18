@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -198,9 +199,10 @@ func entradaDialogo(marca string, ancho float32) *ui.Entrada {
 	return e
 }
 
-// altoSelectNativoSM es el `<select>` nativo con `py-1.5 text-sm`, medido en
-// Chromium con Figtree cargada y raíz de 16 px: 31 px (line-height normal del UA).
-const altoSelectNativoSM float32 = 31
+// altoSelectNativoSM es el `<select>` nativo con `py-1.5 text-sm`, medido en Chromium con
+// IBM Plex Sans cargada y raíz de 16 px (2026-12-06): 33 px. Es el `line-height: normal`
+// del UA, que sale de la caja de la fuente: 1,3 em en Plex; con Figtree (1,2 em) eran 31.
+const altoSelectNativoSM float32 = 33
 
 // selectorDialogo es un `<select>` de los diálogos, con la flecha del navegador.
 func selectorDialogo(opciones []string, elegida int, ancho float32, alElegir func(int)) *ui.Selector {
@@ -211,6 +213,30 @@ func selectorDialogo(opciones []string, elegida int, ancho float32, alElegir fun
 	s.Propio = &ui.SelectorPropio{Campo: c, Alto: altoSelectNativoSM}
 	s.Ancho = ancho
 	return s
+}
+
+// modoDeDialogo es una pestaña de un diálogo con modos (Firmar, Comparar, Proteger).
+type modoDeDialogo struct{ id, clave string }
+
+// pestanasDeModo es la tira `flex gap-1 border-b pb-2` de los modos de un diálogo, con
+// el `activo` resaltado. Si no caben (medido a 360: en 288), encogen como en CSS y su
+// rótulo se parte en dos renglones.
+func (a *dialogoAbierto) pestanasDeModo(modos []modoDeDialogo, activo string, elegir func(id string), ancho float32) fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	botones := make([]*Accion, len(modos))
+	for i, m := range modos {
+		id := m.id
+		b := NuevaAccion(a.t(m.clave), func() { elegir(id); a.rehacer() })
+		b.PX, b.PY = tema.Espacio(2.5), tema.Espacio(1)
+		if m.id == activo {
+			b.Fondo, b.Tinta, b.FondoEncima = "selected", "primary-text", ""
+		} else {
+			b.Tinta, b.TintaEncima = "text-muted", "text"
+		}
+		botones[i] = b
+	}
+	return container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
+		container.New(ui.Margen{Abj: tema.Espacio(2)}, repartirFila(botones, -1, ancho, tema.Espacio(1))))
 }
 
 // notaDialogo es `<p class="text-text-subtle text-2xs">`.

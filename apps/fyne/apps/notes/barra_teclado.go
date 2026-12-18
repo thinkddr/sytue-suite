@@ -27,9 +27,10 @@ import (
 const intervaloTeclado = 100 * time.Millisecond
 
 // enTeclado dice si la barra de formato va pegada al teclado: en el teléfono, con el
-// cuerpo enfocado, el teclado fuera y un portal donde ponerla.
+// cuerpo enfocado (o durante el instante entre tapDownAt y tapUp sobre la propia barra),
+// el teclado fuera y un portal donde ponerla.
 func (e *EditorNota) enTeclado() bool {
-	return e.tecladoAlto > 0 && e.zona.enfocado && e.portal != nil && ui.EsMovil()
+	return e.tecladoAlto > 0 && (e.zona.enfocado || e.zona.esperandoSalida) && e.portal != nil && ui.EsMovil()
 }
 
 // vigilarTeclado empieza a mirar el teclado (al enfocar el cuerpo en el teléfono).
@@ -77,20 +78,44 @@ func (e *EditorNota) ponerTeclado(alto float32) {
 	llamar0(e.AlCrecer)
 }
 
-// colocarEnTeclado pone la barra de formato encima del teclado, a lo ancho del portal:
-// lo que el teclado pisa de él es su alto menos lo que queda de pantalla por debajo del
-// portal (en iOS la zona de la app ya acaba en el teclado, y entonces no pisa nada).
-func (e *EditorNota) colocarEnTeclado() {
+// tapaTeclado es lo que el teclado pisa del portal: su alto menos lo que queda de
+// pantalla por debajo del portal (en iOS la zona de la app ya acaba en el teclado, y
+// entonces no pisa nada). `ok` es falso si el editor aún no está en una ventana.
+func (e *EditorNota) tapaTeclado() (tapa float32, ok bool) {
 	c := fyne.CurrentApp().Driver().CanvasForObject(e)
-	pc := e.portal.c
 	if c == nil {
-		return
+		return 0, false
 	}
+	pc := e.portal.c
 	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(pc)
 	debajo := max(c.Size().Height-abs.Y-pc.Size().Height, 0)
-	tapa := max(e.tecladoAlto-debajo, 0)
+	return max(e.tecladoAlto-debajo, 0), true
+}
+
+// colocarEnTeclado pone la barra de formato encima del teclado, a lo ancho del portal.
+func (e *EditorNota) colocarEnTeclado() {
+	tapa, ok := e.tapaTeclado()
+	if !ok {
+		return
+	}
+	pc := e.portal.c
 	ancho := pc.Size().Width
 	h := altoDe(e.barra, ancho)
 	e.barra.Move(fyne.NewPos(0, max(pc.Size().Height-tapa-h, 0)))
 	e.barra.Resize(fyne.NewSize(ancho, h))
+}
+
+// tapadoAbajo es lo que tapan por abajo la barra pegada al teclado y el teclado mientras
+// se escribe en el teléfono, y cero si no. El editor lo deja libre al final, debajo del
+// pie: si no, el pie con las cuentas se pintaba debajo de la barra, justo donde cae, y lo
+// último de una nota larga no se podía subir por encima de ella.
+func (e *EditorNota) tapadoAbajo() float32 {
+	if !e.enTeclado() {
+		return 0
+	}
+	tapa, ok := e.tapaTeclado()
+	if !ok {
+		return 0
+	}
+	return tapa + altoDe(e.barra, e.portal.c.Size().Width)
 }

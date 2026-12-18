@@ -8,6 +8,7 @@
  * los cambios del propio usuario (auth + RLS).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, toEmailSummary } from '../../lib/mailrest.js';
 
@@ -22,7 +23,7 @@ interface ChangesResponse {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const since = ctx.url.searchParams.get('since') ?? '';
   const qs = since ? `?since=${encodeURIComponent(since)}` : '';

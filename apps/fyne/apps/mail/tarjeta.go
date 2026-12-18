@@ -84,6 +84,10 @@ type TarjetaMensaje struct {
 	// citaAbierta es el `aria-expanded` del botón de la cita: plegada al montar la
 	// tarjeta, como en la web.
 	citaAbierta bool
+	// plano es el `aria-pressed` de «Ver como texto sin formato»: el cuerpo HTML se
+	// cambia por la parte de texto del propio correo. Es de la tarjeta, como en la web
+	// (`useState` con `key={emailId}`): otro hilo empieza otra vez con formato.
+	plano bool
 	// zonas son las dianas de los enlaces del cuerpo, que pone Layout; sobreEnlace, que
 	// el puntero está en una (la mano del cursor). Ver `enlaces.go`.
 	zonas       []zonaEnlace
@@ -235,12 +239,19 @@ func recortar(s string) string {
 	return strings.ToValidUTF8(s[:maxCuerpo], "") + "…"
 }
 
-// medidaCuerpo es lo que ocupan el aviso de formato, las líneas del cuerpo y, si hay
-// cita, su botón (`mt-2`) y —desplegada— sus líneas (otro `mt-2`).
+// medidaCuerpo es lo que ocupan el conmutador de «sin formato», el aviso de formato,
+// las líneas del cuerpo y, si hay cita, su botón (`mt-2`) y —desplegada— sus líneas
+// (otro `mt-2`).
 func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []string, conCita bool, alto float32) {
 	util := t.anchoUtilCuerpo(ancho)
+	conmuta := t.conmutaPlano()
+	if conmuta {
+		alto += altoBotonCita() + bajoConmutador
+	}
 	if f := t.conFormato(); f != nil {
-		aviso, alto = t.medidaFormato(f, util)
+		var a float32
+		aviso, a = t.medidaFormato(f, util)
+		alto += a
 		if f.prosa == nil {
 			texto, _, _, _, _ := t.cuerpo()
 			lineas = repartirPre(texto, tema.TextoBase, ui.Normal, util)
@@ -248,7 +259,9 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 		return aviso, lineas, nil, false, alto
 	}
 	texto, cita, cargando, conFormato, _ := t.cuerpo()
-	if conFormato {
+	// Sin formato porque se ha pedido, no hay nada que avisar: el conmutador ya dice
+	// «Ver con formato».
+	if conFormato && !conmuta {
 		aviso = ui.Repartir(t.L.T.T("reader.plainTextOnly", nil), tema.TextoSM, ui.Normal,
 			util-2*tema.Borde-2*margenAvisoX-TallaGlifoLector-huecoAviso)
 		alto += altoAviso(len(aviso)) + bajoAviso
@@ -271,6 +284,32 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 
 // aireCita es el `mt-2` del botón de la cita y el de la cita desplegada.
 var aireCita = tema.Espacio(2)
+
+// bajoConmutador es el `mb-2` de la fila de «Ver como texto sin formato».
+var bajoConmutador = tema.Espacio(2)
+
+// conmutaPlano dice si la tarjeta ofrece «Ver como texto sin formato»: con el lector
+// con formato, un cuerpo HTML y la parte de texto que trae el propio correo. Sin esa
+// parte no se ofrece —el HTML pasado a texto no es lo que el correo dice en texto—,
+// que es la regla de `CuerpoConFormato` en la web.
+func (t *TarjetaMensaje) conmutaPlano() bool {
+	l := t.L
+	if !t.Expandida || l == nil || l.Imagen == nil {
+		return false
+	}
+	c, ya := l.cuerpoDe(t.Mensaje.ID)
+	return ya && c.HTML != "" && c.TextoPropio && strings.TrimSpace(c.Texto) != ""
+}
+
+// alternarPlano es el conmutador: cambia la maqueta por el texto o al revés, y el hilo
+// se recoloca porque la tarjeta cambia de alto.
+func (t *TarjetaMensaje) alternarPlano() {
+	t.plano = !t.plano
+	t.Refresh()
+	if p := t.L; p != nil {
+		p.Refresh()
+	}
+}
 
 // altoBotonCita es el `Button size="sm"` de «Mostrar texto citado».
 func altoBotonCita() float32 { return ui.MedidaBoton("", ui.TallaSM, 1).Height }
@@ -298,7 +337,7 @@ func MedidaTarjeta(t *TarjetaMensaje, ancho float32) float32 {
 	alto := 2*tema.Borde + t.altoCabecera()
 	if t.Expandida {
 		_, _, _, _, c := t.medidaCuerpo(ancho)
-		alto += RellenoCuerpoArriba + c + t.altoAdjuntos() + t.altoPie(ancho) + RellenoCuerpoAbajo
+		alto += RellenoCuerpoArriba + c + t.altoAdjuntos(ancho) + t.altoPie(ancho) + RellenoCuerpoAbajo
 	}
 	return alto
 }
@@ -316,15 +355,36 @@ func (t *TarjetaMensaje) adjuntos() (vis []AdjuntoVisible, bloque bool) {
 }
 
 // altoAdjuntos es el bloque entero: `mt-6 border-t pt-4`, el rótulo con su `mb-2` y
-// las filas —o la caja de «trae adjuntos»— con su `gap-2`.
-func (t *TarjetaMensaje) altoAdjuntos() float32 {
+// las filas —o la caja de «trae adjuntos»— con su `gap-2`. Depende del ancho: una fila
+// cuyo «Guardar en Drive» no cabe junto al nombre lo baja de renglón (`flex-wrap`).
+func (t *TarjetaMensaje) altoAdjuntos(ancho float32) float32 {
 	vis, bloque := t.adjuntos()
 	if !bloque {
 		return 0
 	}
 	filas := max(len(vis), 1)
-	return aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
+	alto := aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
 		float32(filas)*AltoEnlaceAdjunto + float32(filas-1)*huecoAdjuntos
+	// Las filas en las que «Guardar en Drive» no cabe junto al nombre y baja de renglón.
+	if t.L.AlGuardarEnDrive != nil {
+		util, drive := t.anchoUtilCuerpo(ancho), t.medidaGuardarEnDrive()
+		for _, a := range vis {
+			if _, baja := repartoAdjunto(t.naturalAdjunto(a), drive.Width, util); baja {
+				alto += bajoEnlaceAdjunto + drive.Height
+			}
+		}
+	}
+	return alto
+}
+
+// naturalAdjunto es lo que mide el enlace de ese adjunto sin truncar.
+func (t *TarjetaMensaje) naturalAdjunto(a AdjuntoVisible) float32 {
+	return anchoNaturalAdjunto(nombreAdjunto(a.Adjunto), i18n.FormatBytes(t.L.Locale, float64(len(a.Datos))))
+}
+
+// medidaGuardarEnDrive es el fantasma `sm` de «Guardar en Drive».
+func (t *TarjetaMensaje) medidaGuardarEnDrive() fyne.Size {
+	return ui.MedidaBoton(t.L.T.T("reader.saveToDrive", nil), ui.TallaSM, 0)
 }
 
 // anchosPie son los tres del pie: Responder y Reenviar fantasma con su glifo, y el
@@ -362,6 +422,7 @@ func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 		fileteAdj: canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.botonCita = ui.NuevoBoton("", t.alternarCita).Con(ui.Fantasma, ui.TallaSM)
+	r.botonPlano = ui.NuevoBoton("", t.alternarPlano).Con(ui.Fantasma, ui.TallaSM)
 	r.pie = t.pie()
 	r.Refresh()
 	return r
@@ -404,6 +465,7 @@ type tarjetaRenderer struct {
 	// uno lo dicen trozos y trozosCita, y cuántas líneas son, lineas y lineasCita.
 	parrafo            []*canvas.Text
 	botonCita          *ui.Boton // «Mostrar / Ocultar texto citado»
+	botonPlano         *ui.Boton // «Ver como texto sin formato / Ver con formato»
 	citadas            []*canvas.Text
 	trozos, trozosCita []trozoPintado
 	lineas, lineasCita int
@@ -495,6 +557,13 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	x = tema.Borde + MargenTarjeta
 	y = tema.Borde + cab + RellenoCuerpoArriba
 	util := t.anchoUtilCuerpo(tam.Width)
+	if r.botonPlano.Visible() {
+		// `mb-2 flex justify-end`: a la derecha, encima de todo el cuerpo.
+		ancho := min(r.botonPlano.MinSize().Width, util)
+		r.botonPlano.Move(fyne.NewPos(x+util-ancho, y))
+		r.botonPlano.Resize(fyne.NewSize(ancho, altoBotonCita()))
+		y += altoBotonCita() + bajoConmutador
+	}
 	if len(r.aviso) > 0 {
 		alto := altoAviso(len(r.aviso))
 		ui.MoverCaja(r.avisoCaja, fyne.NewPos(x, y), fyne.NewSize(util, alto))
@@ -562,21 +631,28 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 		if i > 0 {
 			y += huecoAdjuntos
 		}
-		resto := util
+		// `flex flex-wrap items-center gap-x-2 gap-y-1`: el botón va al lado si cabe
+		// con el nombre entero; si no, baja de renglón y el nombre se queda con el ancho.
+		f.enlace.ancho = util
+		baja := false
+		var md fyne.Size
 		if f.drive != nil {
-			md := f.drive.MinSize()
-			resto -= md.Width + huecoAdjuntos
-			f.enlace.ancho = resto
+			md = f.drive.MinSize()
 			f.drive.Resize(md)
+			f.enlace.ancho, baja = repartoAdjunto(f.enlace.anchoNatural(), md.Width, util)
 		}
-		f.enlace.ancho = resto
 		me := f.enlace.MinSize()
 		f.enlace.Move(fyne.NewPos(x, y))
 		f.enlace.Resize(me)
-		if f.drive != nil {
-			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y+(AltoEnlaceAdjunto-f.drive.MinSize().Height)/2))
-		}
 		y += AltoEnlaceAdjunto
+		switch {
+		case f.drive == nil:
+		case baja:
+			f.drive.Move(fyne.NewPos(x, y+bajoEnlaceAdjunto))
+			y += bajoEnlaceAdjunto + md.Height
+		default:
+			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y-AltoEnlaceAdjunto+(AltoEnlaceAdjunto-md.Height)/2))
+		}
 	}
 	return y
 }
@@ -651,7 +727,7 @@ func (r *tarjetaRenderer) pintarCabecera(v tema.Variante) bool {
 	// remitente hasta dejarlo en «D…» (`max-md:hidden` / `md:hidden`).
 	r.fecha.Text = FechaCorta(t.L.Locale, m.Recibido, t.L.Ahora())
 	if t.Expandida && ventana(t, t.ancho) >= ui.Estrecho {
-		r.fecha.Text = FechaLarga(t.L.Locale, m.Recibido)
+		r.fecha.Text = FechaLargaConHace(t.L.Locale, m.Recibido, t.L.Ahora())
 	}
 	icono := iconos.ChevronAbajo
 	if t.Expandida {
@@ -703,6 +779,12 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, tramosDeLineas(texto, lineas, enlazar), tintaCuerpo, v)
 	c3 = r.pintarCita(v, conCita, cita, citadas, enlazar)
 	verlo(r.carga, t.Expandida && cargando && t.Mensaje.Extracto != "")
+	clavePlano := "reader.viewPlain"
+	if t.plano {
+		clavePlano = "reader.viewFormatted"
+	}
+	r.botonPlano.Texto = t.L.T.T(clavePlano, nil)
+	verlo(r.botonPlano, t.conmutaPlano())
 	f := t.conFormato()
 	c4 := f != r.fmto
 	r.fmto = f
@@ -787,6 +869,7 @@ func (r *tarjetaRenderer) montar() {
 	for _, l := range r.sub {
 		r.objetos = append(r.objetos, l)
 	}
+	r.objetos = append(r.objetos, r.botonPlano)
 	r.objetos = append(r.objetos, r.avisoCaja.Objetos()...)
 	r.objetos = append(r.objetos, r.avisoIcon.Objeto())
 	for _, l := range r.aviso {

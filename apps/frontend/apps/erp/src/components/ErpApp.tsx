@@ -92,6 +92,7 @@ import type {
 import {
   aCentimos,
   alineadoDerecha,
+  enUnaLinea,
   celda,
   deCentimos,
   formatearDinero,
@@ -183,7 +184,6 @@ export function ErpApp(props: ErpAppProps): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="erp"
-      deviceName="Sytue ERP · Web"
     >
       <ErpAppBody {...props} />
     </MatrixStorageGate>
@@ -2005,16 +2005,27 @@ export function Lista({
           </div>
         </div>
 
-        {/* `flex-wrap`: lo que no cabe salta de fila; los botones ya no parten su rótulo. */}
-        <div class="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={busqueda}
-            onInput={(e) => onBuscar((e.target as HTMLInputElement).value)}
-            placeholder={t('list.searchPlaceholder')}
-            aria-label={t('list.searchPlaceholder')}
-            class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle w-44 rounded-md border px-3 py-1.5 text-sm"
-          />
+        {/* `flex-wrap`: lo que no cabe salta de fila; los botones ya no parten su rótulo.
+            En el teléfono la barra ocupa la fila entera y el buscador encoge hasta lo que
+            dejan los botones: con sus 176 px fijos, «Nuevo» —la acción principal— bajaba
+            solo a una segunda línea. */}
+        <div class="flex flex-wrap items-center gap-2 max-sm:w-full">
+          {/* Con la lupa, como el buscador de la app nativa y los del resto de la suite. */}
+          <span class="relative min-w-0 max-sm:flex-1">
+            <Icon
+              name="search"
+              size={14}
+              class="text-text-subtle pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
+            />
+            <input
+              type="search"
+              value={busqueda}
+              onInput={(e) => onBuscar((e.target as HTMLInputElement).value)}
+              placeholder={t('list.searchPlaceholder')}
+              aria-label={t('list.searchPlaceholder')}
+              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full"
+            />
+          </span>
 
           <div
             role="group"
@@ -2182,7 +2193,7 @@ export function Lista({
               </Button>
             ) : (
               <Button
-                variant="ghost"
+                variant="danger-ghost"
                 size="xs"
                 // El diálogo de la suite, de peligro, y no `window.confirm`: el nativo salía
                 // con el título del navegador, sin tono y sin foco atrapado (Fyne ya lo hacía).
@@ -2197,7 +2208,6 @@ export function Lista({
                   });
                 }}
                 disabled={ejecutandoLote}
-                class="text-danger hover:bg-danger-bg"
               >
                 {t('list.batchDelete')}
               </Button>
@@ -2386,7 +2396,11 @@ export function Lista({
         </div>
       ) : (
         <>
-          <div class="border-border bg-surface rounded-card overflow-x-auto border shadow-xs max-md:hidden">
+          {/* `@container`: las celdas que no se parten (referencia, cifras, fechas) solo
+              dejan de hacerlo cuando la TABLA mide 768 o más, no la ventana. Con la ficha
+              abierta al lado le quedan unos 700 y ahí todo en una línea no cabe: sacaba
+              «Duplicar» fuera de la caja. */}
+          <div class="border-border bg-surface rounded-card @container overflow-x-auto border shadow-xs max-md:hidden">
             <table class="w-full border-collapse text-sm">
               <thead>
                 {/* La cabecera del Table de @sytue/ui: blanca, con los rótulos en tinta
@@ -2411,7 +2425,7 @@ export function Lista({
                         scope="col"
                         aria-sort={activa ? (orden.asc ? 'ascending' : 'descending') : 'none'}
                         class={cx(
-                          'sytue-overline text-text px-3 py-2.5 font-bold',
+                          'sytue-overline text-text-muted px-3 py-2.5',
                           campo && alineadoDerecha(campo.tipo) ? 'text-right' : 'text-left',
                         )}
                       >
@@ -2426,7 +2440,7 @@ export function Lista({
                                   : { campo: col, asc: true },
                             )
                           }
-                          class="sytue-focus-ring hover:text-text -mx-1 inline-flex items-center rounded px-1 tracking-wider"
+                          class="sytue-focus-ring hover:text-text -mx-1 inline-flex items-center rounded px-1"
                         >
                           {rotulo || t('list.sortBy')}
                           <span
@@ -2477,7 +2491,10 @@ export function Lista({
                       {modelo.lista.map((col) => {
                         if (col === 'ref') {
                           return (
-                            <td key={col} class="text-text-muted px-3 py-2.5 font-mono text-xs">
+                            <td
+                              key={col}
+                              class="text-text-muted px-3 py-2.5 font-mono text-xs @3xl:whitespace-nowrap"
+                            >
                               {r.ref || '—'}
                             </td>
                           );
@@ -2500,11 +2517,12 @@ export function Lista({
                         return (
                           <td
                             key={col}
-                            class={
+                            class={cx(
                               campo && alineadoDerecha(campo.tipo)
                                 ? 'text-text px-3 py-2.5 text-right font-mono tabular-nums'
-                                : 'text-text px-3 py-2.5'
-                            }
+                                : 'text-text px-3 py-2.5',
+                              campo && enUnaLinea(campo.tipo) && '@3xl:whitespace-nowrap',
+                            )}
                           >
                             {campo
                               ? celda(campo, r.data[col], locale, pagina?.etiquetas ?? {})
@@ -3234,9 +3252,7 @@ export function Ficha({
 
             {/* Stepper de etapas (Pipeline) */}
             <div class="flex flex-wrap items-center gap-1 text-xs">
-              <span class="text-text-subtle mr-1 text-xs tracking-wider uppercase">
-                {t('form.pipeline')}:
-              </span>
+              <span class="text-text-subtle mr-1 text-xs">{t('form.pipeline')}:</span>
               {modelo.estados.map((st) => {
                 const activo = estadoActual === st.valor;
                 return (
@@ -3314,9 +3330,7 @@ export function Ficha({
 
         {asientos.length > 0 ? (
           <section class="mt-6">
-            <h3 class="text-text-subtle mb-2 text-xs font-semibold tracking-wide uppercase">
-              {t('nav.ledger')}
-            </h3>
+            <h3 class="text-text-subtle mb-2 text-xs font-semibold">{t('nav.ledger')}</h3>
             <div class="space-y-2">
               {asientos.map((a) => (
                 <div key={a.id}>
@@ -3400,9 +3414,7 @@ export function Ficha({
         {registro ? (
           <section class="border-border mt-6 border-t pt-4 text-xs">
             <div class="mb-2 flex items-center justify-between">
-              <h3 class="text-text-muted text-xs font-medium tracking-wider uppercase">
-                {t('form.auditTitle')}
-              </h3>
+              <h3 class="text-text-muted text-xs font-medium">{t('form.auditTitle')}</h3>
               <button
                 type="button"
                 class="text-primary cursor-pointer text-xs hover:underline"
@@ -4155,7 +4167,7 @@ export function Bienvenida({
             <h1 class="text-text sytue-h4 tracking-tight">
               {userName ? t('dashboard.greeting', { name: userName }) : t('nav.home')}
             </h1>
-            <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+            <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center rounded-sm border px-2.5 py-0.5 text-xs font-semibold">
               {t('dashboard.modulesCount', {
                 active: String(activos.length),
                 total: String(modulos.length),
@@ -4263,9 +4275,12 @@ export function Bienvenida({
                 const dias = diasHasta(o.recomendada);
                 const falta = faltas(o, t);
                 return (
+                  // En el teléfono la fecha y su insignia bajan bajo el nombre: en una fila
+                  // no encogen (`shrink-0`) y, con «pasada tu fecha: hoy es el último día»,
+                  // dejaban el nombre de la obligación en cero píxeles.
                   <li
                     key={`${o.clave}|${o.periodo}`}
-                    class="flex items-center justify-between gap-3 px-4 py-2.5"
+                    class="flex items-center justify-between gap-3 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5"
                   >
                     <div class="min-w-0">
                       <span class="text-text block truncate text-sm font-medium">
@@ -4282,7 +4297,7 @@ export function Bienvenida({
                           : o.concepto_rotulo}
                       </span>
                     </div>
-                    <div class="flex shrink-0 items-center gap-2 text-xs">
+                    <div class="flex shrink-0 flex-wrap items-center gap-2 text-xs">
                       <span class="text-text-muted tabular-nums">
                         {t('obligations.yourDate')} {fecha(o.recomendada)}
                       </span>

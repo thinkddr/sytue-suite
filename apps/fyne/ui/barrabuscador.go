@@ -120,7 +120,6 @@ func nuevoBuscadorBarra(t *i18n.Translator, s *suiteSesion) *buscadorBarra {
 	b.campo.Rotulo = t.T("search.label", nil)
 	b.campo.Icono = iconos.Buscar
 	b.campo.SobreCromo = true
-	b.campo.Radio = tema.RadioPill // `rounded-pill!`
 	b.campo.AlCambiar(b.alEscribir)
 	b.campo.AlTeclear = b.alTeclear
 	b.campo.AlEnfocar = b.alEnfocar

@@ -18,6 +18,7 @@
  * firma). Aquí se comprueba OTRA vez que sella esta huella: un token de otra cosa no
  * entra en el PDF aunque el camino de vuelta fallara.
  */
+import { base64ABytes, bytesABase64 } from '../../lib/base64';
 import { ETIQUETA, comparar, contexto, hijo, hijos, leerNodo, octetos, oid } from './der';
 
 export const OID_SELLO = {
@@ -104,10 +105,6 @@ export interface SelloDisponible {
 
 const RUTA = '/api/pdf-sello';
 
-const aBase64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
-const deBase64 = (s: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
 /** ¿Hay sello? Ante cualquier duda, no: la firma sale B-B y la pantalla lo dice. */
 export async function selloDisponible(
   signal?: AbortSignal,
@@ -134,12 +131,12 @@ export function pedirSelloAlServidor(pedir: typeof fetch = fetch): PedirSello {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ resumen: aBase64(huella) }),
+      body: JSON.stringify({ resumen: bytesABase64(huella) }),
       ...(signal ? { signal } : {}),
     });
     if (!r.ok) throw new ErrorSello(`la autoridad no dio el sello (${r.status})`);
     const d = (await r.json()) as { token?: unknown };
     if (typeof d.token !== 'string' || !d.token) throw new ErrorSello('respuesta sin token');
-    return deBase64(d.token);
+    return base64ABytes(d.token);
   };
 }

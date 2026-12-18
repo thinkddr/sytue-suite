@@ -31,6 +31,7 @@ import { usePrivateMailApi } from '../client/privateMailApi.js';
 import { formatList, type Locale } from '@sytue/i18n';
 import { useT, type MailMessageKey } from '../i18n/index.js';
 import { mailboxLabel } from './utils.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -214,18 +215,18 @@ export function FiltersModal({
   function handleToggle(f: MailFilter): void {
     const next = !f.enabled;
     setFilters((prev) => prev.map((x) => (x.id === f.id ? { ...x, enabled: next } : x)));
-    void saveFilter({ id: f.id, ...toInput(f), enabled: next }).catch(() => {
+    void saveFilter({ id: f.id, ...toInput(f), enabled: next }).catch((error: unknown) => {
       setFilters((prev) => prev.map((x) => (x.id === f.id ? { ...x, enabled: !next } : x)));
-      toast.notify({ tone: 'danger', title: t('rules.toggleFailed') });
+      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.toggleFailed') }));
     });
   }
 
   function handleDelete(f: MailFilter): void {
     const prev = filters;
     setFilters((list) => list.filter((x) => x.id !== f.id));
-    void deleteFilter(f.id).catch(() => {
+    void deleteFilter(f.id).catch((error: unknown) => {
       setFilters(prev);
-      toast.notify({ tone: 'danger', title: t('rules.deleteFailed') });
+      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.deleteFailed') }));
     });
   }
 
@@ -251,8 +252,9 @@ export function FiltersModal({
         title: t('rules.created'),
         description: t('rules.createdDescription'),
       });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('rules.createFailed') });
+    } catch (error) {
+      // El asistente sigue abierto con la regla escrita: con una fusión, para cuando acabe.
+      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.createFailed') }));
     } finally {
       setSaving(false);
     }

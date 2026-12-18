@@ -4,6 +4,8 @@
 package mail
 
 import (
+	"image/color"
+	"math"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -13,6 +15,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
+
+// contrasteWCAG es la relación de contraste de WCAG 2 entre dos colores opacos.
+func contrasteWCAG(a, b color.NRGBA) float64 {
+	canal := func(v uint8) float64 {
+		c := float64(v) / 255
+		if c <= 0.04045 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	lum := func(c color.NRGBA) float64 { return 0.2126*canal(c.R) + 0.7152*canal(c.G) + 0.0722*canal(c.B) }
+	l1, l2 := lum(a), lum(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
 
 // sobrePapel pone el cromo «papel» en Marco y lo deshace al acabar.
 func sobrePapel(t *testing.T) {
@@ -29,32 +48,57 @@ func sobrePapel(t *testing.T) {
 	})
 }
 
-// TestElLectorPintaSuFondoEnLaHoja: sobre papel la hoja es blanca y el lienzo gris; el
-// lector, vacío o con el hilo abierto, va en la hoja (`main` sin fondo en AppShell).
+// TestElLectorPintaSuFondoEnLaHoja: el lector, vacío o con el hilo abierto, va en la hoja
+// (`bg-[var(--sytue-sheet-bg)]` en MessageReader.tsx, sobre un `main` sin fondo en
+// AppShell), y no en otro de los fondos que la rodean.
 //
-// VISTO EN ROJO (2026-11-06): el fondo era `bg`, el gris del lienzo, dentro de la hoja
-// blanca: el hilo y «Selecciona una conversación» salían sobre una mancha gris.
+// Qué fondo lo delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
+// zona de trabajo, y lo que no es son el papel (`surface`) —el blanco de la banda del
+// asunto y de cada mensaje, que con el lector también blanco dejan de leerse como
+// tarjetas— y el marco (`frame-bg`). En el Marco de color del traslúcido la hoja es la
+// superficie elevada, y ahí lo que se cuela es un `bg` a secas, que sobre papel no se nota.
+//
+// VISTO EN ROJO (2026-11-06): el fondo era `bg`, entonces el gris del marco, dentro de
+// una hoja que era blanca: el hilo y «Selecciona una conversación» salían sobre una
+// mancha gris. Es lo que hoy caza el caso traslúcido, y solo él.
+//
+// VISTO EN ROJO (2026-12-06): con el fondo en `surface` o en `frame-bg` fallan los dos
+// casos, vacío y abierto.
 func TestElLectorPintaSuFondoEnLaHoja(t *testing.T) {
 	sobrePapel(t)
-	v := tema.Claro
-	if tema.Color("sheet-bg", v) == tema.Color("bg", v) {
-		t.Fatal("sobre papel la hoja y el lienzo son del mismo color: la prueba no distingue nada")
-	}
-	for _, abierto := range []bool{false, true} {
-		x := NuevoLector(traductor(t), "es")
-		x.Ahora = reloj()
-		if abierto {
-			x.Estado, x.Conversacion = Listo, ejemplo()[0]
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, c := range []struct {
+		modo, cromo string
+		v           tema.Variante
+		noEs        []string
+	}{
+		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
+		{"traslucido", "", tema.Translucido, []string{"bg"}},
+	} {
+		tema.Elegir(c.modo)
+		tema.ElegirCromo(c.cromo)
+		hoja := tema.Color("sheet-bg", c.v)
+		for _, otro := range c.noEs {
+			if hoja == tema.Color(otro, c.v) {
+				t.Fatalf("%s, cromo %q: la hoja y `%s` son del mismo color: la prueba no distingue nada", c.modo, c.cromo, otro)
+			}
 		}
-		w := test.NewWindow(x)
-		w.SetPadded(false)
-		w.Resize(fyne.NewSize(900, 600))
-		w.Canvas().Capture()
-		r := test.WidgetRenderer(x).(*lectorRenderer)
-		if got, want := r.fondo.FillColor, tema.Color("sheet-bg", v); got != want {
-			t.Errorf("abierto=%v: el fondo del lector es %v y la hoja %v", abierto, got, want)
+		for _, abierto := range []bool{false, true} {
+			x := NuevoLector(traductor(t), "es")
+			x.Ahora = reloj()
+			if abierto {
+				x.Estado, x.Conversacion = Listo, ejemplo()[0]
+			}
+			w := test.NewWindow(x)
+			w.SetPadded(false)
+			w.Resize(fyne.NewSize(900, 600))
+			w.Canvas().Capture()
+			r := test.WidgetRenderer(x).(*lectorRenderer)
+			if got := r.fondo.FillColor; got != hoja {
+				t.Errorf("%s, cromo %q, abierto=%v: el fondo del lector es %v y la hoja %v", c.modo, c.cromo, abierto, got, hoja)
+			}
+			w.Close()
 		}
-		w.Close()
 	}
 }
 
@@ -92,11 +136,27 @@ func TestLosGlifosDeLosFantasmasVanEnLaTintaDelRotulo(t *testing.T) {
 	} {
 		glifoFantasma(t, "cabecera", botonCabecera(tr.T(c.clave, nil), c.d, ui.Fantasma, "", false, false, iconos.Ninguno, nil))
 	}
-	// Y el secundario (relleno de marca, rótulo `on-primary`): el glifo, igual que el rótulo.
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	// Y el secundario, que es de CONTORNO (`bg-surface text-text`): el glifo, igual que
+	// el rótulo, y nunca del color de su relleno.
+	//
+	// VISTO EN ROJO (2026-11-29): seguía en `on-primary`, de cuando el secundario era el
+	// relleno de marca. Sobre `surface` era blanco sobre blanco: «Responder a todos» y
+	// «Reenviar» salían sin glifo, y en el teléfono eran dos cajas vacías.
+	for _, modo := range []tema.Variante{tema.Claro, tema.Oscuro} {
+		for _, c := range []struct{ clave, d string }{{"reader.replyAll", ResponderTodosD}, {"reader.forward", ReenviarD}} {
+			tinta := tema.Color(tintaBoton(ui.Secundario), modo)
+			if want := tema.Color("text", modo); tinta != want {
+				t.Errorf("cabecera: el glifo de «%s» es %v y su rótulo %v", tr.T(c.clave, nil), tinta, want)
+			}
+			if fondo := tema.Color("surface", modo); contrasteWCAG(tinta, fondo) < 3 {
+				t.Errorf("cabecera: el glifo de «%s» (%v) no se ve sobre el relleno del botón (%v): %.2f:1",
+					tr.T(c.clave, nil), tinta, fondo, contrasteWCAG(tinta, fondo))
+			}
+		}
+	}
 	todos := botonCabecera(tr.T("reader.replyAll", nil), ResponderTodosD, ui.Secundario, "", false, false, iconos.Ninguno, nil)
-	if got, want := todos.Glifo.Tinta(), tema.Color("on-primary", v); got != want {
-		t.Errorf("cabecera: el glifo de «%s» es %v sobre el relleno de marca y su rótulo %v", todos.Rotulo, got, want)
+	if got, want := todos.Glifo.Tinta(), tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())); got != want {
+		t.Errorf("cabecera: el glifo montado de «%s» es %v y su rótulo %v", todos.Rotulo, got, want)
 	}
 	// La estrella de la cabecera, sin destacar, sale de `grupoTriaje` con su token.
 	x := NuevoLector(tr, "es")

@@ -885,8 +885,9 @@ func (a *API) getSMIMEAnchor(w http.ResponseWriter, r *http.Request) {
 // certificado, cadena y clave en un solo texto. Sin JSON, para no obligar a
 // escapar saltos de línea en un material que se maneja como fichero.
 //
-// Cada cual instala el SUYO: la cuenta sale del token y la dirección del buzón
-// de la cuenta, así que no hay forma de instalarle un certificado a otro.
+// Cada cual instala el SUYO: la cuenta sale del token, y el certificado se queda
+// con las direcciones de esa cuenta —la principal y sus alias— que nombra, así
+// que no hay forma de instalarle uno a otro. Cada dirección firma con el suyo.
 func (a *API) putSMIMEIdentity(w http.ResponseWriter, r *http.Request) {
 	if a.smime == nil {
 		httpx.Fail(w, r, httpx.ErrUnavailable.WithMessage("Este despliegue no tiene S/MIME configurado."))
@@ -915,7 +916,17 @@ func (a *API) putSMIMEIdentity(w http.ResponseWriter, r *http.Request) {
 			"El cuerpo tiene que ser un PEM con el certificado, su cadena y la clave privada."))
 		return
 	}
-	id, err := a.smime.Import(r.Context(), t.Slug, acc.ID, acc.Address, certPEM, keyPEM)
+	alias, err := a.store.ListAliases(r.Context(), acc.ID)
+	if err != nil {
+		httpx.Fail(w, r, mapErr(err))
+		return
+	}
+	direcciones := make([]string, 0, 1+len(alias))
+	direcciones = append(direcciones, acc.Address)
+	for _, al := range alias {
+		direcciones = append(direcciones, al.Address)
+	}
+	ids, err := a.smime.Import(r.Context(), t.Slug, acc.ID, direcciones, certPEM, keyPEM)
 	if errors.Is(err, smime.ErrMaterialInvalido) {
 		// El material es de quien lo manda: se le dice QUÉ está mal, porque es lo
 		// único con lo que puede arreglarlo. Un 500 mandaría a buscar una avería
@@ -927,10 +938,15 @@ func (a *API) putSMIMEIdentity(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, mapErr(err))
 		return
 	}
+	instaladas := make([]string, 0, len(ids))
+	for _, id := range ids {
+		instaladas = append(instaladas, id.Address)
+	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{
-		"address":   id.Address,
-		"issuer":    id.Certificate.Issuer.CommonName,
-		"not_after": id.NotAfter,
+		"address":   instaladas[0],
+		"addresses": instaladas,
+		"issuer":    ids[0].Certificate.Issuer.CommonName,
+		"not_after": ids[0].NotAfter,
 	})
 }
 

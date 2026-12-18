@@ -33,6 +33,7 @@ type Searcher interface {
 	// en nombre del usuario. Un conector cuyo servicio aún no expone un listado de
 	// recientes consumible por Hub devuelve (nil, nil): el origen simplemente no
 	// aporta actividad (degradación elegante, como un origen caído en la búsqueda).
+	// Uno cuya fuente ya está en el repositorio privado devuelve ErrFuentePrivada.
 	Recent(ctx context.Context, token string, limit int) ([]domain.SearchHit, error)
 }
 

@@ -4,48 +4,29 @@
 package oidc
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jwt"
+
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 )
 
 const testIssuer = "https://id.test"
 
-// testKeys genera un par RSA y devuelve la clave privada JWK (con kid+alg) y el
-// JWKS público correspondiente.
+// Las claves son las de authntest (NuevaClave): el verificador recibe su JWKS en
+// memoria y los tokens, montados aquí con el emisor, la audiencia o la caducidad de
+// cada caso, se firman con Firmar.
+
+// testKeys es, para las pruebas que montan su propio KeyManager, la clave privada
+// (con su KID y RS256) y el JWKS público de una clave nueva de authntest.
 func testKeys(t *testing.T) (jwk.Key, jwk.Set) {
 	t.Helper()
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generar RSA: %v", err)
-	}
-	priv, err := jwk.FromRaw(raw)
-	if err != nil {
-		t.Fatalf("jwk privada: %v", err)
-	}
-	_ = priv.Set(jwk.KeyIDKey, "test-kid")
-	_ = priv.Set(jwk.AlgorithmKey, jwa.RS256)
-
-	pub, err := jwk.FromRaw(raw.Public())
-	if err != nil {
-		t.Fatalf("jwk pública: %v", err)
-	}
-	_ = pub.Set(jwk.KeyIDKey, "test-kid")
-	_ = pub.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pub.Set(jwk.KeyUsageKey, "sig")
-
-	set := jwk.NewSet()
-	if err := set.AddKey(pub); err != nil {
-		t.Fatalf("añadir clave: %v", err)
-	}
-	return priv, set
+	e := authntest.NuevaClave(t)
+	return e.ClavePrivada(), e.JWKS()
 }
 
 func buildToken(t *testing.T, iss string, exp time.Time) jwt.Token {
@@ -62,20 +43,11 @@ func buildToken(t *testing.T, iss string, exp time.Time) jwt.Token {
 	return tok
 }
 
-func signRS256(t *testing.T, tok jwt.Token, key jwk.Key) string {
-	t.Helper()
-	b, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, key))
-	if err != nil {
-		t.Fatalf("firmar: %v", err)
-	}
-	return string(b)
-}
-
 func TestVerify_ValidRS256(t *testing.T) {
-	priv, set := testKeys(t)
-	raw := signRS256(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)), priv)
+	e := authntest.NuevaClave(t)
+	raw := e.Firmar(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)))
 
-	tok, err := Verify(raw, testIssuer, "", set)
+	tok, err := Verify(raw, testIssuer, "", e.JWKS())
 	if err != nil {
 		t.Fatalf("Verify de token válido falló: %v", err)
 	}
@@ -101,20 +73,20 @@ func buildTokenAud(t *testing.T, iss string, aud []string, exp time.Time) jwt.To
 }
 
 func TestVerify_AcceptsExpectedAudience(t *testing.T) {
-	priv, set := testKeys(t)
+	e := authntest.NuevaClave(t)
 	const resource = "https://id.test"
 	// aud incluye el resource server y el client (como emitiría el IdP).
-	raw := signRS256(t, buildTokenAud(t, testIssuer, []string{resource, "sytue-one"}, time.Now().Add(time.Hour)), priv)
-	if _, err := Verify(raw, testIssuer, resource, set); err != nil {
+	raw := e.Firmar(t, buildTokenAud(t, testIssuer, []string{resource, "sytue-one"}, time.Now().Add(time.Hour)))
+	if _, err := Verify(raw, testIssuer, resource, e.JWKS()); err != nil {
 		t.Fatalf("Verify rechazó un token con la audiencia esperada: %v", err)
 	}
 }
 
 func TestVerify_RejectsWrongAudience(t *testing.T) {
-	priv, set := testKeys(t)
+	e := authntest.NuevaClave(t)
 	// El token va dirigido a otro recurso; exigir "https://id.test" debe fallar.
-	raw := signRS256(t, buildTokenAud(t, testIssuer, []string{"https://otro.recurso"}, time.Now().Add(time.Hour)), priv)
-	if _, err := Verify(raw, testIssuer, "https://id.test", set); err == nil {
+	raw := e.Firmar(t, buildTokenAud(t, testIssuer, []string{"https://otro.recurso"}, time.Now().Add(time.Hour)))
+	if _, err := Verify(raw, testIssuer, "https://id.test", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó un token con audiencia incorrecta")
 	} else if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("error inesperado: %v", err)
@@ -122,16 +94,16 @@ func TestVerify_RejectsWrongAudience(t *testing.T) {
 }
 
 func TestVerify_RejectsMissingAudienceWhenRequired(t *testing.T) {
-	priv, set := testKeys(t)
+	e := authntest.NuevaClave(t)
 	// Token sin `aud`; si el resource server exige audiencia, debe rechazarse.
-	raw := signRS256(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)), priv)
-	if _, err := Verify(raw, testIssuer, "https://id.test", set); err == nil {
+	raw := e.Firmar(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)))
+	if _, err := Verify(raw, testIssuer, "https://id.test", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó un token sin audiencia cuando se exige aud")
 	}
 }
 
 func TestVerify_RejectsAlgNone(t *testing.T) {
-	_, set := testKeys(t)
+	e := authntest.NuevaClave(t)
 	// Token firmado con alg=none (jwa.NoSignature). Debe rechazarse por la
 	// allowlist ANTES de intentar verificar la firma.
 	tok := buildToken(t, testIssuer, time.Now().Add(time.Hour))
@@ -139,7 +111,7 @@ func TestVerify_RejectsAlgNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("firmar none: %v", err)
 	}
-	if _, err := Verify(string(unsigned), testIssuer, "", set); err == nil {
+	if _, err := Verify(string(unsigned), testIssuer, "", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó un token alg=none")
 	} else if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("error inesperado: %v", err)
@@ -147,33 +119,34 @@ func TestVerify_RejectsAlgNone(t *testing.T) {
 }
 
 func TestVerify_RejectsWrongIssuer(t *testing.T) {
-	priv, set := testKeys(t)
-	raw := signRS256(t, buildToken(t, "https://evil.example", time.Now().Add(time.Hour)), priv)
-	if _, err := Verify(raw, testIssuer, "", set); err == nil {
+	e := authntest.NuevaClave(t)
+	raw := e.Firmar(t, buildToken(t, "https://evil.example", time.Now().Add(time.Hour)))
+	if _, err := Verify(raw, testIssuer, "", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó un issuer incorrecto")
 	}
 }
 
 func TestVerify_RejectsExpired(t *testing.T) {
-	priv, set := testKeys(t)
-	raw := signRS256(t, buildToken(t, testIssuer, time.Now().Add(-time.Hour)), priv)
-	if _, err := Verify(raw, testIssuer, "", set); err == nil {
+	e := authntest.NuevaClave(t)
+	raw := e.Firmar(t, buildToken(t, testIssuer, time.Now().Add(-time.Hour)))
+	if _, err := Verify(raw, testIssuer, "", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó un token expirado")
 	}
 }
 
 func TestVerify_RejectsUnknownKey(t *testing.T) {
-	priv, _ := testKeys(t)
-	_, otherSet := testKeys(t) // JWKS que NO contiene la clave firmante
-	raw := signRS256(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)), priv)
+	e := authntest.NuevaClave(t)
+	// JWKS que NO contiene la clave firmante: el mismo KID, otra clave.
+	otherSet := authntest.NuevaClave(t).JWKS()
+	raw := e.Firmar(t, buildToken(t, testIssuer, time.Now().Add(time.Hour)))
 	if _, err := Verify(raw, testIssuer, "", otherSet); err == nil {
 		t.Fatal("Verify aceptó un token firmado con clave desconocida")
 	}
 }
 
 func TestVerify_RejectsGarbage(t *testing.T) {
-	_, set := testKeys(t)
-	if _, err := Verify("no-es-un-jwt", testIssuer, "", set); err == nil {
+	e := authntest.NuevaClave(t)
+	if _, err := Verify("no-es-un-jwt", testIssuer, "", e.JWKS()); err == nil {
 		t.Fatal("Verify aceptó basura")
 	}
 }

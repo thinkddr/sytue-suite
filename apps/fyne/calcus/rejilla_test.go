@@ -220,10 +220,10 @@ func TestElRangoSeTineConElDocePorCiento(t *testing.T) {
 		t.Errorf("la celda ancla pinta %v y tenía que conservar el papel (%v)", got, Papel)
 	}
 	// La cabecera seleccionada mezcla el acento sobre SU fondo, incluso al congelar filas.
-	// superficie-hoja.css mezcla editor-select con la fuerza de la selección (12 % en
-	// claro) sobre bg-subtle #e8efef, sin depender del fondo del lienzo:
-	// color-mix(#1a9aa3 12%, #e8efef).
-	quieroCab := color.NRGBA{R: 207, G: 229, B: 230, A: 255}
+	// superficie-hoja.css mezcla editor-select con la fuerza de la selección (16 % en
+	// claro, que no es el 12 % propio del rango) sobre bg-subtle #eceeef, sin depender
+	// del fondo del lienzo: color-mix(#1a9aa3 16%, #eceeef).
+	quieroCab := color.NRGBA{R: 202, G: 225, B: 227, A: 255}
 	if got := px(img, AnchoCabecera+AnchoCelda+6, AltoCelda/2); !cerca(got, quieroCab) {
 		t.Errorf("la cabecera dentro del rango pinta %v y se esperaba %v", got, quieroCab)
 	}

@@ -62,6 +62,15 @@ func ConAmbitoDePersona(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, claveAmbito{}, a)
 }
 
+// ConAmbitoSoloDePersona confina lo que se haga con ctx a las filas de una persona
+// y QUITA el de la organización. Es para leer algo de esa persona en todas sus
+// organizaciones desde una petición confinada a una: la campana de alguien que ya
+// no es miembro de la organización activa está en otra, y con el ámbito de la
+// activa su lista de membresías salía vacía. No abre nada de otra persona.
+func ConAmbitoSoloDePersona(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, claveAmbito{}, Ambito{UserID: userID})
+}
+
 // AmbitoDe devuelve el ámbito declarado en ctx, si hay alguno.
 func AmbitoDe(ctx context.Context) (Ambito, bool) {
 	a, ok := ctx.Value(claveAmbito{}).(Ambito)

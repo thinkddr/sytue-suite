@@ -83,7 +83,7 @@ type importFixture struct {
 	secrets *authtest.Secrets
 }
 
-func setupImport(t *testing.T) *importFixture {
+func setupImport(t testing.TB) *importFixture {
 	t.Helper()
 	started := time.Date(2026, 10, 30, 0, 0, 0, 0, time.UTC)
 	source := &retainedMailSource{state: storage.LegacyMigrationState{Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &started}, bodies: map[storage.LegacySourceCursor][]byte{}}
@@ -130,7 +130,7 @@ func setupImport(t *testing.T) *importFixture {
 	return &importFixture{repo: repo, crypto: c, source: source, cfg: cfg, path: path, secrets: secrets}
 }
 
-func (f *importFixture) reopen(t *testing.T) *Repository {
+func (f *importFixture) reopen(t testing.TB) *Repository {
 	t.Helper()
 	f.repo.Close()
 	journal, err := offline.OpenWithSecrets(f.path, f.secrets)
@@ -389,8 +389,118 @@ func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
 			break
 		}
 	}
-	if err := f.reopen(t).Initialize(t.Context()); err == nil {
-		t.Fatal("corrupt archived body activated on fresh device")
+	// Abrir no relee los archivos (openReceipt): un original dañado lo detecta la
+	// autenticación de sus bloques al leer el mensaje. Lo irreversible —la migración
+	// de identidad y el corte— pasa por completedReceipt, que en un dispositivo nuevo
+	// lo valida entero y lo rechaza.
+	repo := f.conOtroDiario(t)
+	err := repo.run(t.Context(), true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
+		_, err := repo.completedReceipt(ctx, snapshot)
+		return err
+	})
+	if err == nil {
+		t.Fatal("corrupt archived body accepted for an irreversible step on a fresh device")
+	}
+}
+
+// archivos: el fichero de cada archivo del recibo, con si es un original MIME.
+func (f *importFixture) archivos(t *testing.T) map[storage.Reference]bool {
+	t.Helper()
+	snapshot, err := storage.LoadAtomicCatalog(t.Context(), f.crypto, testScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := f.repo.loadImportReceipt(t.Context(), snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[storage.Reference]bool{}
+	for _, item := range receipt.Sources {
+		version, err := storage.DecodeObject(snapshot.Entries[item.Archive], testScope)
+		if err != nil || version.Commit.Content == nil {
+			t.Fatal("archivo sin fichero", item.Source.Kind, err)
+		}
+		out[version.Commit.Content.Reference] = privateBody(item.Source)
+	}
+	return out
+}
+
+func (f *importFixture) bajadas(archivos map[storage.Reference]bool) (originales, filas int) {
+	for ref, mime := range archivos {
+		if mime {
+			originales += f.crypto.downloads[ref]
+		} else {
+			filas += f.crypto.downloads[ref]
+		}
+	}
+	return originales, filas
+}
+
+// Un buzón grande se quedaba en «Desbloqueando tus datos cifrados…»: la importación
+// bajaba entero cada original MIME cuatro veces y cada apertura, otra más. Ahora cada
+// original se baja UNA vez, justo después de subirlo; el recibo se valida con su
+// compromiso, y abrir —en este dispositivo o en otro— no relee ningún archivo.
+func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
+	f := setupImport(t)
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatal(err)
+	}
+	archivos := f.archivos(t)
+	originales, filas := f.bajadas(archivos)
+	if originales != int(f.source.state.Blobs) {
+		t.Fatalf("la importación bajó %d originales; quería %d, uno por original", originales, f.source.state.Blobs)
+	}
+	// Los ajustes (filtros y vacaciones) se materializan en cada apertura desde su
+	// archivo: esas filas sí se leen, y son pocas. Las demás, no.
+	ajustes := 0
+	for _, row := range f.source.rows {
+		if row.Kind == "filter" || row.Kind == "vacation" {
+			ajustes++
+		}
+	}
+	commitments := f.crypto.commitments
+	if err := f.reopen(t).Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if o, r := f.bajadas(archivos); o != originales || r-filas != ajustes || f.crypto.commitments != commitments {
+		t.Fatalf("reabrir releyó el recibo: %d originales, %d filas (%d ajustes), %d compromisos", o-originales, r-filas, ajustes, f.crypto.commitments-commitments)
+	}
+	// Y un dispositivo nuevo, tampoco: el recibo ya lo validó entero, antes de
+	// escribirlo, el que importó. Antes lo releía entero: 90 s en la cuenta de
+	// auditoría y muchos minutos en un buzón grande (2026-11-29).
+	if err := f.conOtroDiario(t).Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if o, r := f.bajadas(archivos); o != originales || r-filas != 2*ajustes || f.crypto.commitments != commitments {
+		t.Fatalf("otro dispositivo releyó el recibo: %d originales, %d filas (%d ajustes), %d compromisos", o-originales, r-filas, ajustes, f.crypto.commitments-commitments)
+	}
+}
+
+// Retomar una importación cortada no vuelve a bajar lo que ya se verificó en este
+// dispositivo; lo adoptado sin diario se verifica entero una vez, no en cada intento.
+func TestRetomarNoVuelveABajarLoVerificado(t *testing.T) {
+	for _, diario := range []string{"mismo", "otro"} {
+		t.Run(diario, func(t *testing.T) {
+			f := setupImport(t)
+			f.crypto.perderIndiceEn = 13 // los 12 archivos publicados, cortada en la primera proyección
+			if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("la importación cortada terminó")
+			}
+			repo := f.reopen(t)
+			want := 1
+			if diario == "otro" {
+				repo = f.conOtroDiario(t)
+				want = 2
+			}
+			if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+				t.Fatalf("no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+			}
+			for ref, mime := range f.archivos(t) {
+				if mime && f.crypto.downloads[ref] != want {
+					t.Fatalf("un original se bajó %d veces; quería %d", f.crypto.downloads[ref], want)
+				}
+			}
+		})
 	}
 }
 
@@ -496,5 +606,87 @@ func TestPrivateMailImporterRejectsChangedBytesBeforeAnyCipherUpload(t *testing.
 	}
 	if f.crypto.puts != 0 || len(f.crypto.files) != 0 {
 		t.Fatal("unverified source bytes reached a cloud upload")
+	}
+}
+
+// Dos importadores de la misma época con diarios distintos (un navegador y la app
+// nativa, dos dispositivos): A se corta, B lo adopta y sigue, y se corta también.
+// Al volver, el diario de A no sabe nada de lo que publicó B: antes subía otra vez
+// cada uno de esos archivos y chocaba con la cabeza de B en
+// `archivos.cabeza_archivo.conflicto`, en cada apertura (v4.0.9). Visto en rojo sin
+// adoptPublishedArchive.
+func TestImportadorConDiarioAtrasadoAdoptaLoQuePublicoOtro(t *testing.T) {
+	for _, caso := range []string{"identico", "manipulado"} {
+		t.Run(caso, func(t *testing.T) {
+			f := setupImport(t)
+			f.crypto.perderIndiceEn = 5 // A: archivos 0..4, el último sin acuse
+			if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("A terminó")
+			}
+			f.crypto.perderIndiceEn = f.crypto.indices + 4 // B: adopta 0..4, publica 5..8
+			if err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("B terminó")
+			}
+			if caso == "manipulado" {
+				snapshot, err := storage.LoadAtomicCatalog(t.Context(), f.crypto, testScope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				typ, id := sourceArchive(storage.StreamSourceRow{Kind: "message", ID: "live"})
+				versions := heads(snapshot, objectID(typ, id))
+				if len(versions) != 1 {
+					t.Fatal("B no publicó el archivo del mensaje")
+				}
+				ref := versions[0].Commit.Content.Reference
+				file := f.crypto.files[ref]
+				file.data = bytes.ToUpper(file.data)
+				f.crypto.files[ref] = file
+			}
+			err := f.reopen(t).ImportRetainedSource(t.Context(), f.source)
+			if caso == "manipulado" {
+				if !errors.Is(err, ErrConflict) || !strings.Contains(fallo.Motivo(err), "archivo_publicado.ajeno") {
+					t.Fatalf("adoptó un archivo que no es su fila: %v (motivo %q)", err, fallo.Motivo(err))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("A no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+			}
+			messages, _, err := f.repo.Messages(t.Context(), "inbox", "", 50)
+			if err != nil || len(messages) != 1 || messages[0].ID != "live" {
+				t.Fatal("el buzón no es el de la fuente", messages, err)
+			}
+		})
+	}
+}
+
+// Y si el otro importador la terminó, el diario atrasado se olvida al abrir: antes se
+// quedaba para siempre como trabajo pendiente, con sus originales preparados.
+func TestImportadorConDiarioAtrasadoOlvidaLaImportacionTerminada(t *testing.T) {
+	f := setupImport(t)
+	f.crypto.perderIndiceEn = 5
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+		t.Fatal("A terminó")
+	}
+	if err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatalf("B no terminó: %v (motivo %q)", err, fallo.Motivo(err))
+	}
+	repo := f.reopen(t)
+	owner := testScope.Tenant + "\x00" + testScope.Subject + "\x00mail"
+	var work importIntent
+	if found, err := f.cfg.Journal.Read(owner, importNamespace, testEpoch, &work); err != nil || !found {
+		t.Fatal("A no tenía su importación a medias", err)
+	}
+	if ids, err := f.cfg.Journal.RecordIDs(owner, importStageNamespace); err != nil || len(ids) == 0 {
+		t.Fatal("A no tenía originales preparados: la prueba no prueba nada", ids, err)
+	}
+	if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatalf("A no abrió el buzón terminado: %v (motivo %q)", err, fallo.Motivo(err))
+	}
+	if found, err := f.cfg.Journal.Read(owner, importNamespace, testEpoch, &work); err != nil || found {
+		t.Fatal("el diario de A sigue con la importación terminada por otro", err)
+	}
+	if ids, err := f.cfg.Journal.RecordIDs(owner, importStageNamespace); err != nil || len(ids) != 0 {
+		t.Fatal("quedan originales preparados de la importación olvidada", ids, err)
 	}
 }

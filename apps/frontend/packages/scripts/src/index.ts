@@ -21,6 +21,7 @@ export {
   arranqueIframe,
   crearSandboxIframe,
   CSP_SANDBOX,
+  guionDelSandbox,
   preludioWorker,
   sandboxHtml,
 } from './sandbox';

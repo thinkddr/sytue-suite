@@ -44,7 +44,7 @@ func (f *searchMetadataFixture) ServeHTTP(w http.ResponseWriter, r *http.Request
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if r.URL.Query().Has("q") {
-		http.Error(w, "search text reached metadata", 400)
+		http.Error(w, "search text reached metadata", http.StatusBadRequest)
 		return
 	}
 	switch r.URL.Path {
@@ -57,7 +57,7 @@ func (f *searchMetadataFixture) ServeHTTP(w http.ResponseWriter, r *http.Request
 		}
 		before, err := roomsearch.DecodeCursor(r.URL.Query().Get("cursor"), f.tenant, f.subject)
 		if err != nil {
-			http.Error(w, "bad cursor", 400)
+			http.Error(w, "bad cursor", http.StatusBadRequest)
 			return
 		}
 		page := roomsearch.Page{Messages: []roomsearch.Metadata{}}
@@ -86,7 +86,7 @@ func (f *searchMetadataFixture) ServeHTTP(w http.ResponseWriter, r *http.Request
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&input) != nil {
-			http.Error(w, "query or invalid body reached metadata", 400)
+			http.Error(w, "query or invalid body reached metadata", http.StatusBadRequest)
 			return
 		}
 		selected := map[roomsearch.Identity]bool{}
@@ -103,7 +103,7 @@ func (f *searchMetadataFixture) ServeHTTP(w http.ResponseWriter, r *http.Request
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"messages": rows})
 	default:
-		http.Error(w, "unexpected metadata endpoint", 400)
+		http.Error(w, "unexpected metadata endpoint", http.StatusBadRequest)
 	}
 }
 

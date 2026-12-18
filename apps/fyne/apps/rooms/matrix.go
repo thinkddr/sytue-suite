@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
+//go:build !edicionlocal
+
+// Lo de Rooms que nombra el cifrado de la suite y su cliente de Matrix vive aquí y en
+// llamada_cifrada.go, y no entra con `edicionlocal`: Sytue Office habla Matrix sin
+// cifrar por `nucleo/local/chat`, y con ellos su binario enlazaría el panel de
+// dispositivos (`cifrado`), la sesión de la suite y `nucleo/auth`. Lo que la pantalla
+// compartida usa de aquí lo da matrix_local.go en la edición.
+
 package rooms
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"fyne.io/fyne/v2"
 
@@ -71,3 +81,46 @@ func (c *Cifrado) custodio() custodioClave {
 
 func (c *Cifrado) restablecer()        { c.Restablecer() }
 func (c *Cifrado) t(key string) string { return c.Traducir(key) }
+
+// siSinVerificar abre la verificación si el servicio contestó que el dispositivo que
+// escribe no está verificado.
+func (c *Cifrado) siSinVerificar(err error) {
+	if errors.Is(err, mx.ErrUnverified) {
+		c.PedirVerificacion()
+	}
+}
+
+// rechazadoPorCifrado: el servicio cifrado de la app (`mx.RoomsService`) rechaza sin
+// preguntar lo que con el cifrado no puede hacer, como buscar.
+func rechazadoPorCifrado(err error) bool { return errors.Is(err, mx.ErrUnsupported) }
+
+// EventoCifrado runs on the UI thread after authenticated Matrix decryption.
+// A key that arrives after the metadata receipt retries the visible placeholder.
+func (sa *Sala) EventoCifrado(value mx.DecryptedEvent, err error) {
+	if err != nil || value.ChannelID == "" || value.ChannelID != sa.abierto {
+		return
+	}
+	retry := sa.P.Canal.Historial.Estado == Cargando || sa.raizHilo != ""
+	for _, message := range sa.mensajes {
+		if message.EncryptionError && message.MatrixEvent != nil && *message.MatrixEvent == value.Reference {
+			retry = true
+			break
+		}
+	}
+	if !retry {
+		return
+	}
+	if sa.pararCifrado != nil {
+		sa.pararCifrado()
+	}
+	sa.pararCifrado = sa.Esperar(150*time.Millisecond, func() {
+		sa.pararCifrado = nil
+		if sa.ctx == nil || sa.ctx.Err() != nil || sa.abierto != value.ChannelID {
+			return
+		}
+		sa.recargarMensajes()
+		if sa.raizHilo != "" {
+			sa.cargarHilo(false)
+		}
+	})
+}

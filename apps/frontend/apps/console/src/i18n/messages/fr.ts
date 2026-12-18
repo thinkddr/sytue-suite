@@ -212,6 +212,8 @@ export const fr: AppCatalog<typeof en> = {
   'org.switch': "Changer d'organisation",
   'org.none': 'Aucune organisation',
   'org.switchFailed': 'Le changement a échoué. Réessayez.',
+  'org.roomsUnconfirmed':
+    'Rooms n’a pas confirmé que les membres de cette organisation ont perdu l’accès à Rooms, donc rien n’a été modifié. Réessayez quand Rooms répondra.',
   'scim.title': 'Provisionnement automatique (SCIM)',
   'scim.on': 'Actif',
   'scim.off': 'Non configuré',
@@ -789,6 +791,8 @@ export const fr: AppCatalog<typeof en> = {
   'users.toast.removeFailed': 'Impossible de retirer le compte',
   'users.toast.removeLastAdmin':
     "Vous ne pouvez pas retirer la dernière personne qui administre l'organisation.",
+  'users.toast.removeRoomsUnconfirmed':
+    'Rooms n’a pas confirmé que cette personne a perdu l’accès à Rooms dans cette organisation, donc elle en fait toujours partie et rien n’a été modifié. Réessayez quand Rooms répondra.',
   'users.toast.invited': 'Invitation envoyée',
   'users.toast.invitedHint': '{email} recevra un lien pour rejoindre avec le rôle {role}.',
   'users.toast.inviteFailed': "Impossible d'inviter",
@@ -878,6 +882,7 @@ export const fr: AppCatalog<typeof en> = {
   'audit.source.calendar': 'Agenda',
   'audit.source.contacts': 'Contacts',
   'audit.source.hub': 'Hub',
+  'audit.source.analytics': 'Statistiques',
   'audit.source.integrations': 'Intégrations',
   'audit.filterService': 'Filtrer par service',
   'audit.filterAction': 'Filtrer par action',
@@ -3418,7 +3423,7 @@ export const fr: AppCatalog<typeof en> = {
   'platform.merge.state.running': 'En cours',
   'platform.merge.state.completed': 'Terminée',
   'platform.merge.state.failed': 'Échouée',
-  'platform.merge.state.aborted': 'Interrompue',
+  'platform.merge.state.aborted': 'Annulée',
   'platform.admins.title': 'Administration de la plateforme',
   'platform.seats.count': 'Places',
   'platform.seats.kind': 'Type',
@@ -3432,6 +3437,96 @@ export const fr: AppCatalog<typeof en> = {
     "La fusion est irréversible : les personnes et toutes les données de l'organisation source passent à celle de destination, et la source est fermée.",
   'platform.merge.target': 'Organisation de destination',
   'platform.merge.confirm': 'Saisissez {slug} pour confirmer',
+  'platform.merge.checking': 'Vérification de la faisabilité de cette fusion…',
+  'platform.merge.checkFailed':
+    'Impossible de vérifier si cette fusion est possible. Rien n’a été demandé ; réessayez dans un instant.',
+  'platform.merge.supported':
+    'Aucun blocage parmi ceux que cette version sait détecter n’a été trouvé. Tout est revérifié à l’approbation et juste avant de commencer ; si quelque chose qui entre en conflit apparaît pendant le déplacement, la fusion s’arrête sans rien perdre et peut être reprise. Si, à la reprise, elle s’arrête de nouveau sur la même clé en double, reprendre ne règle rien : il faut le résoudre dans la base de ce service, et d’ici là aucune des deux organisations ne peut geler de sources ni ouvrir le coffre, Matrix ou l’entrée privée.',
+  'platform.merge.blocked.title': 'Cette fusion n’est pas prise en charge dans cette version',
+  'platform.merge.blocked.hint':
+    'Rien n’a été demandé et personne n’a été sollicité pour l’approuver. Voici ce que cette version ne sait pas déplacer :',
+  'platform.merge.unverified.title': 'Impossible de vérifier si cette fusion est possible',
+  'platform.merge.unverified.hint':
+    'Rien n’a été demandé. Ce qui n’a pas pu être vérifié n’est pas considéré comme bon ; chaque service indique s’il suffit de réessayer ou s’il faut le corriger de son côté :',
+  'platform.merge.blocked.org.source': 'Source',
+  'platform.merge.blocked.org.target': 'Destination',
+  'platform.merge.blocked.people': { one: '{count} personne', other: '{count} personnes' },
+  'platform.merge.blocked.rows': {
+    one: '{count} enregistrement',
+    other: '{count} enregistrements',
+  },
+  'platform.merge.blocked.gone': {
+    one: '{count} n’a plus de compte et ne peut rien libérer : cela bloque jusqu’à ce que Sytue sache le retirer',
+    other:
+      '{count} n’ont plus de compte et ne peuvent rien libérer : cela bloque jusqu’à ce que Sytue sache le retirer',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} a un compte fermé mais encore restaurable : tant qu’il reste fermé, la personne ne peut rien faire, mais l’administration de son organisation peut le restaurer dans le délai',
+    other:
+      '{count} ont un compte fermé mais encore restaurable : tant qu’il reste fermé, ces personnes ne peuvent rien faire, mais l’administration de leur organisation peut le restaurer dans le délai',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} n’est pas un compte Sytue ID, donc personne ne peut le libérer depuis un compte',
+    other:
+      '{count} ne sont pas des comptes Sytue ID, donc personne ne peut les libérer depuis un compte',
+  },
+  'platform.merge.blocked.kind.fuente': 'Source privée gelée ou en cours de copie',
+  'platform.merge.blocked.kind.copia': 'Copies conservées d’une source privée',
+  'platform.merge.blocked.kind.enLasDos':
+    'La même personne, avec un état dans les deux organisations qui ne peut pas être réuni',
+  'platform.merge.blocked.kind.boveda': 'Coffre chiffré',
+  'platform.merge.blocked.kind.entrada': 'Entrée privée chiffrée',
+  'platform.merge.blocked.kind.matrix': 'Stockage de Rooms (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'Documents chiffrés de bout en bout',
+  'platform.merge.blocked.kind.choque': 'Clé déjà présente dans les deux organisations',
+  'platform.merge.blocked.kind.rechazo': 'Le service ne sait pas le fusionner en l’état',
+  'platform.merge.blocked.kind.retencion':
+    'Copies que plus personne ne lit, gardées par une conservation légale',
+  'platform.merge.blocked.kind.otro': 'Données liées à l’organisation',
+  'platform.merge.blocked.help.fuente':
+    'Seule chaque personne peut la libérer, et ici rien ne garantit que la libérer débloque la fusion : soit elle ne peut pas être libérée (le courrier), soit ses copies ne peuvent pas être retirées, soit il resterait à l’une de ces personnes autre chose qui bloque (son état dans l’autre organisation, son entrée privée…). Ne demandez à personne de la libérer pour cela.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Seule chaque personne peut la libérer, et c’est sa décision : le serveur revient à ce qu’il avait au moment du gel et ce qui a été écrit depuis ne reste que sur ses appareils. Si elle la libère, cette ligne ne bloque plus la fusion.',
+  'platform.merge.blocked.help.copia':
+    'Ce sont des copies d’une source encore utilisée, ou d’un produit qui ne sait pas les retirer. Celles qui ne servent plus à personne n’apparaissent pas ici : la fusion les supprime.',
+  'platform.merge.blocked.help.enLasDos':
+    'Réunir l’état d’une même personne des deux organisations n’est pas encore pris en charge : les deux ont un historique de libération, ou l’une l’a et l’autre a des copies que personne ne lit rattachées à son état.',
+  'platform.merge.blocked.help.cifrado':
+    'Non pris en charge : le chiffrement inclut l’organisation et le serveur ne peut pas le refaire.',
+  'platform.merge.blocked.help.choque':
+    'Non pris en charge : les deux organisations ont la même clé et le moteur ne choisit pas laquelle conserver ; la déplacer arrêterait la fusion en plein milieu. Rien ne peut être fait d’ici sans perdre de données : cela se corrige dans ce service, en lui apprenant à les réunir.',
+  'platform.merge.blocked.help.rechazo':
+    'Non pris en charge avec les données en l’état. Le service l’explique ainsi : « {detail} ». Au déplacement, il ferait de même ; si cela peut se corriger, c’est dans ce service, puis tout est revérifié.',
+  'platform.merge.blocked.help.retencion':
+    'La fusion supprimerait ces copies, et une conservation légale visant ces personnes ou toute l’organisation impose de les garder. La fusion n’est possible qu’une fois la conservation levée par qui l’a posée ; tout est ensuite revérifié.',
+  'platform.merge.blocked.help.otro':
+    'Non pris en charge : le moteur de fusion ne sait pas déplacer ces données.',
+  'platform.merge.dead.title': 'Ne bloque pas, mais mieux vaut le savoir',
+  'platform.merge.dead.purge':
+    'Plus personne ne peut les lire : elles appartiennent à une époque qui n’est plus la courante. La fusion les supprime, car sinon la source ne peut pas être déplacée, et le consigne dans le journal.',
+  'platform.merge.dead.keep':
+    'Plus personne ne peut les lire : elles appartiennent à une époque qui n’est plus la courante. Elles ne gênent pas et restent où elles sont.',
+  'platform.merge.problem.sinConexion':
+    '{service} : connexion impossible pour le vérifier. C’est généralement passager : réessayez dans un instant.',
+  'platform.merge.problem.sinPolitica':
+    '{service} : contient des tables sans contrat de fusion, et réessayer n’y change rien : il faut l’ajouter dans ce service.',
+  'platform.merge.problem.claveNoComprobable':
+    '{service} : a une clé unique que cette version ne sait pas vérifier, et réessayer n’y change rien : il faut le corriger dans ce service.',
+  'platform.merge.problem.otro': '{service} : n’a pas pu être vérifié.',
+  'platform.merge.problem.error':
+    '{service} : la vérification a échoué de façon passagère (une coupure, un verrou, un manque de ressources) ; réessayez dans un instant.',
+  'platform.merge.problem.errorPersistente':
+    '{service} : la vérification échoue toujours de la même façon, et réessayer n’y change rien : il faut le corriger dans ce service.',
+  'platform.merge.problem.trasRechazo':
+    '{service} : en outre, les deux organisations ont des clés en double dont on ne sait pas si ce service les réunirait, car il a refusé avant. Elles apparaîtront à la prochaine vérification, une fois son refus résolu.',
+  'platform.merge.roomsUnconfirmed':
+    'Rooms n’a pas confirmé que les membres de l’organisation source ont perdu l’accès à Rooms, donc ils n’ont pas été déplacés : ils restent dans la source et peuvent se connecter. Les données sont déjà dans la destination et la fusion est en pause ; reprenez-la quand Rooms répondra.',
+  'platform.merge.callsUnconfirmed':
+    'Rooms n’a pas confirmé la fermeture des appels concernés par la fusion, donc elle s’est arrêtée avant cette étape : ce qui a été déplacé jusque-là est déjà dans la destination, et les personnes de l’organisation source y restent et peuvent se connecter. Reprenez-la quand Rooms répondra ; si elle s’arrête de nouveau ici alors que Rooms fonctionne, vérifiez la connexion entre Sytue ID et Rooms.',
+  'platform.merge.cancelled':
+    'Annulée le {when}, avant tout déplacement de données : {reason}. Rien n’a été supprimé et les deux organisations sont restées telles quelles.',
+  'platform.merge.cancelledNoReason':
+    'Annulée avant tout déplacement de données. Rien n’a été supprimé et les deux organisations sont restées telles quelles.',
   'platform.prompt.statusReason': 'Motif de ce changement :',
   'platform.toast.statusSaved': 'Statut mis à jour.',
   'platform.toast.seatsGranted': 'Places accordées.',
@@ -3524,10 +3619,21 @@ export const fr: AppCatalog<typeof en> = {
   'platform.approval.state.executed': 'Faite',
   'platform.approval.state.rejected': 'Rejetée',
   'platform.approval.state.expired': 'Expirée',
+  'platform.approval.state.failed': 'Non effectuée',
   'platform.approval.queued': 'En attente d’une seconde personne',
   'platform.approval.queuedHint':
     'Rien ne s’est encore produit. Un autre compte d’administration globale doit l’approuver, et cela expire en un jour.',
   'platform.approval.samePerson': 'Vous ne pouvez pas approuver ce que vous avez demandé',
+  'platform.approval.mergeBlocked':
+    'Cette fusion n’est pas possible maintenant : {services} contiennent des données que cette version ne sait pas déplacer. La demande reste en attente : rien n’a été approuvé ni déplacé.',
+  'platform.approval.mergeUnverified':
+    'Cette fusion n’a pas pu être vérifiée dans {services}. La demande reste en attente : rien n’a été approuvé ni déplacé.',
+  'platform.approval.mergeCheckFailed':
+    'Cette fusion n’a pas pu être vérifiée pour le moment. La demande reste en attente : rien n’a été approuvé ni déplacé ; réessayez dans un instant.',
+  'platform.approval.roomsPending':
+    'Rooms n’a pas confirmé que les membres de cette organisation ont perdu l’accès à Rooms, donc rien n’a été modifié. La demande reste en attente : approuvez-la de nouveau quand Rooms répondra.',
+  'platform.approval.roomsClosed':
+    'Rooms n’a pas confirmé que les membres de cette organisation ont perdu l’accès à Rooms, donc rien n’a été modifié. La demande n’a pas pu rester en attente : refaites-la quand Rooms répondra.',
   'platform.approval.waiting': {
     one: '{count} opération en attente',
     other: '{count} opérations en attente',
@@ -3650,6 +3756,8 @@ export const fr: AppCatalog<typeof en> = {
   'platform.members.error.inactive': 'Ce compte est bloqué ou fermé. Débloquez-le d’abord.',
   'platform.members.error.platformAdmin':
     'Ce compte administre la plateforme. Retirez-lui d’abord la portée globale.',
+  'platform.members.error.roomsUnconfirmed':
+    'Rooms n’a pas confirmé que cette personne a perdu l’accès à Rooms, donc rien n’a été modifié. Réessayez quand Rooms répondra.',
   'platform.audit.family.platform.user.': 'Comptes',
   'nav.moderation': 'Signalements',
   'mod.intro':

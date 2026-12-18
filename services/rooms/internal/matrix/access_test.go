@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 )
 
@@ -166,6 +167,99 @@ func TestStorageWithdrawalFailsClosedOnIncompleteDevicesAndSafeProviderErrors(t 
 			err := c.RevokeStorageAccess(t.Context(), subject, "acme")
 			if !errors.Is(err, domain.ErrMatrixUnavailable) || strings.Contains(err.Error(), "secret") || deletes != 0 {
 				t.Fatal("incomplete revocation acknowledged", err)
+			}
+		})
+	}
+}
+
+// Rooms dejó de abrir Matrix a los productos retirados (ADR 0091), pero sus
+// identidades de almacenamiento siguen en Synapse, con sesión abierta en apps
+// antiguas. Suspender una cuenta tiene que bloquearlas igual: la revocación recorre
+// el catálogo entero (products.txt), no la lista de los que siguen en Matrix.
+//
+// VISTO EN ROJO (2026-12-06): «la suspensión dejó sin bloquear 13 de 15
+// identidades» (con storageIdentity exigiendo storage.ProductoConMatrix).
+func TestLaRevocacionBloqueaTambienLosProductosRetirados(t *testing.T) {
+	products := storage.Products()
+	users := make([]map[string]string, 0, len(products))
+	pendientes := map[string]bool{}
+	for _, product := range products {
+		mxid := "@sytue_storage_" + product + "_acme_" + subject + ":matrix.sytue.eu"
+		users = append(users, map[string]string{"name": mxid})
+		pendientes[mxid] = true
+	}
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		const base = "/_synapse/admin/v2/users/"
+		switch {
+		case r.URL.Path == "/_synapse/admin/v2/users":
+			encode(t, w, map[string]any{"users": users})
+		case strings.Contains(r.URL.Path, "@sytue_"+subject+":"):
+			w.WriteHeader(http.StatusNotFound)
+		case strings.HasPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/"):
+			encode(t, w, map[string]any{})
+		case strings.HasSuffix(r.URL.Path, "/devices"):
+			encode(t, w, map[string]any{"devices": []map[string]string{}, "total": 0})
+		case r.Method == http.MethodGet:
+			encode(t, w, map[string]any{"name": strings.TrimPrefix(r.URL.Path, base), "admin": false})
+		case r.Method == http.MethodPut:
+			var body map[string]bool
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["locked"] {
+				delete(pendientes, strings.TrimPrefix(r.URL.Path, base))
+			}
+			encode(t, w, map[string]any{})
+		default:
+			t.Errorf("operación inesperada: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	if err := c.SetAccountAccess(t.Context(), subject, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if len(pendientes) != 0 {
+		t.Fatalf("la suspensión dejó sin bloquear %d de %d identidades: %v", len(pendientes), len(users), pendientes)
+	}
+}
+
+// Rooms no bloquea nunca a un administrador de Synapse: setUserAccess contesta
+// 409 antes de cualquier PUT. Pero la activación con la que Sytue ID compensa esa
+// suspensión fallida también pasaba por ahí y chocaba con el mismo 409, para
+// siempre: el espejo de Rooms se quedaba denegado con la cuenta activa en Sytue
+// ID. Desbloquear a un administrador que no está bloqueado ni suspendido no tiene
+// nada que deshacer y vale como hecho; si lo está (no lo hizo Rooms) o Synapse no
+// dice cómo está, sigue siendo un conflicto.
+//
+// VISTO EN ROJO (2026-12-13): con el código anterior, «activar a un administrador
+// sin bloquear: chat: conflicto (nombre o estado), quiere <nil>»; dando por hecho
+// todo desbloqueo de un administrador, los tres «activar a un administrador que
+// otro bloqueó / suspendió / sin saber si está bloqueado» salían <nil>.
+func TestDesbloquearAUnAdministradorSinBloquearNoHaceNada(t *testing.T) {
+	human := "@sytue_" + subject + ":matrix.sytue.eu"
+	casos := []struct {
+		nombre string
+		cuenta map[string]any
+		estado string
+		quiere error
+	}{
+		{"activar a un administrador sin bloquear", map[string]any{"name": human, "admin": true, "locked": false, "suspended": false}, "active", nil},
+		{"suspender a un administrador", map[string]any{"name": human, "admin": true, "locked": false, "suspended": false}, "suspended", domain.ErrConflict},
+		{"activar a un administrador que otro bloqueó", map[string]any{"name": human, "admin": true, "locked": true, "suspended": false}, "active", domain.ErrConflict},
+		{"activar a un administrador que otro suspendió", map[string]any{"name": human, "admin": true, "locked": false, "suspended": true}, "active", domain.ErrConflict},
+		{"activar a un administrador sin saber si está bloqueado", map[string]any{"name": human, "admin": true}, "active", domain.ErrConflict},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			cliente := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/_synapse/admin/v2/users/"+human {
+					encode(t, w, c.cuenta)
+					return
+				}
+				t.Errorf("a un administrador no se le toca nada: %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+			})
+			err := cliente.SetAccountAccess(t.Context(), subject, c.estado)
+			if c.quiere == nil && err != nil || c.quiere != nil && !errors.Is(err, c.quiere) {
+				t.Fatalf("%s: %v, quiere %v", c.nombre, err, c.quiere)
 			}
 		})
 	}

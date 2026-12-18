@@ -221,44 +221,53 @@ func TestLaTarjetaSeArrastraAUnaCarpeta(t *testing.T) {
 	}
 }
 
-// TestLaCarpetaEsDeColorPlenoEnMarco: en la forma Marco una carpeta de la cuadrícula es
-// una tarjeta de recurso de color pleno (`cardTone` en FileBrowser.tsx): el relleno de su
-// tono, el nombre y la meta en la tinta de ese relleno, y la previsualización y el filete
-// como velos de ella. En Carril, y un fichero en cualquier forma, la tarjeta blanca.
+// TestLaCarpetaEsNeutraYSuTonoVaEnElChip: una carpeta es una tarjeta de recurso (`cardTone`
+// en FileBrowser.tsx) y, como todas desde el ADR 0092, NEUTRA en las dos formas: superficie
+// blanca, el nombre en la tinta del texto y la previsualización y el filete con los grises
+// de siempre. El color de grupo solo lo lleva el chip del icono de la franja (`CardIcon`):
+// el relleno sólido del tono con el glifo en su tinta.
 //
-// VISTO EN ROJO con `tintas` sin mirar la forma: la carpeta sale de color también en
-// Carril.
-func TestLaCarpetaEsDeColorPlenoEnMarco(t *testing.T) {
-	carpeta := NuevaTarjetaDrive("Contratos", "", true)
-	carpeta.Tono = ui.TarjetaVioleta
-	carpeta.Resize(MedidaTarjetaDrive(200))
-	r := test.WidgetRenderer(carpeta).(*tarjetaRenderer)
-	blanco := tema.Color("surface", tema.Claro)
-	if c := carpeta.tintas(tema.Claro); c.pleno || c.fondo != blanco {
-		t.Fatalf("en Carril la carpeta pinta %v; quiero la superficie, %v", c.fondo, blanco)
-	}
-
-	tema.ElegirForma("marco")
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	carpeta.Refresh()
+// Hasta entonces, en Marco, la carpeta se pintaba entera con el relleno de su tono. VISTO
+// EN ROJO devolviendo ese relleno en `tintas` cuando la forma es Marco.
+func TestLaCarpetaEsNeutraYSuTonoVaEnElChip(t *testing.T) {
+	blanco, texto := tema.Color("surface", tema.Claro), tema.Color("text", tema.Claro)
 	relleno, tinta := ui.TonoSolido(ui.TarjetaVioleta, tema.Claro)
-	if c := carpeta.tintas(tema.Claro); !c.pleno || c.fondo != relleno {
-		t.Fatalf("en Marco la carpeta pinta %v; quiero el relleno de su tono, %v", c.fondo, relleno)
-	}
-	if r.nombre.Color != color.Color(tinta) || r.meta.Color != color.Color(tinta) {
-		t.Errorf("el nombre va en %v y la meta en %v; quiero la tinta del relleno, %v", r.nombre.Color, r.meta.Color, tinta)
-	}
-	if r.previa.FillColor == color.Color(tema.Color("surface-sunken", tema.Claro)) || r.filete.FillColor == color.Color(tema.Color("border", tema.Claro)) {
-		t.Error("la previsualización y el filete siguen con los colores de la superficie blanca")
-	}
-	fichero := NuevaTarjetaDrive("acta.pdf", "pdf", false)
-	if fichero.tintas(tema.Claro).pleno {
-		t.Error("un fichero no es una tarjeta de recurso: va en blanco")
+	for _, forma := range []string{"carril", "marco"} {
+		tema.ElegirForma(forma)
+		t.Cleanup(tema.FormaDeLosGuardianes)
+		carpeta := NuevaTarjetaDrive("Contratos", "", true)
+		carpeta.Tono = ui.TarjetaVioleta
+		carpeta.Resize(MedidaTarjetaDrive(200))
+		r := test.WidgetRenderer(carpeta).(*tarjetaRenderer)
+		carpeta.Refresh()
+		if c := carpeta.tintas(tema.Claro); c.fondo != blanco || c.texto != texto {
+			t.Fatalf("%s: la carpeta pinta %v con texto %v; quiero la superficie y la tinta del texto", forma, c.fondo, c.texto)
+		}
+		if r.nombre.Color != color.Color(texto) || r.meta.Color != color.Color(tema.Color("text-subtle", tema.Claro)) {
+			t.Errorf("%s: el nombre va en %v y la meta en %v; quiero `text` y `text-subtle`", forma, r.nombre.Color, r.meta.Color)
+		}
+		if r.previa.FillColor != color.Color(tema.Color("surface-sunken", tema.Claro)) || r.filete.FillColor != color.Color(tema.Color("border", tema.Claro)) {
+			t.Errorf("%s: la previsualización y el filete no llevan los colores de la superficie blanca", forma)
+		}
+
+		// En la franja, el tono va en el chip y solo ahí.
+		tesela := NuevaTarjetaDrive("Contratos", "", true)
+		tesela.Franja, tesela.Tono = true, ui.TarjetaVioleta
+		tesela.Resize(MedidaTarjetaDrive(200))
+		rt := test.WidgetRenderer(tesela).(*tarjetaRenderer)
+		tesela.Refresh()
+		if rt.previa.FillColor != color.Color(relleno) || rt.carpeta.Tinta() != tinta {
+			t.Errorf("%s: el chip pinta %v con el glifo en %v; quiero el relleno del tono, %v, y su tinta, %v",
+				forma, rt.previa.FillColor, rt.carpeta.Tinta(), relleno, tinta)
+		}
+		if c := tesela.tintas(tema.Claro); c.fondo != blanco || rt.nombre.Color != color.Color(texto) {
+			t.Errorf("%s: la tesela de la franja pinta %v; quiero la superficie, con el nombre en `text`", forma, c.fondo)
+		}
 	}
 }
 
 // TestLaFranjaDeCarpetasEnMarco: en la forma Marco, en la vista de lista y sin búsqueda,
-// las carpetas salen ARRIBA como una franja de teselas de color pleno y la lista se queda
+// las carpetas salen ARRIBA como una franja de teselas con su color de grupo y la lista se queda
 // con lo demás, cada parte en su orden (`partirEnTeselas` de teselas.ts). Son dos piezas
 // y UNA serie de posiciones: el rango de Mayús va de una tesela a una fila sin saltarse
 // nada. En Carril, en la cuadrícula, en una búsqueda o sin carpetas no se parte nada.
@@ -303,7 +312,7 @@ func TestLaFranjaDeCarpetasEnMarco(t *testing.T) {
 		t.Errorf("el rango de la tesela a la fila marca %v", sel)
 	}
 
-	// Pintada: dos teselas de color pleno arriba y tres filas en la lista.
+	// Pintada: dos teselas arriba, cada una con su tono, y tres filas en la lista.
 	obj := e.Objeto(tema.Claro)
 	w := test.NewWindow(obj)
 	defer w.Close()
@@ -321,8 +330,8 @@ func TestLaFranjaDeCarpetasEnMarco(t *testing.T) {
 		t.Errorf("la tesela mide %v de alto y la de la web, %v", got, AltoTeselaFranja)
 	}
 	tonos := ui.TonosTarjeta()
-	if teselas[0].Tono != tonos[0] || teselas[1].Tono != tonos[1] || !teselas[0].tintas(tema.Claro).pleno {
-		t.Errorf("las teselas llevan los tonos %q y %q; quiero los dos primeros, de color pleno", teselas[0].Tono, teselas[1].Tono)
+	if teselas[0].Tono != tonos[0] || teselas[1].Tono != tonos[1] {
+		t.Errorf("las teselas llevan los tonos %q y %q; quiero los dos primeros, por turno", teselas[0].Tono, teselas[1].Tono)
 	}
 
 	// Donde no hay franja.

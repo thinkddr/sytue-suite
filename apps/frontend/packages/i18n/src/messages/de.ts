@@ -14,6 +14,7 @@ export const de: Catalog = {
   'matrix.unknownKey':
     'Dieses Konto wurde verschlüsselt, bevor Sytue seinen Schlüssel mit deiner Anmeldung geschützt hat. Verifiziere dieses Gerät mit einem anderen, auf dem du bereits angemeldet bist.',
   'matrix.unlocking': 'Deine verschlüsselten Daten werden entsperrt …',
+  'vault.working': 'Arbeitet noch: {read} Elemente gelesen, {written} gespeichert.',
   'matrix.signIn': 'Bei Sytue ID anmelden',
   'matrix.signInBody':
     'Deine Anmeldung bei Sytue ID entsperrt deine verschlüsselten Daten auf diesem Gerät. Melde dich erneut mit deinem Passwort oder Passkey an, um sie hier zu öffnen.',
@@ -45,6 +46,14 @@ export const de: Catalog = {
   'vault.releaseSignIn': 'Zur Bestätigung bittet Sytue ID Sie zuerst, sich erneut anzumelden.',
   'vault.releaseFailed':
     'Die Rückkehr zu den Serverdaten ist fehlgeschlagen. Bitte versuchen Sie es erneut.',
+  'vault.releaseMerging':
+    'Die Organisation wird gerade zusammengeführt. Bitte versuchen Sie es erneut, wenn das abgeschlossen ist.',
+  'vault.retiredBody':
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Um fortzufahren, kehren Sie zu der Kopie zurück, die der Server zu diesem Zeitpunkt behalten hat. Alles, was danach auf irgendeinem Gerät geschrieben wurde, geht verloren und kann nicht wiederhergestellt werden.',
+  'vault.releaseElsewhere':
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Um zu den Serverdaten zurückzukehren, öffnen Sie die App, zu der sie gehören.',
+  'vault.releaseBuilding':
+    'Die Verschlüsselung der Daten dieser App wurde auf einem anderen Gerät begonnen und ist noch nicht abgeschlossen. Versuchen Sie es später erneut.',
   'vault.moveTitle': 'Drive in den verschlüsselten Tresor verschieben',
   'vault.moveOffer':
     'Dein Drive liegt noch in der bisherigen Verschlüsselung. Verschiebe ihn in den Tresor, den das Web und deine anderen Geräte verwenden.',
@@ -62,20 +71,33 @@ export const de: Catalog = {
     'Ein anderes Gerät verschiebt dein Drive in den verschlüsselten Tresor. Warte, bis es fertig ist, und versuche es erneut.',
   'vault.copyCancel': 'Kopieren abbrechen',
   'vault.copyCancelHint':
-    'Wenn das Kopieren hängen geblieben ist, kannst du es abbrechen: Es wird nichts gelöscht, und du kannst es auf dem anderen Gerät wiederholen.',
+    'Wenn das Kopieren hängen geblieben ist, kannst du es abbrechen: Es wird nichts gelöscht.',
   'vault.releaseNotice':
-    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat; was danach geschrieben wurde, steht nur in den verschlüsselten Daten. Wenn Sie diese nicht mehr öffnen können, können Sie zu den Serverdaten zurückkehren.',
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat. Um sie wieder ändern zu können, kehren Sie zu den Serverdaten zurück.',
   'notifications.kind.security.storage.released':
     '{name} ist zu Ihren Daten auf dem Server zurückgekehrt',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: Die Verwaltung einer Organisation hat die Daten auf den Server zurückgesetzt',
   'vault.signInAgain': 'Erneut bei Sytue ID anmelden',
+  'vault.addPasskey': 'Passkey hinzufügen',
+  'vault.addPasskeyBody':
+    'Dein Konto hat kein Sytue-Passwort: Deine verschlüsselten Daten öffnet ein Passkey, der das unterstützt. Füge ihn im Browser hinzu; der Passkey dieses Geräts (Fingerabdruck, Gesicht oder Bildschirmsperre) funktioniert meistens. Danach kommst du hierher zurück und deine Daten öffnen sich.',
   'vault.empty': 'Verschlüsselte Daten leeren',
   'vault.emptyTitle': 'Verschlüsselte Daten dieser App leeren',
   'vault.emptyBody':
     'Die Daten, die diese App mit dem verlorenen Schlüssel verschlüsselt hat, werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Der Rest deines Kontos bleibt unberührt. Dies kann nicht rückgängig gemacht werden.',
   'vault.emptyUnderstood':
     'Ich verstehe, dass die mit dem verlorenen Schlüssel verschlüsselten Daten gelöscht werden',
+  'vault.emptyMailBody':
+    'Die verschlüsselten E-Mails dieser App werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Mail beginnt wieder mit der Kopie, die der Server aufbewahrt hat, als deine E-Mails auf Verschlüsselung umgestellt wurden; waren sie von Anfang an verschlüsselt, beginnt Mail leer. Verloren geht, was nur im Tresor liegt: die E-Mails, die du seitdem erhalten hast, die Kopie dessen, was du gesendet hast, und was du geändert hast (Ordner, Entwürfe, Signaturen und Filter). Geplante Sendungen, die noch nicht verschickt wurden, werden nicht verschickt. Die Einstellungen dieses Geräts und der Rest deines Kontos bleiben unberührt. Dies kann nicht rückgängig gemacht werden.',
+  'vault.emptyMailUnderstood':
+    'Ich verstehe, dass die empfangenen E-Mails und alles, was ich in Mail getan habe, seit sie im Tresor sind, gelöscht werden',
   'vault.failed':
     'Die verschlüsselten Daten konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Ist der Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren.',
+  'vault.failedMail':
+    'Deine verschlüsselten E-Mails konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Wenn sie sich weiterhin nicht öffnen lassen, kannst du sie leeren; vorher siehst du, was verloren geht.',
+  'vault.accessDenied':
+    'Dein Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn du glaubst, dass das ein Fehler ist, wende dich an die Verwaltung deiner Organisation.',
   'vault.moreInfo': 'Weitere Informationen',
   'vault.attention': 'Deine verschlüsselten Daten brauchen deine Aufmerksamkeit',
   'matrix.incoming': 'Dieses Gerät verifizieren',
@@ -140,6 +162,9 @@ export const de: Catalog = {
   'shell.skipToContent': 'Zum Inhalt springen',
   'shell.appSwitcher': 'Sytue One — Apps der Suite',
   'shell.apps': 'Apps von Sytue One',
+  'shell.sections': 'Bereiche',
+  'shell.sections.home': 'Start',
+  'shell.sections.open': 'Zu einem anderen Bereich',
   'shell.shortcutHint': 'Tastenkürzel: {keys}',
   'shell.shortcuts.title': 'Tastenkürzel',
   'shell.shortcuts.group': 'Gesamte Suite',
@@ -171,6 +196,8 @@ export const de: Catalog = {
     'Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass du es bist. Um die App mit aktivierter Sperre zu öffnen, melde dich mit deinem Sytue-Konto an.',
   'shell.lock.rememberNotebook': 'Auf diesem Gerät mit {metodo} merken',
   'shell.documentsProvider.openApp': 'Öffne Sytue Drive, um deine Dateien hier zu sehen.',
+  'shell.crash.notice': 'Beim letzten Mal wurde {app} wegen eines Fehlers beendet.',
+  'shell.crash.copy': 'Bericht kopieren',
   'shell.graphics.unsupported':
     'Diese App benötigt OpenGL 2.1, und der Grafiktreiber dieses Computers bietet es nicht an ({detalle}). Installiere oder aktualisiere den Treiber der Grafikkarte. Ohne Grafikkarte (Remotedesktop oder virtuelle Maschine) lässt sie sich nicht öffnen.',
   'shell.lock.reasonNotebook': 'dein verschlüsseltes Notizbuch öffnen',
@@ -262,6 +289,8 @@ export const de: Catalog = {
   'notifications.mailUnread': { one: '1 ungelesene E-Mail', other: '{count} ungelesene E-Mails' },
   'notifications.markAllRead': 'Alle als gelesen markieren',
   'notifications.kind.mail.message.received': 'Neue E-Mail von {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Ihre neuen E-Mails warten: Öffnen Sie Mail und verschieben Sie sie in den Tresor. Andernfalls werden sie in einigen Tagen als unzustellbar zurückgeschickt.',
   'notifications.kind.calendar.invitation': '{actor} hat Sie zu „{title}“ eingeladen',
   'notifications.kind.calendar.reminder.due': 'Erinnerung: {title}',
   'notifications.kind.notes.reminder.due': 'Erinnerung: {title}',
@@ -358,6 +387,7 @@ export const de: Catalog = {
   'account.language': 'Sprache',
   'account.languageRestart': 'Gilt ab dem nächsten Öffnen der App',
   'account.myAccount': 'Mein Konto (Sytue ID)',
+  'account.deleteAccount': 'Mein Konto löschen',
   'account.signIn': 'Anmelden',
   'account.signedOutTitle': 'Sie sind nicht angemeldet',
   'account.signedOutDescription':
@@ -366,8 +396,11 @@ export const de: Catalog = {
   'account.signOutFailed':
     'Die Abmeldung auf diesem Gerät ist fehlgeschlagen. Drive ist möglicherweise noch verbunden. Versuche es erneut.',
   'account.signOutPending.title': 'Nicht hochgeladene Notizen',
+  'account.signOutPending.titleMixed': 'Nicht gesendete Änderungen',
   'account.signOutPending.body':
     'Notepads hat Notizen auf diesem Gerät, die noch nicht hochgeladen wurden ({count}). Beim Abmelden werden sie davon gelöscht.',
+  'account.signOutPending.bodyMixed':
+    'Auf diesem Gerät gibt es Änderungen, die noch nicht gesendet wurden ({count}): Notizen aus Notepads, E-Mails in der Warteschlange oder Uploads. „Hochladen und abmelden“ sendet nur die Notizen und geht nicht, solange Notes die Rückkehr zu den Serverdaten verlangt: Das muss zuerst in Notes erledigt werden. Der Rest wird gesendet, wenn seine App mit Verbindung geöffnet wird. Beim Verwerfen werden diese Änderungen von diesem Gerät gelöscht; was eine andere App gespeichert hat, kann dort verschlüsselt bleiben, bis diese App es wieder verwendet.',
   'account.signOutPending.upload': 'Hochladen und abmelden',
   'account.signOutPending.discard': 'Verwerfen und abmelden',
   'presence.online': 'Online',
@@ -537,6 +570,18 @@ export const de: Catalog = {
   'widgets.openToUpdate': 'Wird bei geöffneter App aktualisiert',
   'widgets.updatedAgo': 'Aktualisiert {time}',
   'widgets.updatedAt': 'Aktualisiert: {time}',
+  'widgets.allDay': 'Ganztägig',
+  'widgets.now': 'Jetzt',
+  'widgets.next': 'Als Nächstes',
+  'widgets.today': 'Heute',
+  'widgets.tomorrow': 'Morgen',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Zuletzt',
+  'widgets.albums': 'Alben',
+  'widgets.noEventsToday': 'Heute steht nichts im Kalender.',
+  'widgets.greetingMorning': 'Guten Morgen',
+  'widgets.greetingAfternoon': 'Guten Tag',
+  'widgets.greetingEvening': 'Guten Abend',
 
   'linkedServices.services': 'Dienste',
   'linkedServices.changed':

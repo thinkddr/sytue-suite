@@ -105,6 +105,7 @@ export const fr: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notifications de {app} par type',
   'inbox.prefsKindCritical': 'Toujours activées : elles demandent une action de votre part',
   'inbox.prefsKind.messages': 'Nouveaux e-mails',
+  'inbox.prefsKind.heldMail': 'Messages en attente du passage au coffre',
   'inbox.prefsKind.directMessages': 'Messages directs',
   'inbox.prefsKind.mentions': 'Mentions',
   'inbox.prefsKind.invitations': 'Invitations',
@@ -261,6 +262,9 @@ export const fr: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Le mot de passe d’application n’a pas pu être créé',
   'devices.oneClick.failBody':
     'Réessayez dans un instant. Vous pouvez aussi en créer un dans Mon compte.',
+  'devices.reauth.body':
+    'Cela crée un nouveau mot de passe d’application, ce qui n’est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.',
+  'devices.reauth.action': 'Se reconnecter',
   'devices.oneClick.onceTitle': 'Copié. Il n’est affiché que cette fois',
   'devices.oneClick.onceBody':
     'Collez-le là où le programme demande le mot de passe. Si vous le perdez, révoquez-le dans Mon compte et créez-en un autre.',
@@ -799,7 +803,7 @@ export const fr: AppCatalog<typeof en> = {
     'Un code ou une clé de sécurité en plus du mot de passe tient les autres à l’écart.',
   'firstSteps.recovery.title': 'Ajoutez un moyen de récupérer votre compte',
   'firstSteps.recovery.body':
-    'Une autre adresse e-mail ou un numéro de mobile pour revenir si vous oubliez votre mot de passe.',
+    'Une clé d’accès ou une adresse e-mail hors de Sytue, pour revenir si vous oubliez votre mot de passe.',
   'firstSteps.photo.title': 'Ajoutez une photo de profil',
   'firstSteps.photo.body':
     'Pour que vos collègues vous reconnaissent dans les courriels, les discussions et les réunions.',
@@ -828,6 +832,8 @@ export const fr: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} n’a pas répondu, il peut donc manquer des résultats. Réessayez dans un instant.',
   'search.partialJoin': ' et ',
+  'recent.onDevice':
+    'L’activité de {sources} est chiffrée sur vos appareils et n’apparaît pas ici : vous la retrouvez dans son application.',
   'search.showing': '{count} résultats affichés sur {total}.',
   'search.loadMore': 'Charger plus de résultats',
   'search.loadMoreFailed': 'Impossible de charger plus de résultats. Réessayez.',

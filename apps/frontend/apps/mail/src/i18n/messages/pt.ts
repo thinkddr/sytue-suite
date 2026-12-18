@@ -121,6 +121,7 @@ export const pt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tempo para anular o envio guardado',
   'settings.readingSaved': 'Definições de leitura guardadas',
+  'settings.onThisDevice': 'Neste dispositivo',
   'settings.readingTitle': 'Leitura',
   'settings.autoAdvanceTitle': 'Depois de arquivar ou eliminar',
   'settings.autoAdvanceDescription': 'O que se abre quando a conversa que está a ler sai da pasta.',
@@ -289,6 +290,14 @@ export const pt: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Não há mensagens em {folder}',
   'list.emptyDescription':
     'As mensagens que receber vão aparecer aqui. Entretanto, pode escrever a primeira.',
+  'list.inboxEmptyTitle': 'Está tudo em dia',
+  'list.inboxEmptyDescription':
+    'Não resta nada na caixa de entrada. As novas mensagens vão aparecer aqui.',
+  'list.junkEmptyTitle': 'Sem spam',
+  'list.junkEmptyDescription':
+    'As mensagens que parecem spam vêm parar aqui, longe da caixa de entrada.',
+  'list.trashEmptyTitle': 'O lixo está vazio',
+  'list.trashEmptyDescription': 'As mensagens que eliminar ficam aqui até esvaziar o lixo.',
   'list.selectConversation': 'Selecionar conversa: {subject}',
   'list.unreadPrefix': 'Não lida. ',
   'list.messagesInThread': {
@@ -414,6 +423,8 @@ export const pt: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Em {date}, {name} escreveu:',
   'reader.showQuoted': 'Mostrar texto citado',
   'reader.hideQuoted': 'Ocultar texto citado',
+  'reader.expandAll': 'Expandir tudo',
+  'reader.collapseAll': 'Recolher tudo',
   'reader.unknownSender': 'Origem desconhecida',
   'batch.toolbar': 'Ações em lote',
   'batch.selected': { one: '{count} selecionada', other: '{count} selecionadas' },
@@ -483,6 +494,9 @@ export const pt: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'A mensagem fala de um anexo, mas não leva nenhum. Enviar mesmo assim?',
   'compose.noAttachmentSend': 'Enviar mesmo assim',
+  'compose.noSubjectTitle': 'Enviar sem assunto',
+  'compose.noSubjectBody': 'A mensagem não tem assunto. Enviar mesmo assim?',
+  'compose.noSubjectSend': 'Enviar mesmo assim',
   'compose.sendFailed': 'Não foi possível enviar a mensagem',
   'compose.sendForbidden':
     'A sua caixa de correio não pode enviar a partir desse endereço. Verifique o campo De.',
@@ -493,7 +507,16 @@ export const pt: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data e hora',
   'compose.scheduleFuture': 'Escolha uma data e hora futuras',
   'compose.scheduled': 'Envio agendado',
+  'compose.sendAfterMerge':
+    'A fusão da organização está em curso. O envio está pedido e a mensagem sairá quando terminar. Este dispositivo continuará a tentar enquanto tiver o correio aberto.',
+  'compose.scheduleAfterMerge':
+    'A fusão da organização está em curso. O envio está pedido para essa hora e ficará agendado quando terminar. Este dispositivo continuará a tentar enquanto tiver o correio aberto.',
   'compose.scheduleFailed': 'Não foi possível agendar o envio',
+  'compose.sendUnconfirmed': 'Não foi possível confirmar o envio',
+  'compose.sendUnconfirmedBody':
+    'A mensagem pode já ter saído. Se tentar novamente, não será enviada duas vezes.',
+  'compose.scheduleUnconfirmedBody':
+    'O envio pode já estar agendado. Se tentar novamente, não será agendado duas vezes.',
   'editor.toolbar': 'Formatação da mensagem',
   'editor.rule': 'Linha horizontal',
   'editor.image': 'Inserir imagem',
@@ -594,6 +617,11 @@ export const pt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Esta pasta está vazia.',
   'drive.loadMoreFailed': 'Não foi possível carregar mais ficheiros.',
   'drive.footer': 'Escolha um ficheiro para o anexar como ligação para o Sytue Drive.',
+  'drive.footerVault': 'Escolha um ficheiro para anexar. É desencriptado neste dispositivo.',
+  'drive.vaultSignIn':
+    'Volte a iniciar sessão no Sytue ID para desbloquear o seu Drive encriptado.',
+  'drive.vaultPending':
+    'O seu Drive ainda está a passar para encriptação ponto a ponto. Abra-o no Sytue Drive para concluir.',
   'scheduled.title': 'Envios agendados',
   'scheduled.loading': 'A carregar envios agendados',
   'scheduled.loadError': 'Não foi possível carregar os envios agendados.',
@@ -607,6 +635,42 @@ export const pt: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Já é tarde para cancelar; a mensagem já saiu',
   'scheduled.timeUpdated': 'Hora atualizada',
   'scheduled.rescheduleGone': 'Já é tarde para reagendar; a mensagem já saiu',
+  'scheduled.skippedTitle': 'Não serão enviados',
+  'scheduled.skippedTraspaso':
+    'Não enviado: foi cancelado ao passar o seu correio para o cofre ou ao esvaziá-lo. Se ainda for necessário, escreva-o de novo.',
+  'scheduled.skippedDudoso':
+    'Pode ter sido enviado. Verifique nos enviados antes de o escrever de novo.',
+  'scheduled.skippedCancelando':
+    'A cancelar: daqui não é enviado, e fica cancelado assim que o servidor de envio responder.',
+  'scheduled.skippedNoVale': 'Não pode ser enviado a partir daqui.',
+  'scheduled.skippedSalio': 'Saiu antes de poder ser cancelado. Não é preciso escrevê-lo de novo.',
+  'scheduled.skippedDiscard': 'Retirar da lista',
+  'scheduled.skippedDiscardError':
+    'Não foi possível retirá-lo da lista. Tente novamente mais tarde.',
+  'scheduled.skippedNotice': 'Há envios para rever em Envios agendados.',
+  'scheduled.skippedView': 'Ver',
+  'scheduled.retainedTitle': 'Do servidor, por enviar',
+  'scheduled.retainedBody':
+    'Estavam na fila do servidor quando o seu correio passou para o cofre, e não saem sozinhos.',
+  'scheduled.retainedSend': 'Enviar',
+  'scheduled.retainedConfirmNow': 'Vai sair agora.',
+  'scheduled.retainedConfirmAt': 'Vai sair em {date}.',
+  'scheduled.retainedQueued': 'Feito: vai sair à hora prevista.',
+  'scheduled.retainedAlready':
+    'O envio já foi pedido, daqui ou de outro dispositivo, e não pode ser pedido outra vez.',
+  'scheduled.retainedError': 'Não foi possível enviar. Tente novamente mais tarde.',
+  'scheduled.retainedNoLlego':
+    'Não chegou ao destino, mesmo que esteja nos enviados, e não voltará a ser tentado. Se ainda for necessário, escreva-o de novo.',
+  'scheduled.retainedDudoso':
+    'Não se sabe se chegou ao destino: estar nos enviados não quer dizer que tenha saído. Se for preciso, pergunte antes de o escrever de novo.',
+  'scheduled.retainedDiscardStarted':
+    'O envio já foi pedido, por isso não pode ser removido. Se ainda estiver na lista acima, cancele-o aí.',
+  'scheduled.retainedPending':
+    'O envio está pedido, mas ainda não foi possível confirmá-lo. Este dispositivo continuará a tentar enquanto tiver o correio aberto. Vê-lo-á na lista acima, onde o pode cancelar.',
+  'scheduled.retainedRemoved':
+    'Foi removido ou cancelado noutro dispositivo e não será enviado. Se ainda for necessário, escreva-o de novo.',
+  'scheduled.retainedRemovedDraft':
+    'Foi removido ou cancelado noutro dispositivo e não será enviado. Está nos Rascunhos, caso ainda precise dele.',
   'labels.title': 'Etiquetas',
   'labels.whatTitle': 'O que é uma etiqueta',
   'labels.whatBody':

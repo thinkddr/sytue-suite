@@ -647,8 +647,10 @@ export class ChatHttpError extends Error {
   }
 }
 
-/** Los códigos del servicio que llegan hasta la isla (ChatHttpError.code). */
-const CODIGOS_DE_LA_ISLA = new Set(['rooms_external_closed']);
+/** Los códigos del servicio que llegan hasta la isla (ChatHttpError.code).
+ *  `default_channel`: el 409 de pasar a privado un canal por defecto del equipo, que
+ *  la isla explica en vez de decir «ese nombre ya existe», que es lo que dice un 409. */
+const CODIGOS_DE_LA_ISLA = new Set(['rooms_external_closed', 'default_channel']);
 
 /**
  * Respuesta de una ruta BFF cuando el servicio falla: los 4xx se PRESERVAN (403 sin
@@ -1433,6 +1435,13 @@ export function chatClient({ accessToken, userId }: ChatClientDeps) {
       patch: { name?: string; topic?: string; purpose?: string; archived?: boolean },
     ): Promise<Channel> {
       return call<Channel>('PATCH', `/channels/${encodeURIComponent(channelId)}`, patch);
+    },
+
+    /** Pasa un canal público a privado (admin del canal o del equipo que esté dentro).
+     *  Va aparte del PATCH porque no es un campo más: solo tiene un sentido y cambia
+     *  quién puede leerlo. 409 `default_channel` en los canales por defecto. */
+    async makeChannelPrivate(channelId: string): Promise<Channel> {
+      return call<Channel>('POST', `/channels/${encodeURIComponent(channelId)}/make-private`, {});
     },
 
     /** Abre (o reutiliza) un DM (1:1 o de grupo) con otros miembros del team; devuelve

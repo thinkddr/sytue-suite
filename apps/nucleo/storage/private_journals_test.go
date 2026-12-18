@@ -71,7 +71,7 @@ func TestPrivateJournalRegistryUsesProductCatalogAndPreservesMailStages(t *testi
 		}
 	}
 	stages := PrivateStagingNamespaces("mail")
-	if !slices.Equal(stages, []string{MailWriteHistoryNamespace, MailDraftRevisionStagingNamespace, MailOutboundStagingNamespace, "mail-private-source-stage-v1", IdentityHistoryNamespace("mail"), PrivateIngressStagingNamespace, PrivateIngressEnrollmentHistoryNamespace, NativePublicationHistoryNamespace, ResourcePublicationHistoryNamespace, AtomicHistoryNamespace("mail")}) {
+	if !slices.Equal(stages, []string{MailWriteHistoryNamespace, MailDraftRevisionStagingNamespace, MailOutboundStagingNamespace, MailOutboundCanceledNamespace, MailRetainedDismissedNamespace, "mail-private-source-stage-v1", IdentityHistoryNamespace("mail"), PrivateIngressStagingNamespace, PrivateIngressEnrollmentHistoryNamespace, NativePublicationHistoryNamespace, ResourcePublicationHistoryNamespace, AtomicHistoryNamespace("mail")}) {
 		t.Fatal("Mail retained source catalog changed")
 	}
 	for _, namespace := range stages {

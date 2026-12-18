@@ -8,6 +8,7 @@
  *   { accountId, grantee, delete:true } → revocar
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, mailPost } from '../../lib/mailrest.js';
 
@@ -23,7 +24,7 @@ interface RawGrant {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const accountId = ctx.url.searchParams.get('accountId') ?? '';
   if (!UUID.test(accountId)) return json({ error: 'invalid_account' }, 400);
   try {
@@ -46,7 +47,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   if (!body.accountId || !UUID.test(body.accountId)) return json({ error: 'invalid_account' }, 400);
   if (!body.grantee || !body.grantee.trim()) return json({ error: 'invalid_payload' }, 400);

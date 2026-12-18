@@ -130,3 +130,59 @@ func fichaObjetos(a *App) []fyne.CanvasObject {
 	andar(a.raiz)
 	return fuera
 }
+
+// TestCapturasDeLaFichaConDatosLargos deja en SYTUE_CAPTURAS la ficha con lo que más se
+// sale: un nombre de cuatro apellidos, un correo de setenta letras y una empresa de
+// cinco palabras, a 1280 y a 390, en claro y en oscuro. Sin la variable no hace nada.
+func TestCapturasDeLaFichaConDatosLargos(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		muestra := pantallaDeMuestra(t)
+		muestra.Contactos = append(muestra.Contactos, api.Contact{
+			ID: "largo", UID: "largo", FormattedName: "Maximiliano Fernández de Córdoba y Álvarez de Toledo",
+			Emails:       []api.ContactEmail{{Email: "maximiliano.fernandez.de.cordoba@departamento-internacional.ejemplo.test"}},
+			Organization: "Consorcio Internacional de Cooperación Transfronteriza",
+		})
+		c := muestra.Contactos[1]
+		c.Organization, c.Title, c.Nickname = "Analytical Engines", "Condesa", "Ada"
+		c.Phones = []api.ContactPhone{{Phone: "+34 600 11 22 33", Type: "cell"}}
+		muestra.Contactos[1] = c
+		s := &servicioFalso{contactos: muestra.Contactos, ia: "{}"}
+		a := appDePrueba(t, s)
+		a.Cargar()
+		s.correrCola()
+		var w fyne.Window
+		for _, x := range fyne.CurrentApp().Driver().AllWindows() {
+			if x.Canvas() == a.lienzo() {
+				w = x
+			}
+		}
+		de := func(id string) api.Contact {
+			for _, x := range a.Pantalla.Contactos {
+				if x.ID == id {
+					return x
+				}
+			}
+			t.Fatalf("no está %s", id)
+			return api.Contact{}
+		}
+		for _, m := range []struct {
+			nombre string
+			w, h   float32
+		}{{"escritorio", ventana, altoUtil}, {"telefono", 390, 788}} {
+			w.Resize(fyne.NewSize(m.w, m.h))
+			a.Pantalla.CajonAbierto = false
+			a.elegir(de(c.ID))
+			guardar(t, a.lienzo().Capture(), "contactos-ficha-"+m.nombre+"-"+modo)
+			a.elegir(de("largo"))
+			guardar(t, a.lienzo().Capture(), "contactos-ficha-larga-"+m.nombre+"-"+modo)
+			if m.w < ui.Estrecho {
+				a.Pantalla.AlVolver()
+			}
+		}
+	}
+}

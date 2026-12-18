@@ -27,7 +27,8 @@ type PlanDeEntrada struct {
 	// private). Si no, el correo va por el camino de siempre.
 	Privada bool
 	// Generacion es la del plan activo más alto; 0 si la época aún no tiene
-	// ninguno (la admisión falla entonces con un 4xx, como siempre).
+	// ninguno. La admisión no tendría con qué cifrar, así que el MX lo aplaza en
+	// RCPT (delivery.MotivoSinPlan) en vez de fallar en DATA para todo el mensaje.
 	Generacion int64
 	// AutoridadUsuario es la identidad de la autoridad que autorizó ese plan: una
 	// cuenta de Matrix o la de la bóveda (vaultproof.UserID). Vacía en un plan de

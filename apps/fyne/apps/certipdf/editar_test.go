@@ -89,7 +89,7 @@ func TestEditarSeColocaComoEnLaWeb(t *testing.T) {
 	cerca(t, "la primera casilla x", absoluta(casillas[0]).X, 17)
 	cerca(t, "la primera casilla", absoluta(casillas[0]).Y+1.5, 334.5)
 	cerca(t, "la segunda casilla", absoluta(casillas[1]).Y+1.5, 354.5)
-	casiTexto(t, "«fuente incompleta» x", absoluta(rotulos[2]).X, 188.75)
+	casiTexto(t, "«fuente incompleta» x", absoluta(rotulos[2]).X, 189.094)
 	cerca(t, "«fuente incompleta» y", absoluta(rotulos[2]).Y, 495)
 	for i, y := range []float32{513, 565} {
 		cerca(t, "el campo y", absoluta(entradas[i]).Y, y)
@@ -99,9 +99,9 @@ func TestEditarSeColocaComoEnLaWeb(t *testing.T) {
 	if len(sus) != 2 || len(qui) != 2 {
 		t.Fatalf("hay %d «Sustituir…» y %d «Quitar»; dos de cada", len(sus), len(qui))
 	}
-	casiTexto(t, "«Sustituir…» x", absoluta(sus[0]).X, 151.21875)
+	casiTexto(t, "«Sustituir…» x", absoluta(sus[0]).X, 150.062)
 	cerca(t, "«Sustituir…» y", absoluta(sus[0]).Y, 416)
-	casiTexto(t, "«Sustituir…» ancho", sus[0].Size().Width, 66.04688)
+	casiTexto(t, "«Sustituir…» ancho", sus[0].Size().Width, 67.391)
 	cerca(t, "«Sustituir…» alto", sus[0].Size().Height, 26)
 	casiTexto(t, "«Quitar» x", absoluta(qui[0]).X, 221.26563)
 	cerca(t, "la segunda imagen", absoluta(sus[1]).Y, 448)
@@ -157,7 +157,7 @@ func TestLaLeyendaSeSientaSobreElBorde(t *testing.T) {
 	cerca(t, "el borde de arriba", dentro.Objects[0].Position().Y, 7.5)
 	hueco := dentro.Objects[2]
 	cerca(t, "el hueco empieza", hueco.Position().X, 9)
-	casiTexto(t, "el hueco mide", hueco.Size().Width, 38.78125)
+	casiTexto(t, "el hueco mide", hueco.Size().Width, 38.312)
 }
 
 // TestEditarVuelveAMirarAlCambiarDePagina: lo editable es de UNA página; pasar a otra

@@ -19,10 +19,10 @@ import (
 // # Álbumes
 //
 // Un álbum es su fila y sus miembros en orden (`album_fotos`, por posición). Borrar un
-// álbum lo marca (su origen sigue reconociéndose al traer), nunca toca sus fotos; una foto
-// en la papelera sigue en sus álbumes y vuelve con ella al restaurarla, y una borrada
-// para siempre sale de ellos. La portada es la elegida si sigue en el álbum o, si no, la
-// primera.
+// álbum deja su lápida (lapidas.go: su origen sigue reconociéndose al traer; su título y
+// sus miembros se van) y nunca toca sus fotos; una foto en la papelera sigue en sus
+// álbumes y vuelve con ella al restaurarla, y una borrada para siempre sale de ellos. La
+// portada es la elegida si sigue en el álbum o, si no, la primera.
 
 // vistaDeAlbum es la consulta de un álbum vivo como lo ve la pantalla: su número de fotos
 // (las que no están en la papelera) y su portada.
@@ -169,11 +169,13 @@ func (f *Fototeca) RenameAlbum(ctx context.Context, id, title string) error {
 	})
 }
 
-// DeleteAlbum borra el álbum (sus fotos no).
+// DeleteAlbum borra el álbum (sus fotos no). No se deshace: queda su lápida.
 func (f *Fototeca) DeleteAlbum(ctx context.Context, id string) error {
 	return f.cambiarAlbum(ctx, id, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE albumes SET borrado = ? WHERE id = ?`, enMarca(f.ahora()), id)
-		return err
+		if _, err := tx.ExecContext(ctx, `UPDATE albumes SET borrado = ? WHERE id = ?`, enMarca(f.ahora()), id); err != nil {
+			return err
+		}
+		return enterrarAlbum(ctx, tx, id)
 	})
 }
 

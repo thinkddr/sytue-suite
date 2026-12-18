@@ -98,6 +98,7 @@ export const sl: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Obvestila aplikacije {app} po vrsti',
   'inbox.prefsKindCritical': 'Vedno vklopljena: zahtevajo vaše ukrepanje',
   'inbox.prefsKind.messages': 'Nova e-sporočila',
+  'inbox.prefsKind.heldMail': 'Pošta, zadržana do premika v trezor',
   'inbox.prefsKind.directMessages': 'Neposredna sporočila',
   'inbox.prefsKind.mentions': 'Omembe',
   'inbox.prefsKind.invitations': 'Povabila',
@@ -245,6 +246,9 @@ export const sl: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Gesla za aplikacijo ni bilo mogoče ustvariti',
   'devices.oneClick.failBody':
     'Poskusite znova čez trenutek. Geslo lahko ustvarite tudi v razdelku Moj račun.',
+  'devices.reauth.body':
+    'S tem se ustvari novo geslo za aplikacijo, kar je mogoče le v petih minutah po prijavi. Znova se prijavite in poskusite še enkrat.',
+  'devices.reauth.action': 'Znova se prijavite',
   'devices.oneClick.onceTitle': 'Kopirano. Prikaže se samo tokrat',
   'devices.oneClick.onceBody':
     'Prilepite ga tja, kjer program zahteva geslo. Če ga izgubite, ga prekličite v razdelku Moj račun in ustvarite novo.',
@@ -747,7 +751,7 @@ export const sl: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Koda ali varnostni ključ poleg gesla drži druge zunaj.',
   'firstSteps.recovery.title': 'Dodajte način za obnovitev računa',
   'firstSteps.recovery.body':
-    'Drug e-poštni naslov ali številka mobilnika, da se vrnete, če pozabite geslo.',
+    'Dostopni ključ ali e-poštni naslov zunaj Sytue, da se vrnete, če pozabite geslo.',
   'firstSteps.photo.title': 'Dodajte profilno fotografijo',
   'firstSteps.photo.body': 'Da vas v ekipi prepoznajo v e-pošti, klepetih in na sestankih.',
   'firstSteps.install.title': 'Namestite Sytue One',
@@ -771,6 +775,8 @@ export const sl: AppCatalog<typeof en> = {
   'search.partial':
     'Brez odgovora: {sources}. Nekateri rezultati zato morda manjkajo. Poskusite znova čez trenutek.',
   'search.partialJoin': ' in ',
+  'recent.onDevice':
+    'Tu ni prikazano: {sources}. Dejavnost je šifrirana v vaših napravah; vidite jo v ustrezni aplikaciji.',
   'search.showing': 'Prikazano {count} od {total} rezultatov.',
   'search.loadMore': 'Naloži več rezultatov',
   'search.loadMoreFailed': 'Več rezultatov ni bilo mogoče naložiti. Poskusite znova.',

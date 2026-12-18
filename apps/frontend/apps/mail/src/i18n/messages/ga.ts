@@ -124,6 +124,7 @@ export const ga: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Sábháladh an t-am chun an seoladh a chealú',
   'settings.readingSaved': 'Socruithe léitheoireachta sábháilte',
+  'settings.onThisDevice': 'Ar an ngléas seo',
   'settings.readingTitle': 'Léitheoireacht',
   'settings.autoAdvanceTitle': 'Tar éis cartlannú nó scriosadh',
   'settings.autoAdvanceDescription':
@@ -331,6 +332,15 @@ export const ga: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Níl aon teachtaireacht in {folder}',
   'list.emptyDescription':
     'Taispeánfar anseo na teachtaireachtaí a fhaigheann tú. Idir an dá linn, scríobh an chéad cheann tú féin.',
+  'list.inboxEmptyTitle': 'Tá tú suas chun dáta',
+  'list.inboxEmptyDescription':
+    'Níl aon rud fágtha sa bhosca isteach. Taispeánfar teachtaireachtaí nua anseo.',
+  'list.junkEmptyTitle': 'Gan turscar',
+  'list.junkEmptyDescription':
+    'Tagann teachtaireachtaí a bhfuil cuma turscair orthu anseo, i bhfad ón mbosca isteach.',
+  'list.trashEmptyTitle': 'Tá an bruscar folamh',
+  'list.trashEmptyDescription':
+    'Fanann na teachtaireachtaí a scriosann tú anseo go dtí go bhfolmhaíonn tú an bruscar.',
   'list.selectConversation': 'Roghnaigh comhrá: {subject}',
   'list.unreadPrefix': 'Neamhléite. ',
   'list.messagesInThread': {
@@ -471,6 +481,8 @@ export const ga: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Ar {date}, scríobh {name}:',
   'reader.showQuoted': 'Taispeáin an téacs athfhriotail',
   'reader.hideQuoted': 'Folaigh an téacs athfhriotail',
+  'reader.expandAll': 'Leathnaigh uile',
+  'reader.collapseAll': 'Laghdaigh uile',
   'reader.unknownSender': 'Anaithnid',
   'batch.toolbar': 'Gníomhartha mórchóir',
   'batch.selected': {
@@ -560,6 +572,9 @@ export const ga: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Luann an teachtaireacht ceangaltán, ach níl aon cheann ceangailte. Seol í mar sin féin?',
   'compose.noAttachmentSend': 'Seol mar sin féin',
+  'compose.noSubjectTitle': 'Seol gan ábhar',
+  'compose.noSubjectBody': 'Níl ábhar ag an teachtaireacht. Seol í mar sin féin?',
+  'compose.noSubjectSend': 'Seol mar sin féin',
   'compose.sendFailed': 'Níorbh fhéidir an teachtaireacht a sheoladh',
   'compose.sendForbidden':
     'Ní féidir le do bhosca poist seoladh ón seoladh sin. Seiceáil an réimse Ó.',
@@ -571,7 +586,16 @@ export const ga: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dáta agus am',
   'compose.scheduleFuture': 'Roghnaigh dáta agus am sa todhchaí',
   'compose.scheduled': 'Sceidealaíodh an seoladh',
+  'compose.sendAfterMerge':
+    'Tá an eagraíocht á cumasc faoi láthair. Iarradh an teachtaireacht a sheoladh agus seolfar í nuair a bheidh an cumasc críochnaithe. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt.',
+  'compose.scheduleAfterMerge':
+    'Tá an eagraíocht á cumasc faoi láthair. Iarradh an seoladh don am sin agus sceidealófar é nuair a bheidh an cumasc críochnaithe. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt.',
   'compose.scheduleFailed': 'Níorbh fhéidir an seoladh a sceidealú',
+  'compose.sendUnconfirmed': 'Níorbh fhéidir an seoladh a dhearbhú',
+  'compose.sendUnconfirmedBody':
+    'B’fhéidir go bhfuil an teachtaireacht imithe cheana féin. Má dhéanann tú iarracht arís, ní sheolfar faoi dhó í.',
+  'compose.scheduleUnconfirmedBody':
+    'B’fhéidir go bhfuil an seoladh sceidealaithe cheana féin. Má dhéanann tú iarracht arís, ní sceidealófar faoi dhó é.',
   'editor.toolbar': 'Formáidiú na teachtaireachta',
   'editor.rule': 'Líne chothrománach',
   'editor.image': 'Cuir íomhá isteach',
@@ -674,6 +698,10 @@ export const ga: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tá an fillteán seo folamh.',
   'drive.loadMoreFailed': 'Níorbh fhéidir tuilleadh comhad a lódáil.',
   'drive.footer': 'Roghnaigh comhad chun é a cheangal mar nasc chuig Sytue Drive.',
+  'drive.footerVault': 'Roghnaigh comhad le ceangal. Díchriptítear é ar an ngléas seo.',
+  'drive.vaultSignIn': 'Sínigh isteach in Sytue ID arís chun do Drive criptithe a dhíghlasáil.',
+  'drive.vaultPending':
+    'Tá do Drive fós ag aistriú go criptiú ó cheann ceann. Oscail é in Sytue Drive chun é a chríochnú.',
   'scheduled.title': 'Seoltaí sceidealta',
   'scheduled.loading': 'Seoltaí sceidealta á lódáil',
   'scheduled.loadError': 'Níorbh fhéidir na seoltaí sceidealta a lódáil.',
@@ -688,6 +716,42 @@ export const ga: AppCatalog<typeof en> = {
   'scheduled.timeUpdated': 'Nuashonraíodh an t-am',
   'scheduled.rescheduleGone':
     'Tá sé ródhéanach an t-am a athrú; tá an teachtaireacht imithe cheana',
+  'scheduled.skippedTitle': 'Ní sheolfar iad',
+  'scheduled.skippedTraspaso':
+    'Níor seoladh é: cuireadh ar ceal é nuair a aistríodh do phost go dtí an cruinneachán nó nuair a folmhaíodh é. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.skippedDudoso':
+    'B’fhéidir gur seoladh é. Seiceáil an post seolta sula scríobhann tú arís é.',
+  'scheduled.skippedCancelando':
+    'Á chur ar ceal: ní sheoltar as seo é, agus cuirfear ar ceal é a luaithe a fhreagraíonn an freastalaí seolta.',
+  'scheduled.skippedNoVale': 'Ní féidir é a sheoladh as seo.',
+  'scheduled.skippedSalio': 'Seoladh é sular féadadh é a chur ar ceal. Ní gá é a scríobh arís.',
+  'scheduled.skippedDiscard': 'Bain den liosta',
+  'scheduled.skippedDiscardError':
+    'Níorbh fhéidir é a bhaint den liosta. Bain triail eile as ar ball.',
+  'scheduled.skippedNotice': 'Tá seoltaí le seiceáil in Seoltaí sceidealta.',
+  'scheduled.skippedView': 'Féach',
+  'scheduled.retainedTitle': 'Ón bhfreastalaí, gan seoladh',
+  'scheduled.retainedBody':
+    'Bhí siad i scuaine an fhreastalaí nuair a aistríodh do phost go dtí an cruinneachán, agus ní sheoltar iad leo féin.',
+  'scheduled.retainedSend': 'Seol',
+  'scheduled.retainedConfirmNow': 'Seolfar anois é.',
+  'scheduled.retainedConfirmAt': 'Seolfar é ar {date}.',
+  'scheduled.retainedQueued': 'Déanta: seolfar é ag an am sceidealta.',
+  'scheduled.retainedAlready':
+    'Iarradh é a sheoladh cheana, as seo nó ó ghléas eile, agus ní féidir é a iarraidh arís.',
+  'scheduled.retainedError': 'Níorbh fhéidir é a sheoladh. Bain triail eile as ar ball.',
+  'scheduled.retainedNoLlego':
+    'Níor shroich sé na faighteoirí, cé go bhfuil sé sa phost seolta, agus ní dhéanfar iarracht arís. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.retainedDudoso':
+    'Níl a fhios an bhfuair na faighteoirí é: ní chiallaíonn sé gur seoladh é toisc go bhfuil sé sa phost seolta. Más gá, fiafraigh díobh sula scríobhann tú arís é.',
+  'scheduled.retainedDiscardStarted':
+    'Iarradh é a sheoladh cheana, mar sin ní féidir é a bhaint. Má tá sé fós sa liosta thuas, cuir ar ceal ansin é.',
+  'scheduled.retainedPending':
+    'Iarradh é a sheoladh, ach níorbh fhéidir é a dhearbhú fós. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt. Feicfidh tú é sa liosta thuas, áit ar féidir leat é a chur ar ceal.',
+  'scheduled.retainedRemoved':
+    'Baineadh é nó cuireadh ar ceal é ar ghléas eile agus ní sheolfar é. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.retainedRemovedDraft':
+    'Baineadh é nó cuireadh ar ceal é ar ghléas eile agus ní sheolfar é. Tá sé sna Dréachtaí ar eagla go mbeadh sé uait fós.',
   'labels.title': 'Lipéid',
   'labels.whatTitle': 'Cad is lipéad ann',
   'labels.whatBody':

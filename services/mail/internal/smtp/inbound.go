@@ -73,7 +73,9 @@ func (s *mxSession) Rcpt(to string, _ *gosmtp.RcptOptions) error {
 	}
 	// El aplazamiento va AQUÍ y no en DATA: así espera solo este destinatario. En
 	// DATA el 4xx sería para todo el mensaje, y cada reintento volvería a
-	// entregárselo a los demás.
+	// entregárselo a los demás. Nuestra propia cola de salida, que es quien trae
+	// aquí el correo interno, sigue con los demás tras este 450 y reintenta solo a
+	// este (delivery.EntregaParcial).
 	if err := s.d.Inbound.Aplazar(ctx, resolved); err != nil {
 		return rcptAplazado(err)
 	}
@@ -86,8 +88,14 @@ func (s *mxSession) Rcpt(to string, _ *gosmtp.RcptOptions) error {
 // correo» (RFC 3463), temporal, así que el remitente reintenta y acaba
 // rindiéndose con un aviso de no entrega si no se resuelve. Cualquier otro fallo
 // al decidirlo es el 451 de siempre.
+//
+// Si espera porque Rooms no contesta (delivery.ErrRoomsNoContesta), también es
+// un fallo al decidir, y lleva el 451: el 450 4.2.1 de nuestro MX significa para
+// nuestra cola de salida que quien lo va a recibir tiene que abrir Sytue Mail, y
+// es lo que le cuenta a quien escribió (delivery.esAplazamientoDeLaBoveda). Para
+// el remitente los dos son temporales y reintenta igual.
 func rcptAplazado(err error) error {
-	if errors.Is(err, delivery.ErrAplazada) {
+	if errors.Is(err, delivery.ErrAplazada) && !errors.Is(err, delivery.ErrRoomsNoContesta) {
 		return &gosmtp.SMTPError{Code: 450, EnhancedCode: gosmtp.EnhancedCode{4, 2, 1}, Message: "Mailbox temporarily unavailable, try again later"}
 	}
 	return &gosmtp.SMTPError{Code: 451, EnhancedCode: gosmtp.EnhancedCode{4, 3, 0}, Message: "Temporary lookup failure"}

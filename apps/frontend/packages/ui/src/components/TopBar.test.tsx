@@ -41,10 +41,10 @@ function montar(): { header: HTMLElement; host: HTMLElement } {
   return { header: host.querySelector('header')!, host };
 }
 
-test('desplegada, el foco en el buscador aparta la marca y las acciones; al salir vuelven', () => {
+test('en móvil, el foco en el buscador aparta la marca y las acciones; al salir vuelven', () => {
   const { header, host } = montar();
-  const entrada = header.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
-  act(() => entrada.click());
+  // Sin botón ✕ ni entrada plegada: marca, buscador y acciones están directamente a la vista.
+  expect(header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
   const marca = [...header.querySelectorAll('button')].find((b) => b.textContent === 'marca')!;
   const campana = [...header.querySelectorAll('button')].find((b) => b.textContent === 'campana')!;
   // Los dos contenedores llevan la variante que los esconde con el foco en el buscador.
@@ -69,39 +69,22 @@ test('desplegada, el foco en el buscador aparta la marca y las acciones; al sali
   host.remove();
 });
 
-test('plegada o en ancho nadie se aparta: la variante solo va en la cara de la suite', () => {
-  const { header, host } = montar();
+test('sin `movil` nadie se aparta: la variante solo va en la barra de la suite', () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  act(() => {
+    render(
+      <TopBar
+        rail
+        brand={<button type="button">marca</button>}
+        center={<input type="search" aria-label="Búsqueda global" />}
+        actions={<button type="button">campana</button>}
+      />,
+      host,
+    );
+  });
+  const header = host.querySelector('header')!;
   expect(header.innerHTML).not.toContain(APARTABLE);
   render(null, host);
   host.remove();
-});
-
-test('«Atrás» del teléfono pliega la suite desplegada antes de abandonar la página', () => {
-  // Con el dedo y por debajo de 768: `useMobileBack` arma una entrada temporal en el
-  // historial y el `popstate` del «atrás» la recoge. Antes la cara de la suite no se
-  // apuntaba y «atrás» se iba de la página con ella abierta. VISTO EN ROJO sin el
-  // `useMobileBack` de TopBar.tsx.
-  const antes = window.matchMedia;
-  window.matchMedia = ((media: string) => ({
-    matches: true,
-    media,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  })) as unknown as typeof window.matchMedia;
-  try {
-    const { header, host } = montar();
-    const entrada = header.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
-    act(() => entrada.click());
-    expect(header.innerHTML).toContain(APARTABLE);
-    const estado = window.history.state as Record<string, unknown> | null;
-    expect(estado?.['__sytueMobileBack']).toBeTruthy();
-    act(() => {
-      window.dispatchEvent(new Event('popstate'));
-    });
-    expect(header.innerHTML).not.toContain(APARTABLE);
-    render(null, host);
-    host.remove();
-  } finally {
-    window.matchMedia = antes;
-  }
 });

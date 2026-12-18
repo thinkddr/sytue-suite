@@ -82,11 +82,23 @@ export const is: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Frestur framlengdur',
   'privacidad.evento.erasureStarted': 'Eyðing hafin',
   'privacidad.evento.erasureCompleted': 'Eyðingu lokið',
+  'privacidad.copia.titulo': 'Afrit af gögnum',
+  'privacidad.copia.explica':
+    'Afritið er búið til af viðkomandi í „Gögnin þín“ með eigin innskráningu: þannig fylgir með það sem er dulkóðað enda á milli og opnast aðeins í tækjum viðkomandi, og enginn í fyrirtækinu sér það. Viðkomandi fær tölvupóst með tenglinum og ferillinn skráir hvenær afritið er búið til.',
+  'privacidad.copia.pedir': 'Biðja um afritið',
+  'privacidad.copia.pedida': 'Tölvupóstur sendur: viðkomandi getur nú búið til afritið.',
+  'privacidad.copia.sinCuenta':
+    'Þessi einstaklingur er ekki með aðgang í fyrirtækinu þínu: útbúðu afritið handvirkt og skrifaðu í úrlausnina hvað var afhent.',
+  'privacidad.evento.copyRequested': 'Beðið um að búa til afritið',
+  'privacidad.evento.copyExported': 'Afritið var búið til',
   'privacidad.supresion.titulo': 'Eyða aðganginum',
   'privacidad.supresion.explica':
     'Aðganginum er lokað strax og óafturkræft og innskráningarleiðum hans er eytt. Innan fárra mínútna er prófíllinn gerður nafnlaus og því eytt sem aðrar þjónustur geyma um einstaklinginn. Það sem einstaklingurinn bjó til fyrir fyrirtækið (pósthólf, skrár, viðburðir) verður áfram hjá fyrirtækinu.',
   'privacidad.supresion.confirmar': 'Sláðu inn {correo} til að staðfesta',
   'privacidad.supresion.iniciada': 'Eyðing hafin. Henni lýkur innan fárra mínútna.',
+  'privacidad.supresion.roomsPendiente': 'Eyðing hafin. Rooms hefur ekki staðfest hana enn.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Rooms-lotur einstaklingsins haldast opnar þar til Rooms er komið aftur; þá er þeim lokað og eyðingunni lýkur. Þegar loka þarf fyrir aðgang strax skaltu setja aðganginn í biðstöðu áður en honum er eytt.',
   'privacidad.supresion.enCurso': 'Eyðing er í gangi.',
   'privacidad.supresion.hecha': 'Aðganginum hefur verið eytt.',
   'privacidad.supresion.sinCuenta':

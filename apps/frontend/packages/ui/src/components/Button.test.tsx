@@ -258,3 +258,79 @@ test('multilinea: el rótulo salta de línea y el alto de la talla pasa a mínim
   expect(icono).toContain('h-9');
   expect(icono).toContain('whitespace-nowrap');
 });
+
+test('un botón no es más ancho que su caja: el rótulo de texto acaba en «…»', () => {
+  // `text-overflow` no actúa sobre el texto suelto de un contenedor flex: el rótulo va en
+  // su propio `<span>` con `truncate`, y el botón lleva el tope `max-w-full`. Sin las dos
+  // cosas, la acción de un estado vacío con un rótulo largo se salía de un teléfono por
+  // los dos lados.
+  const b = mount(<Button>Nutzungsbedingungen und Datenschutzerklärung</Button>).querySelector(
+    'button',
+  );
+  const clases = (b?.className ?? '').split(/\s+/);
+  expect(clases).toContain('max-w-full');
+  // SIN `min-w-0`: en una fila que no envuelve los botones no encogen, y una barra con
+  // desplazamiento sigue desplazando en vez de recortar todos sus rótulos.
+  expect(clases).not.toContain('min-w-0');
+  expect(b?.querySelector('span')?.className).toBe('min-w-0 truncate');
+  // El nombre accesible sigue siendo el rótulo ENTERO: el recorte es solo visual.
+  expect(b?.textContent).toBe('Nutzungsbedingungen und Datenschutzerklärung');
+
+  // Con icono delante, el icono no entra en el `<span>`: lo que encoge es el texto.
+  const conIcono = mount(<Button leadingIcon={<svg data-icono="" />}>Descargar</Button>);
+  expect(conIcono.querySelector('span svg')).toBeNull();
+  expect(conIcono.querySelector('button > svg')).not.toBeNull();
+
+  // Lo que NO se envuelve: unos hijos que ya traen su maqueta, el botón de solo icono
+  // (su hijo es el glifo) y `multilinea`, que parte el rótulo en vez de recortarlo.
+  const compuesto = mount(
+    <Button>
+      <b>3</b> seleccionados
+    </Button>,
+  );
+  expect(compuesto.querySelector('span')).toBeNull();
+  expect(mount(<Button iconOnly>×</Button>).querySelector('span')).toBeNull();
+  expect(mount(<Button multilinea>Una frase larga</Button>).querySelector('span')).toBeNull();
+});
+
+test('la alineación que trae quien llama sustituye al centrado de la casa', () => {
+  const clases = (ui: preact.JSX.Element): string[] =>
+    (mount(ui).querySelector('button')?.className ?? '').split(/\s+/);
+  // Sin clase, o con una que no habla de alineación, el botón centra como siempre.
+  expect(clases(<Button>Guardar</Button>)).toContain('justify-center');
+  expect(clases(<Button class="w-full">Guardar</Button>)).toContain('justify-center');
+  // `justify-between` perdía en la hoja ante `justify-center` (va antes): el selector de
+  // vista de Bases salía con el rótulo y el galón juntos en el centro.
+  const entre = clases(<Button class="w-full justify-between">Vista</Button>);
+  expect(entre).toContain('justify-between');
+  expect(entre).not.toContain('justify-center');
+  // También en un botón de varias líneas, que parte de otra base.
+  const frase = clases(
+    <Button multilinea class="justify-start">
+      Una frase larga
+    </Button>,
+  );
+  expect(frase).toContain('justify-start');
+  expect(frase).not.toContain('justify-center');
+});
+
+test('el peligro sin relleno es una variante y no una clase encima del fantasma', async () => {
+  // `variant="ghost" class="text-danger-text"` NO pintaba rojo: dos utilidades de color
+  // en el mismo elemento las resuelve el orden de la hoja, y `text-primary-text` va
+  // detrás. Medido en un navegador: rgb(12, 99, 107), el color de un enlace.
+  const clases = (
+    mount(<Button variant="danger-ghost">Eliminar</Button>).querySelector('button')?.className ?? ''
+  ).split(/\s+/);
+  expect(clases).toContain('text-danger-text');
+  expect(clases).toContain('bg-transparent');
+  expect(clases).toContain('hover:bg-danger-bg');
+  expect(clases).toContain('active:bg-danger-bg');
+  // Una sola tinta en el elemento: ni la del fantasma ni el blanco del relleno.
+  expect(clases).not.toContain('text-primary-text');
+  expect(clases).not.toContain('text-white');
+  expect(clases).not.toContain('bg-danger');
+  // Y su icono sigue a esa tinta: la regla de `styles.css` lo reconoce por `text-danger`.
+  const css = await Bun.file(new URL('../styles.css', import.meta.url)).text();
+  const regla = css.slice(0, css.indexOf('--sytue-glyph-fill: currentColor'));
+  expect(regla.slice(regla.lastIndexOf(':where('))).toContain("[class*='text-danger']");
+});

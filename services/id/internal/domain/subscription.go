@@ -41,8 +41,9 @@ type OrgSubscription struct {
 	// Personal indica que la organización es una cuenta personal (organizations.kind):
 	// nunca pierde el derecho de uso y, sin pagar, vuelve al plan gratuito.
 	Personal bool
-	// Education indica una institución educativa (organizations.education): paga
-	// el Pro con descuento, y el precio pagado se comprueba contra ese.
+	// Education indica una institución educativa (organizations.education): el
+	// checkout le cobra el Pro con descuento. Marcarla con un contrato vivo le
+	// baja el precio (RebajaEducativa); desmarcarla no se lo sube (Paid).
 	Education      bool
 	Seats          int
 	UnitPriceCents int
@@ -50,6 +51,12 @@ type OrgSubscription struct {
 	PaidUntil      time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	// PrecioAnteriorCents es el precio por usuario que tenía el contrato antes de
+	// su última rebaja, y PrecioRebajadoEn, cuándo se rebajó (mig 0131). Una
+	// mensualidad que Mollie creó antes sale con el precio de antes y hay que
+	// seguir aceptándola (CobraLoFirmado).
+	PrecioAnteriorCents int
+	PrecioRebajadoEn    time.Time
 }
 
 // Entitled decide si una organización puede usar la suite.
@@ -113,12 +120,63 @@ func (s OrgSubscription) EffectivePlan(now time.Time) commerce.Plan {
 }
 
 // Paid indica si el contrato está cobrado y vigente. El precio se comprueba
-// contra el del plan: es la defensa contra una suscripción manipulada. Un plan
-// gratuito nunca está «pagado».
+// contra los que pudo firmar ese plan (commerce.Plan.PrecioDeContrato): es la
+// defensa contra una suscripción manipulada. Un plan gratuito nunca está «pagado».
+//
+// NO se compara con la tarifa de hoy ni con la marca educativa de hoy: el precio
+// se fija al contratar, y subir una tarifa o marcar a la organización como
+// educativa no puede dejar fuera a quien ya está pagando lo que firmó. Así se
+// cerraba el acceso antes, en cuanto la plataforma cambiaba cualquiera de las dos.
 func (s OrgSubscription) Paid(now time.Time) bool {
-	precio := s.contratado().UnitPriceCents(s.Education)
-	return s.Status == SubscriptionActive && s.Currency == SuiteCurrency && precio > 0 &&
-		s.UnitPriceCents == precio && s.PaidUntil.After(now)
+	return s.Status == SubscriptionActive && s.Currency == SuiteCurrency &&
+		s.PrecioContratadoValido() && s.PaidUntil.After(now)
+}
+
+// PrecioContratadoValido dice si el precio por usuario del contrato es uno que
+// pudo firmar su plan (commerce.Plan.PrecioDeContrato).
+func (s OrgSubscription) PrecioContratadoValido() bool {
+	return s.contratado().PrecioDeContrato(s.UnitPriceCents)
+}
+
+// ImporteContratado es lo que el contrato cobra cada mes: sus asientos por el
+// precio por usuario que se firmó.
+func (s OrgSubscription) ImporteContratado() int { return s.Seats * s.UnitPriceCents }
+
+// Vivo dice si el contrato tiene una suscripción recurrente cobrando en Mollie:
+// a ese el precio se le cambia allí, sin esperar a que vuelva a contratar. Uno
+// pendiente de su primer pago no: ese pago ya se pidió con su importe, y el
+// webhook lo compara con el contrato.
+func (s OrgSubscription) Vivo() bool {
+	return s.Status == SubscriptionActive && s.ProviderCustomerID != "" && s.ProviderSubscriptionID != ""
+}
+
+// RebajaEducativa es el precio por usuario al que baja un contrato vivo cuando
+// la organización pasa a ser educativa, y si baja: solo si su plan tiene
+// descuento (Enterprise no) y lo firmado es más caro. Desmarcarla no sube nada,
+// porque lo único que puede subirle el precio a un contrato vivo es la
+// revalorización comprometida (docs/business.md, ADR 0038).
+func (s OrgSubscription) RebajaEducativa() (int, bool) {
+	plan := s.contratado()
+	nuevo := plan.UnitPriceCents(true)
+	return nuevo, s.Vivo() && s.Currency == SuiteCurrency && s.PrecioContratadoValido() &&
+		nuevo < s.UnitPriceCents && plan.PrecioDeContrato(nuevo)
+}
+
+// CobraLoFirmado dice si un cobro de `importe` que Mollie creó en `creado`
+// cobra lo que pedía el contrato en ese momento: los asientos por el precio de
+// hoy o, si se creó antes de la última rebaja, por el de antes. Un adeudo SEPA
+// tarda días en cobrarse; sin esto, la mensualidad ya en curso de un centro que
+// pasa a ser educativo se rechazaba y le cerraba la puerta. Una fecha
+// desconocida no cuenta como anterior.
+func (s OrgSubscription) CobraLoFirmado(importe int, creado time.Time) bool {
+	if !s.PrecioContratadoValido() {
+		return false
+	}
+	if importe == s.ImporteContratado() {
+		return true
+	}
+	return s.PrecioAnteriorCents > 0 && !creado.IsZero() && creado.Before(s.PrecioRebajadoEn) &&
+		s.contratado().PrecioDeContrato(s.PrecioAnteriorCents) && importe == s.Seats*s.PrecioAnteriorCents
 }
 
 // contratado es el plan contratado, leyendo el vacío —las suscripciones

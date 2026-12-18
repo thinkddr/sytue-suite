@@ -52,6 +52,8 @@ import {
   ReaccionesRapidas,
   entradasDelMenu,
   useCopiarConAviso,
+  BARRA_EN_LINEA,
+  BARRA_FLOTANTE,
 } from './AccionesDeMensaje.js';
 
 interface Props {
@@ -156,7 +158,7 @@ function dayDivider(locale: Locale, t: T, iso: string): JSX.Element {
   return (
     <div class="my-4 flex items-center gap-3" role="separator">
       <span class="bg-border h-px flex-1" />
-      <span class="rounded-pill border-border bg-surface text-text-muted border px-3 py-0.5 text-xs font-semibold">
+      <span class="border-border bg-surface text-text-muted rounded-sm border px-3 py-0.5 text-xs font-semibold">
         {dayLabel(locale, t, iso)}
       </span>
       <span class="bg-border h-px flex-1" />
@@ -171,7 +173,7 @@ function priorityBadge(t: T, priority: 'important' | 'urgent'): JSX.Element {
   return (
     <span
       class={cx(
-        'rounded-pill sytue-overline inline-flex items-center border px-2 py-0.5',
+        'sytue-overline inline-flex items-center rounded-sm border px-2 py-0.5',
         urgent
           ? 'border-danger bg-danger-bg text-danger-text'
           : 'border-border bg-warning-bg text-warning-text',
@@ -192,7 +194,7 @@ function unreadDivider(t: T): JSX.Element {
       aria-label={t('message.newMessages')}
     >
       <span class="bg-primary h-px flex-1" />
-      <span class="rounded-pill bg-primary px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)]">
+      <span class="bg-primary rounded-sm px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)]">
         {t('message.newMessages')}
       </span>
       <span class="bg-primary h-px flex-1" />
@@ -490,9 +492,14 @@ export function MessageView({
         <span role="status" class="sr-only">
           {t('message.loading')}
         </span>
+        {/* La fila de verdad: `px-2`, el avatar REDONDO en su columna de `w-9` y el
+            texto a 12 de ella. Era un cuadrado a ras del canalón, y al llegar los
+            mensajes el texto se corría 12 px y el avatar cambiaba de forma. */}
         {[70, 48, 62, 40, 55].map((w, i) => (
-          <div key={i} class="mt-5 flex gap-3">
-            <Skeleton width="2rem" height="2rem" class="shrink-0" />
+          <div key={i} class="mt-5 flex gap-3 px-2">
+            <div class="w-9 shrink-0">
+              <Skeleton circle width="2rem" height="2rem" />
+            </div>
             <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
               <Skeleton width="7rem" height="0.75rem" />
               <Skeleton width={`${w}%`} height="0.75rem" />
@@ -606,13 +613,18 @@ export function MessageView({
                 </Glifo>
               )}
             </span>
-            <div class="min-w-0 flex-1">
-              <p class={cx('truncate text-sm', destacada ? 'text-text' : 'text-text-muted')}>
+            {/* La abierta es una tarjeta: quién llama y, debajo, cuándo. Las demás son
+                UNA línea, con la hora detrás: en dos renglones cada una, un canal con
+                una reunión al día era media pantalla de avisos de sistema. */}
+            <div class={cx('min-w-0 flex-1', !destacada && 'flex items-baseline gap-2')}>
+              <p
+                class={cx('min-w-0 truncate text-sm', destacada ? 'text-text' : 'text-text-muted')}
+              >
                 {ended
                   ? t('call.ended', { duration: formatCallDuration(t, endedSec) })
                   : t('call.started', { name: m.author.name })}
               </p>
-              <span class="sytue-meta" title={fullDateLabel(locale, m.createdAt)}>
+              <span class="sytue-meta shrink-0" title={fullDateLabel(locale, m.createdAt)}>
                 {timeLabel(locale, m.createdAt)}
               </span>
             </div>
@@ -642,8 +654,12 @@ export function MessageView({
 
         <div
           class={cx(
-            'group hover:bg-bg-subtle relative flex gap-3 rounded-md px-2 transition-colors duration-150',
+            // `flex-wrap`: la barra desplegada con el dedo cae a su renglón (BARRA_EN_LINEA).
+            'group hover:bg-bg-subtle relative flex flex-wrap gap-x-3 rounded-md px-2 transition-colors duration-150',
             grouped ? 'py-0.5' : 'mt-2 py-1',
+            // Con el dedo no hay `hover`: la fila tocada lleva su fondo, que es lo que
+            // dice de qué mensaje son las acciones de debajo.
+            m.id === tocado && 'bg-bg-subtle',
             // Resalte transitorio del mensaje enlazado (permalink / búsqueda): anillo +
             // tinte, se desvanece cuando el padre limpia highlightId (~2,5 s).
             m.id === highlightId && 'bg-selected ring-primary ring-2',
@@ -656,12 +672,11 @@ export function MessageView({
               y, con el dedo, al tocar el mensaje (ver `tocado`). */}
           {!m.pending && !m.failed ? (
             <Toolbar
-              class={cx(
-                'sytue-popover-surface border-border absolute -top-3.5 right-2 z-10 flex items-center gap-0.5 rounded-md border p-0.5 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-                // Desplegada por toque: sin `opacity-0`, para no depender de qué
-                // utilidad gana el orden de la hoja entre `opacity-0` y `opacity-100`.
-                m.id === tocado ? 'opacity-100' : 'pointer-events-none opacity-0',
-              )}
+              // Desplegada por toque va en línea, bajo el mensaje; si no, flota en su
+              // esquina. Dos cadenas enteras y no una con parches: así ninguna
+              // utilidad tiene que ganarle a su contraria en el orden de la hoja.
+              class={m.id === tocado ? BARRA_EN_LINEA : cx(BARRA_FLOTANTE, '-top-3.5 right-2')}
+              {...(m.id === tocado ? { 'data-suelo-tactil': '' } : {})}
               aria-label={t('composer.messageActions')}
             >
               {onReact ? <ReaccionesRapidas m={m} onReact={onReact} t={t} /> : null}
@@ -887,7 +902,7 @@ export function MessageView({
             {m.requiresAck ? (
               <div class="mt-1.5 flex flex-wrap items-center gap-2">
                 {m.acked ? (
-                  <span class="rounded-pill bg-success-bg text-success-text inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium">
+                  <span class="bg-success-bg text-success-text inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium">
                     {t('ack.done')}
                   </span>
                 ) : !disponibleConCifrado('confirmarAcuse', cifrado) ? (
@@ -925,7 +940,7 @@ export function MessageView({
           class="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
           role="status"
         >
-          <span class="rounded-pill border-border bg-surface text-text-muted border px-3 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]">
+          <span class="border-border bg-surface text-text-muted rounded-sm border px-3 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]">
             {t('message.loadingOlder')}
           </span>
         </div>

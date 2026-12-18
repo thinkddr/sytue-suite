@@ -48,8 +48,8 @@ func TestElDocumentoVaEnLaBarraDeLaApp(t *testing.T) {
 	w.Resize(fyne.NewSize(390, 844))
 	fyne.DoAndWait(func() {})
 	fyne.DoAndWait(func() {})
-	if y, alto := donde(p.movil).Y, p.movil.Size().Height; y != 0 || alto != ui.AltoBarraSuite() {
-		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero la de la suite", y, alto)
+	if y, alto := donde(p.movil).Y, p.movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
+		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
 	}
 	if p.movil.Titulo != "a.pdf" || !p.movil.EnDetalle || len(p.movil.Acciones) != 1 {
 		t.Errorf("la barra de la app dice %q (volver %v) con %d acciones", p.movil.Titulo, p.movil.EnDetalle, len(p.movil.Acciones))
@@ -57,8 +57,8 @@ func TestElDocumentoVaEnLaBarraDeLaApp(t *testing.T) {
 	if !p.barra.EnBarraApp {
 		t.Fatal("a 390 la cinta no sabe que la salida va en la barra de la app")
 	}
-	if y := donde(p.marco).Y; y != ui.AltoBarraSuite() {
-		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra única (%v)", y, ui.AltoBarraSuite())
+	if y := donde(p.marco).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
+		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
 	}
 	var salidas int
 	var ver func(fyne.CanvasObject)

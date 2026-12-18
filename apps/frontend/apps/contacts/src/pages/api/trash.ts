@@ -12,6 +12,7 @@
  * navegador). El servicio Go solo actúa sobre la papelera del propio dueño.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { restJson, RestError } from '../../lib/rest.js';
 
@@ -19,7 +20,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const body = await restJson<{ items: unknown[] }>(session.accessToken, 'GET', '/api/v1/trash');
     return json(body);
@@ -30,7 +31,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as { id?: string; action?: string };
   const id = body.id?.trim();

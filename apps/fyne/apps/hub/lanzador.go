@@ -6,6 +6,7 @@
 package hub
 
 import (
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -177,6 +178,10 @@ func (a Agenda) EventosDeMas() int {
 type Reciente struct {
 	Estado Estado
 	Items  []api.HubHit
+	// SinLeer son los productos cuya actividad vive en su repositorio privado y este
+	// dispositivo no ha leído (api.HubBusqueda.SinLeer): la tarjeta lo dice en una línea,
+	// como «Hoy» con un calendario que no contestó, y enseña lo demás.
+	SinLeer []string
 }
 
 // Lanzador es la portada.
@@ -190,7 +195,8 @@ type Lanzador struct {
 	// Nombre es el de pila de quien ha entrado, para el saludo de la forma Marco. Sin
 	// él, el saludo solo.
 	Nombre string
-	// Apps son los productos a enseñar, ya filtrados por lo desplegado y SIN el Hub,
+	// Apps son los productos a enseñar, ya filtrados por lo desplegado (y, dentro de
+	// Sytue One, por lo que el binario lleva dentro: Vista.ConContenidos) y SIN el Hub,
 	// que es donde ya estás.
 	Apps []Producto
 	// Apagados son las claves de producto que esta cuenta no puede usar (SyERP en
@@ -231,6 +237,9 @@ type Lanzador struct {
 	// AlAbrirURL abre una dirección de fuera (el enlace de descargas apunta al sitio
 	// público, igual que en la web).
 	AlAbrirURL func(string)
+	// AlAbrirHit abre una fila de «Reciente»: lo leído del repositorio privado va a la
+	// app de su producto (Vista.AbrirHit). Sin él, AlAbrirURL con su enlace.
+	AlAbrirHit func(api.HubHit)
 	// AlReintentar vuelve a pedir la actividad reciente.
 	AlReintentar func()
 }
@@ -294,19 +303,27 @@ type lanzadorRenderer struct {
 	tAccesos *tarjeta
 	filasHoy []fyne.CanvasObject // filas de evento y, al final, el pie («+N» y correo)
 	textoHoy *canvas.Text        // el párrafo de «no hay nada» / «no disponible»
-	// avisoHoy es la línea de «agenda incompleta» y fileteAviso su `border-b`.
-	avisoHoy    *canvas.Text
+	// avisoHoy es el párrafo de «agenda incompleta» y fileteAviso su `border-b`.
+	avisoHoy    *ui.Parrafo
 	fileteAviso *canvas.Rectangle
-	esqueleto   []fyne.CanvasObject
-	cargaHoy    *ui.BloquesEsqueleto // el grupo de `esqueleto`
+	// anchoAvisoHoy es lo que le queda al texto del aviso en la tarjeta: lo deja
+	// `medirCabecerasTarjetas`, antes de preguntar el alto.
+	anchoAvisoHoy float32
+	esqueleto     []fyne.CanvasObject
+	cargaHoy      *ui.BloquesEsqueleto // el grupo de `esqueleto`
 
 	recientes  *tarjeta
 	filas      []*FilaReciente
 	filetesRec []*canvas.Rectangle
 	filetesHoy []*canvas.Rectangle
 	avisoRec   *ui.Vacio
-	esqRec     []fyne.CanvasObject
-	cargaRec   *ui.BloquesEsqueleto // el grupo de `esqRec`
+	// avisoPriv es la línea de «falta la actividad de …» (Reciente.SinLeer), filetePriv
+	// su `border-b` y anchoAvisoPriv lo que le queda al texto, como el aviso de «Hoy».
+	avisoPriv      *ui.Parrafo
+	filetePriv     *canvas.Rectangle
+	anchoAvisoPriv float32
+	esqRec         []fyne.CanvasObject
+	cargaRec       *ui.BloquesEsqueleto // el grupo de `esqRec`
 	// fraccRec son las dos fracciones de cada fila de carga: las de la web, de la
 	// columna de texto.
 	fraccRec   []float32
@@ -398,6 +415,7 @@ func (r *lanzadorRenderer) rehacer() {
 	} else {
 		r.accesos = r.accesosDe()
 		r.tAccesos = nuevaTarjeta(v, t.T("launcher.quickActions", nil), nil)
+		r.tAccesos.margen = MargenAccesos
 	}
 	r.hacerHoy(v)
 	r.hacerReciente(v)
@@ -449,6 +467,9 @@ func (r *lanzadorRenderer) rehacer() {
 	}
 	r.objetos = append(r.objetos, r.recientes.objetos()...)
 	r.objetos = conCarga(r.objetos, r.cargaRec)
+	if r.avisoPriv != nil {
+		r.objetos = append(r.objetos, r.filetePriv, r.avisoPriv)
+	}
 	if r.avisoRec != nil {
 		r.objetos = append(r.objetos, r.avisoRec)
 	}
@@ -700,10 +721,9 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	r.filasHoy, r.textoHoy, r.esqueleto, r.cargaHoy = nil, nil, nil, nil
 	r.avisoHoy, r.fileteAviso = nil, nil
 	if l.Agenda.Parcial && (l.Agenda.Estado == Listo || l.Agenda.Estado == SinNada) {
-		// Un calendario que no contestó deja la agenda a medias: se dice en una línea,
-		// encima, para que un día «tranquilo» no lo parezca (`text-warning-text text-xs`).
-		r.avisoHoy = ui.Texto(t.T("today.partial", nil), tema.TextoXS, ui.Normal,
-			tema.Color("warning-text", v))
+		// Un calendario que no contestó deja la agenda a medias: se dice encima, para
+		// que un día «tranquilo» no lo parezca (`text-warning-text text-xs`), entero.
+		r.avisoHoy = ui.NuevoParrafo(t.T("today.partial", nil), tema.TextoXS, ui.Normal, "warning-text", v)
 		r.fileteAviso = canvas.NewRectangle(tema.Color("border", v))
 	}
 
@@ -725,12 +745,20 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	case Listo:
 		eventos := OrdenarEventos(l.Agenda.Eventos)
 		marcas := api.MarcasDeLaAgenda(eventos, l.Ahora)
+		filas := make([]*FilaEvento, 0, len(eventos))
+		horas := make([]string, 0, len(eventos))
 		for i, e := range eventos {
 			// Cada evento abre ESE evento en Calendar (su día); con Calendar sustituido,
 			// la aplicación elegida, como «Ver el calendario».
 			ruta := RutaDelEvento(e)
-			r.filasHoy = append(r.filasHoy, nuevaFilaEvento(v, t, e, l.Ahora, marcas[i],
-				func() { l.abrirProducto("calendar", ruta) }))
+			f := nuevaFilaEvento(v, t, e, l.Ahora, marcas[i], func() { l.abrirProducto("calendar", ruta) })
+			filas, horas = append(filas, f), append(horas, f.Hora)
+			r.filasHoy = append(r.filasHoy, f)
+		}
+		// La hora es una columna de la lista: todas las filas, la del rótulo más ancho.
+		columna := AnchoColumnaHora(horas)
+		for _, f := range filas {
+			f.AnchoHora = columna
 		}
 	}
 	// El pie lleva su propio `border-t`, así que no cuenta para el `divide-y`.
@@ -767,6 +795,11 @@ func (r *lanzadorRenderer) hacerReciente(v tema.Variante) {
 	})
 	r.recientes = nuevaTarjeta(v, t.T("launcher.recentAll", nil), nil, verTodo)
 	r.filas, r.avisoRec, r.esqRec, r.cargaRec, r.fraccRec = nil, nil, nil, nil, nil
+	r.avisoPriv, r.filetePriv = nil, nil
+	if len(l.Reciente.SinLeer) > 0 && (l.Reciente.Estado == Listo || l.Reciente.Estado == SinNada) {
+		r.avisoPriv = ui.NuevoParrafo(TextoSinLeer(t, l.Reciente.SinLeer), tema.TextoXS, ui.Normal, "warning-text", v)
+		r.filetePriv = canvas.NewRectangle(tema.Color("border", v))
+	}
 
 	switch l.Reciente.Estado {
 	case Cargando:
@@ -804,6 +837,21 @@ func (r *lanzadorRenderer) hacerReciente(v tema.Variante) {
 	r.filetesRec = Divisores(v, len(r.filas))
 }
 
+// TextoSinLeer es la línea que dice de qué productos falta la actividad porque vive en
+// su repositorio privado y no se ha leído aquí: sus nombres, como el aviso de orígenes
+// caídos de la búsqueda.
+func TextoSinLeer(t *i18n.Translator, productos []string) string {
+	nombres := make([]string, 0, len(productos))
+	for _, c := range productos {
+		if p, ok := ProductoDe(c); ok {
+			nombres = append(nombres, p.Nombre)
+			continue
+		}
+		nombres = append(nombres, c)
+	}
+	return t.T("recent.onDevice", i18n.Vars{"sources": strings.Join(nombres, t.T("search.partialJoin", nil))})
+}
+
 // textosReciente son las claves propias de la tarjeta de actividad. El vacío lleva su
 // propia llamada a la acción («Empieza en Drive»), que la web pinta como enlace de
 // verdad y no como botón que navega.
@@ -820,7 +868,10 @@ func (r *lanzadorRenderer) filaDe(it api.HubHit) *FilaReciente {
 	p, ok := ProductoDe(it.Source)
 	url := it.URL
 	f := NuevaFilaReciente(it.Title, ui.DetalleHit(r.l.T.Locale(), it), func() {
-		if r.l.AlAbrirURL != nil {
+		switch {
+		case r.l.AlAbrirHit != nil:
+			r.l.AlAbrirHit(it)
+		case r.l.AlAbrirURL != nil:
 			r.l.AlAbrirURL(url)
 		}
 	})
@@ -898,6 +949,15 @@ func (r *lanzadorRenderer) medirCabecerasTarjetas(ventana, ancho float32) {
 		if c.tarjeta != nil {
 			c.tarjeta.cabecera.Ancho = max(c.ancho-2*tema.Borde, 0)
 		}
+	}
+	// Y al aviso de «Hoy», el suyo: va entero, y sus líneas cuentan para el alto.
+	if r.hoy != nil {
+		_, _, dentro := r.hoy.dentro(0, 0, hoy)
+		r.anchoAvisoHoy = max(dentro-2*MargenEvento, 0)
+	}
+	if r.recientes != nil {
+		_, _, dentro := r.recientes.dentro(0, 0, reciente)
+		r.anchoAvisoPriv = max(dentro-2*MargenReciente, 0)
 	}
 }
 
@@ -985,11 +1045,12 @@ func (r *lanzadorRenderer) colocarConectadas(x, y, ventana, ancho float32) float
 func (r *lanzadorRenderer) altoCuerpoHoy() float32 {
 	var alto float32
 	if len(r.esqueleto) > 0 {
-		return float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
+		// El `p-4` es del propio esqueleto (`flex flex-col gap-2 p-4`), no de la tarjeta.
+		return 2*MargenEvento + float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
 			float32(len(r.esqueleto)-1)*HuecoEsqueleto
 	}
 	if r.avisoHoy != nil {
-		alto += MedidaAvisoHoy()
+		alto += MedidaAvisoHoy(r.lineasAvisoHoy())
 	}
 	if r.textoHoy != nil {
 		alto += tema.TextoSM.Linea + 2*AltoParrafoHoy // `px-4 py-3`
@@ -1003,6 +1064,15 @@ func (r *lanzadorRenderer) altoCuerpoHoy() float32 {
 	return alto
 }
 
+// lineasAvisoHoy es en cuántas líneas cae el aviso de agenda incompleta en el ancho que
+// tiene la tarjeta (el de su último `colocar`; antes de colocarla, una).
+func (r *lanzadorRenderer) lineasAvisoHoy() int {
+	if r.avisoHoy == nil || r.anchoAvisoHoy <= 0 {
+		return 1
+	}
+	return max(len(ui.LineasDe(r.avisoHoy, r.anchoAvisoHoy)), 1)
+}
+
 // altoCuerpoAccesos son las ocho filas con su `gap-1`. Solo en Carril: en Marco los
 // accesos no llevan tarjeta.
 func (r *lanzadorRenderer) altoCuerpoAccesos() float32 {
@@ -1014,14 +1084,15 @@ func (r *lanzadorRenderer) altoCuerpoAccesos() float32 {
 
 // altoCuerpoReciente es el interior de la tarjeta de actividad.
 func (r *lanzadorRenderer) altoCuerpoReciente(ancho float32) float32 {
-	switch {
-	case len(r.esqRec) > 0:
+	if len(r.esqRec) > 0 {
 		filas := len(r.esqRec) / 4
 		return float32(filas)*MedidaReciente(true) + float32(filas-1)*tema.Borde
-	case r.avisoRec != nil:
-		return r.avisoRec.MedidaVacio(AnchoInterior(ancho))
 	}
-	var alto float32
+	alto := r.altoAvisoPriv()
+	if r.avisoRec != nil {
+		_, _, iw := r.recientes.dentro(0, 0, ancho)
+		return alto + r.avisoRec.MedidaVacio(iw)
+	}
 	for i, f := range r.filas {
 		if i > 0 {
 			alto += tema.Borde
@@ -1268,26 +1339,26 @@ func (r *lanzadorRenderer) colocarRejilla(x, y, ventana, ancho float32) float32 
 
 // colocarHoy pone el interior de la tarjeta «Hoy».
 func (r *lanzadorRenderer) colocarHoy(x, y, ancho float32) {
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.hoy.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
-	for _, e := range r.esqueleto {
-		e.Move(fyne.NewPos(ix, iy))
-		e.Resize(fyne.NewSize(iw*0.7, tema.TextoRaiz.Tam))
-		iy += tema.TextoRaiz.Tam + HuecoEsqueleto
+	ix, iy, iw := r.hoy.dentro(x, y, ancho)
+	// El esqueleto trae su `p-4`; las barras, al 70 % y al 55 % de lo que queda dentro.
+	barra := max(iw-2*MargenEvento, 0)
+	for i, e := range r.esqueleto {
+		e.Move(fyne.NewPos(ix+MargenEvento, iy+MargenEvento+float32(i)*(tema.TextoRaiz.Tam+HuecoEsqueleto)))
+		e.Resize(fyne.NewSize(barra*0.7, tema.TextoRaiz.Tam))
 	}
 	if len(r.esqueleto) == 2 {
-		r.esqueleto[1].Resize(fyne.NewSize(iw*0.55, tema.TextoRaiz.Tam))
+		r.esqueleto[1].Resize(fyne.NewSize(barra*0.55, tema.TextoRaiz.Tam))
 	}
 	if r.avisoHoy != nil {
-		ui.Truncar(r.avisoHoy, r.l.T.T("today.partial", nil), tema.TextoXS, ui.Normal, max(iw-2*MargenEvento, 0))
-		ui.ColocarTexto(r.avisoHoy, tema.TextoXS, ix+MargenEvento, iy+AltoEvento)
-		iy += MedidaAvisoHoy() - tema.Borde
+		cabe := max(iw-2*MargenEvento, 0)
+		r.avisoHoy.Move(fyne.NewPos(ix+MargenEvento, iy+AltoEvento))
+		r.avisoHoy.Resize(fyne.NewSize(cabe, float32(r.lineasAvisoHoy())*tema.TextoXS.Linea))
+		iy += MedidaAvisoHoy(r.lineasAvisoHoy()) - tema.Borde
 		ColocarDivisor(r.fileteAviso, ix, iy, iw)
 		iy += tema.Borde
 	}
 	if r.textoHoy != nil {
-		ui.ColocarTexto(r.textoHoy, tema.TextoSM, ix+MargenTarjeta, iy+AltoParrafoHoy)
+		ui.ColocarTexto(r.textoHoy, tema.TextoSM, ix+MargenEvento, iy+AltoParrafoHoy)
 		iy += tema.TextoSM.Linea + 2*AltoParrafoHoy
 	}
 	for i, f := range r.filasHoy {
@@ -1313,9 +1384,7 @@ func esPieHoy(f fyne.CanvasObject) bool {
 
 func (r *lanzadorRenderer) colocarAccesos(x, y, ancho, interior float32) {
 	r.tAccesos.colocar(x, y, ancho, interior)
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.tAccesos.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
+	ix, iy, iw := r.tAccesos.dentro(x, y, ancho)
 	for _, a := range r.accesos {
 		a.Move(fyne.NewPos(ix, iy))
 		a.Resize(fyne.NewSize(iw, MedidaAcceso()))
@@ -1323,15 +1392,37 @@ func (r *lanzadorRenderer) colocarAccesos(x, y, ancho, interior float32) {
 	}
 }
 
+// altoAvisoPriv es lo que ocupa la línea de «falta la actividad de …», con su filete;
+// cero sin ella.
+func (r *lanzadorRenderer) altoAvisoPriv() float32 {
+	if r.avisoPriv == nil {
+		return 0
+	}
+	return MedidaAvisoHoy(r.lineasAvisoPriv())
+}
+
+func (r *lanzadorRenderer) lineasAvisoPriv() int {
+	if r.avisoPriv == nil || r.anchoAvisoPriv <= 0 {
+		return 1
+	}
+	return max(len(ui.LineasDe(r.avisoPriv, r.anchoAvisoPriv)), 1)
+}
+
 func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 	interior := r.altoCuerpoReciente(ancho)
 	r.recientes.colocar(x, y, ancho, interior)
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.recientes.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
+	ix, iy, iw := r.recientes.dentro(x, y, ancho)
+	if r.avisoPriv != nil {
+		// Encima de todo, como el de «Hoy»: entero, y con su `border-b`.
+		r.avisoPriv.Move(fyne.NewPos(ix+MargenReciente, iy+AltoEvento))
+		r.avisoPriv.Resize(fyne.NewSize(max(iw-2*MargenReciente, 0), float32(r.lineasAvisoPriv())*tema.TextoXS.Linea))
+		iy += r.altoAvisoPriv() - tema.Borde
+		ColocarDivisor(r.filetePriv, ix, iy, iw)
+		iy += tema.Borde
+	}
 	if r.avisoRec != nil {
 		r.avisoRec.Move(fyne.NewPos(ix, iy))
-		r.avisoRec.Resize(fyne.NewSize(iw, interior))
+		r.avisoRec.Resize(fyne.NewSize(iw, interior-r.altoAvisoPriv()))
 	}
 	for i := 0; i+3 < len(r.esqRec); i += 4 {
 		fy := iy + float32(i/4)*(MedidaReciente(true)+tema.Borde)

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * Copyright (c) 2026 Daniel Delgado Ramos
  */
-import type { ThemeForma } from '@sytue/ui';
+import { appForKey, type ThemeForma } from '@sytue/ui';
 
 /** Cuántas entradas enseña «Reciente» en la forma «Marco»: el resto está en «Ver todo». */
 export const RECIENTES_EN_MARCO = 3;
@@ -17,4 +17,14 @@ export const RECIENTES_EN_MARCO = 3;
  */
 export function recientesVisibles<T>(recientes: readonly T[], forma: ThemeForma): readonly T[] {
   return forma === 'marco' ? recientes.slice(0, RECIENTES_EN_MARCO) : recientes;
+}
+
+/**
+ * Los productos cuya actividad vive en el repositorio privado de la persona
+ * (`enDispositivo` del Hub), por su nombre y no por su clave: «Sytue Notepads y Sytue
+ * Bases», con la conjunción del idioma (`search.partialJoin`). Es el `{sources}` de
+ * `recent.onDevice`, que dicen la portada y la página de actividad.
+ */
+export function nombresEnDispositivo(claves: readonly string[], unir: string): string {
+  return claves.map((k) => appForKey(k)?.name ?? k).join(unir);
 }

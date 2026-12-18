@@ -27,7 +27,7 @@
  * enlace por un permiso de quien inicia sesión, también desde otra organización
  * (`s/[token]/abrir.ts`, ADR 0052), y lleva al editor.
  */
-import { Button, Input, SUFIJO_ICONOS, appForKey, themeInitScript, withBase } from '@sytue/ui';
+import { Button, Input, SUFIJO_ICONOS, appForKey, withBase } from '@sytue/ui';
 import { serverEnv } from '@sytue/auth/server';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { docsT } from '../i18n';
@@ -73,7 +73,7 @@ const motivo = Astro.url.searchParams.get('clave');
       type="image/svg+xml"
     />
     <title>{titulo}</title>
-    <script is:inline set:html={themeInitScript}></script>
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text flex h-full flex-col antialiased">
     {vista ? (

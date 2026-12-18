@@ -88,6 +88,9 @@ func (p *Pantalla) AbrirIA() {
 	if p.ComprobarVIES != nil {
 		x.AlComprobarVIES = func(ref string) { p.comprobarVIESPaso(x, pintar, ref) }
 	}
+	if p.ComprobarWebCorreo != nil {
+		x.AlComprobarWebCorreo = func(ref string) { p.comprobarWebCorreoPaso(x, pintar, ref) }
+	}
 	d.Mostrar(p.lienzo)
 }
 
@@ -128,7 +131,7 @@ func (p *Pantalla) prepararPlan(x *PanelIA, pintar func(), peticion string) {
 			if err != nil {
 				x.Fallo = MensajeIA(err, p.tr)
 			} else {
-				x.Plan, x.VIES = &plan, nil
+				x.Plan, x.VIES, x.WebCorreo = &plan, nil, nil
 			}
 			pintar()
 		})

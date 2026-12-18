@@ -53,6 +53,12 @@ spec:
     # verificación de su firma con `selloAnclas` en pdftimestamp.go: sin ellas el
     # PDF se guardaría con un sello que no vale y nadie se enteraría hasta
     # necesitarlo.
+    #
+    # El 80 y el 443 son también los de la revocación EN LÍNEA de las firmas, si se
+    # enciende (config.firmaRevocacionEnLinea, ADR 0093): los respondedores OCSP y
+    # las CRL hablan casi siempre HTTP plano, y lo que traen lo firma la autoridad.
+    # Los destinos los pone el PDF, así que el código los pasa además por la
+    # barrera SSRF (ssrfhttp): solo IP públicas, también tras cada redirección.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

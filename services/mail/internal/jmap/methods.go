@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
 )
 
@@ -214,6 +215,17 @@ func (a *API) emailGet(r *http.Request, acc domain.Account, raw rawArgs) (any, e
 		if !found[id] {
 			notFound = append(notFound, id.String())
 		}
+	}
+	// La traza de acceso (docs/security.md §1.7) de cada correo que se entrega: lo
+	// que se leía por la REST quedaba anotado, y por el lote no. Una vez al día por
+	// correo y por equipo, porque un cliente JMAP vuelve a pedir los mismos. De un
+	// buzón ajeno (compartido o delegado) consta de quién era.
+	for _, m := range msgs {
+		detalle := map[string]any{"via": "jmap"}
+		if m.AccountID != acc.ID {
+			detalle["account"] = m.AccountID.String()
+		}
+		auditlog.AnotarUnaVezAlDia(r.Context(), "mail.message.get", m.ID.String(), detalle)
 	}
 	return map[string]any{
 		"accountId": acc.ID.String(),

@@ -10,6 +10,7 @@
  * (`platform/pkg/pkcs12`); aquí va escrito a mano, con las tablas de FIPS 46-3. No se
  * usa para cifrar nada nuevo.
  */
+import { descifrarCBC } from './cbc';
 
 const PC1 = [
   57, 49, 41, 33, 25, 17, 9, 1, 58, 50, 42, 34, 26, 18, 10, 2, 59, 51, 43, 35, 27, 19, 11, 3, 60,
@@ -141,33 +142,25 @@ function bloqueDES(
 }
 
 /**
- * Descifra 3DES-EDE en CBC con clave de 24 bytes y quita el relleno PKCS#7. Devuelve
- * `null` si el relleno no cuadra: con la contraseña equivocada sale basura, y eso es
- * lo que lo delata (como `descifrarCBCConRelleno` en Go).
+ * Descifra 3DES-EDE en CBC con clave de 24 bytes y quita el relleno PKCS#7; `null` si
+ * el relleno no cuadra (ver `descifrarCBC`).
  */
 export function descifrar3DESCBC(
   clave: Uint8Array,
   iv: Uint8Array,
   datos: Uint8Array,
 ): Uint8Array<ArrayBuffer> | null {
-  if (clave.length !== 24 || iv.length !== 8 || datos.length === 0 || datos.length % 8 !== 0)
-    return null;
+  if (clave.length !== 24) return null;
   const k1 = subclaves(clave.subarray(0, 8));
   const k2 = subclaves(clave.subarray(8, 16));
   const k3 = subclaves(clave.subarray(16, 24));
-  const out = new Uint8Array(datos.length);
-  let anterior = iv;
-  for (let p = 0; p < datos.length; p += 8) {
-    const c = datos.subarray(p, p + 8);
-    // EDE al revés: D(k3) · E(k2) · D(k1).
-    const x = bloqueDES(bloqueDES(bloqueDES(c, k3, true), k2, false), k1, true);
-    for (let i = 0; i < 8; i++) out[p + i] = x[i]! ^ anterior[i]!;
-    anterior = c;
-  }
-  const n = out[out.length - 1]!;
-  if (n < 1 || n > 8) return null;
-  for (let i = out.length - n; i < out.length; i++) if (out[i] !== n) return null;
-  return out.slice(0, out.length - n);
+  // EDE al revés: D(k3) · E(k2) · D(k1).
+  return descifrarCBC(
+    (c) => bloqueDES(bloqueDES(bloqueDES(c, k3, true), k2, false), k1, true),
+    8,
+    iv,
+    datos,
+  );
 }
 
 /** Cifra un bloque con DES (solo para las pruebas contra el vector de FIPS 81). */

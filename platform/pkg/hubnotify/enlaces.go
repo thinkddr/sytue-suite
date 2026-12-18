@@ -36,6 +36,20 @@ func EnlaceHilo(publicURL, org, hilo string) string {
 	return enlace(publicURL, org, "/mail/", url.Values{"thread": {hilo}})
 }
 
+// EnlaceMail abre Sytue Mail sin más: su puerta decide qué enseñar. Es el aviso de
+// que el correo nuevo espera a pasar a la bóveda (ADR 0087), y lo que tiene que hacer
+// quien lo recibe es justo eso, abrir Mail: con Matrix retirada la puerta le pone
+// delante «pasar a la bóveda», y con el traspaso ya hecho la bóveda rota el plan de
+// entrada al abrirse. No hace falta ningún parámetro que la web tenga que leer.
+//
+// ponytail: sin fila en testdata/enlaces.json porque no abre ningún ELEMENTO, y el
+// guardián de apps/nucleo/api comprueba que el receptor nativo entiende uno; la forma
+// la ata TestEnlaceMail. Si un día se le da fila, ese guardián tiene que aceptar la
+// raíz de una app.
+func EnlaceMail(publicURL, org string) string {
+	return enlace(publicURL, org, "/mail/", nil)
+}
+
 // EnlaceBuzon abre Sytue Mail en un buzón compartido o delegado (`MailApp.tsx` lee
 // `?mailbox=`): donde quien lo gestiona ve quién le pide acceso.
 func EnlaceBuzon(publicURL, org, cuenta string) string {

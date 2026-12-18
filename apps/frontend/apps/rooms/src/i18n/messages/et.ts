@@ -165,6 +165,13 @@ export const et: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Kas kustutada „{name}“ kõigi jaoks? Selle sõnumid ei ole enam saadaval. Seda ei saa tagasi võtta.',
   'channel.deleteFailed': 'Kanalit ei õnnestunud kustutada.',
+  'channel.makePrivate': 'Muuda kanal privaatseks',
+  'channel.confirmMakePrivate':
+    'Kas muuta „{name}“ privaatseks? Edaspidi näevad ja leiavad seda otsingus ainult selle liikmed; ülejäänud meeskond ei näe seda enam ega saa sellega liituda. Sõnumid jäävad alles. Privaatset kanalit ei saa uuesti avalikuks muuta.',
+  'channel.makePrivateFailed': 'Kanalit ei õnnestunud privaatseks muuta.',
+  'channel.makePrivateDefault':
+    'Meeskonna vaikekanalid jäävad avalikuks: kõik, kes meeskonnaga liituvad, lisatakse neisse.',
+  'channel.nowPrivate': '„{name}“ on nüüd privaatne: seda näevad ainult selle liikmed.',
   'dm.delete': 'Kustuta vestlus',
   'dm.confirmDelete':
     'Kas kustutada vestlus kasutajaga {name}? See kustutatakse ainult sinu jaoks: teistele jääb see alles. Kui keegi uuesti kirjutab, ilmub see tagasi ainult uute sõnumitega.',

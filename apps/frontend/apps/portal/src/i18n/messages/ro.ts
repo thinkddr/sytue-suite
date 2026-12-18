@@ -99,6 +99,7 @@ export const ro: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notificări {app} după tip',
   'inbox.prefsKindCritical': 'Mereu active: îți cer să acționezi',
   'inbox.prefsKind.messages': 'E-mailuri noi',
+  'inbox.prefsKind.heldMail': 'Corespondență reținută până la mutarea în seif',
   'inbox.prefsKind.directMessages': 'Mesaje directe',
   'inbox.prefsKind.mentions': 'Mențiuni',
   'inbox.prefsKind.invitations': 'Invitații',
@@ -247,6 +248,9 @@ export const ro: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Parola de aplicație nu a putut fi creată',
   'devices.oneClick.failBody':
     'Încercați din nou peste câteva momente. Puteți crea una și din Contul meu.',
+  'devices.reauth.body':
+    'Astfel se creează o parolă de aplicație nouă, lucru posibil doar în cele cinci minute de după autentificare. Autentificați-vă din nou și încercați încă o dată.',
+  'devices.reauth.action': 'Autentificați-vă din nou',
   'devices.oneClick.onceTitle': 'Copiată. Se afișează doar de această dată',
   'devices.oneClick.onceBody':
     'Lipiți-o acolo unde programul cere parola. Dacă o pierdeți, revocați-o din Contul meu și creați alta.',
@@ -749,7 +753,7 @@ export const ro: AppCatalog<typeof en> = {
     'Un cod sau o cheie de securitate pe lângă parolă îi ține pe ceilalți afară.',
   'firstSteps.recovery.title': 'Adaugă o modalitate de recuperare a contului',
   'firstSteps.recovery.body':
-    'Încă o adresă de e-mail sau un număr de mobil ca să intri din nou dacă uiți parola.',
+    'O cheie de acces sau o adresă de e-mail din afara Sytue, ca să intri din nou dacă uiți parola.',
   'firstSteps.photo.title': 'Adaugă o fotografie de profil',
   'firstSteps.photo.body': 'Ca să te recunoască colegii în e-mailuri, conversații și întâlniri.',
   'firstSteps.install.title': 'Instalează Sytue One',
@@ -774,6 +778,8 @@ export const ro: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} nu au răspuns, așa că pot lipsi rezultate. Încercați din nou peste puțin timp.',
   'search.partialJoin': ' și ',
+  'recent.onDevice':
+    'Nu apare aici: {sources}. Activitatea este criptată pe dispozitivele dumneavoastră; o vedeți în aplicația respectivă.',
   'search.showing': 'Se afișează {count} din {total} rezultate.',
   'search.loadMore': 'Încarcă mai multe rezultate',
   'search.loadMoreFailed': 'Nu s-au putut încărca mai multe rezultate. Încearcă din nou.',

@@ -511,4 +511,11 @@ export const is: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Ekki tókst að afrita. Veldu textann og afritaðu hann handvirkt.',
   'availability.textHeader': 'Framboð mitt ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Sýna aðeins þetta dagatal',
+  'nav.showAll': 'Sýna öll dagatöl',
+  'popover.repeatsCustom': 'Endurtekið eftir sérsniðinni áætlun',
+  'popover.copyDetails': 'Afrita upplýsingar',
+  'popover.detailsCopied': 'Upplýsingar afritaðar',
+  'popover.copyFailed': 'Ekki tókst að afrita upplýsingarnar.',
+  'popover.emailGuests': 'Skrifa boðnu fólki',
 };

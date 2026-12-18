@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -118,4 +119,36 @@ func TestElFragmentoRodeaLaCoincidencia(t *testing.T) {
 	if g := Fragmento("  hola\n  mundo ", "x", 80); g != "hola mundo" {
 		t.Fatalf("Fragmento corto = %q", g)
 	}
+}
+
+// Plegar toma una cadena de transformación del montón en cada llamada: la misma a la vez
+// desde dos goroutines guarda el estado de las dos y corrompe el texto. Con -race, esto
+// se ve aunque el resultado salga bien por suerte.
+//
+// VISTO EN ROJO (2026-12-06), con una sola cadena compartida en vez del montón y -race:
+// «WARNING: DATA RACE … golang.org/x/text/transform.(*chain).Reset()» y «FAIL
+// git.sytue.eu/sytue/one/apps/nucleo/buscar».
+func TestPlegarDesdeVariasGoroutinesALaVez(t *testing.T) {
+	b, err := os.ReadFile("testdata/casos.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var casos [][2]string
+	if err := json.Unmarshal(b, &casos); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				for _, c := range casos {
+					if got := Plegar(c[0]); got != c[1] {
+						t.Errorf("Plegar(%q) = %q, quiero %q", c[0], got, c[1])
+						return
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

@@ -294,6 +294,9 @@ const (
 	// encola cambiar la elección, y sirve también para dar la escalera WebM
 	// completa a los vídeos de antes de ella, que solo tenían 720p.
 	JobQualities JobKind = "qualities"
+	// JobConvert: pasar el original a otro formato para descargarlo
+	// (payload.format: mp4, webm, mov, mkv, gif, mp3, m4a u opus).
+	JobConvert JobKind = "convert"
 )
 
 // JobStatus es el punto de un trabajo.
@@ -310,9 +313,9 @@ const (
 // MaxIntentos: tres reintentos; el cuarto fallo deja el vídeo en `failed`.
 const MaxIntentos = 3
 
-// Valida dice si la clase de trabajo es una de las cuatro.
+// Valida dice si la clase de trabajo es una de las cinco.
 func (k JobKind) Valida() bool {
-	return k == JobUpload || k == JobLiveVOD || k == JobPoster || k == JobQualities
+	return k == JobUpload || k == JobLiveVOD || k == JobPoster || k == JobQualities || k == JobConvert
 }
 
 // MueveElVideo dice si el trabajo lleva el vídeo por `processing`: la subida y la

@@ -230,6 +230,9 @@ export const it: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 selezionato', other: '{count} selezionati' },
   'files.selection.move': 'Sposta',
   'files.selection.download': 'Scarica',
+  'files.zip.tooLarge':
+    'La selezione supera 512 MB e non entra in uno ZIP preparato nel browser. Si può scaricare in più parti.',
+  'files.zip.failed': 'Non è stato possibile preparare lo ZIP.',
   'files.selection.trash': 'Cestino',
   'files.selection.clear': 'Annulla la selezione',
   'shortcuts.title': 'Scorciatoie da tastiera',
@@ -270,6 +273,8 @@ export const it: AppCatalog<typeof en> = {
   'files.loadMore': 'Carica altri',
   'files.loadMoreFailed': 'Non è stato possibile caricare altri file.',
   'files.retry': 'Riprova',
+  'files.waiting.hide': 'Nascondi',
+  'files.refresh': 'Aggiorna',
   'files.cancel': 'Annulla',
   'files.create': 'Crea',
 
@@ -774,4 +779,21 @@ export const it: AppCatalog<typeof en> = {
   'files.type.empty': 'Niente di questo tipo in questa cartella',
   'preview.prev': 'Precedente',
   'preview.next': 'Successivo',
+  'preview.position': '{current} di {total}',
+  'preview.unsupported': 'Nessuna anteprima per questo tipo di file.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Ancora sul server',
+  'servidor.subtitle':
+    'Il server continua a conservare e servire questo: ciò che condividi, ciò che è arrivato dopo la cifratura dei tuoi dati e ciò che è cambiato da allora.',
+  'servidor.shared': 'Condiviso',
+  'servidor.changed': 'Modificato dopo la cifratura',
+  'servidor.inVault':
+    'I tuoi dati cifrati ne hanno una copia del momento della cifratura; questa è quella che vedono le persone con cui lo condividi.',
+  'servidor.link': 'Link pubblico',
+  'servidor.stopSharing': 'Interrompi la condivisione',
+  'servidor.stopped': 'Non è più condiviso.',
+  'servidor.stopFailed': 'Non è stato possibile interrompere la condivisione. Riprova.',
+  'servidor.loadFailed': 'Non è stato possibile caricare ciò che è ancora sul server.',
+  'servidor.back': 'Indietro',
 };

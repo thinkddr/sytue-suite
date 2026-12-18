@@ -119,8 +119,8 @@ func (s *nativeAdmissionFixture) ReadMatrixStoragePublicationRecovery(ctx contex
 		return publication.RecoveryHint{}, err
 	}
 	if s.swapRecovery != nil {
-		copy := *s.swapRecovery
-		state.Reference = &copy
+		cp := *s.swapRecovery
+		state.Reference = &cp
 	}
 	raw, err := json.Marshal(state)
 	if err != nil {
@@ -192,7 +192,7 @@ func TestNativeStorageStrictAdmissionPreservesFragmentWireAcrossLostACKAndRestar
 		if strings.Contains(r.URL.Path, "/send/m.room.encrypted/") {
 			raw, err := io.ReadAll(r.Body)
 			if err != nil {
-				http.Error(w, "fixture", 400)
+				http.Error(w, "fixture", http.StatusBadRequest)
 				return
 			}
 			_ = r.Body.Close()
@@ -312,7 +312,12 @@ func TestNativeStorageStrictAdmissionPreservesFragmentWireAcrossLostACKAndRestar
 	fixture.dropBefore.Store(true)
 	writerRequested := make(chan struct{})
 	writerDone := make(chan struct{})
-	go func() { close(writerRequested); scopeLock.Lock(); scopeLock.Unlock(); close(writerDone) }()
+	go func() {
+		close(writerRequested)
+		scopeLock.Lock()
+		scopeLock.Unlock() //nolint:gocritic,staticcheck // badLock/SA2001: barrera intencional para esperar a los lectores
+		close(writerDone)
+	}()
 	<-writerRequested
 	for scopeLock.TryRLock() {
 		scopeLock.RUnlock()

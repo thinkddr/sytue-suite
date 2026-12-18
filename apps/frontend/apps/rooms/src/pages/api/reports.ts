@@ -10,6 +10,7 @@
  * servicio a partir del token. El 429 (tope de denuncias) se preserva.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient, chatFail, REPORT_REASONS, type ReportAction } from '../../lib/chat.js';
 
@@ -19,7 +20,7 @@ const ACTIONS: readonly string[] = ['dismissed', 'message_deleted', 'member_remo
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const reports = await chatClient({
       accessToken: session.accessToken,
@@ -33,7 +34,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: {
     messageId?: string;

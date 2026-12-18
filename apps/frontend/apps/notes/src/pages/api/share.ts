@@ -12,7 +12,7 @@
  */
 import type { APIRoute } from 'astro';
 import { ChatClient, bearer } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { cuerpo, fallo, json } from '../../lib/notes.js';
 import { mensajeNota } from '../../lib/elegibles.js';
@@ -23,7 +23,7 @@ const env = serverEnv(import.meta.env);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const b = await cuerpo<{
     channel_id?: string;

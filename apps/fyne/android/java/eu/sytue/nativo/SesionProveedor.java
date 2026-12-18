@@ -45,6 +45,9 @@ public final class SesionProveedor extends ContentProvider {
     private final Map<String, SesionTrabajo.Operacion> operaciones = new HashMap<>();
     private final Set<String> desechosAutorizados = new HashSet<>();
     private final Map<String, String> cuentasOperaciones = new HashMap<>();
+    // Quién sostiene cada pausa de cierre. En memoria a propósito: tras reiniciarse, este
+    // proceso espera un plazo a que el cierre vivo la renueve (SesionTrabajo.Arriendos).
+    private final SesionTrabajo.Arriendos arriendos = new SesionTrabajo.Arriendos(SystemClock.uptimeMillis());
     private String identidad;
     private boolean pantallaCerrada;
 
@@ -143,6 +146,9 @@ public final class SesionProveedor extends ContentProvider {
                 cuentasOperaciones.keySet().retainAll(operaciones.keySet());
                 // Durable dirty records stay in the vault until verified reconciliation.
                 desechosAutorizados.retainAll(exclusivas.keySet());
+                // Un cierre muerto ya no sostiene su pausa: la siguiente app que la mire
+                // la levanta, sin esperar al plazo del arriendo.
+                arriendos.murio(nuevo);
             }
         }, 0);
         procesos.put(binder, nuevo);
@@ -358,7 +364,8 @@ public final class SesionProveedor extends ContentProvider {
         }
     }
 
-    private JSONObject ambitoTrabajo(String cuenta, JSONObject pedido) throws Exception {
+    /** El ámbito del pedido, bien formado y con su cabecera canónica; no dice de quién es. */
+    private static JSONObject ambitoCanonico(JSONObject pedido) throws Exception {
         JSONObject ambito = pedido.getJSONObject("scope");
         clavesTrabajo(ambito, new HashSet<>(Arrays.asList("tenant", "subject", "product")));
         Map<String, Object> campos = SesionBoveda.mapa(ambito);
@@ -371,7 +378,16 @@ public final class SesionProveedor extends ContentProvider {
                 || !SesionFirmas.PRODUCTOS.containsKey(producto)) {
             throw new SecurityException("Invalid private storage scope");
         }
-        String cabecera = pedido.getString("scope_header");
+        SesionContextoTrabajo.verificarAmbito(textoCabecera(pedido.getString("scope_header")), tenant, sujeto, producto);
+        return ambito;
+    }
+
+    /**
+     * El texto de una cabecera de ámbito («v1.» y base64url sin relleno), solo si es la
+     * codificación canónica de Go. Lo comparten el ámbito de cada pedido (ambitoCanonico) y
+     * mismaPersona, así que esta decodificación la ejercita cualquier operación de trabajo.
+     */
+    private static String textoCabecera(String cabecera) {
         if (!cabecera.startsWith("v1.") || cabecera.length() > 4096) { throw new SecurityException("Missing canonical storage scope"); }
         String codificado = cabecera.substring(3);
         byte[] bytes = Base64.decode(codificado, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
@@ -380,7 +396,42 @@ public final class SesionProveedor extends ContentProvider {
                 || !Arrays.equals(bytes, texto.getBytes(StandardCharsets.UTF_8))) {
             throw new SecurityException("Noncanonical storage scope encoding");
         }
-        SesionContextoTrabajo.verificarAmbito(texto, tenant, sujeto, producto);
+        return texto;
+    }
+
+    /**
+     * El ámbito de otra persona que salió descartando (confirmar-desecho-ajeno): bien
+     * formado, y nunca uno de quien está dentro, aunque sea con otra identidad.
+     */
+    private JSONObject ambitoAjeno(String cuenta, JSONObject pedido) throws Exception {
+        JSONObject ambito = ambitoCanonico(pedido);
+        Map<String, Object> tokens = SesionBoveda.mapa(tokensTrabajo(cuenta));
+        if (ambito.getString("subject").equals(SesionTrabajo.texto(tokens, "subject"))) {
+            throw new SecurityException("The signed-in person's own scope is not someone else's discard");
+        }
+        return ambito;
+    }
+
+    /**
+     * Si el ámbito de un registro es de `sujeto`, quien está dentro. Una cabecera que no se
+     * puede leer cuenta como suya: en la duda no se ofrece borrarla. Lo que decide es
+     * SesionContextoTrabajo.ambitoDe, que SesionContextoTrabajoPrueba prueba con cabeceras
+     * de Go.
+     */
+    private static boolean mismaPersona(SesionTrabajo.Trabajo trabajo, String sujeto) {
+        String texto;
+        try {
+            texto = textoCabecera(trabajo.ambito);
+        } catch (RuntimeException ilegible) {
+            return true;
+        }
+        return SesionContextoTrabajo.ambitoDe(texto, sujeto);
+    }
+
+    private JSONObject ambitoTrabajo(String cuenta, JSONObject pedido) throws Exception {
+        JSONObject ambito = ambitoCanonico(pedido);
+        String tenant = ambito.getString("tenant");
+        String sujeto = ambito.getString("subject");
         Map<String, Object> tokens = SesionBoveda.mapa(tokensTrabajo(cuenta));
         String org = textoOpcional(tokens, "org");
         if (!sujeto.equals(SesionTrabajo.texto(tokens, "subject")) || (!org.isEmpty() && !tenant.equals(org))) {
@@ -402,10 +453,16 @@ public final class SesionProveedor extends ContentProvider {
                 .put("discard", desecho).put("discard_applied", false).put("all_discard_requested", resumen.todoConDesecho);
     }
 
+    /**
+     * El registro de un ámbito. counted y discard_counted (D10) dicen a la app qué cuenta y
+     * qué borra además de lo de siempre (SesionTrabajo.avisa y desechoAvisado). Van dentro
+     * de este objeto, que las apps publicadas leen sin rechazar campos de más.
+     */
     private static JSONObject registroTrabajo(SesionTrabajo.Trabajo trabajo, SesionTrabajo.Marca marca) throws Exception {
         return new JSONObject().put("pending", trabajo.pendientes).put("dirty", trabajo.incierto())
                 .put("discard", trabajo.desecho).put("discard_applied", trabajo.desechoAplicado)
-                .put("all_discard_requested", !marca.cicloCierre.isEmpty() && trabajo.desecho.equals(marca.cicloCierre) && !trabajo.desechoAplicado);
+                .put("all_discard_requested", !marca.cicloCierre.isEmpty() && trabajo.desecho.equals(marca.cicloCierre) && !trabajo.desechoAplicado)
+                .put("counted", SesionTrabajo.avisa(trabajo)).put("discard_counted", SesionTrabajo.desechoAvisado(trabajo, marca));
     }
 
     private Bundle soltarTrabajo(Proceso proceso, String cuenta, SesionTrabajo.Marca esperado, String id, Bundle salida) throws Exception {
@@ -430,7 +487,10 @@ public final class SesionProveedor extends ContentProvider {
         String texto = entrada.getString("json", "");
         if (texto.getBytes(StandardCharsets.UTF_8).length > 16 * 1024 || cuenta == null
                 || !cuenta.matches("sesion-[0-9a-f]{32}")) { throw new SecurityException("Invalid native work request"); }
-        if (!"soltar".equals(accion) && !"terminar".equals(accion)) { exigirDueno(proceso); }
+        // Renovar no da acceso a nada ni lo enseña: solo mantiene una pausa, que restringe.
+        // Pedirle la prueba del dueño la dejaría caducar con la pantalla bloqueada a mitad
+        // de un cierre vivo, que es justo lo que el arriendo no debe hacer.
+        if (!"soltar".equals(accion) && !"terminar".equals(accion) && !"renovar".equals(accion)) { exigirDueno(proceso); }
         JSONObject pedido = new JSONObject(texto);
         clavesTrabajo(pedido, new HashSet<>(Arrays.asList("v", "account", "expected", "scope", "scope_header", "context",
                 "identity_hash", "active", "paused", "exclusive", "operation", "permit", "pending", "failed", "discard", "other_apps")));
@@ -453,7 +513,10 @@ public final class SesionProveedor extends ContentProvider {
                 throw new SecurityException("Work report scope changed");
             }
         }
-        JSONObject ambito = pedido.has("scope") ? ambitoTrabajo(cuenta, pedido) : null;
+        // El ámbito de confirmar-desecho-ajeno es el de otra persona: no se compara con la
+        // sesión de quien está dentro, se exige que no sea suyo (ambitoAjeno).
+        JSONObject ambito = !pedido.has("scope") ? null
+                : "confirmar-desecho-ajeno".equals(accion) ? ambitoAjeno(cuenta, pedido) : ambitoTrabajo(cuenta, pedido);
         String producto = ambito == null ? "" : ambito.getString("product");
         String cabecera = textoOpcional(campos, "scope_header");
         if (ambito == null && !cabecera.isEmpty()) { throw new SecurityException("Scope header has no matching object"); }
@@ -471,9 +534,43 @@ public final class SesionProveedor extends ContentProvider {
                 if (activa) { verificarContextoTrabajo(cuenta, contexto, identidad);
                 } else if (!identidad.isEmpty() || !contexto.isEmpty()) { throw new SecurityException("Invalid inactive work context"); }
                 marca = boveda.trabajoPublicar(cuenta, identidad, activa, activa);
+                // Publicar la misma identidad es capturar el testigo (o renovar el token)
+                // de la misma sesión: el momento en que escritorio levanta una pausa
+                // huérfana. Hacerlo aquí sirve también a las apps instaladas de antes, que
+                // no saben pedir «levantar» y se quedaban sin abrir.
+                if (marca.pausada) {
+                    marca = boveda.trabajoLevantar(cuenta, marca, arriendos, SystemClock.uptimeMillis());
+                    if (!marca.pausada) { arriendos.soltar(cuenta); }
+                }
                 break;
             case "pausar":
-                marca = boveda.trabajoPausar(cuenta, esperado, SesionTrabajo.bandera(campos, "paused"));
+                boolean enPausa = SesionTrabajo.bandera(campos, "paused");
+                // Quien pausa (o se suma a una pausa puesta, como Salir con una huérfana)
+                // la sostiene; deshecha, no queda nada que sostener. Deshacerla, solo quien
+                // la sostiene —la puso, se sumó a ella o la renovó— o si es huérfana (D19).
+                // Un cierre que se sumó a la de otro sí la deshace en su abort (ver
+                // SesionTrabajo.reanudar): el otro ya no confirma y se repite.
+                if (enPausa) {
+                    marca = boveda.trabajoPausar(cuenta, esperado, true);
+                    arriendos.pausada(cuenta, marca, proceso);
+                } else {
+                    marca = boveda.trabajoReanudar(cuenta, esperado, arriendos, proceso, SystemClock.uptimeMillis());
+                    arriendos.soltar(cuenta);
+                }
+                break;
+            case "renovar":
+                // El cierre vivo renueva su arriendo cada pocos segundos. Una renovación
+                // rechazada (la pausa ya no es suya) no es un fallo: confirmar le exigirá
+                // la pausa y su ciclo, y ahí parará.
+                arriendos.renovar(cuenta, marca, proceso, SystemClock.uptimeMillis());
+                break;
+            case "levantar":
+                // ajustes.LevantarPausaHuerfana: misma sesión (vigente, arriba) y ningún
+                // cierre vivo. La de un cierre vivo se queda, y se dice que no se levantó.
+                boolean estaba = marca.pausada;
+                marca = boveda.trabajoLevantar(cuenta, esperado, arriendos, SystemClock.uptimeMillis());
+                if (estaba && !marca.pausada) { arriendos.soltar(cuenta); }
+                respuesta.put("lifted", estaba && !marca.pausada);
                 break;
             case "confirmar":
                 boolean exclusiva = SesionTrabajo.bandera(campos, "exclusive");
@@ -535,6 +632,36 @@ public final class SesionProveedor extends ContentProvider {
                 respuesta.put("work", registroTrabajo(boveda.trabajoConfirmarDesecho(cuenta, producto, cabecera, proceso.paquete,
                         proceso, confirmar, SesionTrabajo.texto(campos, "discard"), errorLocal ? 0 : SesionTrabajo.numero(campos, "pending"), errorLocal), marca));
                 break;
+            case "desechos-ajenos": {
+                // Lo que la salida completada de otra persona, con «Descartar», dejó por
+                // borrar en el sandbox de esta app (SesionTrabajo.desechosAjenos). Con el EX
+                // de quien está dentro, como el resto de la preparación del ámbito. Un
+                // intermediario anterior no conoce esta acción y la rechaza: la app sigue
+                // como antes, y eso queda hasta que vuelva quien salió.
+                if (ambito == null) { throw new SecurityException("Missing work scope"); }
+                exclusivaTrabajo(cuenta, proceso, SesionTrabajo.texto(campos, "permit"));
+                String quienEsta = ambito.getString("subject");
+                JSONArray ajenos = new JSONArray();
+                for (SesionTrabajo.Trabajo ajeno : boveda.trabajoDesechosAjenos(cuenta, producto, proceso.paquete,
+                        t -> mismaPersona(t, quienEsta))) {
+                    // pending es lo que contaba su registro al pedir el descarte, lo que esa
+                    // persona vio en el aviso: la app no borra más que eso (avisadoCubierto).
+                    ajenos.put(new JSONObject().put("identity_hash", ajeno.identidad)
+                            .put("scope_header", ajeno.ambito).put("discard", ajeno.desecho)
+                            .put("pending", ajeno.pendientes));
+                }
+                respuesta.put("foreign", ajenos);
+                break;
+            }
+            case "confirmar-desecho-ajeno": {
+                if (ambito == null) { throw new SecurityException("Missing discard scope"); }
+                SesionTrabajo.Exclusiva confirmarAjeno = exclusivaTrabajo(cuenta, proceso, SesionTrabajo.texto(campos, "permit"));
+                boolean errorAjeno = banderaOpcional(campos, "failed");
+                respuesta.put("work", registroTrabajo(boveda.trabajoConfirmarDesechoAjeno(cuenta,
+                        SesionTrabajo.texto(campos, "identity_hash"), producto, cabecera, proceso.paquete, proceso, confirmarAjeno,
+                        SesionTrabajo.texto(campos, "discard"), errorAjeno ? 0 : SesionTrabajo.numero(campos, "pending"), errorAjeno), marca));
+                break;
+            }
             default:
                 throw new SecurityException("Unknown native work operation");
         }

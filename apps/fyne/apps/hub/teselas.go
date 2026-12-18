@@ -244,7 +244,6 @@ func (t *TeselaApp) CreateRenderer() fyne.WidgetRenderer {
 		// captura de producción es de una cuenta de organización y esta insignia solo
 		// sale en una personal, donde SyERP viene apagado. Se cierra midiendo una.
 		r.insignia = ui.NuevaInsignia(t.RotuloDeshabilitada, ui.InsigniaNeutra)
-		r.insignia.Cuadrada = true
 		r.objetos = append(r.objetos, r.insignia)
 	}
 	return r

@@ -17,7 +17,7 @@ import (
 var migrationFiles embed.FS
 
 // Migrations expande el SQL común de la cola de purga de tenant (ADR 0054).
-var Migrations = pg.WithTenantPurgeDDL(migrationFiles)
+var Migrations = pg.WithFusionAyudasDDL(pg.WithTenantPurgeDDL(migrationFiles))
 
 // MigrationsDir es la subcarpeta dentro de Migrations donde viven los .sql.
 const MigrationsDir = "migrations"

@@ -41,6 +41,16 @@ func TestIdentificacionRecienteConSegundoFactorSiLaCuentaLoTiene(t *testing.T) {
 		{"reciente con MFA y otp", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"pwd", "otp"}, MFAEnabled: &si}, true},
 		{"reciente con MFA y passkey verificada", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"webauthn", "mfa"}, MFAEnabled: &si}, true},
 		{"reciente con MFA y solo contraseña", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"pwd"}, MFAEnabled: &si}, false},
+		// El SSO de la organización es el primer factor de la cuenta, no un segundo:
+		// sin el paso del segundo factor de Sytue después, no vale (hallazgo 26).
+		// VISTO EN ROJO (2026-12-06): con SegundoFactor aceptando `federated` y
+		// `saml`, «reciente por SSO OIDC con MFA: true» y «reciente por SAML con
+		// MFA: true».
+		{"reciente por SSO OIDC con MFA", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"federated"}, MFAEnabled: &si}, false},
+		{"reciente por SAML con MFA", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"saml"}, MFAEnabled: &si}, false},
+		{"reciente por SSO sin MFA en la cuenta", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"federated"}, MFAEnabled: &no}, true},
+		{"SSO y luego el paso del segundo factor", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"pwd", "mfa"}, MFAEnabled: &si}, true},
+		{"llave sin PIN con MFA", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"webauthn"}, MFAEnabled: &si}, false},
 		{"token sin mfa_enabled y solo contraseña", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"pwd"}}, false},
 		{"token sin mfa_enabled con otp", Claims{AuthTime: ahora.Add(-time.Minute), AMR: []string{"otp"}}, true},
 		{"vieja", Claims{AuthTime: ahora.Add(-FrescuraReautenticacion - time.Second), AMR: []string{"otp"}, MFAEnabled: &no}, false},

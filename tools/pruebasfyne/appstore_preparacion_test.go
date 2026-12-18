@@ -266,10 +266,10 @@ func (n appstorePreparacionNotas) comprobarPrivado(t *testing.T) {
 	}
 }
 
-func TestAppstorePreparacionNotas30DestinosExactosSinTocarCredencialesBuildsORevisiones(t *testing.T) {
+func TestAppstorePreparacionNotas10DestinosExactosSinTocarCredencialesBuildsORevisiones(t *testing.T) {
 	var r appstorePreparacionNotas
 	appstorePreparacion(t, `
-apps = asc.las_quince()
+apps = asc.las_de_la_tienda()
 api = APINotas(apps)
 r = ejecutar(api, apps)
 r["detalles"] = [d["attributes"] for d in api.datos.values() if isinstance(d, dict) and str(d.get("id", "")).startswith("rd-")]
@@ -280,12 +280,12 @@ devolver(r)
 	if r.Resultado != 0 {
 		t.Fatalf("código %d\n%s", r.Resultado, r.Err)
 	}
-	if len(r.Escrituras) != 30 {
-		t.Fatalf("%d escrituras, no 30", len(r.Escrituras))
+	if len(r.Escrituras) != 10 {
+		t.Fatalf("%d escrituras, no 10", len(r.Escrituras))
 	}
 	lineas := strings.Split(strings.TrimRight(r.Out, "\n"), "\n")
-	if len(lineas) != 30 {
-		t.Fatalf("%d líneas de resumen, no 30", len(lineas))
+	if len(lineas) != 10 {
+		t.Fatalf("%d líneas de resumen, no 10", len(lineas))
 	}
 	for _, l := range lineas {
 		var x struct {
@@ -349,7 +349,7 @@ func TestAppstorePreparacionNotasPreflightGlobalFallaSinVersionDetalleOEstadoEdi
 			var r appstorePreparacionNotas
 			appstorePreparacion(t, `
 fallo_ = `+"\""+fallo+"\""+`
-apps = asc.las_quince()
+apps = asc.las_de_la_tienda()
 api = APINotas(apps)
 ultima = apps[-1]
 versiones = api.datos[f"/v1/apps/{ultima}-app/appStoreVersions"]

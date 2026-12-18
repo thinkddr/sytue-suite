@@ -305,12 +305,14 @@ func PulgarEncima(v tema.Variante) color.NRGBA {
 }
 
 // PulgarArrastrando es el color al pulsar el pulgar clásico, medido en Chromium
-// de Linux el 2026-10-04 con el `border-strong` de la paleta petróleo (#515b5d y
-// #adb3b4). Chromium oscurece el claro y aclara el oscuro; el guardián comprueba
-// también los tokens de reposo para detectar cambios de paleta.
+// de Linux con el `border-strong` de la casa (#515b5d y #acb0b2). Ahí Chromium no
+// compone el token: saca un color opaco de su TINTA sola, sin el alfa ni el fondo,
+// así que oscurece el claro, aclara el oscuro y solo hay que volver a medirlo cuando
+// cambia la tinta. El guardián comprueba también los tokens de reposo para detectar
+// cambios de paleta.
 func PulgarArrastrando(v tema.Variante) color.NRGBA {
 	if v == tema.Oscuro {
-		return color.NRGBA{R: 173, G: 179, B: 180, A: 255}
+		return color.NRGBA{R: 172, G: 176, B: 178, A: 255}
 	}
 	return color.NRGBA{R: 81, G: 91, B: 93, A: 255}
 }

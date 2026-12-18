@@ -21,38 +21,35 @@ import (
 
 // mundo es lo que hace falta para leer registros como el servicio: los campos de cada
 // tabla, todos los registros (los enlazados de otra tabla también: de ellos salen los
-// agregados de las fórmulas) y las fichas de adjunto.
+// agregados de las fórmulas) y las fichas de adjunto. Es lo guardado (foto.go): no se
+// modifica.
 type mundo struct {
 	campos    map[string][]dominio.Campo
 	registros map[string]api.BasesRecord
 	adjuntos  map[string]map[string][]api.BasesAttachment // registro → campo → fichas
+	// extra es un registro recién escrito que manda sobre el de registros (con).
+	extra *api.BasesRecord
 }
 
 func (r *Repository) mundo(ctx context.Context) (mundo, error) {
-	m := mundo{registros: map[string]api.BasesRecord{}, adjuntos: map[string]map[string][]api.BasesAttachment{}}
-	var err error
-	if m.campos, err = r.porTabla(ctx); err != nil {
-		return m, err
+	f, err := r.leida(ctx)
+	return f.mundo, err
+}
+
+// con es m con rec recién escrito, sin tocar m: el registro que se enlaza a sí mismo ve
+// en sus fórmulas lo que acaba de escribir.
+func (m mundo) con(rec api.BasesRecord) mundo {
+	m.extra = &rec
+	return m
+}
+
+// registro es el registro id, si existe.
+func (m mundo) registro(id string) (api.BasesRecord, bool) {
+	if m.extra != nil && m.extra.ID == id {
+		return *m.extra, true
 	}
-	regs, err := leerTodos[api.BasesRecord](ctx, r, "record")
-	if err != nil {
-		return m, err
-	}
-	for _, x := range regs {
-		m.registros[x.ID] = x
-	}
-	fichas, err := leerTodos[fichaAdjunto](ctx, r, "file")
-	if err != nil {
-		return m, err
-	}
-	slices.SortFunc(fichas, func(a, b fichaAdjunto) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	for _, f := range fichas {
-		if m.adjuntos[f.RecordID] == nil {
-			m.adjuntos[f.RecordID] = map[string][]api.BasesAttachment{}
-		}
-		m.adjuntos[f.RecordID][f.FieldID] = append(m.adjuntos[f.RecordID][f.FieldID], f.BasesAttachment)
-	}
-	return m, nil
+	rec, ok := m.registros[id]
+	return rec, ok
 }
 
 // completo es el registro como lo enseña el servicio: con sus fórmulas calculadas
@@ -63,7 +60,7 @@ func (m mundo) completo(rec api.BasesRecord) api.BasesRecord {
 	links := map[string][]string{}
 	for campo, ids := range rec.Links {
 		for _, id := range ids {
-			if _, ok := m.registros[id]; ok {
+			if _, ok := m.registro(id); ok {
 				links[campo] = append(links[campo], id)
 			}
 		}
@@ -96,8 +93,9 @@ func (m mundo) completo(rec api.BasesRecord) api.BasesRecord {
 			}
 			var vs []json.RawMessage
 			for _, id := range links[ref.Enlace][:min(len(links[ref.Enlace]), dominio.MaxEnlaces)] {
-				otro, _ := crudos(m.registros[id].Data)
-				vs = append(vs, otro[ref.Campo])
+				otro, _ := m.registro(id)
+				datos, _ := crudos(otro.Data)
+				vs = append(vs, datos[ref.Campo])
 			}
 			agregados[ref] = vs
 		}
@@ -170,7 +168,11 @@ func (r *Repository) ListRecordsCon(ctx context.Context, tabla, vista, cursor st
 		desde = min(c.Desde, len(todos))
 	}
 	hasta := min(desde+limite, len(todos))
-	pagina := api.BasesRecordPage{Fields: campos, Records: todos[desde:hasta], Role: api.BasesOwner}
+	registros := make([]api.BasesRecord, hasta-desde)
+	for i, rec := range todos[desde:hasta] {
+		registros[i] = copiarRegistro(rec)
+	}
+	pagina := api.BasesRecordPage{Fields: campos, Records: registros, Role: api.BasesOwner}
 	if hasta < len(todos) {
 		raw, _ := json.Marshal(cursorLocal{Desde: hasta, Huella: huella})
 		pagina.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
@@ -181,10 +183,11 @@ func (r *Repository) ListRecordsCon(ctx context.Context, tabla, vista, cursor st
 // leerTabla son los registros de la tabla que cumplen la vista y la lectura, en su
 // orden, ya completos.
 func (r *Repository) leerTabla(ctx context.Context, tabla, vista string, l api.BasesLectura) ([]api.BasesRecord, []api.BasesField, error) {
-	campos, err := r.camposDeTabla(ctx, tabla)
+	f, err := r.leida(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
+	campos := f.camposDe(tabla)
 	var cfg dominio.ConfigVista
 	if vista != "" {
 		v, err := leerUno[api.BasesView](ctx, r, "view", vista)
@@ -201,24 +204,11 @@ func (r *Repository) leerTabla(ctx context.Context, tabla, vista string, l api.B
 			return nil, nil, errorDe(err)
 		}
 	}
-	m, err := r.mundo(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	var regs []dominio.Registro
-	completos := map[string]api.BasesRecord{}
-	for _, rec := range m.registros {
-		if rec.TableID != tabla {
-			continue
-		}
-		c := m.completo(rec)
-		completos[c.ID] = c
-		regs = append(regs, registroDe(c))
-	}
-	ordenados := dominio.FiltrarYOrdenar(m.campos[tabla], regs, cfg)
+	t := f.tabla(tabla)
+	ordenados := dominio.FiltrarYOrdenar(f.mundo.campos[tabla], t.candidatos(cfg.Search), cfg)
 	out := make([]api.BasesRecord, len(ordenados))
 	for i, x := range ordenados {
-		out[i] = completos[x.ID]
+		out[i] = t.completos[x.ID]
 	}
 	if campos == nil {
 		campos = []api.BasesField{}
@@ -235,7 +225,7 @@ func (r *Repository) GetRecord(ctx context.Context, registro string) (api.BasesR
 	if err != nil {
 		return api.BasesRecord{}, err
 	}
-	return m.completo(rec), nil
+	return copiarRegistro(m.completo(rec)), nil
 }
 
 // validarEnlaces comprueba los enlaces de un registro: a registros que existen en la
@@ -252,7 +242,7 @@ func validarEnlaces(campos []dominio.Campo, m mundo, enlaces map[string][]string
 			return nil, err
 		}
 		for _, id := range limpios {
-			if destino, ok := m.registros[id]; !ok || destino.TableID != campos[i].LinkTableID {
+			if destino, ok := m.registro(id); !ok || destino.TableID != campos[i].LinkTableID {
 				return nil, dominio.ErrInvalido
 			}
 		}
@@ -305,8 +295,7 @@ func (r *Repository) CreateRecord(ctx context.Context, tabla string, datos map[s
 	if err != nil {
 		return api.BasesRecord{}, err
 	}
-	m.registros[rec.ID] = rec
-	return m.completo(rec), nil
+	return copiarRegistro(m.con(rec).completo(rec)), nil
 }
 
 // WriteCell escribe UNA celda validada como en el servicio. Conflict dice que lo que
@@ -384,8 +373,7 @@ func (r *Repository) WriteCell(ctx context.Context, registro, campo string, celd
 	if err != nil {
 		return api.BasesCellResult{}, err
 	}
-	m.registros[registro] = res.Record
-	res.Record = m.completo(res.Record)
+	res.Record = copiarRegistro(m.con(res.Record).completo(res.Record))
 	return res, nil
 }
 

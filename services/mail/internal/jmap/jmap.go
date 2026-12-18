@@ -145,11 +145,16 @@ type API struct {
 	privateSource  privateSourceStore
 	privateIngress PrivateIngress
 	ingressQueue   httpx.PrivateIngressPort
-	cfg            config.Config
-	store          dataStore
-	compliance     complianceStore // legal hold + eDiscovery (admin/owner de la org)
-	blobs          blobStore
-	outbound       outboundSubmitter
+	// pendientes cierra lo que la cola aún no ha entregado antes de congelar el
+	// correo de una cuenta (private_storage.go). Nil: no se cierra nada.
+	pendientes entregasPendientes
+	cfg        config.Config
+	store      dataStore
+	compliance complianceStore // legal hold + eDiscovery (admin/owner de la org)
+	// importer es «Trae tus datos»: la misma admisión que el SMTP (import_message.go).
+	importer messageImporter
+	blobs    blobStore
+	outbound outboundSubmitter
 	// smime publica el ANCLA de la autoridad S/MIME de la organización. Interfaz
 	// y no el tipo concreto para no atar este paquete al de firma: aquí solo se
 	// sirve un certificado público, nada de claves.
@@ -169,7 +174,7 @@ type API struct {
 // anclaSMIME es lo único que jmap necesita del servicio de firma.
 type anclaSMIME interface {
 	AnchorPEM(ctx context.Context, tenant string) (string, error)
-	Import(ctx context.Context, tenant string, accountID uuid.UUID, address, certPEM, keyPEM string) (*smime.Identity, error)
+	Import(ctx context.Context, tenant string, accountID uuid.UUID, direcciones []string, certPEM, keyPEM string) ([]*smime.Identity, error)
 }
 
 // New construye la API.
@@ -177,7 +182,7 @@ func New(cfg config.Config, st *store.Store, blobs *objectstore.Client, out *del
 	// blobs/out pueden ser nil (dev sin S3); guardamos nil explícito en la
 	// interfaz para que las comprobaciones `== nil` de los handlers sigan siendo
 	// correctas (un puntero nil envuelto en interfaz no es == nil).
-	a := &API{cfg: cfg, store: st, compliance: st, privateSource: st, outbound: out, logger: logger, peticiones: st, logos: logo.NuevaCache()}
+	a := &API{cfg: cfg, store: st, compliance: st, privateSource: st, importer: st, outbound: out, logger: logger, peticiones: st, logos: logo.NuevaCache()}
 	if blobs != nil {
 		a.blobs = blobs
 	}
@@ -357,8 +362,13 @@ func (a *API) Mount(r chi.Router, verifier *authn.Verifier) {
 			ar.Get("/private-storage/migration", a.privateStorageState)
 			ar.Post("/private-storage/migration", a.beginPrivateStorage)
 			ar.Get("/private-storage/migration/{epoch}/rows", a.privateStoragePage)
+			ar.Get("/private-storage/migration/{epoch}/unfinished-outbound", a.privateStorageUnfinishedOutbound)
 			ar.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", a.privateStorageBody)
 			ar.Get("/messages/search", a.searchMessages)
+			// «Trae tus datos»: un .eml por petición, al buzón en claro o sellado para
+			// la bóveda según el modo de la cuenta (import_message.go). Pasa la guarda
+			// de la bóveda porque decide él, bajo el cerrojo de la admisión.
+			ar.Post("/messages/import", a.importMessage)
 			ar.Get("/messages/{messageID}", a.getMessage)
 			ar.Get("/messages/{messageID}/raw", a.getMessageRaw)
 			ar.Post("/messages/{messageID}/flags", a.setFlags)

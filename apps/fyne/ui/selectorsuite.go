@@ -463,7 +463,10 @@ func (r *filaSelectorRenderer) Refresh() {
 	if (r.f.encima || r.f.enfocado) && !r.f.Inerte {
 		r.fondo.FillColor = tema.Color("bg-subtle", v)
 	}
-	r.pelo.FillColor = tema.Color("border-subtle", v)
+	// Sobre `panel-surface`, que es donde vive la fila: el diálogo. Aplanado sobre
+	// `surface` daba lo mismo en claro —los dos son blancos— y seis niveles menos en
+	// oscuro, donde el panel es `surface-raised` (ADR 0092).
+	r.pelo.FillColor = BordeSobre("border-subtle", "panel-surface", v)
 	glifo := "text-muted"
 	if r.f.Elegible.Carpeta {
 		glifo = "primary-text"

@@ -18,6 +18,7 @@
  */
 import type { APIRoute } from 'astro';
 import { HttpError, type DriveClient } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, driveClientFor, docsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -60,7 +61,7 @@ interface Cuerpo {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let cuerpo: Cuerpo;
   try {
@@ -103,7 +104,7 @@ export const POST: APIRoute = async (ctx) => {
   }
 
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   // 1. Los originales. La verja la aplica Drive: sin acceso a uno de ellos, esto
   // ya falla y no se procesa nada — no hay resultado a medias.

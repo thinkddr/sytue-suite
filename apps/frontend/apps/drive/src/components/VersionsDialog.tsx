@@ -30,6 +30,7 @@ import {
   withBase,
 } from '@sytue/ui';
 import { useI18n } from '@sytue/i18n/preact';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import type { DriveResource } from '@sytue/api-clients';
 import { useT } from '../i18n';
 import { Glyph } from './glyphs';
@@ -154,13 +155,16 @@ export function VersionsDialog({
       onRestored();
     } catch (e) {
       if (signal.aborted) return;
-      toast.notify({
-        tone: 'danger',
-        title:
-          e instanceof BffError && e.status === 403
-            ? t('versions.restoreDenied')
-            : t('versions.restoreFailed'),
-      });
+      // Con la bóveda, una fusión en curso no deja restaurar: se dice como la puerta.
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title:
+            e instanceof BffError && e.status === 403
+              ? t('versions.restoreDenied')
+              : t('versions.restoreFailed'),
+        }),
+      );
       setRestoring(null);
     }
   };

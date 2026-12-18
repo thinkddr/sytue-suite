@@ -787,9 +787,7 @@ export function Editor({ locale, id, volverA }: Props): JSX.Element {
 
               {/* Acciones y transformaciones sugeridas */}
               <div class="flex flex-col gap-1.5">
-                <span class="text-text-muted text-xs font-medium tracking-wider uppercase">
-                  {t('editor.aiPresets')}
-                </span>
+                <span class="text-text-muted text-xs font-medium">{t('editor.aiPresets')}</span>
                 <div class="grid grid-cols-2 gap-1.5">
                   {PREAJUSTES_IA.map((p) => (
                     <button

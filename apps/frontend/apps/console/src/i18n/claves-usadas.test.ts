@@ -52,11 +52,12 @@ const DINAMICAS: Record<string, readonly string[]> = {
     'org.merge',
     'platform.admin.grant',
   ]),
-  'platform.approval.state.${a.effective_status}': pre('platform.approval.state.', [
+  'platform.approval.state.${estado}': pre('platform.approval.state.', [
     'pending',
     'executed',
     'rejected',
     'expired',
+    'failed',
   ]),
   "platform.audit.family.${f || 'all'}": pre('platform.audit.family.', [
     'all',

@@ -14,6 +14,7 @@
  * propio dueño. El access token nunca llega al navegador.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { restJson, RestError } from '../../lib/rest.js';
 
@@ -29,7 +30,7 @@ interface BatchBody {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as BatchBody;
   const uids = Array.isArray(body.uids)

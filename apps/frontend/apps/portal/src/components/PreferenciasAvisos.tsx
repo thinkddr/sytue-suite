@@ -299,7 +299,7 @@ export function PreferenciasAvisos({
           ) : null}
           {grupos.map((g) => (
             <fieldset key={g.grupo} class="flex min-w-0 flex-col gap-3">
-              <legend class="text-text-subtle mb-3 text-xs font-semibold tracking-wide uppercase">
+              <legend class="text-text-subtle mb-3 text-xs font-semibold">
                 {t(`inbox.prefsGroup.${g.grupo}`)}
               </legend>
               <div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">

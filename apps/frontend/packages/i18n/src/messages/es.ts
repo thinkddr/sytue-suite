@@ -14,6 +14,7 @@ export const es: Catalog = {
   'matrix.unknownKey':
     'Esta cuenta se cifró antes de que Sytue protegiera su clave con tu inicio de sesión. Verifica este dispositivo desde otro en el que ya hayas iniciado sesión.',
   'matrix.unlocking': 'Desbloqueando tus datos cifrados…',
+  'vault.working': 'Sigue trabajando: {read} elementos leídos y {written} guardados.',
   'matrix.signIn': 'Iniciar sesión en Sytue ID',
   'matrix.signInBody':
     'Tu inicio de sesión en Sytue ID desbloquea tus datos cifrados en este dispositivo. Vuelve a iniciar sesión con tu contraseña o tu llave de acceso para abrirlos aquí.',
@@ -44,6 +45,13 @@ export const es: Catalog = {
   'vault.releaseSignIn':
     'Para confirmar que eres tú, Sytue ID te pedirá antes que vuelvas a iniciar sesión.',
   'vault.releaseFailed': 'No se ha podido volver a los datos del servidor. Inténtalo de nuevo.',
+  'vault.releaseMerging': 'Se está fusionando la organización. Inténtalo cuando termine.',
+  'vault.retiredBody':
+    'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Para seguir, vuelve a la copia que guardó el servidor en ese momento. Todo lo que se escribió después, en cualquier dispositivo, se pierde y no se puede recuperar.',
+  'vault.releaseElsewhere':
+    'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Para volver a los datos del servidor, abre la app a la que pertenecen.',
+  'vault.releaseBuilding':
+    'El paso de los datos de esta app al cifrado empezó en otro dispositivo y todavía no ha terminado. Vuelve a intentarlo más tarde.',
   'vault.moveTitle': 'Pasar Drive a la bóveda cifrada',
   'vault.moveOffer':
     'Tu Drive sigue guardado en el cifrado anterior. Pásalo a la bóveda que usan la web y tus otros dispositivos.',
@@ -60,19 +68,31 @@ export const es: Catalog = {
   'vault.copyInProgress':
     'Otro dispositivo está pasando tu Drive a la bóveda cifrada. Espera a que termine y vuelve a intentarlo.',
   'vault.copyCancel': 'Cancelar la copia',
-  'vault.copyCancelHint':
-    'Si esa copia se ha quedado parada, puedes cancelarla: no se borra nada y podrás repetirla desde ese dispositivo.',
+  'vault.copyCancelHint': 'Si esa copia se ha quedado parada, puedes cancelarla: no se borra nada.',
   'vault.releaseNotice':
-    'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil. Lo que ves aquí es la copia que guardó el servidor en ese momento; lo escrito después solo está en los datos cifrados. Si ya no puedes abrirlos, puedes volver a los datos del servidor.',
+    'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Lo que ves aquí es la copia que guardó el servidor en ese momento. Para poder cambiarla, vuelve a los datos del servidor.',
   'notifications.kind.security.storage.released': '{name} ha vuelto a tus datos del servidor',
+  'notifications.kind.security.storage.released_by_admin':
+    'La administración de una organización ha devuelto {name} a los datos del servidor',
   'vault.signInAgain': 'Volver a entrar en Sytue ID',
+  'vault.addPasskey': 'Añadir una passkey',
+  'vault.addPasskeyBody':
+    'Tu cuenta no tiene contraseña de Sytue: lo que abre tus datos cifrados es una passkey que lo admita. Añádela en el navegador; la de este dispositivo (huella, cara o bloqueo de pantalla) suele servir. Al terminar vuelves aquí y tus datos se abren.',
   'vault.empty': 'Vaciar los datos cifrados',
   'vault.emptyTitle': 'Vaciar los datos cifrados de esta app',
   'vault.emptyBody':
     'Los datos que esta app cifró con la clave perdida se borrarán de Sytue y se creará una clave nueva. El resto de tu cuenta no se toca. No se puede deshacer.',
   'vault.emptyUnderstood': 'Entiendo que se borrarán los datos cifrados con la clave perdida',
+  'vault.emptyMailBody':
+    'Se borra el correo cifrado de esta app en Sytue y se crea una clave nueva. Mail vuelve a empezar con la copia que guardó el servidor cuando tu correo pasó al cifrado; si nació cifrado, empieza vacío. Se pierde lo que solo está en la bóveda: el correo que te ha llegado desde que está en ella, la copia de lo que has enviado y lo que hayas cambiado (carpetas, borradores, firmas y filtros). Los envíos programados que no han salido no saldrán. Los ajustes de este dispositivo y el resto de tu cuenta no se tocan. No se puede deshacer.',
+  'vault.emptyMailUnderstood':
+    'Entiendo que se borra el correo recibido y lo hecho en Mail desde que está en la bóveda',
   'vault.failed':
     'No se pudieron abrir los datos cifrados. Vuelve a intentarlo o vuelve a entrar en Sytue ID. Si la clave se perdió, puedes vaciar los datos cifrados de esta app.',
+  'vault.failedMail':
+    'No se pudo abrir tu correo cifrado. Vuelve a intentarlo o vuelve a entrar en Sytue ID. Si sigue sin abrir, puedes vaciarlo; antes verás qué se pierde.',
+  'vault.accessDenied':
+    'Tu cuenta no tiene acceso ahora mismo a sus datos cifrados en esta organización. Si crees que es un error, habla con quien gestiona tu organización.',
   'vault.moreInfo': 'Más información',
   'vault.attention': 'Tus datos cifrados necesitan atención',
   'matrix.incoming': 'Verificar este dispositivo',
@@ -136,6 +156,9 @@ export const es: Catalog = {
   'shell.skipToContent': 'Saltar al contenido',
   'shell.appSwitcher': 'Sytue One — aplicaciones de la suite',
   'shell.apps': 'Aplicaciones de Sytue One',
+  'shell.sections': 'Secciones',
+  'shell.sections.home': 'Inicio',
+  'shell.sections.open': 'Ir a otra sección',
   'shell.shortcutHint': 'Atajo: {keys}',
   'shell.shortcuts.title': 'Atajos de teclado',
   'shell.shortcuts.group': 'Toda la suite',
@@ -165,6 +188,8 @@ export const es: Catalog = {
     'Este equipo no puede comprobar que eres tú con la huella, la cara o su contraseña. Para abrir la app con el bloqueo puesto, inicia sesión con tu cuenta de Sytue.',
   'shell.lock.rememberNotebook': 'Recordar con {metodo} en este equipo',
   'shell.documentsProvider.openApp': 'Abre Sytue Drive para ver aquí tus ficheros.',
+  'shell.crash.notice': 'La última vez, {app} se cerró por un fallo.',
+  'shell.crash.copy': 'Copiar el informe',
   'shell.graphics.unsupported':
     'Esta aplicación necesita OpenGL 2.1 y el controlador gráfico de este equipo no lo ofrece ({detalle}). Instala o actualiza el controlador de la tarjeta gráfica. Sin tarjeta gráfica (escritorio remoto o máquina virtual) no puede abrirse.',
   'shell.lock.reasonNotebook': 'abrir tu cuaderno cifrado',
@@ -256,6 +281,8 @@ export const es: Catalog = {
   'notifications.mailUnread': { one: '1 correo sin leer', other: '{count} correos sin leer' },
   'notifications.markAllRead': 'Marcar todas como leídas',
   'notifications.kind.mail.message.received': 'Nuevo correo de {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Tu correo nuevo está esperando: abre Mail y pásalo a la bóveda. Si no, en unos días se devolverá a quien te escribió.',
   'notifications.kind.calendar.invitation': '{actor} te ha invitado a «{title}»',
   'notifications.kind.calendar.reminder.due': 'Recordatorio: {title}',
   'notifications.kind.notes.reminder.due': 'Recordatorio: {title}',
@@ -347,6 +374,7 @@ export const es: Catalog = {
   'account.language': 'Idioma',
   'account.languageRestart': 'Se aplicará la próxima vez que abras la aplicación',
   'account.myAccount': 'Mi cuenta (Sytue ID)',
+  'account.deleteAccount': 'Borrar mi cuenta',
   'account.signIn': 'Iniciar sesión',
   'account.signedOutTitle': 'No has iniciado sesión',
   'account.signedOutDescription':
@@ -355,8 +383,11 @@ export const es: Catalog = {
   'account.signOutFailed':
     'No se pudo cerrar la sesión en este dispositivo. Drive puede seguir conectado. Vuelve a intentarlo.',
   'account.signOutPending.title': 'Notas sin subir',
+  'account.signOutPending.titleMixed': 'Cambios sin enviar',
   'account.signOutPending.body':
     'Notepads tiene notas que aún no se han subido en este equipo ({count}). Al cerrar sesión se borran de él.',
+  'account.signOutPending.bodyMixed':
+    'Hay cambios en este equipo que aún no se han enviado ({count}): notas de Notepads, correos en cola o subidas. «Subir y cerrar sesión» solo envía las notas, y no puede mientras Notes pida volver a los datos del servidor: eso se hace antes en Notes. Lo demás se envía al abrir su app con conexión. Al descartar, esos cambios se borran de este equipo; los que guarde otra app pueden quedarse cifrados en ella hasta que vuelva a usarlos.',
   'account.signOutPending.upload': 'Subir y cerrar sesión',
   'account.signOutPending.discard': 'Descartar y cerrar sesión',
   'presence.online': 'En línea',
@@ -519,6 +550,18 @@ export const es: Catalog = {
   'widgets.openToUpdate': 'Se actualiza con la app abierta',
   'widgets.updatedAgo': 'Actualizado {time}',
   'widgets.updatedAt': 'Actualizado: {time}',
+  'widgets.allDay': 'Todo el día',
+  'widgets.now': 'Ahora',
+  'widgets.next': 'Siguiente',
+  'widgets.today': 'Hoy',
+  'widgets.tomorrow': 'Mañana',
+  'widgets.live': 'En directo',
+  'widgets.recent': 'Recientes',
+  'widgets.albums': 'Álbumes',
+  'widgets.noEventsToday': 'Nada en la agenda para hoy.',
+  'widgets.greetingMorning': 'Buenos días',
+  'widgets.greetingAfternoon': 'Buenas tardes',
+  'widgets.greetingEvening': 'Buenas noches',
 
   'linkedServices.services': 'Servicios',
   'linkedServices.changed':

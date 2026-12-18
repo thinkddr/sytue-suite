@@ -13,6 +13,7 @@ export const is: Catalog = {
   'matrix.unknownKey':
     'Þessi reikningur var dulkóðaður áður en Sytue varði lykil hans með innskráningunni þinni. Staðfestu þetta tæki úr öðru tæki þar sem þú ert þegar skráð(ur) inn.',
   'matrix.unlocking': 'Verið er að opna dulkóðuðu gögnin þín…',
+  'vault.working': 'Enn að vinna: lesin atriði: {read}, vistuð: {written}.',
   'matrix.signIn': 'Skrá inn á Sytue ID',
   'matrix.signInBody':
     'Innskráning þín á Sytue ID opnar dulkóðuðu gögnin þín í þessu tæki. Skráðu þig aftur inn með lykilorðinu þínu eða aðgangslykli til að opna þau hér.',
@@ -44,6 +45,14 @@ export const is: Catalog = {
   'vault.releaseSignIn':
     'Til að staðfesta hver þú ert biður Sytue ID þig fyrst um að skrá þig inn aftur.',
   'vault.releaseFailed': 'Ekki tókst að fara aftur í gögn þjónsins. Reyndu aftur.',
+  'vault.releaseMerging':
+    'Verið er að sameina stofnunina. Reyndu aftur þegar sameiningunni er lokið.',
+  'vault.retiredBody':
+    'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti og forritin nota ekki lengur þá dulkóðun. Til að halda áfram skaltu fara aftur í afritið sem þjónninn geymdi á þeirri stundu. Allt sem var skrifað eftir það, á hvaða tæki sem er, glatast og ekki er hægt að endurheimta það.',
+  'vault.releaseElsewhere':
+    'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti og forritin nota ekki lengur þá dulkóðun. Til að fara aftur í gögn þjónsins skaltu opna forritið sem þau tilheyra.',
+  'vault.releaseBuilding':
+    'Dulkóðun gagna þessa forrits hófst í öðru tæki og er ekki lokið enn. Reyndu aftur síðar.',
   'vault.moveTitle': 'Færa Drive í dulkóðuðu hvelfinguna',
   'vault.moveOffer':
     'Drive-ið þitt er enn geymt í fyrri dulkóðun. Færðu það í hvelfinguna sem vefurinn og önnur tæki þín nota.',
@@ -60,19 +69,31 @@ export const is: Catalog = {
   'vault.copyInProgress':
     'Annað tæki er að færa Drive-ið þitt í dulkóðuðu hvelfinguna. Bíddu þar til því lýkur og reyndu aftur.',
   'vault.copyCancel': 'Hætta við afritunina',
-  'vault.copyCancelHint':
-    'Ef afritunin hefur stöðvast geturðu hætt við hana: engu er eytt og þú getur endurtekið hana úr hinu tækinu.',
+  'vault.copyCancelHint': 'Ef afritunin hefur stöðvast geturðu hætt við hana: engu er eytt.',
   'vault.releaseNotice':
-    'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti. Hér sérðu afritið sem þjónninn geymdi á þeirri stundu; það sem var skrifað síðar er aðeins í dulkóðuðu gögnunum. Ef ekki er lengur hægt að opna þau geturðu farið aftur í gögn þjónsins.',
+    'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti og forritin nota ekki lengur þá dulkóðun. Hér sérðu afritið sem þjónninn geymdi á þeirri stundu. Til að geta breytt því skaltu fara aftur í gögn þjónsins.',
   'notifications.kind.security.storage.released': '{name} fór aftur í gögnin þín á þjóninum',
+  'notifications.kind.security.storage.released_by_admin':
+    'Stjórnendur fyrirtækis færðu {name} aftur í gögnin á þjóninum',
   'vault.signInAgain': 'Skrá aftur inn í Sytue ID',
+  'vault.addPasskey': 'Bæta við aðgangslykli',
+  'vault.addPasskeyBody':
+    'Reikningurinn þinn er ekki með Sytue-lykilorð: það sem opnar dulkóðuðu gögnin þín er aðgangslykill sem styður það. Bættu honum við í vafranum; sá sem er í þessu tæki (fingrafar, andlit eða skjálás) dugar yfirleitt. Að því loknu kemurðu hingað aftur og gögnin þín opnast.',
   'vault.empty': 'Tæma dulkóðuð gögn',
   'vault.emptyTitle': 'Tæma dulkóðuð gögn þessa forrits',
   'vault.emptyBody':
     'Gögnum sem þetta forrit dulkóðaði með glataða lyklinum verður eytt úr Sytue og nýr lykill búinn til. Annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
   'vault.emptyUnderstood': 'Ég skil að gögnum sem dulkóðuð voru með glataða lyklinum verður eytt',
+  'vault.emptyMailBody':
+    'Dulkóðuðum pósti þessa forrits verður eytt úr Sytue og nýr lykill búinn til. Mail byrjar aftur á afritinu sem þjónninn geymdi þegar pósturinn þinn fór yfir í dulkóðun; ef hann var dulkóðaður frá upphafi byrjar hann tómur. Það sem er aðeins í hvelfingunni glatast: póstur sem þú hefur fengið síðan hann fór þangað, afrit af því sem þú hefur sent og það sem þú hefur breytt (möppur, drög, undirskriftir og síur). Tímasettar sendingar sem hafa ekki farið verða ekki sendar. Stillingar þessa tækis og annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
+  'vault.emptyMailUnderstood':
+    'Ég skil að mótteknum pósti og því sem gert var í Mail síðan hann fór í hvelfinguna verður eytt',
   'vault.failed':
     'Ekki tókst að opna dulkóðuðu gögnin. Reyndu aftur eða skráðu þig aftur inn í Sytue ID. Ef lykillinn glataðist geturðu tæmt dulkóðuð gögn þessa forrits.',
+  'vault.failedMail':
+    'Ekki tókst að opna dulkóðaða póstinn þinn. Reyndu aftur eða skráðu þig aftur inn í Sytue ID. Ef hann opnast enn ekki geturðu tæmt hann; fyrst sérðu hvað glatast.',
+  'vault.accessDenied':
+    'Reikningurinn þinn hefur ekki aðgang að dulkóðuðu gögnunum sínum í þessari stofnun eins og er. Ef þú telur að þetta séu mistök skaltu hafa samband við þau sem sjá um stofnunina.',
   'vault.moreInfo': 'Nánari upplýsingar',
   'vault.attention': 'Dulkóðuðu gögnin þín þarfnast athygli',
   'matrix.incoming': 'Staðfesta þetta tæki',
@@ -131,6 +152,9 @@ export const is: Catalog = {
   'shell.skipToContent': 'Fara beint í efnið',
   'shell.appSwitcher': 'Sytue One — forrit pakkans',
   'shell.apps': 'Sytue One forrit',
+  'shell.sections': 'Hlutar',
+  'shell.sections.home': 'Heim',
+  'shell.sections.open': 'Fara í annan hluta',
   'shell.shortcutHint': 'Flýtilykill: {keys}',
   'shell.shortcuts.title': 'Flýtilyklar',
   'shell.shortcuts.group': 'Allur pakkinn',
@@ -160,6 +184,8 @@ export const is: Catalog = {
     'Þetta tæki getur ekki staðfest að þetta sért þú með fingrafari, andliti eða lykilorði. Til að opna forritið með lásinn á skaltu skrá þig inn með Sytue-reikningnum þínum.',
   'shell.lock.rememberNotebook': 'Muna með {metodo} á þessu tæki',
   'shell.documentsProvider.openApp': 'Opnaðu Sytue Drive til að sjá skrárnar þínar hér.',
+  'shell.crash.notice': 'Síðast lokaðist {app} vegna villu.',
+  'shell.crash.copy': 'Afrita skýrsluna',
   'shell.graphics.unsupported':
     'Þetta forrit þarf OpenGL 2.1 og skjákortsrekill þessarar tölvu býður það ekki ({detalle}). Settu upp eða uppfærðu rekil skjákortsins. Án skjákorts (fjarskjáborð eða sýndarvél) er ekki hægt að opna það.',
   'shell.lock.reasonNotebook': 'opna dulkóðuðu minnisbókina þína',
@@ -247,6 +273,8 @@ export const is: Catalog = {
   },
   'notifications.markAllRead': 'Merkja allar sem lesnar',
   'notifications.kind.mail.message.received': 'Nýr tölvupóstur frá {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Nýi pósturinn þinn bíður: opnaðu Mail og færðu hann í hvelfinguna. Annars verður hann endursendur sem óafhendanlegur eftir nokkra daga.',
   'notifications.kind.calendar.invitation': '{actor} bauð þér á „{title}“',
   'notifications.kind.calendar.reminder.due': 'Áminning: {title}',
   'notifications.kind.notes.reminder.due': 'Áminning: {title}',
@@ -337,6 +365,7 @@ export const is: Catalog = {
   'account.language': 'Tungumál',
   'account.languageRestart': 'Tekur gildi næst þegar þú opnar forritið',
   'account.myAccount': 'Reikningurinn minn (Sytue ID)',
+  'account.deleteAccount': 'Eyða reikningnum mínum',
   'account.signIn': 'Skrá inn',
   'account.signedOutTitle': 'Þú ert ekki skráð(ur) inn',
   'account.signedOutDescription':
@@ -345,8 +374,11 @@ export const is: Catalog = {
   'account.signOutFailed':
     'Ekki tókst að skrá út á þessu tæki. Drive gæti enn verið tengt. Reyndu aftur.',
   'account.signOutPending.title': 'Glósur sem ekki hefur verið hlaðið upp',
+  'account.signOutPending.titleMixed': 'Breytingar sem hafa ekki verið sendar',
   'account.signOutPending.body':
     'Notepads er með glósur á þessu tæki sem hefur ekki enn verið hlaðið upp ({count}). Þeim er eytt af því við útskráningu.',
+  'account.signOutPending.bodyMixed':
+    'Á þessu tæki eru breytingar sem hafa ekki enn verið sendar ({count}): glósur úr Notepads, tölvupóstar í biðröð eða upphleðslur. „Hlaða upp og skrá út“ sendir aðeins glósurnar og getur það ekki á meðan Notes biður um að fara aftur í gögn þjónsins: það þarf fyrst að gera í Notes. Hitt er sent þegar forritið þess er opnað með tengingu. Ef þeim er hent er þessum breytingum eytt af þessu tæki; þær sem annað forrit geymir geta verið þar áfram dulkóðaðar þar til það forrit notar þær aftur.',
   'account.signOutPending.upload': 'Hlaða upp og skrá út',
   'account.signOutPending.discard': 'Henda og skrá út',
   'presence.online': 'Á netinu',
@@ -509,6 +541,18 @@ export const is: Catalog = {
   'widgets.openToUpdate': 'Uppfærist þegar forritið er opið',
   'widgets.updatedAgo': 'Uppfært {time}',
   'widgets.updatedAt': 'Uppfært: {time}',
+  'widgets.allDay': 'Allan daginn',
+  'widgets.now': 'Núna',
+  'widgets.next': 'Næst',
+  'widgets.today': 'Í dag',
+  'widgets.tomorrow': 'Á morgun',
+  'widgets.live': 'Í beinni',
+  'widgets.recent': 'Nýlegt',
+  'widgets.albums': 'Albúm',
+  'widgets.noEventsToday': 'Ekkert á dagskrá í dag.',
+  'widgets.greetingMorning': 'Góðan daginn',
+  'widgets.greetingAfternoon': 'Góðan dag',
+  'widgets.greetingEvening': 'Gott kvöld',
 
   'linkedServices.services': 'Þjónustur',
   'linkedServices.changed':

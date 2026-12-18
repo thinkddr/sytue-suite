@@ -96,6 +96,29 @@ func PQVaultCopyFrom(ctx context.Context) string {
 	return id
 }
 
+type pqVaultReleaseKey struct{}
+
+// WithPQVaultRelease hace que el vaciado hecho con `ctx` (PutPQVaultKey con reset)
+// suelte en el mismo paso la fuente del Drive de la época `epoca`, la que vio la
+// persona al confirmar (ADR 0091, D17). El servidor compara esa época y lo visto
+// de la bóveda en una sola transacción: o suelta y vacía, o no toca nada. Antes eran
+// dos peticiones (SoltarFuentePrivada y luego vaciar), y si el vaciado se negaba
+// —otro dispositivo publicó en la bóveda— la fuente quedaba suelta y la bóveda
+// llena.
+//
+// Pide lo mismo que soltar a secas: sin una identificación reciente devuelve
+// ErrReautenticacion, y con la fuente en otra época, ErrFuenteCambiada.
+func WithPQVaultRelease(ctx context.Context, epoca string) context.Context {
+	return context.WithValue(ctx, pqVaultReleaseKey{}, epoca)
+}
+
+// PQVaultReleaseFrom es la época que suelta el vaciado hecho con `ctx` ("" si
+// ninguna).
+func PQVaultReleaseFrom(ctx context.Context) string {
+	epoca, _ := ctx.Value(pqVaultReleaseKey{}).(string)
+	return epoca
+}
+
 // PQVaultRecord es un registro tal como lo guarda el servidor: solo el sobre
 // `org.sytue.storage_pq`, que el servidor no puede abrir.
 type PQVaultRecord struct {
@@ -132,7 +155,9 @@ func (d *Drive) PQVaultKeys(ctx context.Context, scope storage.Scope) (PQVaultSt
 // PutPQVaultKey guarda un envoltorio. Con `reset` vacía la bóveda (borra registros
 // y claves) y la estrena con un identificador nuevo, pero solo si sigue como se
 // vio (`reset`): si no, 409 CodePQVaultChanged y no se toca nada. Solo tras la
-// confirmación de la persona o cuando la bóveda no tiene nada de nadie.
+// confirmación de la persona o cuando la bóveda no tiene nada de nadie. Si `ctx`
+// lleva una época (WithPQVaultRelease), el mismo vaciado suelta la fuente del Drive;
+// contra un servicio anterior a D17, en dos pasos, como antes.
 func (d *Drive) PutPQVaultKey(ctx context.Context, scope storage.Scope, wrapper recoverywrap.PQVaultWrapper, setActive bool, reset *PQVaultExpect) (PQVaultState, error) {
 	if err := wrapper.Validate(); err != nil {
 		return PQVaultState{}, err
@@ -142,8 +167,17 @@ func (d *Drive) PutPQVaultKey(ctx context.Context, scope storage.Scope, wrapper 
 		return PQVaultState{}, err
 	}
 	req := map[string]any{"wrapper": wrapper, "set_active": setActive, "reset": reset != nil}
+	epoca := ""
 	if reset != nil {
 		req["expect"] = reset
+		epoca = PQVaultReleaseFrom(ctx)
+	}
+	if epoca != "" {
+		// Solo el Drive tiene fuente en este servicio, y la época es la que se vio.
+		if scope.Product != "drive" || !storage.MigrationEpoch(epoca) {
+			return PQVaultState{}, storage.ErrRecord
+		}
+		req["release"] = map[string]any{"epoch": epoca, "discard_private_writes": true}
 	}
 	if id := PQVaultCopyFrom(ctx); id != "" {
 		req["copy_id"] = id
@@ -153,7 +187,49 @@ func (d *Drive) PutPQVaultKey(ctx context.Context, scope storage.Scope, wrapper 
 		return PQVaultState{}, err
 	}
 	headers.Set("Content-Type", "application/json")
-	return JSON[PQVaultState](ctx, d.c, Request{Method: http.MethodPut, Path: path, Header: headers, Body: body, SinAviso: true})
+	put := func(body []byte) Request {
+		return Request{Method: http.MethodPut, Path: path, Header: headers, Body: body, SinAviso: true}
+	}
+	state, err := JSON[PQVaultState](ctx, d.c, put(body))
+	if epoca == "" || err == nil {
+		return state, enFusion(err)
+	}
+	return d.vaciadoQueSoltabaFallo(ctx, scope, req, put, epoca, err)
+}
+
+// vaciadoQueSoltabaFallo traduce el rechazo de un vaciado que soltaba la fuente
+// (WithPQVaultRelease): los de soltar, a sus errores de siempre, y el de un servicio
+// que no sabe soltar en el mismo paso, al camino de antes de D17.
+func (d *Drive) vaciadoQueSoltabaFallo(ctx context.Context, scope storage.Scope, req map[string]any, put func([]byte) Request, epoca string, err error) (PQVaultState, error) {
+	// Los rechazos de soltar, con los errores de soltar por su ruta: también la fusión
+	// en curso (ErrFusionEnCurso), que aquí salía como el *Error de un 503.
+	if fallo := falloDeSoltar(err); fallo != nil {
+		return PQVaultState{}, fallo
+	}
+	var failure *Error
+	switch {
+	case errors.As(err, &failure) && failure.Status == http.StatusBadRequest && failure.Code() == "bad_request":
+		// Un services/drive anterior a D17 no conoce `release`: lo rechaza al leer el
+		// cuerpo (400 bad_request) sin tocar nada. A un vaciado con `release` bien
+		// formado —producto, época y lo visto los comprueba PutPQVaultKey— no le da
+		// ese 400 nadie más. Se hace como antes de D17: soltar por su ruta, con la
+		// misma época, y vaciar después con lo mismo visto. No es atómico, que es lo
+		// que D17 arregla, pero solo contra ese servicio; sin esto, una app nueva
+		// frente a un servidor anterior (un despliegue a medias, una vuelta atrás) se
+		// quedaba sin «Vaciar» del Drive: cada intento daba el mismo 400.
+		if err := soltarFuente(ctx, d.c, scope, epoca); err != nil {
+			return PQVaultState{}, err
+		}
+		delete(req, "release")
+		body, err := json.Marshal(req)
+		if err != nil {
+			return PQVaultState{}, err
+		}
+		state, err := JSON[PQVaultState](ctx, d.c, put(body))
+		return state, enFusion(err)
+	default:
+		return PQVaultState{}, err
+	}
 }
 
 // AppendPQVaultRecord publica un sobre. Es idempotente por `transaction`: repetirla
@@ -172,7 +248,8 @@ func (d *Drive) AppendPQVaultRecord(ctx context.Context, scope storage.Scope, va
 		return PQVaultRecord{}, err
 	}
 	headers.Set("Content-Type", "application/json")
-	return JSON[PQVaultRecord](ctx, d.c, Request{Method: http.MethodPost, Path: path, Header: headers, Body: body})
+	rec, err := JSON[PQVaultRecord](ctx, d.c, Request{Method: http.MethodPost, Path: path, Header: headers, Body: body})
+	return rec, enFusion(err)
 }
 
 // ClaimPQVaultCopy pone o renueva la marca de copia de la bóveda. Otra marca
@@ -191,7 +268,8 @@ func (d *Drive) ClaimPQVaultCopy(ctx context.Context, scope storage.Scope, claim
 		return PQVaultState{}, err
 	}
 	headers.Set("Content-Type", "application/json")
-	return JSON[PQVaultState](ctx, d.c, Request{Method: http.MethodPut, Path: path, Header: headers, Body: body, SinAviso: true})
+	state, err := JSON[PQVaultState](ctx, d.c, Request{Method: http.MethodPut, Path: path, Header: headers, Body: body, SinAviso: true})
+	return state, enFusion(err)
 }
 
 // ReleasePQVaultCopy retira la marca `id` (sin marca no hace nada). Nunca borra
@@ -201,7 +279,8 @@ func (d *Drive) ReleasePQVaultCopy(ctx context.Context, scope storage.Scope, id 
 	if err != nil {
 		return PQVaultState{}, err
 	}
-	return JSON[PQVaultState](ctx, d.c, Request{Method: http.MethodDelete, Path: path, Header: headers, Query: url.Values{"id": {id}}, SinAviso: true})
+	state, err := JSON[PQVaultState](ctx, d.c, Request{Method: http.MethodDelete, Path: path, Header: headers, Query: url.Values{"id": {id}}, SinAviso: true})
+	return state, enFusion(err)
 }
 
 // PQVaultRecord lee un registro concreto de la bóveda `vaultID`.

@@ -10,6 +10,7 @@
  * dato personal: lo que sale del cuerpo sí, y por eso nunca va en la URL.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const messageId = new URL(ctx.request.url).searchParams.get('messageId')?.trim();
   if (!messageId) return json({ error: 'missing_messageId' }, 400);

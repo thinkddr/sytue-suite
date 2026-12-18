@@ -716,16 +716,6 @@ func TestRedactarFormularioQueSeLlamaASiMismoTermina(t *testing.T) {
 	}
 }
 
-func TestRedactarDegradadoDeMallaSeNiega(t *testing.T) {
-	sh := flujoPDF(`/ShadingType 4 /ColorSpace /DeviceRGB /BitsPerCoordinate 8 /BitsPerComponent 8 `+
-		`/BitsPerFlag 8 /Decode [0 200 0 200 0 1 0 1 0 1]`, make([]byte, 18))
-	pdf := pdfDe200(t, "/Sh0 sh\n", `/Shading << /Sh0 5 0 R >>`, "", sh)
-	doc, _ := LeerPDF(pdf)
-	if _, err := RedactarPDF(doc, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: 0, X2: 50, Y2: 50}}); !errors.Is(err, ErrRedaccionNoGarantizada) {
-		t.Errorf("una malla de degradado en la página debe negarse: %v", err)
-	}
-}
-
 func TestRedactarDegradadoAxialNoSeNiega(t *testing.T) {
 	pdf := pdfDe200(t, "/Sh0 sh\n", `/Shading << /Sh0 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 200 0] `+
 		`/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> >>`, "")

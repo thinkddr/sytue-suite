@@ -179,8 +179,14 @@ test('la conectada lleva la misma caja que la propia, con su forma compacta de M
   expect(conectada.className).toContain('rounded-card');
   expect(conectada.className).toContain('marco:flex-row');
   expect(conectada.className).not.toContain('rounded-lg');
-  // La descripción, en una línea en Marco, como la de producto.
-  expect(conectada.querySelector('.marco\\:line-clamp-1')).not.toBeNull();
+  // La descripción, como la de producto: en Marco una línea desde `sm` y, en el
+  // teléfono, hasta dos (en una se leía «Correo…», «Archivos y…»).
+  const descripcion = (el: Element): string =>
+    el.querySelector(':scope > span:last-child > span:last-child')!.className;
+  expect(descripcion(conectada)).toBe(descripcion(propia));
+  expect(descripcion(conectada).split(/\s+/)).toContain('marco:sm:line-clamp-1');
+  expect(descripcion(conectada).split(/\s+/)).toContain('line-clamp-2');
+  expect(descripcion(conectada).split(/\s+/)).not.toContain('marco:line-clamp-1');
   // Sigue abriéndose fuera, con su nombre y su descripción en el rótulo.
   expect(conectada.getAttribute('target')).toBe('_blank');
   expect(conectada.getAttribute('aria-label')).toBe('holded — Facturación y contabilidad');

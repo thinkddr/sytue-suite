@@ -72,6 +72,53 @@ func TestStorageAuthorityHTTPMatrixRetirada(t *testing.T) {
 	}
 }
 
+// autoridadQueFalla es el servicio cuando la lectura de la autoridad falla.
+type autoridadQueFalla struct {
+	authorityServiceFixture
+	err error
+}
+
+func (f *autoridadQueFalla) MatrixStorageAuthority(context.Context, string, string) (matrixproof.Authority, error) {
+	return matrixproof.Authority{}, f.err
+}
+
+// Al leer la autoridad, «sin acceso» tiene su propio código, para que el cliente
+// lo explique en vez de quedarse en la duda con «Reintentar»: Sytue ID no da la
+// cuenta por activa en una organización activa (o hay una fusión de cuentas en
+// curso). Una prueba que no verifica sigue siendo un 403 sin ese código: no es la
+// cuenta.
+//
+// VISTO EN ROJO (2026-12-06): «chat: no eres miembro o tu rol no lo permite: 403
+// {"error":{"code":"forbidden","message":"You do not have permission to perform
+// this action."}}».
+func TestStorageAuthorityHTTPSinAcceso(t *testing.T) {
+	leer := func(err error) *httptest.ResponseRecorder {
+		router := chi.NewRouter()
+		router.Get("/matrix/storage/{product}/authority", storageAuthorityHandlers{svc: &autoridadQueFalla{err: err}}.get)
+		identity := claims()
+		identity.Subject, identity.Tenant = "owner", "acme"
+		request := req(http.MethodGet, "/matrix/storage/mail/authority", "", identity, nil)
+		request = request.WithContext(tenancy.Into(request.Context(), tenancy.Tenant{Slug: "acme"}))
+		header, err := storage.EncodeScopeHeader(storage.Scope{Tenant: "acme", Subject: "owner", Product: "mail"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set(storage.ScopeHeader, header)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		return response
+	}
+	for _, err := range []error{domain.ErrForbidden, domain.ErrMatrixIdentityDenied, fmt.Errorf("leer: %w", domain.ErrForbidden)} {
+		response := leer(err)
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), `"code":"storage_access_denied"`) {
+			t.Fatalf("%v: %d %s", err, response.Code, response.Body.String())
+		}
+	}
+	if response := leer(matrixproof.ErrUnverified); response.Code != http.StatusForbidden || strings.Contains(response.Body.String(), "storage_access_denied") {
+		t.Fatalf("una prueba que no verifica pasa por «sin acceso»: %d %s", response.Code, response.Body.String())
+	}
+}
+
 func TestStorageAuthorityHTTPUsesVerifiedOwnerAndRejectsDelegation(t *testing.T) {
 	for _, fault := range []string{"valid", "delegated", "missing", "foreign-header", "invalid-product"} {
 		t.Run(fault, func(t *testing.T) {

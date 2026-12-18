@@ -6,6 +6,9 @@ package controller
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -97,5 +100,42 @@ func TestMintScopedCredsUsesIAM(t *testing.T) {
 	}
 	if !strings.Contains(pol, bucket+"/*") || !strings.Contains(pol, "application_id:app-42") {
 		t.Errorf("policy no acotada al bucket/app: %s", pol)
+	}
+}
+
+// TestDeleteBucketDeUnoQueYaNoExiste: S3 contesta NoSuchBucket y aun así se borra la
+// credencial IAM del bucket, sin error; otro fallo de S3 sí vuelve, y entonces la
+// credencial no se toca. Visto en rojo sin aceptar NoSuchBucket.
+func TestDeleteBucketDeUnoQueYaNoExiste(t *testing.T) {
+	codigo := "NoSuchBucket"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		estado := http.StatusNotFound
+		if codigo == "AccessDenied" {
+			estado = http.StatusForbidden
+		}
+		w.WriteHeader(estado)
+		_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>`+codigo+
+			`</Code><Message>x</Message><BucketName>sytue-app-x</BucketName><Resource>`+r.URL.Path+`</Resource></Error>`)
+	}))
+	defer srv.Close()
+	cfg := testCfg()
+	cfg.S3Endpoint, cfg.S3Region, cfg.S3UseSSL = strings.TrimPrefix(srv.URL, "http://"), "fr-par", false
+	cfg.S3AccessKey, cfg.S3SecretKey = "ak", "sk"
+	iam := &fakeIAM{}
+	p := &S3BucketProvisioner{cfg: cfg, iam: iam}
+	if err := p.DeleteBucket(context.Background(), "sytue-app-x", "fr-par"); err != nil {
+		t.Fatalf("un bucket que ya no existe: %v", err)
+	}
+	if iam.deletedName != "sytue-app-x" {
+		t.Fatalf("no se borró la credencial del bucket: %q", iam.deletedName)
+	}
+
+	codigo, iam.deletedName = "AccessDenied", ""
+	if err := p.DeleteBucket(context.Background(), "sytue-app-x", "fr-par"); err == nil {
+		t.Fatal("un fallo de S3 que no es NoSuchBucket se tragó")
+	}
+	if iam.deletedName != "" {
+		t.Fatal("con el bucket sin borrar se borró su credencial")
 	}
 }

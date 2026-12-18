@@ -111,6 +111,29 @@ func (s *Store) DecidePlatformApproval(ctx context.Context, q pg.Querier, id, st
 	return tag.RowsAffected() > 0, nil
 }
 
+// ReabrirPlatformApproval devuelve a pendiente una solicitud que decidedBy acaba
+// de aprobar y que no se ha hecho por un fallo pasajero: suspender o eliminar una
+// organización con Rooms caído, que falla cerrada y no cambia nada. Sin esto la
+// segunda firma se gastaba en algo que no pasó, y repetirla cuando Rooms volviera
+// respondía «ya decidida»: había que pedirla otra vez desde el principio.
+//
+// Solo reabre la que sigue como la dejó la aprobación —ejecutada por esa persona
+// y sin resultado escrito—, así que no deshace nada que otro haya anotado después.
+// Si caducó entretanto, vuelve como caducada (EffectiveStatus), no como viva.
+// Devuelve false si no reabrió nada.
+func (s *Store) ReabrirPlatformApproval(ctx context.Context, q pg.Querier, id, decidedBy string) (bool, error) {
+	if q == nil {
+		q = s.DB()
+	}
+	tag, err := q.Exec(ctx, `UPDATE platform_approvals
+		SET status = 'pending', decided_by = NULL, decided_at = NULL, result = ''
+		WHERE id = $1 AND status = 'executed' AND decided_by = $2 AND result = ''`, id, decidedBy)
+	if err != nil {
+		return false, errf("ReabrirPlatformApproval", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // SetPlatformApprovalResult anota cómo acabó una solicitud ya ejecutada. Se usa
 // cuando la operación termina después de decidirla (una fusión corre en segundo
 // plano) y no cambia el estado.

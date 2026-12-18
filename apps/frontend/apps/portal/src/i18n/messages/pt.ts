@@ -99,6 +99,7 @@ export const pt: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notificações de {app} por tipo',
   'inbox.prefsKindCritical': 'Sempre ativos: pedem que atue',
   'inbox.prefsKind.messages': 'Novos e-mails',
+  'inbox.prefsKind.heldMail': 'Correio retido até passar para o cofre',
   'inbox.prefsKind.directMessages': 'Mensagens diretas',
   'inbox.prefsKind.mentions': 'Menções',
   'inbox.prefsKind.invitations': 'Convites',
@@ -249,6 +250,9 @@ export const pt: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Não foi possível criar a palavra-passe de aplicação',
   'devices.oneClick.failBody':
     'Tente de novo dentro de momentos. Também pode criar uma em A minha conta.',
+  'devices.reauth.body':
+    'Isto cria uma nova palavra-passe de aplicação, o que só é possível nos cinco minutos seguintes ao início de sessão. Inicie sessão de novo e tente outra vez.',
+  'devices.reauth.action': 'Iniciar sessão de novo',
   'devices.oneClick.onceTitle': 'Copiada. Só é mostrada desta vez',
   'devices.oneClick.onceBody':
     'Cole-a onde o programa pedir a palavra-passe. Se a perder, revogue-a em A minha conta e crie outra.',
@@ -750,7 +754,7 @@ export const pt: AppCatalog<typeof en> = {
     'Um código ou uma chave de segurança além da palavra-passe mantém os outros de fora.',
   'firstSteps.recovery.title': 'Adicione uma forma de recuperar a sua conta',
   'firstSteps.recovery.body':
-    'Outro email ou um número de telemóvel para voltar a entrar se esquecer a palavra-passe.',
+    'Uma chave de acesso ou um email fora do Sytue, para voltar a entrar se esquecer a palavra-passe.',
   'firstSteps.photo.title': 'Adicione uma foto de perfil',
   'firstSteps.photo.body': 'Para que os colegas o reconheçam no email, nos chats e nas reuniões.',
   'firstSteps.install.title': 'Instale o Sytue One',
@@ -775,6 +779,8 @@ export const pt: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} não responderam, por isso podem faltar resultados. Tente novamente daqui a pouco.',
   'search.partialJoin': ' e ',
+  'recent.onDevice':
+    'A atividade de {sources} está cifrada nos seus dispositivos e não aparece aqui: pode vê-la na respetiva app.',
   'search.showing': 'A mostrar {count} de {total} resultados.',
   'search.loadMore': 'Carregar mais resultados',
   'search.loadMoreFailed': 'Não foi possível carregar mais resultados. Tente novamente.',

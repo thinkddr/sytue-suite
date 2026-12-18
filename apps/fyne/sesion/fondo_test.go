@@ -73,7 +73,7 @@ func TestLanzadaSinEscenaSoloRefrescaElWidget(t *testing.T) {
 	t.Cleanup(parar)
 	var cargada atomic.Bool
 	b.s.CuandoHayaEscena(func() { cargada.Store(true) }) // el Arrancar de un `cmd`
-	b.s.Arrancar(ctx)
+	arrancarEnPrueba(ctx, t, b.s)
 	if !b.s.LanzadoEnFondo() {
 		t.Fatal("sin escena, la suite no se sabe lanzada en segundo plano")
 	}
@@ -118,7 +118,7 @@ func TestLanzadaSinEscenaSoloRefrescaElWidget(t *testing.T) {
 // bloqueado.
 func TestElRefrescoConElDispositivoBloqueadoSeAplaza(t *testing.T) {
 	b := nuevoBancoFondo(t)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	b.escena.Bloquear(true)
 	if r := b.s.RefrescarWidgetEnFondo(t.Context()); r != Aplazado {
 		t.Fatalf("bloqueado: %v", r)
@@ -143,7 +143,7 @@ func TestElRefrescoConElDispositivoBloqueadoSeAplaza(t *testing.T) {
 // sin borrar lo publicado, y con el bloqueo de la suite no se lee.
 func TestElRefrescoNoLeeConElBloqueoYDiceElFallo(t *testing.T) {
 	b := nuevoBancoFondo(t)
-	b.s.Arrancar(t.Context())
+	arrancarEnPrueba(t.Context(), t, b.s)
 	if r := b.s.RefrescarWidgetEnFondo(t.Context()); r != Nuevos {
 		t.Fatalf("primer refresco: %v", r)
 	}
@@ -212,7 +212,7 @@ func TestEntrarSinEscenaCargaUnaVez(t *testing.T) {
 	aparte(t)
 	app := test.NewApp()
 	defer app.Quit()
-	s := &Suite{app: widgetApp{app}, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}
+	s := &Suite{compartida: &compartida{app: widgetApp{app}, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}}
 	s.visto = ajustes.Leer()
 	e := s.ProbarSinEscena()
 	var cargas atomic.Int32
@@ -312,7 +312,7 @@ func TestElDespertarEnCalienteNoLate(t *testing.T) {
 	s.PublicadorWidget(func(context.Context) (widgets.Detail, error) { return conDocumentos(7), nil })
 	ctx, parar := context.WithCancel(context.Background())
 	t.Cleanup(parar)
-	s.Arrancar(ctx)
+	arrancarEnPrueba(ctx, t, s)
 	escena.Conectar()
 	s.ProbarPrimerPlano(true)
 	esperar := func(que string, f func() bool) {

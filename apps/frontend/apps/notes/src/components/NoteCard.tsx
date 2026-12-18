@@ -43,7 +43,7 @@ import { conHashtags, conMenciones } from '../client/hashtags.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import { RichText } from './RichText.js';
 import { numerarCodigo } from './bloques.js';
-import { leerAdjuntos, pintarAdjuntos } from './adjuntos-texto.js';
+import { adjuntosDe, leerAdjuntos, pintarAdjuntos } from './adjuntos-texto.js';
 import { convertirNota, resumenNota, terminada, vecesTrasladada } from '../client/diario.js';
 import { rotuloRecordatorio, yaPaso } from '../client/recordatorios.js';
 import { textoDeNota } from '../client/extracto.js';
@@ -85,9 +85,6 @@ export interface NoteAttachment {
   type: string;
   dataUrl: string;
 }
-
-/** Ningún adjunto, siempre la misma lista: el cuerpo no se vuelve a pintar por ella. */
-const SIN_ADJUNTOS: readonly NoteAttachment[] = [];
 
 interface Props {
   t: T;
@@ -261,9 +258,7 @@ export function NoteCard({
     onChange({ data: anchoLectura ? resto : { ...resto, [CLAVE_ANCHO_LECTURA]: true } });
   };
 
-  const adjuntos: readonly NoteAttachment[] = Array.isArray(note.data?.attachments)
-    ? (note.data.attachments as NoteAttachment[])
-    : SIN_ADJUNTOS;
+  const adjuntos = adjuntosDe(note);
 
   const alSubirArchivos = (e: Event) => {
     const files = (e.target as HTMLInputElement).files;
@@ -613,7 +608,7 @@ export function NoteCard({
               // el alto, y la mantiene centrada en la primera línea. Lo mismo el «…».
               'pointer-coarse:-my-2.5',
               diario
-                ? 'size-6 opacity-60 transition-opacity duration-150 sm:pointer-fine:absolute sm:pointer-fine:top-1.5 sm:pointer-fine:-left-5 sm:pointer-fine:opacity-0 sm:pointer-fine:group-focus-within:opacity-100 sm:pointer-fine:group-hover:opacity-100'
+                ? 'size-6 opacity-60 transition-opacity duration-150 sm:pointer-fine:absolute sm:pointer-fine:top-1.5 sm:pointer-fine:-left-4 sm:pointer-fine:opacity-0 sm:pointer-fine:group-focus-within:opacity-100 sm:pointer-fine:group-hover:opacity-100'
                 : '-mt-0.5 -ml-1 size-6',
             )}
           >
@@ -872,7 +867,7 @@ export function NoteCard({
 
       {adjuntos.length > 0 ? (
         <div class="border-border mt-2 grid gap-1.5 border-t pt-2">
-          <span class="text-text-muted text-xs font-semibold tracking-wider uppercase">
+          <span class="text-text-muted text-xs font-semibold">
             {t('note.attachments')} ({adjuntos.length})
           </span>
           <div class="grid gap-1">
@@ -1103,9 +1098,7 @@ function Cuerpo({
         return true;
       };
       const html = conMenciones(conHashtags(conAnclas(contenido || '')));
-      const adjuntos = Array.isArray(note.data?.attachments)
-        ? (note.data.attachments as NoteAttachment[])
-        : SIN_ADJUNTOS;
+      const adjuntos = adjuntosDe(note);
       return onEdit ? (
         <CuerpoEditable
           t={t}

@@ -44,7 +44,9 @@ import {
   textoDelPdf,
   colorARGB,
   pideContrasena,
+  pideCertificado,
   invalidaFirmas,
+  imagenIlegibleAlCensurar,
   rectEnSVG,
   puedeImprimir,
   rangosQueFaltan,
@@ -68,6 +70,8 @@ import {
 } from '@sytue/ui';
 import { accionDeTecla, gruposDeAtajos } from './atajos';
 import { mensajeDeError } from './errores';
+import { leerBase64 } from '../lib/base64';
+import { textosDeLTV } from './verificacion';
 import { BarraHerramientas, type Herramienta, type NoDisponible } from './Barra';
 import { PanelLateral, Dialogos, type Dialogo, type PanelActivo } from './Paneles';
 import { FuenteContext, fuenteDelServidor, type FuentePdf } from './fuente';
@@ -129,6 +133,8 @@ export function PdfApp({
   const [textos, setTextos] = useState<(Fragmento[] | null)[] | null>(null);
   const [clave, setClave] = useState('');
   const [pideClave, setPideClave] = useState(false);
+  // Cifrado PARA un certificado (Adobe.PubSec): se pide el `.p12`, no una contraseña.
+  const [pideCert, setPideCert] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -145,6 +151,8 @@ export function PdfApp({
   const [grosor, setGrosor] = useState(2);
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [panel, setPanel] = useState<PanelActivo>('miniaturas');
+  // Que ya se puso el panel en los ficheros de una cartera PDF (ver `cargar`).
+  const carteraVista = useRef(false);
   // Debajo de `lg` el panel no cabe al lado del documento y se abre encima. Sin
   // esto, buscar, los comentarios y los campos del formulario no existían en un
   // móvil: la barra lateral se ocultaba y no había forma de sacarla.
@@ -187,12 +195,21 @@ export function PdfApp({
       setError('');
       try {
         const c = await fuente.contenido(conClave || undefined);
+        // Una cartera PDF se abre por sus ficheros: su página es solo la portada.
+        // Al abrirla, no cada vez que se vuelve a leer tras un cambio.
+        if (c.portfolio && c.adjuntos?.length && !carteraVista.current) {
+          carteraVista.current = true;
+          setPanel('adjuntos');
+        }
         setContenido(c);
         setPideClave(false);
+        setPideCert(false);
         setClave(conClave);
       } catch (e) {
         if (pideContrasena(e)) {
           setPideClave(true);
+        } else if (pideCertificado(e)) {
+          setPideCert(true);
         } else {
           setError(mensajeDeError(e, t, 'pdf.error.open'));
         }
@@ -206,6 +223,25 @@ export function PdfApp({
   useEffect(() => {
     void cargar('');
   }, [cargar]);
+
+  // El `.p12` y su contraseña se usan UNA vez, aquí, para sacar la ficha de este
+  // documento; lo que se guarda (en `clave`, como una contraseña) es la ficha.
+  const abrirConCertificado = useCallback(
+    async (pkcs12: string, clavePkcs12: string) => {
+      setCargando(true);
+      setError('');
+      let ficha: string;
+      try {
+        ficha = await fuente.certificado(pkcs12, clavePkcs12);
+      } catch (e) {
+        setError(mensajeDeError(e, t, 'pdf.error.open'));
+        setCargando(false);
+        return;
+      }
+      await cargar(ficha);
+    },
+    [fuente, cargar, t],
+  );
 
   // Si alguien me pide firmar este PDF, la franja lo dice. Un fallo aquí no
   // estorba a abrir el documento: sin la lista, simplemente no hay franja. Con el PDF
@@ -360,7 +396,11 @@ export function PdfApp({
   /** Devuelve si el cambio llegó a aplicarse: quien pierda algo al hacerlo
    *  —las marcas de censura— necesita saberlo para no tirarlo tras un fallo. */
   const aplicar = useCallback(
-    async (cuerpoPedido: Record<string, unknown>, mensaje: string): Promise<boolean> => {
+    async (
+      cuerpoPedido: Record<string, unknown>,
+      mensaje: string,
+      alFallar?: (e: unknown) => void,
+    ): Promise<boolean> => {
       let cuerpo = cuerpoPedido;
       for (;;) {
         setTrabajando(true);
@@ -377,10 +417,20 @@ export function PdfApp({
             partes.push(t('pdf.saved.ocr', { count: r.ocrPaginas }));
             if (r.ocrSinImagen) partes.push(t('pdf.saved.ocr.skipped', { count: r.ocrSinImagen }));
           }
+          // Lo que salió distinto de lo pedido se dice: letras con otra fuente,
+          // imágenes de la zona que se quitaron enteras.
+          if (r.letrasSustituidas) {
+            partes.push(t('pdf.saved.lettersSubstituted', { count: r.letrasSustituidas }));
+          }
+          if (r.imagenesQuitadas) {
+            partes.push(t('pdf.saved.imagesRemoved', { count: r.imagenesQuitadas }));
+          }
           // Un PDF/A que deja de serlo, o que baja de nivel, se dice: quien lo
           // archiva cree que sigue a salvo.
           if (r.pdfa === 'perdido') partes.push(t('pdf.saved.pdfa.lost'));
           if (r.pdfa === 'rebajado') partes.push(t('pdf.saved.pdfa.downgraded'));
+          // La validación a largo plazo dice lo que reunió y, sobre todo, lo que no.
+          if (r.ltv) for (const x of textosDeLTV(r.ltv, locale)) partes.push(t(x.clave, x.vars));
           partes.push(deCopia);
           setAviso(partes.join(' · '));
           // La copia se guarda con otro nombre y en Drive: sin la ruta aquí, el
@@ -418,6 +468,24 @@ export function PdfApp({
             cuerpo = { ...cuerpo, campos: { ...campos, invalidar_firmas: '1' } };
             continue;
           }
+          // Una imagen de la zona que no se puede censurar píxel a píxel: solo se
+          // quita entera, y eso se pregunta. Nunca se deja en su sitio.
+          if (
+            imagenIlegibleAlCensurar(e) &&
+            !(cuerpo.campos as Record<string, unknown> | undefined)?.imagenes_ilegibles
+          ) {
+            setTrabajando(false);
+            const seguir = await confirmarEnEditor({
+              mensaje: t('pdf.redact.unreadable.confirm'),
+              confirmLabel: t('pdf.redact.unreadable.apply'),
+              tone: 'danger',
+            });
+            if (!seguir) return false;
+            const campos = (cuerpo.campos as Record<string, unknown> | undefined) ?? {};
+            cuerpo = { ...cuerpo, campos: { ...campos, imagenes_ilegibles: 'quitar' } };
+            continue;
+          }
+          alFallar?.(e);
           setError(mensajeDeError(e, t, 'pdf.error.apply'));
           return false;
         } finally {
@@ -425,7 +493,7 @@ export function PdfApp({
         }
       }
     },
-    [fuente, clave, cargar, t, peticion, entregar],
+    [fuente, clave, cargar, t, locale, peticion, entregar],
   );
 
   /**
@@ -846,6 +914,16 @@ export function PdfApp({
   if (pideClave) {
     return <PideContrasena t={t} onEnviar={(c) => void cargar(c)} error={error} />;
   }
+  if (pideCert) {
+    return (
+      <PideCertificado
+        t={t}
+        onEnviar={(p12, c) => void abrirConCertificado(p12, c)}
+        error={error}
+        trabajando={cargando}
+      />
+    );
+  }
   if (cargando && !contenido) {
     return (
       <div class="text-text-muted flex h-full items-center justify-center gap-3 text-sm">
@@ -856,28 +934,30 @@ export function PdfApp({
   }
   if (!contenido) {
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-danger-text max-w-sm text-sm">{error || t('pdf.error.open')}</p>
-        {/* Casi todo lo que trae aquí es pasajero —la red, el servicio—, así que
-            reintentar tiene que estar a un clic y no obligar a recargar. */}
-        <div class="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => void cargar(clave)}
-            disabled={cargando}
-            class="bg-primary sytue-focus-ring rounded-control px-3 py-1.5 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
-          >
-            {t('pdf.retry')}
-          </button>
-          {/* Al Hub, igual que el «<» de la barra: iba a `ruta('/')`, la lista
-              genérica, y encima el rótulo decía «Volver a Sytue Docus» desde un
-              error de CertiPDF. */}
-          <a
-            class="text-accent-text text-sm underline"
-            href={volverA ? driveFolderUrl(volverA) : appUrl('one')}
-          >
-            {volverA ? t('pdf.backToDrive') : t('pdf.back')}
-          </a>
+      <div class="flex h-full flex-col overflow-y-auto p-6 text-center">
+        <div class="m-auto flex flex-col items-center gap-3">
+          <p class="text-danger-text max-w-sm text-sm">{error || t('pdf.error.open')}</p>
+          {/* Casi todo lo que trae aquí es pasajero —la red, el servicio—, así que
+              reintentar tiene que estar a un clic y no obligar a recargar. */}
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void cargar(clave)}
+              disabled={cargando}
+              class="bg-primary sytue-focus-ring rounded-control px-3 py-1.5 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+            >
+              {t('pdf.retry')}
+            </button>
+            {/* Al Hub, igual que el «<» de la barra: iba a `ruta('/')`, la lista
+                genérica, y encima el rótulo decía «Volver a Sytue Docus» desde un
+                error de CertiPDF. */}
+            <a
+              class="text-accent-text text-sm underline"
+              href={volverA ? driveFolderUrl(volverA) : appUrl('one')}
+            >
+              {volverA ? t('pdf.backToDrive') : t('pdf.back')}
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -885,7 +965,10 @@ export function PdfApp({
 
   const descarga = fuente.descarga();
   const vista = (
-    <div data-suelo-tactil class="sytue-sheet-corners bg-bg-subtle flex h-full min-h-0 flex-col">
+    <div
+      data-suelo-tactil
+      class="sytue-sheet-corners bg-bg-subtle relative flex h-full min-h-0 flex-col overflow-hidden"
+    >
       {/* Lo que cambia sin que nadie lo pida: en qué página se está al desplazarse y que se
           trabaja en algo. Una región viva SIEMPRE presente —una que aparece con su texto ya
           dentro no se anuncia—; los errores y los avisos tienen la suya más abajo. */}
@@ -1898,32 +1981,103 @@ function PideContrasena({
   useEffect(() => campoRef.current?.focus(), []);
 
   return (
-    <form
-      class="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-4 px-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onEnviar(valor);
-      }}
-    >
-      <h1 class="text-text text-lg font-semibold">{t('pdf.password.title')}</h1>
-      <p class="text-text-muted text-center text-sm">{t('pdf.password.help')}</p>
-      <input
-        type="password"
-        ref={campoRef}
-        value={valor}
-        onInput={(e) => setValor((e.target as HTMLInputElement).value)}
-        class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
-        placeholder={t('pdf.password.placeholder')}
-        aria-label={t('pdf.password.placeholder')}
-      />
-      {error && <p class="text-danger-text text-sm">{error}</p>}
-      <button
-        type="submit"
-        class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)]"
+    <div class="flex h-full w-full flex-col overflow-y-auto px-6 py-4">
+      <form
+        class="m-auto flex w-full max-w-sm flex-col items-center gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onEnviar(valor);
+        }}
       >
-        {t('pdf.password.open')}
-      </button>
-    </form>
+        <h1 class="text-text text-lg font-semibold">{t('pdf.password.title')}</h1>
+        <p class="text-text-muted text-center text-sm">{t('pdf.password.help')}</p>
+        <input
+          type="password"
+          ref={campoRef}
+          value={valor}
+          onInput={(e) => setValor((e.target as HTMLInputElement).value)}
+          class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
+          placeholder={t('pdf.password.placeholder')}
+          aria-label={t('pdf.password.placeholder')}
+        />
+        {error && <p class="text-danger-text text-sm">{error}</p>}
+        <button
+          type="submit"
+          class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)]"
+        >
+          {t('pdf.password.open')}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * Un PDF cifrado para unos certificados (el «Proteger con certificado» de Acrobat y
+ * Foxit): se abre con el `.p12` de uno de ellos y su contraseña. Mismo aspecto que
+ * la contraseña; lo que cambia es lo que se pide.
+ */
+function PideCertificado({
+  t,
+  onEnviar,
+  error,
+  trabajando,
+}: {
+  t: ReturnType<typeof docsT>;
+  onEnviar: (pkcs12: string, clave: string) => void;
+  error: string;
+  trabajando: boolean;
+}) {
+  const [pkcs12, setPkcs12] = useState('');
+  const [valor, setValor] = useState('');
+  const campoRef = useRef<HTMLInputElement>(null);
+  // Como en la contraseña: el foco al montar, no con `autoFocus`.
+  useEffect(() => campoRef.current?.focus(), []);
+
+  return (
+    <div class="flex h-full w-full flex-col overflow-y-auto px-6 py-4">
+      <form
+        class="m-auto flex w-full max-w-sm flex-col items-center gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (pkcs12 !== '') onEnviar(pkcs12, valor);
+        }}
+      >
+        <h1 class="text-text text-lg font-semibold">{t('pdf.certificate.title')}</h1>
+        <p class="text-text-muted text-center text-sm">{t('pdf.certificate.help')}</p>
+        <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
+          {t('pdf.dialog.firmar.p12')}
+          <input
+            type="file"
+            ref={campoRef}
+            accept=".p12,.pfx"
+            onChange={(e) => {
+              const f = (e.target as HTMLInputElement).files?.[0];
+              if (f) void leerBase64(f).then(setPkcs12);
+            }}
+            class="sytue-focus-ring text-xs"
+          />
+        </label>
+        <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
+          {t('pdf.dialog.firmar.p12Clave')}
+          <input
+            type="password"
+            value={valor}
+            autocomplete="off"
+            onInput={(e) => setValor((e.target as HTMLInputElement).value)}
+            class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
+          />
+        </label>
+        {error && <p class="text-danger-text text-sm">{error}</p>}
+        <button
+          type="submit"
+          disabled={pkcs12 === '' || trabajando}
+          class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-50"
+        >
+          {t('pdf.password.open')}
+        </button>
+      </form>
+    </div>
   );
 }
 

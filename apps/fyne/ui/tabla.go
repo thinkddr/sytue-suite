@@ -193,13 +193,18 @@ func (t *Tabla) AnchosColumna(total float32) []float32 {
 	return anchos
 }
 
+// PesoCabeceraTabla es el de los rótulos de columna: `sytue-overline text-text-muted`,
+// seminegrita atenuada y escrita como se escribe. Fue negrita en tinta plena y en
+// versalitas hasta el ADR 0092. Lo usa también quien calcula el ancho de una columna.
+const PesoCabeceraTabla = SemiNegrita
+
 // CreateRenderer compone contenedor, cabecera, cuerpo y pie.
 func (t *Tabla) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tablaRenderer{
 		t: t,
-		// `rounded-lg border border-border bg-surface`.
-		caja:     NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
+		// `rounded-lg border border-border-subtle bg-surface`: plana, con un filete fino.
+		caja:     NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), tema.RadioLG),
 		cabecera: nuevaCabeceraTabla(t),
 		vacia:    Texto(t.Vacia, tema.TextoBase, Normal, tema.Color("text-muted", v)),
 	}
@@ -314,7 +319,7 @@ func (r *tablaRenderer) Layout(t fyne.Size) {
 
 func (r *tablaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(tema.Color("surface", v), tema.Color("border", v))
+	r.caja.Pintar(tema.Color("surface", v), tema.Color("border-subtle", v))
 	r.vacia.Text = r.t.Vacia
 	r.vacia.Color = tema.Color("text-muted", v)
 	r.lista.Refresh()
@@ -357,7 +362,7 @@ func (c *CabeceraTabla) CreateRenderer() fyne.WidgetRenderer {
 	for _, col := range c.t.Columnas {
 		// `sytue-overline ... font-bold`: la clase pone 600 y `font-bold` lo sube a
 		// 700. Gana la utilidad, que es la que va después en la cascada.
-		e := NuevoVersal(col.Rotulo, tema.TextoXS, Negrita, tema.Color("text", v))
+		e := NuevoVersal(col.Rotulo, tema.TextoXS, PesoCabeceraTabla, tema.Color("text-muted", v))
 		r.rotulos = append(r.rotulos, e)
 		r.objetos = append(r.objetos, e.Objetos()...)
 		var g *iconos.Dibujo
@@ -469,7 +474,7 @@ func (r *cabeceraTablaRenderer) Refresh() {
 	r.base.FillColor = tema.Color("surface", v)
 	r.linea.FillColor = tema.Color("border", v)
 	for i, col := range r.c.t.Columnas {
-		r.rotulos[i].Pintar(tema.Color("text", v))
+		r.rotulos[i].Pintar(tema.Color("text-muted", v))
 		g := r.flechas[i]
 		if g == nil {
 			continue

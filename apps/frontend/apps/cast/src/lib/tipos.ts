@@ -134,6 +134,49 @@ export interface CalidadesDelVideo extends Estimacion {
   pending: boolean;
 }
 
+// ── Conversiones ────────────────────────────────────────────────────────────
+
+/**
+ * Un formato al que se puede convertir el original (`formats` de
+ * `GET /videos/{id}/conversions`), en el orden en que se ofrece. `name` es técnico
+ * («MP4», «GIF») y no se traduce.
+ */
+export interface FormatoDeSalida {
+  format: string;
+  extension: string;
+  name: string;
+  /** Solo la pista de sonido (MP3, M4A, Opus). */
+  audio_only: boolean;
+  /** Sin recodificar (MKV): rápido y sin perder calidad. */
+  remux: boolean;
+  /** Hasta dónde convierte el servicio (el GIF, 60 s); 0 si llega al final. */
+  max_seconds: number;
+}
+
+export type EstadoDeConversion = 'pending' | 'running' | 'ready' | 'failed';
+
+/** Una conversión pedida: una por vídeo y formato. */
+export interface Conversion {
+  format: string;
+  status: EstadoDeConversion;
+  bytes: number;
+  /** Por qué falló (la última línea de ffmpeg); solo con `failed`. */
+  failure: string;
+  updated_at: string;
+  /** Relativa a la raíz del servicio; solo con `ready` y si quien pregunta puede descargar. */
+  download_url?: string;
+}
+
+/** `GET /videos/{id}/conversions`: lo que se ofrece, lo que ya hay y si tiene sonido. */
+export interface Conversiones {
+  formats: FormatoDeSalida[];
+  /** El formato del original; `''` si no se sabe (se dice solo «Original»). */
+  original: { extension: string; name: string };
+  items: Conversion[];
+  /** false si el original no tiene pista de sonido: los de solo audio no se ofrecen. */
+  has_audio: boolean;
+}
+
 /** Un fichero de Sytue Drive que se va a subir a Cast (`GET /videos:from-drive`). */
 export interface FicheroDeDrive {
   file_id: string;

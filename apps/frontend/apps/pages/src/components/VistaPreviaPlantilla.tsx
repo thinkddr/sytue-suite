@@ -115,7 +115,7 @@ export function VistaPreviaPlantilla({
     >
       <div class="flex h-full flex-col">
         <div class="border-border flex flex-wrap items-center gap-3 border-b px-4 py-3">
-          <h2 class="text-text mr-auto text-base font-bold">{nombre}</h2>
+          <h2 class="text-text mr-auto text-base font-semibold">{nombre}</h2>
           <div class="flex gap-1" role="group" aria-label={t('new.preview')}>
             <Button variant={movil ? 'secondary' : 'primary'} onClick={() => setMovil(false)}>
               {t('new.preview_desktop')}

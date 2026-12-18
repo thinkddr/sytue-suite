@@ -52,9 +52,14 @@ export interface ConversacionParaImprimir {
 /**
  * CSP de todo documento con el HTML de un correo (el marco del lector, `HtmlBody`,
  * y el de impresión): nada remoto, solo lo nuestro y lo incrustado.
+ *
+ * `blob:` son las imágenes incrustadas de un buzón en la bóveda: se descifran en el
+ * navegador y se sirven como `blob:` de esta misma página (`privateMailApi`
+ * → `readView`). Sin él, el marco las bloqueaba. No abre nada remoto: una URL
+ * `blob:` solo la crea un script de este origen, y el correo no ejecuta ninguno.
  */
 export const CSP_CUERPO_CORREO =
-  "default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'; font-src data:";
+  "default-src 'none'; img-src data: blob: 'self'; style-src 'unsafe-inline'; font-src data:";
 
 export function escaparHtml(s: string): string {
   return s

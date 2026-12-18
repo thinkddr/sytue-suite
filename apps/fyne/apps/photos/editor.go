@@ -596,23 +596,14 @@ func fondosFlotantes(v Vista, d Editor) fyne.CanvasObject {
 			}
 		}))
 	}
-	superficie := tema.Color("surface", v.Variante)
-	fondo := conAlfa(superficie, 0.9)
-	if v.Variante == tema.Translucido {
-		fondo = tema.Color("menu-surface", v.Variante)
-	}
-	borde := conAlfa(tema.Color("border", v.Variante), 0.8)
-	barra := recuadroCon(fondo, borde, tema.RadioPill,
+	// Placa OPACA en los tres temas y con la esquina de un panel (ADR 0092). Fue una
+	// píldora de `bg-surface/90` con `backdrop-blur-md`: una barra por la que se
+	// transparenta la foto se lee peor que una que la tapa, y el desenfoque se pagaba
+	// en cada fotograma.
+	barra := recuadroCon(tema.Color("menu-surface", v.Variante), tema.Color("border", v.Variante), tema.RadioLG,
 		ui.Margen{Izq: tema.Espacio(2.5), Der: tema.Espacio(2.5), Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5)},
 		container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, muestras...))
-	if d.Lienzo == nil || v.Variante == tema.Translucido {
-		// La placa opaca ya tapa la imagen: desenfocarla debajo no cambia nada.
-		return conSombra(tema.SombraMD, tema.RadioPill, barra)
-	}
-	// `backdrop-blur-md`: el lienzo de debajo, desenfocado, detrás del `bg-surface/90`.
-	// La coloca huecoLienzo, que es quien sabe dónde cae sobre el lienzo.
-	fd := NuevoFondoDesenfocado(SigmaBackdropMD, tema.RadioPill, d.Lienzo.debajo(tema.Color("bg-subtle", v.Variante)))
-	return conSombra(tema.SombraMD, tema.RadioPill, container.New(capaDesenfocada{fd}, fd, barra))
+	return conSombra(tema.SombraMD, tema.RadioLG, barra)
 }
 
 // huecoLienzo coloca el lienzo en todo el hueco (ya con su `p-3`) y, encima, la rueda
@@ -634,10 +625,6 @@ func (h *huecoLienzo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	objs[1].Move(pos)
 	objs[1].Resize(m)
-	// El desenfoque de la barra, en las coordenadas del lienzo (que empieza en el `p-3`).
-	if fd := desenfocadoEn(objs[1]); fd != nil {
-		fd.Colocar(pos.SubtractXY(RellenoEditor, RellenoEditor), m.Width)
-	}
 }
 
 // ---- La pestaña de Sytue AI ----

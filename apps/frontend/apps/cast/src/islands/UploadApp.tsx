@@ -52,6 +52,7 @@ import {
 import { medir } from '../client/medir.js';
 import { recomendada, sumar } from '../lib/calidades.js';
 import {
+  ACEPTA,
   cambiar,
   nuevo,
   progresoTotal,
@@ -268,8 +269,9 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="upload">
+      {/* A sangre, fuera de la caja centrada: ver HomeApp. */}
+      <SectionHeader level={1} title={t('upload.title')} />
       <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
-        <SectionHeader level={1} title={t('upload.title')} />
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div class="flex min-w-0 flex-col gap-6">
             {!enLinea ? (
@@ -311,7 +313,7 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
               <input
                 ref={selector}
                 type="file"
-                accept="video/*,.mkv,.mov,.m4v,.webm"
+                accept={ACEPTA}
                 multiple
                 class="hidden"
                 aria-hidden="true"

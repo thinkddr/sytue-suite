@@ -58,7 +58,7 @@ func (f *loteFixture) ApplyLabel(_ context.Context, etiqueta string, ids []strin
 // VISTO EN ROJO (2026-12-06): pasando los ids tal cual a `m.data`, «mover tres mensajes:
 // mail: operation unavailable through private data».
 func TestLosLotesDeLaBovedaVanMensajeAMensaje(t *testing.T) {
-	data := &loteFixture{privateMailFixture: privateMailFixture{scope: storage.Scope{Tenant: "acme", Subject: "alice", Product: "mail"}}}
+	data := &loteFixture{scope: storage.Scope{Tenant: "acme", Subject: "alice", Product: "mail"}}
 	m, err := NewMail("https://closed.invalid", nil, nil).WithPrivateData(data)
 	if err != nil {
 		t.Fatal(err)

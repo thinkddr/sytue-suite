@@ -155,8 +155,7 @@ func TestMotorNoSeSolapa(t *testing.T) {
 		corriendo.Add(-1)
 		vueltas.Add(1)
 	}}
-	ctx, cancelar := context.WithCancel(context.Background())
-	defer cancelar()
+	ctx := t.Context()
 	m.Arrancar(ctx)
 	for range 5 {
 		m.Ya()

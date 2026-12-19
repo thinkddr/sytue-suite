@@ -180,7 +180,7 @@ func CuentasCon(prefijo string) ([]string, error) {
 		return nil, err
 	}
 	var cuentas []string
-	for _, c := range strings.Fields(string(crudo)) {
+	for c := range strings.FieldsSeq(string(crudo)) {
 		if strings.HasPrefix(c, prefijo) {
 			cuentas = append(cuentas, c)
 		}

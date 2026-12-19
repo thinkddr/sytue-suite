@@ -460,7 +460,7 @@ func propTimes(props ical.Props, name string) []time.Time {
 		if tz := strings.TrimSpace(values[i].Params.Get(ical.ParamTimezoneID)); tz != "" {
 			zona = domain.LoadLocationCached(tz)
 		}
-		for _, raw := range strings.Split(values[i].Value, ",") {
+		for raw := range strings.SplitSeq(values[i].Value, ",") {
 			raw = strings.TrimSpace(raw)
 			if raw == "" {
 				continue

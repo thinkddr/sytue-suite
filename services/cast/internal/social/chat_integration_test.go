@@ -80,7 +80,7 @@ func TestChat_RitmoPorPersona(t *testing.T) {
 	ana := abrir("ana")
 	leerTipo(ctx, t, ana, TramaEspectadores)
 
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		if err := wsjson.Write(ctx, ana, Orden{Type: OrdenEnviar, Body: "ráfaga"}); err != nil {
 			t.Fatal(err)
 		}

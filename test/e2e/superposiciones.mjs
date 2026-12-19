@@ -286,7 +286,7 @@ try {
             if ((await page.evaluate(() => document.compatMode)) !== 'CSS1Compat')
               falla(ctx, 'el banco debe medir en modo estándar, no en quirks');
             const compositor = page.locator('[data-demo-composer]');
-            const texto = compositor.getByRole('combobox', { name: 'Message', exact: true });
+            const texto = compositor.getByRole('textbox', { name: 'Message', exact: true });
             await texto.waitFor({ timeout: 180000 });
             await page.evaluate(() => document.fonts.ready);
             await texto.fill('A message');

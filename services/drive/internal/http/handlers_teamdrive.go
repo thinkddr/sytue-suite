@@ -341,8 +341,7 @@ func (h *Handlers) UploadTeamDriveFile(w http.ResponseWriter, r *http.Request) {
 
 	f, err := h.svc.TeamUploadFile(r.Context(), id, subFromCtx(r), folderID, name, contentType, body)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "The file is larger than the maximum allowed size."))
 			return
 		}

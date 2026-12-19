@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -59,9 +60,7 @@ func (a Avisador) Avisar(ctx context.Context, av Aviso) {
 		return
 	}
 	params := map[string]string{"resource": av.Recurso}
-	for k, v := range av.Params {
-		params[k] = v
-	}
+	maps.Copy(params, av.Params)
 	a.Hub.SendAsync(ctx, hubnotify.Notification{
 		Tenant: av.Tenant, Subject: av.Para, Source: av.Source, Type: av.Type,
 		Level: "info", Title: av.Titulo, URL: av.URL, Params: params,

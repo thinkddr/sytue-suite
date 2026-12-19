@@ -824,7 +824,7 @@ func TestDenuncia_Purga(t *testing.T) {
 	}
 	for k, id := range ids {
 		var queda bool
-		org := strings.Split(k, "/")[0]
+		org, _, _ := strings.Cut(k, "/")
 		if err := svc.store.enOrg(ctx, org, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM reports WHERE id = $1)`, id).Scan(&queda)
 		}); err != nil {

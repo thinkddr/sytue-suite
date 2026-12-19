@@ -104,8 +104,8 @@ func (p *Pantalla) soltado(texto string, urls []string, pos fyne.Position) (api.
 	if ok && p.activo.Vista == Libre && p.desplazador.Content != nil {
 		// `clientX - caja.left` del lienzo, que se mueve con el desplazamiento.
 		o := d.AbsolutePositionForObject(p.desplazador.Content)
-		in.X = ptr(max(0, int(math.Round(float64(pos.X-o.X)))))
-		in.Y = ptr(max(0, int(math.Round(float64(pos.Y-o.Y)))))
+		in.X = new(max(0, int(math.Round(float64(pos.X-o.X)))))
+		in.Y = new(max(0, int(math.Round(float64(pos.Y-o.Y)))))
 	}
 	return in, ok
 }

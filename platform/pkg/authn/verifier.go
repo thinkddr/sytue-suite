@@ -233,10 +233,8 @@ func (v *Verifier) audiences() []string {
 // anyAudienceMatches devuelve true si alguna audiencia del token está en la allowlist.
 func anyAudienceMatches(tokenAud, allowed []string) bool {
 	for _, a := range tokenAud {
-		for _, w := range allowed {
-			if a == w {
-				return true
-			}
+		if slices.Contains(allowed, a) {
+			return true
 		}
 	}
 	return false

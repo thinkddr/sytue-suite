@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -434,12 +435,7 @@ func TestLaElipseNoEsUnCirculo(t *testing.T) {
 }
 
 func contieneObjeto(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
-	for _, x := range objs {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(objs, o)
 }
 
 // TestLasFranjasDeLoMarcadoSonLasDeLaWeb usa Chromium remoto 2026-10-04,

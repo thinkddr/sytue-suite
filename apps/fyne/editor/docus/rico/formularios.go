@@ -134,7 +134,7 @@ func textoCampo(n *xhtml.Node) string {
 // ParsearOpciones es `parseOptions`: «a | b | c» → [a b c], recortadas, sin vacías ni repetidas.
 func ParsearOpciones(crudo string) []string {
 	out := []string{}
-	for _, parte := range strings.Split(crudo, "|") {
+	for parte := range strings.SplitSeq(crudo, "|") {
 		if o := strings.TrimSpace(parte); o != "" && !slices.Contains(out, o) {
 			out = append(out, o)
 		}

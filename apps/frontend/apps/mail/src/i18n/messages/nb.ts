@@ -1038,4 +1038,11 @@ export const nb: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Kunne ikke kopiere adressen',
   'reader.viewPlain': 'Vis som ren tekst',
   'reader.viewFormatted': 'Vis med formatering',
+  'list.group.today': 'I dag',
+  'list.group.yesterday': 'I går',
+  'list.group.thisWeek': 'Denne uken',
+  'list.group.thisMonth': 'Denne måneden',
+  'list.group.older': 'Eldre',
+  'reader.quickReplyPlaceholder': 'Svar til {name}…',
+  'reader.quickReplyExpand': 'Åpne full editor',
 };

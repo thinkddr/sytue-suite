@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Nessun evento in arrivo",
+  "agenda.filterAll": "Tutti",
+  "agenda.filterGuests": "Con persone invitate",
+  "agenda.filterVideo": "Videochiamata",
   "agenda.noMatches": "Nessuna corrispondenza",
   "agenda.search": "Cerca eventi",
   "availability.copied": "Disponibilità copiata",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Periodo precedente",
   "shortcuts.title": "Scorciatoie da tastiera",
   "shortcuts.today": "Vai a oggi",
+  "sidebar.happeningNow": "In corso",
+  "sidebar.inMinutes": "Tra {count} min",
+  "sidebar.nextUp": "A seguire",
   "subscribe.aria": "Iscriviti a un calendario tramite URL",
   "subscribe.byUrl": "Iscriviti tramite URL (.ics)",
   "subscribe.defaultName": "Calendario sottoscritto",

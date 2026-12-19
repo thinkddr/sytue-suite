@@ -550,8 +550,8 @@ func TestPresentacionPaqueteIntegro(t *testing.T) {
 					continue
 				}
 				target := path.Clean(path.Join(dir, mt[1]))
-				if strings.HasPrefix(mt[1], "/") {
-					target = strings.TrimPrefix(mt[1], "/")
+				if after, ok := strings.CutPrefix(mt[1], "/"); ok {
+					target = after
 				}
 				if _, ok := parts[target]; !ok {
 					t.Errorf("%s apunta a %s, que no existe", name, target)

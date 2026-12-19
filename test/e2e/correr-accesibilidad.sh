@@ -48,17 +48,29 @@ done
 
 export CINTA_URL="http://127.0.0.1:$PUERTO/docus/prueba"
 export ACC_URL="$CINTA_URL"
+PASOS="${ACC_SOLO_PASOS:-cinta,paridad,accesibilidad,dibujo,superposiciones}"
+ejecutar_paso() { [[ ",$PASOS," == *",$1,"* ]]; }
 estado=0
-echo "=== cinta.mjs ==="
-bun run cinta.mjs || estado=1
-echo "=== paridad-cinta-web.mjs ==="
-bun run paridad-cinta-web.mjs || estado=1
-echo "=== accesibilidad-office.mjs ==="
-bun run accesibilidad-office.mjs || estado=1
-echo "=== dibujo.mjs ==="
-bun run dibujo.mjs || estado=1
-echo "=== superposiciones.mjs ==="
-bun run superposiciones.mjs || estado=1
+if ejecutar_paso cinta; then
+  echo "=== cinta.mjs ==="
+  bun run cinta.mjs || estado=1
+fi
+if ejecutar_paso paridad; then
+  echo "=== paridad-cinta-web.mjs ==="
+  bun run paridad-cinta-web.mjs || estado=1
+fi
+if ejecutar_paso accesibilidad; then
+  echo "=== accesibilidad-office.mjs ==="
+  bun run accesibilidad-office.mjs || estado=1
+fi
+if ejecutar_paso dibujo; then
+  echo "=== dibujo.mjs ==="
+  bun run dibujo.mjs || estado=1
+fi
+if ejecutar_paso superposiciones; then
+  echo "=== superposiciones.mjs ==="
+  bun run superposiciones.mjs || estado=1
+fi
 if [ "$estado" -ne 0 ]; then
   echo "=== diagnóstico del servidor de Docus ==="
   tail -100 "$LOG"

@@ -39,8 +39,6 @@ func capacityTransport(t *testing.T, host string, handler http.HandlerFunc) http
 	})
 }
 
-func capacityPtr(n int64) *int64 { return &n }
-
 func requireCapacity(t *testing.T, got, want Capacity) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
@@ -56,13 +54,13 @@ func TestGoogleDriveCapacityUsesSharedUsageAndPreservesUnknown(t *testing.T) {
 		want       Capacity
 		bad        bool
 	}{
-		{"shared", `{"storageQuota":{"limit":"100","usage":"30","usageInDrive":"10"}}`, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(70)}, false},
-		{"zero", `{"storageQuota":{"limit":"0","usage":"0"}}`, Capacity{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}, false},
-		{"over_quota", `{"storageQuota":{"limit":"20","usage":"30"}}`, Capacity{TotalBytes: capacityPtr(20), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(0)}, false},
-		{"no_limit", `{"storageQuota":{"usage":"30"}}`, Capacity{UsedBytes: capacityPtr(30)}, false},
-		{"no_usage", `{"storageQuota":{"limit":"100"}}`, Capacity{TotalBytes: capacityPtr(100)}, false},
+		{"shared", `{"storageQuota":{"limit":"100","usage":"30","usageInDrive":"10"}}`, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(70))}, false},
+		{"zero", `{"storageQuota":{"limit":"0","usage":"0"}}`, Capacity{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}, false},
+		{"over_quota", `{"storageQuota":{"limit":"20","usage":"30"}}`, Capacity{TotalBytes: new(int64(20)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(0))}, false},
+		{"no_limit", `{"storageQuota":{"usage":"30"}}`, Capacity{UsedBytes: new(int64(30))}, false},
+		{"no_usage", `{"storageQuota":{"limit":"100"}}`, Capacity{TotalBytes: new(int64(100))}, false},
 		{"missing", `{}`, Capacity{}, false},
-		{"null", `{"storageQuota":{"limit":null,"usage":"0"}}`, Capacity{UsedBytes: capacityPtr(0)}, false},
+		{"null", `{"storageQuota":{"limit":null,"usage":"0"}}`, Capacity{UsedBytes: new(int64(0))}, false},
 		{"negative", `{"storageQuota":{"limit":"-1","usage":"0"}}`, Capacity{}, true},
 		{"overflow", `{"storageQuota":{"limit":"9223372036854775808","usage":"0"}}`, Capacity{}, true},
 		{"fraction", `{"storageQuota":{"limit":"1.5","usage":"0"}}`, Capacity{}, true},
@@ -92,11 +90,11 @@ func TestOneDriveCapacityPreservesExplicitRemaining(t *testing.T) {
 		want       Capacity
 		bad        bool
 	}{
-		{"explicit", `{"quota":{"total":100,"used":30,"remaining":5}}`, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(5)}, false},
-		{"zero_remaining", `{"quota":{"total":100,"used":30,"remaining":0}}`, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(0)}, false},
-		{"derived", `{"quota":{"total":100,"used":30}}`, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(70)}, false},
-		{"all_zero", `{"quota":{"total":0,"used":0,"remaining":0}}`, Capacity{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}, false},
-		{"remaining_only", `{"quota":{"remaining":4}}`, Capacity{AvailableBytes: capacityPtr(4)}, false},
+		{"explicit", `{"quota":{"total":100,"used":30,"remaining":5}}`, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(5))}, false},
+		{"zero_remaining", `{"quota":{"total":100,"used":30,"remaining":0}}`, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(0))}, false},
+		{"derived", `{"quota":{"total":100,"used":30}}`, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(70))}, false},
+		{"all_zero", `{"quota":{"total":0,"used":0,"remaining":0}}`, Capacity{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}, false},
+		{"remaining_only", `{"quota":{"remaining":4}}`, Capacity{AvailableBytes: new(int64(4))}, false},
 		{"missing", `{"quota":{}}`, Capacity{}, false},
 		{"negative", `{"quota":{"total":100,"used":-1,"remaining":80}}`, Capacity{}, true},
 		{"overflow", `{"quota":{"total":100,"used":0,"remaining":9223372036854775808}}`, Capacity{}, true},
@@ -128,19 +126,19 @@ func TestDropboxCapacityAccountsForTeamAndMemberLimits(t *testing.T) {
 		want       Capacity
 		bad        bool
 	}{
-		{"individual", `{"used":30,"allocation":{".tag":"individual","allocated":100}}`, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(30), AvailableBytes: capacityPtr(70)}, false},
-		{"zero", `{"used":0,"allocation":{".tag":"individual","allocated":0}}`, Capacity{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}, false},
-		{"team_off", team("off", "100", "70"), Capacity{TotalBytes: capacityPtr(240), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(200)}, false},
-		{"team_alert", team("alert_only", "100", "70"), Capacity{TotalBytes: capacityPtr(240), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(200)}, false},
-		{"team_member_limit", team("stop_sync", "100", "70"), Capacity{TotalBytes: capacityPtr(70), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(30)}, false},
-		{"team_limit_tighter", team("stop_sync", "1000", "70"), Capacity{TotalBytes: capacityPtr(240), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(200)}, false},
-		{"team_member_full", team("stop_sync", "100", "101"), Capacity{TotalBytes: capacityPtr(40), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(0)}, false},
-		{"team_no_member_limit", team("stop_sync", "0", "70"), Capacity{TotalBytes: capacityPtr(240), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(200)}, false},
-		{"team_missing_member_usage", team("stop_sync", "100", "null"), Capacity{UsedBytes: capacityPtr(40)}, false},
-		{"team_unknown_limit", team("new_limit", "100", "70"), Capacity{UsedBytes: capacityPtr(40)}, false},
-		{"other_members_fill_team", `{"used":40,"allocation":{".tag":"team","allocated":1000,"used":995,"user_within_team_space_limit_type":{".tag":"off"}}}`, Capacity{TotalBytes: capacityPtr(45), UsedBytes: capacityPtr(40), AvailableBytes: capacityPtr(5)}, false},
+		{"individual", `{"used":30,"allocation":{".tag":"individual","allocated":100}}`, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(30)), AvailableBytes: new(int64(70))}, false},
+		{"zero", `{"used":0,"allocation":{".tag":"individual","allocated":0}}`, Capacity{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}, false},
+		{"team_off", team("off", "100", "70"), Capacity{TotalBytes: new(int64(240)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(200))}, false},
+		{"team_alert", team("alert_only", "100", "70"), Capacity{TotalBytes: new(int64(240)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(200))}, false},
+		{"team_member_limit", team("stop_sync", "100", "70"), Capacity{TotalBytes: new(int64(70)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(30))}, false},
+		{"team_limit_tighter", team("stop_sync", "1000", "70"), Capacity{TotalBytes: new(int64(240)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(200))}, false},
+		{"team_member_full", team("stop_sync", "100", "101"), Capacity{TotalBytes: new(int64(40)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(0))}, false},
+		{"team_no_member_limit", team("stop_sync", "0", "70"), Capacity{TotalBytes: new(int64(240)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(200))}, false},
+		{"team_missing_member_usage", team("stop_sync", "100", "null"), Capacity{UsedBytes: new(int64(40))}, false},
+		{"team_unknown_limit", team("new_limit", "100", "70"), Capacity{UsedBytes: new(int64(40))}, false},
+		{"other_members_fill_team", `{"used":40,"allocation":{".tag":"team","allocated":1000,"used":995,"user_within_team_space_limit_type":{".tag":"off"}}}`, Capacity{TotalBytes: new(int64(45)), UsedBytes: new(int64(40)), AvailableBytes: new(int64(5))}, false},
 		{"effective_total_overflow", `{"used":9223372036854775807,"allocation":{".tag":"team","allocated":1000,"used":999,"user_within_team_space_limit_type":{".tag":"off"}}}`, Capacity{}, true},
-		{"missing_allocation", `{"used":30}`, Capacity{UsedBytes: capacityPtr(30)}, false},
+		{"missing_allocation", `{"used":30}`, Capacity{UsedBytes: new(int64(30))}, false},
 		{"missing", `{}`, Capacity{}, false},
 		{"negative", `{"used":-1,"allocation":{".tag":"individual","allocated":100}}`, Capacity{}, true},
 		{"overflow", `{"used":0,"allocation":{".tag":"individual","allocated":18446744073709551615}}`, Capacity{}, true},
@@ -234,10 +232,10 @@ func TestWebDAVCapacityUnderstandsPropertyStatusAndScope(t *testing.T) {
 		want       Capacity
 		bad        bool
 	}{
-		{"known", response("/Sytue/", props(200, `<D:quota-used-bytes>20</D:quota-used-bytes><D:quota-available-bytes>80</D:quota-available-bytes>`)), 207, Capacity{TotalBytes: capacityPtr(100), UsedBytes: capacityPtr(20), AvailableBytes: capacityPtr(80)}, false},
-		{"zero", response("/Sytue/", props(200, `<D:quota-used-bytes>0</D:quota-used-bytes><D:quota-available-bytes>0</D:quota-available-bytes>`)), 207, Capacity{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}, false},
-		{"missing_property", response("/Sytue/", props(404, `<D:quota-available-bytes/>`)+props(200, `<D:quota-used-bytes>20</D:quota-used-bytes>`)), 207, Capacity{UsedBytes: capacityPtr(20)}, false},
-		{"available_only", response("/Sytue/", props(200, `<D:quota-available-bytes>80</D:quota-available-bytes>`)), 207, Capacity{AvailableBytes: capacityPtr(80)}, false},
+		{"known", response("/Sytue/", props(200, `<D:quota-used-bytes>20</D:quota-used-bytes><D:quota-available-bytes>80</D:quota-available-bytes>`)), 207, Capacity{TotalBytes: new(int64(100)), UsedBytes: new(int64(20)), AvailableBytes: new(int64(80))}, false},
+		{"zero", response("/Sytue/", props(200, `<D:quota-used-bytes>0</D:quota-used-bytes><D:quota-available-bytes>0</D:quota-available-bytes>`)), 207, Capacity{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}, false},
+		{"missing_property", response("/Sytue/", props(404, `<D:quota-available-bytes/>`)+props(200, `<D:quota-used-bytes>20</D:quota-used-bytes>`)), 207, Capacity{UsedBytes: new(int64(20))}, false},
+		{"available_only", response("/Sytue/", props(200, `<D:quota-available-bytes>80</D:quota-available-bytes>`)), 207, Capacity{AvailableBytes: new(int64(80))}, false},
 		{"unknown", response("/Sytue/", props(404, `<D:quota-used-bytes/><D:quota-available-bytes/>`)), 207, Capacity{}, false},
 		{"other_collection", response("/otra/", props(200, `<D:quota-available-bytes>9999</D:quota-available-bytes>`)), 207, Capacity{}, false},
 		{"other_origin", response("https://otra.example/Sytue/", props(200, `<D:quota-available-bytes>9999</D:quota-available-bytes>`)), 207, Capacity{}, false},

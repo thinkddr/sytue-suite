@@ -489,8 +489,8 @@ export function Composer({
   // Throttle del indicador "escribiendo…": como mucho un evento cada 3 s mientras
   // se teclea (el receptor lo expira a los ~5 s). Evita un frame por pulsación.
   const lastTypingRef = useRef(0);
-  // A11y: liga el textarea (combobox) con el popover de sugerencias (listbox) y su
-  // opción activa (aria-activedescendant), para lectores de pantalla.
+  // A11y: liga el textarea (textbox con aria-haspopup="listbox") con el popover
+  // de sugerencias (listbox) y su opción activa (aria-activedescendant).
   const listboxId = useId();
   const optionId = (i: number): string => `${listboxId}-opt-${i}`;
   // Pistas de atajos ligadas al textarea (aria-describedby): las anuncia el lector
@@ -883,7 +883,7 @@ export function Composer({
 
   return (
     <div
-      class="border-border bg-surface relative border-t px-4 py-3"
+      class="border-border bg-surface relative border-t px-4 pt-3 pb-[max(0.75rem,var(--sytue-safe-bottom))]"
       onDragOver={(e) => {
         if (networkDisabled) return;
         e.preventDefault();
@@ -983,10 +983,11 @@ export function Composer({
       {/* Superposición de arrastrar-soltar sobre el composer. */}
       {dragOver ? (
         <div
-          class="border-primary bg-selected/80 text-primary-text pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded-lg border-2 border-dashed text-sm font-medium"
+          class="sytue-rooms-dropzone border-primary text-primary-text pointer-events-none absolute inset-1.5 z-30 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed text-sm font-semibold shadow-[var(--shadow-sm)]"
           aria-hidden="true"
         >
-          {t('composer.dropToAttach')}
+          <UploadGlyph size={16} />
+          <span>{t('composer.dropToAttach')}</span>
         </div>
       ) : null}
 
@@ -1022,7 +1023,7 @@ export function Composer({
                 aria-label={t('action.removeNamed', { name: p.name })}
                 title={t('action.remove')}
                 onClick={() => removeAttachment(p.localId)}
-                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded transition-colors duration-150"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               >
                 <Icon name="close" size={12} />
               </button>
@@ -1091,7 +1092,7 @@ export function Composer({
 
       <div
         class={cx(
-          'border-border bg-surface rounded-lg border px-1.5 pt-1 pb-1.5 shadow-[var(--shadow-sm)] transition-[border-color,box-shadow,opacity] duration-150',
+          'sytue-rooms-composer border-border bg-surface rounded-lg border px-1.5 pt-1 pb-1.5 shadow-[var(--shadow-sm)] transition-[border-color,box-shadow,opacity] duration-150',
           disabled
             ? 'opacity-60'
             : // La CAJA no se enciende. El foco lo pinta el área de texto y solo ella
@@ -1125,8 +1126,7 @@ export function Composer({
           disabled={disabled}
           aria-label={ariaLabel ?? t('composer.writeInAria', { channel: channelName })}
           placeholder={placeholder ?? t('composer.writeIn', { channel: channelName })}
-          role="combobox"
-          aria-expanded={open}
+          aria-haspopup="listbox"
           aria-controls={open ? listboxId : undefined}
           aria-activedescendant={open ? optionId(sel) : undefined}
           aria-autocomplete="list"

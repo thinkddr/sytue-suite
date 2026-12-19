@@ -57,8 +57,8 @@ func pdfDe200(t *testing.T, contenido, recursos, extraPagina string, extra ...st
 // pixelesRGB8 devuelve una imagen RGB de 8×8 en la que ningún píxel se parece a otro.
 func pixelesRGB8() []byte {
 	out := make([]byte, 0, 8*8*3)
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			out = append(out, byte(0x10+x*8), byte(0x20+y*8), byte(0xE0-x-y))
 		}
 	}
@@ -193,8 +193,8 @@ func TestRedactarImagenReescribeLosPixelesDeLaZona(t *testing.T) {
 		t.Fatalf("la imagen nueva mide %d bytes, quería %d", len(got), len(want))
 	}
 	dentro := 0
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			o := (y*8 + x) * 3
 			px := got[o : o+3]
 			if x <= 2 && y <= 2 {
@@ -234,8 +234,8 @@ func TestRedactarImagenDejaLoDeFueraComoEstaba(t *testing.T) {
 	a, b := renderPagina(t, orig), renderPagina(t, out)
 	// El render interpola con un núcleo de dos píxeles de imagen (10 pt cada uno).
 	zona := image.Rect(20-25, 200-180-25, 50+25, 200-150+25)
-	for y := 0; y < 200; y++ {
-		for x := 0; x < 200; x++ {
+	for y := range 200 {
+		for x := range 200 {
 			if (image.Point{x, y}).In(zona) {
 				continue
 			}
@@ -330,8 +330,8 @@ func TestRedactarImagenConMascaraSuaveTambienSeBorra(t *testing.T) {
 		if len(im.datos) != 64 {
 			continue
 		}
-		for y := 0; y < 8; y++ {
-			for x := 0; x < 8; x++ {
+		for y := range 8 {
+			for x := range 8 {
 				v, want := im.datos[y*8+x], alfa[y*8+x]
 				if x <= 2 && y <= 2 {
 					want = 255
@@ -351,8 +351,8 @@ func TestRedactarImagenConMascaraSuaveTambienSeBorra(t *testing.T) {
 func TestRedactarImagenJPEG(t *testing.T) {
 	const n = 64
 	src := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
+	for y := range n {
+		for x := range n {
 			src.SetNRGBA(x, y, color.NRGBA{R: byte(x * 4), G: byte(y * 4), B: 200, A: 255})
 		}
 	}
@@ -417,8 +417,8 @@ func TestRedactarImagenMascaraDeEstarcido(t *testing.T) {
 		t.Fatalf("debería quedar una imagen-máscara: %+v", imgs)
 	}
 	got := imgs[0].datos
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 16 {
+		for x := range 16 {
 			bit := got[y*2+x/8] >> uint(7-x%8) & 1
 			wantSinPintar := x < 4 && y < 2
 			if (bit == 1) != wantSinPintar {
@@ -495,8 +495,8 @@ func TestRedactarVectoresDejaLoDeFueraIdentico(t *testing.T) {
 	a, b := renderPagina(t, orig), renderPagina(t, out)
 	zona := image.Rect(60-4, 200-160-4, 120+4, 200-110+4)
 	diferentes := 0
-	for y := 0; y < 200; y++ {
-		for x := 0; x < 200; x++ {
+	for y := range 200 {
+		for x := range 200 {
 			if (image.Point{x, y}).In(zona) {
 				continue
 			}
@@ -728,7 +728,7 @@ func TestRedactarDegradadoAxialNoSeNiega(t *testing.T) {
 func TestRedactarTrazadoGiganteNoGastaMemoriaSinFin(t *testing.T) {
 	var c bytes.Buffer
 	c.WriteString("0 0 m\n")
-	for i := 0; i < 300_000; i++ {
+	for i := range 300_000 {
 		fmt.Fprintf(&c, "%d %d l\n", i%190, (i/7)%190)
 	}
 	c.WriteString("S\n")
@@ -759,7 +759,7 @@ func TestRedactarNoSePanicaConUnContenidoMutado(t *testing.T) {
 	img := flujoPDF(`/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8`,
 		pixelesRGB8())
 	rng := rand.New(rand.NewSource(7))
-	for i := 0; i < 400; i++ {
+	for i := range 400 {
 		mut := append([]byte(nil), base.Bytes()...)
 		for k := 0; k < 1+rng.Intn(6); k++ {
 			mut[rng.Intn(len(mut))] = byte(rng.Intn(256))

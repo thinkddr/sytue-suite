@@ -56,17 +56,17 @@ export function Capitulos({
   saltar: (segundos: number) => void;
 }): JSX.Element {
   return (
-    <nav aria-label={t('watch.chapters')} class="border-border mt-3 border-t pt-3">
+    <nav aria-label={t('watch.chapters')} class="border-border-subtle mt-3 border-t pt-3">
       <h2 class="text-text text-sm font-semibold">{t('watch.chapters')}</h2>
-      <ol class="mt-1 flex flex-col">
+      <ol class="mt-1.5 flex flex-col gap-0.5">
         {capitulos.map((c) => (
           <li key={c.segundos}>
             <button
               type="button"
-              class="sytue-focus-ring hover:bg-surface-sunken flex w-full items-baseline gap-3 rounded-sm px-1 py-1 text-left text-sm"
+              class="sytue-focus-ring hover:bg-surface-sunken flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none pointer-coarse:min-h-[max(44px,2.75rem)]"
               onClick={() => saltar(c.segundos)}
             >
-              <span class="text-primary-text w-14 shrink-0 font-medium tabular-nums">
+              <span class="bg-selected text-primary-text min-w-[3.5rem] shrink-0 rounded-sm px-1.5 py-0.5 text-center font-mono text-xs font-semibold tabular-nums">
                 {duracion(c.segundos * 1000)}
               </span>
               <span class="text-text min-w-0 break-words">{c.titulo}</span>

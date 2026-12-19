@@ -214,10 +214,7 @@ func (c *Client) token(ctx context.Context, org string) (string, error) {
 		return "", err
 	}
 	// Margen de seguridad: renovar 30s antes de expirar (o antes si el TTL es corto).
-	margin := tokenRefreshMargin
-	if margin > ttl/2 {
-		margin = ttl / 2
-	}
+	margin := min(tokenRefreshMargin, ttl/2)
 	c.mu.Lock()
 	c.tokens[org] = cachedToken{value: tok, expires: time.Now().Add(ttl - margin)}
 	c.mu.Unlock()

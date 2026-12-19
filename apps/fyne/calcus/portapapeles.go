@@ -251,7 +251,7 @@ func leerTSV(texto string) [][]string {
 		return [][]string{{""}}
 	}
 	var out [][]string
-	for _, linea := range strings.Split(t, "\n") {
+	for linea := range strings.SplitSeq(t, "\n") {
 		out = append(out, strings.Split(linea, "\t"))
 	}
 	return out

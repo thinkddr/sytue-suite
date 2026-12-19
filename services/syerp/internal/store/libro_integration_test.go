@@ -292,14 +292,12 @@ func TestUnAsientoPorDocumento(t *testing.T) {
 	_, otra := facturaDePrueba(ctx, t, st, c)
 	var wg sync.WaitGroup
 	exitos := make(chan struct{}, 8)
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			if _, err := st.Asentar(ctx, factura, otra.ID, "ada"); err == nil {
 				exitos <- struct{}{}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(exitos)
@@ -389,10 +387,8 @@ func TestSecuenciaNoRepiteNumero(t *testing.T) {
 	const n = 12
 	refs := make(chan string, n)
 	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range n {
+		wg.Go(func() {
 			data, etiqueta, err := domain.Validar(pedido, json.RawMessage(cuerpo))
 			if err != nil {
 				return
@@ -400,7 +396,7 @@ func TestSecuenciaNoRepiteNumero(t *testing.T) {
 			if reg, err := st.Crear(ctx, pedido, data, etiqueta, "ada"); err == nil {
 				refs <- reg.Ref
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(refs)

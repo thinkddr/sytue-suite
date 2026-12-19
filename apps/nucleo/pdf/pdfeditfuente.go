@@ -523,7 +523,7 @@ func (f *fuentePDF) codigoAmpliable(cara *sfnt.Font, buf *sfnt.Buffer, r rune) (
 	if f.simbolica {
 		return 0, 0, false
 	}
-	for c := uint32(0); c < 256; c++ {
+	for c := range uint32(256) {
 		g := f.glifoDe(c, false)
 		if g.texto != string(r) {
 			continue

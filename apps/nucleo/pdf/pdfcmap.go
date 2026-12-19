@@ -53,7 +53,7 @@ func cmapPredefinida(nombre string) *cmapCodigos {
 	}
 	espacio := func(n int, lo, hi byte) espacioCodigos {
 		e := espacioCodigos{n: n}
-		for i := 0; i < n; i++ {
+		for i := range n {
 			e.lo[i], e.hi[i] = lo, hi
 		}
 		return e
@@ -239,7 +239,7 @@ func (c *cmapCodigos) textoUnicode(codigo uint32, n int) string {
 		return string(rune(codigo & 0xFFFF))
 	case "utf8":
 		var b [4]byte
-		for i := 0; i < n; i++ {
+		for i := range n {
 			b[i] = byte((codigo >> (8 * (n - 1 - i))) & 0xFF)
 		}
 		if r, m := utf8.DecodeRune(b[:n]); r != utf8.RuneError && m == n {

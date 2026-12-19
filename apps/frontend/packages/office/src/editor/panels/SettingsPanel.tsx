@@ -24,11 +24,29 @@
  *   los steppers reflejen también los valores por defecto de la hoja §8.
  */
 import type { JSX } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
+import { cx } from '@sytue/ui';
+import type { DocsKey } from '../../i18n';
 import type { EditorContext } from '../types';
 import { useT } from '../context';
-import { getEditorRoot } from '../canvas/exec';
+import { getEditorRoot, ponerCapaDelFolio } from '../canvas/exec';
 import { EditorIcon } from '../icons';
+import { paginaHtml } from '../pagedecor';
+import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
+import {
+  dispatchSheetCommand,
+  readSheetState,
+  subscribeSheetState,
+  type SheetRibbonState,
+} from '../sheets/mando';
+import {
+  dispatchSlidesCommand,
+  dispatchSlidesMobileAction,
+  getSlidesMeta,
+  SLIDE_LAYOUTS,
+  subscribeSlidesMeta,
+  type SlidesMobileMeta,
+} from '../slides/mando';
 
 /* ---------- Utilidades internas ---------- */
 
@@ -36,12 +54,6 @@ import { EditorIcon } from '../icons';
 // El anillo canónico vive en `@sytue/ui/styles.css` (.sytue-focus-ring): una sola
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
 const FOCUS_RING = 'sytue-focus-ring';
-
-/** Botón-icono sobre la cabecera sólida del producto (bg-header): texto claro AA. */
-const HEADER_ICON_BTN =
-  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-header-fg ' +
-  'hover:bg-chrome-hover active:bg-chrome-active focus-visible:outline-none ' +
-  'sytue-focus-ring-chrome';
 
 /** Botón del raíl plegado: misma métrica que el RAIL_BTN del LeftRail (h-8 w-8)
  *  para que los dos raíles del editor queden simétricos. */
@@ -471,12 +483,455 @@ function SeccionTabla({ alAplicar }: { alAplicar: () => void }): JSX.Element {
   );
 }
 
+const INSPECTOR_SEG =
+  'inline-flex h-7 flex-1 items-center justify-center rounded-sm px-1.5 text-xs font-medium ' +
+  'transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 ' +
+  FOCUS_RING;
+
+const INSPECTOR_CHIP =
+  'inline-flex h-7 items-center justify-center gap-1 rounded-sm border px-2 text-xs font-medium ' +
+  'transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 ' +
+  FOCUS_RING;
+
+const SLIDE_THEMES_PANEL: readonly { id: string; key: DocsKey }[] = [
+  { id: '', key: 'slides.theme.paper' },
+  { id: 'carbon', key: 'slides.theme.charcoal' },
+  { id: 'pizarra', key: 'slides.theme.slate' },
+  { id: 'arena', key: 'slides.theme.sand' },
+  { id: 'menta', key: 'slides.theme.mint' },
+  { id: 'cielo', key: 'slides.theme.sky' },
+];
+
+const SLIDE_TRANSITIONS_PANEL: readonly { id: string; key: DocsKey }[] = [
+  { id: 'none', key: 'slides.trans.none' },
+  { id: 'fade', key: 'slides.trans.fade' },
+  { id: 'slide', key: 'slides.trans.slide' },
+  { id: 'morph', key: 'slides.trans.morph' },
+];
+
+const SLIDE_BG_PANEL = [
+  'transparent',
+  CONTENT_PALETTE[1],
+  CONTENT_PALETTE[0],
+  CONTENT_PALETTE[3],
+  HIGHLIGHT_PALETTE[1],
+  HIGHLIGHT_PALETTE[2],
+  HIGHLIGHT_PALETTE[3],
+];
+
+const NUMFMT_PANEL: readonly { id: string; key: DocsKey }[] = [
+  { id: 'general', key: 'numfmt.general' },
+  { id: 'number', key: 'numfmt.number' },
+  { id: 'currency', key: 'numfmt.currency' },
+  { id: 'percent', key: 'sheet.mask.percent' },
+  { id: 'date', key: 'numfmt.date' },
+];
+
+function SeccionPaginaDocus({ ctx }: { ctx: EditorContext }): JSX.Element {
+  const t = ctx.t;
+  const ro = ctx.soloLectura;
+  const apply = (patch: Partial<typeof ctx.pageSetup>): void => {
+    const next = { ...ctx.pageSetup, ...patch };
+    ctx.setPageSetup(patch);
+    ponerCapaDelFolio('[data-sytue-page]', paginaHtml(next));
+  };
+  return (
+    <>
+      <TituloSeccion>{t('layout.margins')}</TituloSeccion>
+      <div class="px-3">
+        <div class="bg-bg-subtle flex items-center gap-0.5 rounded-md p-0.5">
+          {(
+            [
+              { value: 48, key: 'layout.margins.narrow' },
+              { value: 96, key: 'layout.margins.normal' },
+              { value: 128, key: 'layout.margins.wide' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              disabled={ro}
+              aria-pressed={ctx.pageSetup.margin === m.value}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => apply({ margin: m.value, margins: undefined })}
+              class={cx(
+                INSPECTOR_SEG,
+                ctx.pageSetup.margin === m.value
+                  ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
+                  : 'text-text-muted hover:text-text',
+              )}
+            >
+              {t(m.key)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <TituloSeccion>{t('layout.orientation')}</TituloSeccion>
+      <div class="grid grid-cols-2 gap-1.5 px-3">
+        <button
+          type="button"
+          disabled={ro}
+          aria-pressed={!ctx.pageSetup.landscape}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => apply({ landscape: false })}
+          class={cx(
+            INSPECTOR_CHIP,
+            !ctx.pageSetup.landscape
+              ? 'border-primary bg-selected text-text'
+              : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
+          )}
+        >
+          <EditorIcon name="pagePortrait" size="sm" />
+          <span class="truncate">{t('layout.orientation.portrait')}</span>
+        </button>
+        <button
+          type="button"
+          disabled={ro}
+          aria-pressed={ctx.pageSetup.landscape}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => apply({ landscape: true })}
+          class={cx(
+            INSPECTOR_CHIP,
+            ctx.pageSetup.landscape
+              ? 'border-primary bg-selected text-text'
+              : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
+          )}
+        >
+          <EditorIcon name="pageLandscape" size="sm" />
+          <span class="truncate">{t('layout.orientation.landscape')}</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Inspector lateral derecho para Calcus (estilo OnlyOffice Spreadsheets Desktop). */
+function SeccionCelda({ ctx }: { ctx: EditorContext }): JSX.Element {
+  const t = ctx.t;
+  const ro = ctx.soloLectura;
+  const [st, setSt] = useState<SheetRibbonState | null>(() => readSheetState());
+  useEffect(() => {
+    const sync = (): void => setSt(readSheetState());
+    sync();
+    return subscribeSheetState(sync);
+  }, []);
+  const style = st?.style ?? {};
+  return (
+    <>
+      <TituloSeccion>{t('group.alignment')}</TituloSeccion>
+      <div class="space-y-1.5 px-3">
+        <div class="bg-bg-subtle flex items-center gap-0.5 rounded-md p-0.5">
+          {(
+            [
+              { id: 'left', icon: 'alignLeft', key: 'align.left' },
+              { id: 'center', icon: 'alignCenter', key: 'align.center' },
+              { id: 'right', icon: 'alignRight', key: 'align.right' },
+            ] as const
+          ).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              disabled={ro}
+              aria-label={t(a.key)}
+              title={t(a.key)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => dispatchSheetCommand('align', a.id)}
+              class={cx(INSPECTOR_SEG, 'text-text-muted hover:bg-surface hover:text-text')}
+            >
+              <EditorIcon name={a.icon} size="sm" />
+            </button>
+          ))}
+        </div>
+        <div class="bg-bg-subtle flex items-center gap-0.5 rounded-md p-0.5">
+          {(
+            [
+              { id: 'top', key: 'sheet.valign.top' },
+              { id: 'middle', key: 'sheet.valign.middle' },
+              { id: 'bottom', key: 'sheet.valign.bottom' },
+            ] as const
+          ).map((v) => {
+            const active = (style.valign ?? 'middle') === v.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                disabled={ro}
+                aria-pressed={active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => dispatchSheetCommand('style', JSON.stringify({ valign: v.id }))}
+                class={cx(
+                  INSPECTOR_SEG,
+                  active
+                    ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
+                {t(v.key)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div class="px-1 pt-1">
+        <Conmutador
+          etiqueta={t('sheet.wrapText')}
+          activo={style.wrap === true}
+          disabled={ro}
+          onToggle={() => dispatchSheetCommand('style', JSON.stringify({ wrap: !style.wrap }))}
+        />
+      </div>
+
+      <TituloSeccion>{t('sheet.numberFormat')}</TituloSeccion>
+      <div class="flex flex-wrap gap-1 px-3">
+        {NUMFMT_PANEL.map((nf) => {
+          const active = (st?.numFmt.id ?? 'general') === nf.id;
+          return (
+            <button
+              key={nf.id}
+              type="button"
+              disabled={ro}
+              aria-pressed={active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => dispatchSheetCommand('numfmt', nf.id)}
+              class={cx(
+                INSPECTOR_CHIP,
+                active
+                  ? 'border-primary bg-selected text-text'
+                  : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
+              )}
+            >
+              {t(nf.key)}
+            </button>
+          );
+        })}
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 px-3 pt-1.5">
+        <button
+          type="button"
+          disabled={ro}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => dispatchSheetCommand('decimals', '-1')}
+          class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+        >
+          <EditorIcon name="decimalLess" size="sm" />
+          <span class="truncate">{t('sheet.decimals.decrease')}</span>
+        </button>
+        <button
+          type="button"
+          disabled={ro}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => dispatchSheetCommand('decimals', '+1')}
+          class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+        >
+          <EditorIcon name="decimalMore" size="sm" />
+          <span class="truncate">{t('sheet.decimals.increase')}</span>
+        </button>
+      </div>
+
+      <TituloSeccion>{t('sheet.borders.heading')}</TituloSeccion>
+      <div class="grid grid-cols-2 gap-1.5 px-3">
+        {(
+          [
+            { id: 'all', key: 'sheet.borders.all' },
+            { id: 'outer', key: 'sheet.borders.outer' },
+            { id: 'bottom', key: 'sheet.borders.bottom' },
+            { id: 'none', key: 'sheet.borders.none' },
+          ] as const
+        ).map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            disabled={ro}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => dispatchSheetCommand('border', b.id)}
+            class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+          >
+            {t(b.key)}
+          </button>
+        ))}
+      </div>
+
+      <TituloSeccion>{t('group.merge')}</TituloSeccion>
+      <div class="grid grid-cols-2 gap-1.5 px-3">
+        <button
+          type="button"
+          disabled={ro}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => dispatchSheetCommand('merge', 'center')}
+          class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+        >
+          <EditorIcon name="merge" size="sm" />
+          <span class="truncate">{t('sheet.merge.center')}</span>
+        </button>
+        <button
+          type="button"
+          disabled={ro}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => dispatchSheetCommand('merge', 'unmerge')}
+          class={cx(INSPECTOR_CHIP, 'border-border bg-surface text-text hover:bg-bg-subtle')}
+        >
+          <EditorIcon name="splitCells" size="sm" />
+          <span class="truncate">{t('sheet.unmerge')}</span>
+        </button>
+      </div>
+
+      <TituloSeccion>{t('format.fillColor')}</TituloSeccion>
+      <div class="flex flex-wrap gap-1.5 px-3">
+        {HIGHLIGHT_PALETTE.map((hex) => (
+          <button
+            key={hex}
+            type="button"
+            disabled={ro}
+            aria-label={hex === 'transparent' ? t('palette.none') : t('palette.color', { hex })}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() =>
+              dispatchSheetCommand(
+                'style',
+                JSON.stringify({ fill: hex === 'transparent' ? null : hex }),
+              )
+            }
+            class="border-border sytue-focus-ring inline-flex h-6 w-6 items-center justify-center rounded-sm border"
+            style={hex === 'transparent' ? undefined : { backgroundColor: hex }}
+          >
+            {hex === 'transparent' && <EditorIcon name="close" size="sm" />}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Inspector lateral derecho para Diapos (estilo OnlyOffice Presentations Desktop). */
+function SeccionDiapositiva({ ctx }: { ctx: EditorContext }): JSX.Element {
+  const t = ctx.t;
+  const ro = ctx.soloLectura;
+  const [meta, setMeta] = useState<SlidesMobileMeta>(() => getSlidesMeta());
+  useEffect(() => {
+    const sync = (): void => setMeta(getSlidesMeta());
+    sync();
+    return subscribeSlidesMeta(sync);
+  }, []);
+  return (
+    <>
+      <TituloSeccion>{t('slides.layout')}</TituloSeccion>
+      <div class="flex flex-col gap-1 px-3">
+        {SLIDE_LAYOUTS.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            disabled={ro}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => dispatchSlidesCommand('disposicion', l.id)}
+            class={cx(
+              INSPECTOR_CHIP,
+              'border-border bg-surface text-text hover:bg-bg-subtle justify-start',
+            )}
+          >
+            <EditorIcon name="slideMaster" size="sm" />
+            <span class="truncate">{t(l.labelKey)}</span>
+          </button>
+        ))}
+      </div>
+
+      <TituloSeccion>{t('slides.background')}</TituloSeccion>
+      <div class="flex flex-wrap gap-1.5 px-3">
+        {SLIDE_BG_PANEL.map((hex) => (
+          <button
+            key={hex}
+            type="button"
+            disabled={ro}
+            aria-label={hex === 'transparent' ? t('palette.none') : t('palette.color', { hex })}
+            aria-pressed={meta.background === hex}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => dispatchSlidesMobileAction('fondo', hex)}
+            class={cx(
+              'sytue-focus-ring inline-flex h-6 w-6 items-center justify-center rounded-sm border',
+              meta.background === hex ? 'border-primary ring-primary ring-1' : 'border-border',
+            )}
+            style={hex === 'transparent' ? undefined : { backgroundColor: hex }}
+          >
+            {hex === 'transparent' && <EditorIcon name="close" size="sm" />}
+          </button>
+        ))}
+      </div>
+
+      <TituloSeccion>{t('slides.theme')}</TituloSeccion>
+      <div class="grid grid-cols-2 gap-1 px-3">
+        {SLIDE_THEMES_PANEL.map((th) => {
+          const active = meta.theme === th.id;
+          return (
+            <button
+              key={th.id || 'paper'}
+              type="button"
+              disabled={ro}
+              aria-pressed={active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => dispatchSlidesMobileAction('tema', th.id)}
+              class={cx(
+                INSPECTOR_CHIP,
+                active
+                  ? 'border-primary bg-selected text-text'
+                  : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
+              )}
+            >
+              <span class="truncate">{t(th.key)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <TituloSeccion>{t('slides.transition')}</TituloSeccion>
+      <div class="px-3">
+        <div class="bg-bg-subtle grid grid-cols-2 gap-0.5 rounded-md p-0.5">
+          {SLIDE_TRANSITIONS_PANEL.map((tr) => {
+            const active = meta.transition === tr.id;
+            return (
+              <button
+                key={tr.id}
+                type="button"
+                disabled={ro}
+                aria-pressed={active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => dispatchSlidesMobileAction('transicion', tr.id)}
+                class={cx(
+                  INSPECTOR_SEG,
+                  active
+                    ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
+                <span class="truncate">{t(tr.key)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <TituloSeccion>{t('group.slide')}</TituloSeccion>
+      <div class="flex flex-col gap-0.5 px-1">
+        <Conmutador
+          etiqueta={t('slides.notes')}
+          activo={meta.notesOpen}
+          onToggle={() => dispatchSlidesMobileAction('notas')}
+        />
+        <Conmutador
+          etiqueta={t('slides.hideSlide')}
+          activo={meta.hidden}
+          disabled={ro}
+          onToggle={() => dispatchSlidesMobileAction('ocultar')}
+        />
+      </div>
+    </>
+  );
+}
+
 /* ---------- Panel ---------- */
 
 /**
- * Panel derecho de ajustes (firma universal de zona, §2). Plegado muestra solo
- * la franja con el engranaje; desplegado, 280 px con la sección contextual
- * (tabla si el cursor está dentro de una, párrafo en el resto de casos).
+ * Panel derecho de ajustes contextual (estilo OnlyOffice Desktop Editors):
+ * Docus (párrafo + página, o tabla), Calcus (celda/número/bordes/alineación) y
+ * Diapos (disposición/fondo/tema/transición/notas). Se pliega al carril derecho de 40 px.
  */
 export function SettingsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = ctx.t;
@@ -487,7 +942,7 @@ export function SettingsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   if (!ctx.ui.settingsOpen) {
     return (
-      <div class="border-border bg-surface flex w-[var(--editor-rail-w)] shrink-0 flex-col items-center border-l py-2">
+      <div class="border-border bg-surface flex w-[var(--editor-rail-w)] shrink-0 flex-col items-center border-l py-2 max-md:hidden">
         <button
           type="button"
           class={RAIL_BTN}
@@ -503,47 +958,60 @@ export function SettingsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
   }
 
-  const enTabla = ctx.fmt.inTable;
+  const enTabla = ctx.kind === 'document' && ctx.fmt.inTable;
+  const heading =
+    ctx.kind === 'spreadsheet'
+      ? t('mobile.cell')
+      : ctx.kind === 'presentation'
+        ? t('group.slide')
+        : enTabla
+          ? t('settings.table.heading')
+          : t('settings.paragraph.heading');
+
   return (
     <aside
       aria-label={t('settings.aside')}
-      // En <768px vale lo mismo que para el panel izquierdo (ver EditorLayout):
-      // 288 px fijos junto a las dos franjas no caben en un teléfono, así que aquí
-      // el panel toma el ancho disponible y el lienzo le cede la pantalla.
       class="border-border bg-surface flex w-[var(--editor-panel-w)] min-w-0 shrink-0 flex-col border-l max-md:w-auto max-md:flex-1"
     >
-      <div class="bg-header text-header-fg border-chrome-divider flex h-10 shrink-0 items-center justify-between border-b py-1 pr-1.5 pl-3">
-        <h2 class="truncate text-sm font-semibold">
-          {enTabla ? t('settings.table.heading') : t('settings.paragraph.heading')}
-        </h2>
-        {/* El engranaje pliega el panel; sobre el acento sólido va con texto claro
-            (RibbonButton se reserva para el estado plegado, sobre superficie blanca). */}
+      <div class="bg-bg-subtle border-border flex h-10 shrink-0 items-center justify-between gap-2 border-b py-1 pr-1.5 pl-3">
+        <div class="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            class="h-4 w-0.5 shrink-0 rounded-full"
+            style={{ background: 'var(--editor-app-accent)' }}
+          />
+          <h2 class="text-text truncate text-sm font-semibold">{heading}</h2>
+        </div>
         <button
           type="button"
-          class={HEADER_ICON_BTN}
+          class="text-text-muted hover:bg-surface hover:text-text sytue-focus-ring inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm"
           aria-label={t('settings.panel')}
           title={t('settings.panel')}
           aria-pressed={true}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => ctx.setUi({ settingsOpen: false })}
         >
-          <EditorIcon name="settings" />
+          <EditorIcon name="close" size="sm" />
         </button>
       </div>
-      {/* Región con scroll: enfocable por sí misma (WCAG 2.1.1). Con el folio sin selección
-          los controles de dentro están desactivados y, sin esto, el teclado no podía
-          desplazar un panel más alto que la pantalla (`scrollable-region-focusable`). */}
       <div
         role="group"
-        aria-label={enTabla ? t('settings.table.heading') : t('settings.paragraph.heading')}
+        aria-label={heading}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         class="sytue-focus-ring min-h-0 flex-1 overflow-y-auto pb-3"
       >
-        {enTabla ? (
+        {ctx.kind === 'spreadsheet' ? (
+          <SeccionCelda ctx={ctx} />
+        ) : ctx.kind === 'presentation' ? (
+          <SeccionDiapositiva ctx={ctx} />
+        ) : enTabla ? (
           <SeccionTabla alAplicar={alAplicar} />
         ) : (
-          <SeccionParrafo alAplicar={alAplicar} />
+          <>
+            <SeccionParrafo alAplicar={alAplicar} />
+            <SeccionPaginaDocus ctx={ctx} />
+          </>
         )}
       </div>
     </aside>

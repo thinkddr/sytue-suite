@@ -195,7 +195,7 @@ func normalizeDCRResponseTypes(grants []string) []string {
 // vacío ⇒ el conjunto por defecto (login + refresh).
 func filterDCRScopes(scope string) []string {
 	out := make([]string, 0, 4)
-	for _, sc := range strings.Fields(scope) {
+	for sc := range strings.FieldsSeq(scope) {
 		if _, ok := dcrAllowedScopes[sc]; ok && !slices.Contains(out, sc) {
 			out = append(out, sc)
 		}

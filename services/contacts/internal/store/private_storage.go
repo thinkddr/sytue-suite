@@ -31,8 +31,7 @@ type PrivateStorageState struct {
 }
 
 func PrivateStorageError(err error) error {
-	var failure *pgconn.PgError
-	if errors.As(err, &failure) && failure.Code == "PST01" {
+	if failure, ok := errors.AsType[*pgconn.PgError](err); ok && failure.Code == "PST01" {
 		return ErrPrivateStorageFrozen
 	}
 	return err
@@ -53,7 +52,7 @@ func (s *Store) privateSourceTx(ctx context.Context, owner string, operation fun
 }
 
 func sourceState(scope storage.Scope, state pg.PrivateStorageState) PrivateStorageState {
-	return PrivateStorageState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs}}
+	return PrivateStorageState{Version: 1, Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs}
 }
 
 func (s *Store) PrivateStorageState(ctx context.Context, owner string) (PrivateStorageState, error) {

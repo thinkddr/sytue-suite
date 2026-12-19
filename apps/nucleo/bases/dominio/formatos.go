@@ -110,7 +110,7 @@ func codigoMoneda(s string) bool {
 	if len(s) != 3 {
 		return false
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if s[i] < 'A' || s[i] > 'Z' {
 			return false
 		}

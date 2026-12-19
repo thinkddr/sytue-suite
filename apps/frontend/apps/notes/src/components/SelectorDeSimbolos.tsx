@@ -14,7 +14,7 @@
  * Cada botón lleva el propio carácter: el lector de pantalla lo nombra en su idioma
  * («flecha hacia la derecha»), cosa que una etiqueta escrita aquí no haría en 26.
  */
-import type { JSX } from 'preact';
+import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { Input, cx } from '@sytue/ui';
@@ -91,7 +91,7 @@ export function SelectorDeSimbolos({
     rejilla.current?.querySelector<HTMLElement>(`[data-i="${n}"]`)?.focus();
   };
 
-  const alTeclearRejilla = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+  const alTeclearRejilla = (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
     const pasos: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,

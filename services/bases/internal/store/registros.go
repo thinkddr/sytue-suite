@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -251,9 +252,7 @@ func (s *Store) CrearRegistroEl(ctx context.Context, a domain.Actor, tabla strin
 		if _, err := guardarEnlaces(ctx, tx, a, campos, tabla, r.ID, links); err != nil {
 			return err
 		}
-		for k, v := range links {
-			r.Links[k] = v
-		}
+		maps.Copy(r.Links, links)
 		if err := aplicarFormulas(ctx, tx, a, base, &r); err != nil {
 			return err
 		}
@@ -309,9 +308,7 @@ func (s *Store) DuplicarRegistro(ctx context.Context, a domain.Actor, registro s
 			if _, err := guardarEnlaces(ctx, tx, a, campos, tabla, r.ID, origen.Links); err != nil {
 				return err
 			}
-			for k, v := range origen.Links {
-				r.Links[k] = v
-			}
+			maps.Copy(r.Links, origen.Links)
 		}
 		if err := aplicarFormulas(ctx, tx, a, base, &r); err != nil {
 			return err

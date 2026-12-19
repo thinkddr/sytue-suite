@@ -42,8 +42,7 @@ func (h *Handler) prepararFormularioPDF(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxPDFBytes+framingMargin)
 	//nolint:gosec // G120: el cuerpo ya está acotado por http.MaxBytesReader
 	if err := r.ParseMultipartForm(domain.MaxPDFBytes); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, errPayloadTooLarge)
 			return false
 		}

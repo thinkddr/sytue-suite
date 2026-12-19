@@ -159,13 +159,15 @@
   };
 
   // Las apps que, en su host propio, ABREN (solo abren) la bóveda de otro producto
-  // porque guardan en ella: Photos sube sus originales al Drive de la persona,
+  // porque guardan o leen en ella: Photos sube sus originales al Drive de la persona,
   // Docus, Calcus y Diapos guardan ahí el fichero de un documento («Guardar en
-  // Drive») y CertiPDF firma en el dispositivo los PDF de ese Drive y deja ahí el
-  // firmado; con el Drive en la bóveda lo cifran en el navegador (ADR 0086). Crear,
-  // vaciar o volver a sellar esa bóveda sigue siendo solo de la app del producto.
+  // Drive»), CertiPDF firma en el dispositivo los PDF de ese Drive y deja ahí el
+  // firmado, y Mail guarda adjuntos y adjunta ficheros de ese Drive («Guardar en
+  // Drive» y «Adjuntar de Drive»); con el Drive en la bóveda lo cifran en el
+  // navegador (ADR 0086, ADR 0095). Crear, vaciar o volver a sellar esa bóveda sigue
+  // siendo solo de la app del producto.
   var VAULT_READERS = {
-    drive: ["photos", "docus", "calcus", "diapos", "certipdf"],
+    drive: ["photos", "docus", "calcus", "diapos", "certipdf", "mail"],
   };
 
   /**

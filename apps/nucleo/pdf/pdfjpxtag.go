@@ -14,7 +14,10 @@
 // ningún fallo.
 package pdf
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // lectorBitsJPX lee bit a bit una cabecera de paquete, con el desrelleno que
 // pide la norma.
@@ -61,7 +64,7 @@ func (l *lectorBitsJPX) bit() uint32 {
 // bits lee n bits, el más significativo primero.
 func (l *lectorBitsJPX) bits(n int) uint32 {
 	var v uint32
-	for i := 0; i < n; i++ {
+	for range n {
 		v = v<<1 | l.bit()
 	}
 	return v
@@ -131,11 +134,11 @@ func (t *tagTree) leer(l *lectorBitsJPX, x, y, tope int) (int, bool) {
 	}
 	// De la raíz hacia la hoja: cada nodo hereda la cota de su padre.
 	bajo := 0
-	for nivel := len(t.niveles) - 1; nivel >= 0; nivel-- {
+	for nivel, v := range slices.Backward(t.niveles) {
 		w := t.anchos[nivel]
 		desp := uint(nivel)
 		idx := (y>>desp)*w + (x >> desp)
-		n := &t.niveles[nivel][idx]
+		n := &v[idx]
 		if n.bajo < bajo {
 			n.bajo = bajo
 		}

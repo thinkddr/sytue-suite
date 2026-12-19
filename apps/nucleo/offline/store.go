@@ -19,6 +19,7 @@ import (
 	"errors"
 	"io/fs"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -94,15 +95,15 @@ func (s *Store) exclusiveKey(ctx context.Context, key string, fn func() error) e
 // clave nunca lleva texto de fuera: cada parte es un hash, así que un id como
 // «../../etc/passwd» no puede salirse del directorio.
 func clave(partes ...string) string {
-	out := ""
+	var out strings.Builder
 	for i, p := range partes {
 		suma := sha256.Sum256([]byte(p))
 		if i > 0 {
-			out += "/"
+			out.WriteString("/")
 		}
-		out += hex.EncodeToString(suma[:16])
+		out.WriteString(hex.EncodeToString(suma[:16]))
 	}
-	return out
+	return out.String()
 }
 
 // Read carga el valor en v y dice si estaba.

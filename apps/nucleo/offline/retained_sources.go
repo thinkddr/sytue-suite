@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"slices"
 	"sync"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -66,10 +67,8 @@ func (s *RetainedSources) appendSource(source PrivateWork) error {
 	if nilWorkReference(source) || !reflect.TypeOf(source).Comparable() || source.PrivateStorageScope() != s.resources.PrivateStorageScope() || source == s.owner {
 		return s.invalid
 	}
-	for _, existing := range s.sources {
-		if existing == source {
-			return nil
-		}
+	if slices.Contains(s.sources, source) {
+		return nil
 	}
 	s.sources = append(s.sources, source)
 	s.unregister = append(s.unregister, nil)

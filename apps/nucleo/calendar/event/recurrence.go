@@ -71,7 +71,7 @@ func ParseRRule(s string) (RRule, error) {
 	r := RRule{Interval: 1, WeekStart: time.Monday, raw: "RRULE:" + raw}
 	hasFreq := false
 
-	for _, part := range strings.Split(raw, ";") {
+	for part := range strings.SplitSeq(raw, ";") {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
@@ -365,10 +365,7 @@ func (r RRule) byMonthOK(t time.Time) bool {
 
 // advance mueve `cur` al inicio del siguiente periodo segun FREQ e INTERVAL.
 func (r RRule) advance(cur time.Time) time.Time {
-	n := r.Interval
-	if n < 1 {
-		n = 1
-	}
+	n := max(r.Interval, 1)
 	switch r.Freq {
 	case FreqDaily:
 		return cur.AddDate(0, 0, n)

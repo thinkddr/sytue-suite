@@ -97,7 +97,7 @@ func Nuevo(ctx context.Context) (*Motor, error) {
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoDisponible, err)
 	}
-	for _, linea := range strings.Split(salida.String(), "\n") {
+	for linea := range strings.SplitSeq(salida.String(), "\n") {
 		linea = strings.TrimSpace(linea)
 		// La primera línea es «List of available languages…»; los idiomas no
 		// llevan espacios, así que se distinguen sin depender del texto.
@@ -202,7 +202,7 @@ func (m *Motor) normalizarIdiomas(pedidos string) (string, error) {
 		return m.Idiomas()[0], nil
 	}
 	var out []string
-	for _, l := range strings.Split(pedidos, "+") {
+	for l := range strings.SplitSeq(pedidos, "+") {
 		l = strings.ToLower(strings.TrimSpace(l))
 		if l == "" {
 			continue

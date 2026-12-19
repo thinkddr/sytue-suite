@@ -51,8 +51,7 @@ func PareceIdentificador(q string) bool {
 // ClaveFalloBusqueda es `claveDeFalloDeBusqueda`: no es lo mismo «no existe» que
 // «espera».
 func ClaveFalloBusqueda(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusNotFound:
 			return "people.notFound"

@@ -149,7 +149,7 @@ func (h Herramientas) Codificadores(ctx context.Context) (map[string]bool, error
 func LeerCodificadores(salida []byte) map[string]bool {
 	cods := map[string]bool{}
 	tabla := false
-	for _, linea := range strings.Split(string(salida), "\n") {
+	for linea := range strings.SplitSeq(string(salida), "\n") {
 		campos := strings.Fields(linea)
 		if len(campos) > 0 && strings.HasPrefix(campos[0], "---") {
 			tabla = true

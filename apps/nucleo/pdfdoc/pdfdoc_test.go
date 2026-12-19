@@ -20,7 +20,7 @@ func ejemplo(t *testing.T) (*Doc, []byte) {
 	t.Helper()
 	d := Nuevo(Opciones{Titulo: "Prueba de fuentes", Idioma: "es"})
 	d.Parrafo(Parrafo{Fragmentos: []Fragmento{{Texto: "Título de la prueba", Negrita: true}}, Tam: 20, Despues: 8})
-	for i := 0; i < 40; i++ {
+	for range 40 {
 		d.Parrafo(Parrafo{Fragmentos: []Fragmento{{Texto: lorem}, {Texto: "Énfasis ", Cursiva: true}, {Texto: strings.Repeat("palabra ", 12)}}, Despues: 6})
 	}
 	d.Parrafo(Parrafo{Fragmentos: []Fragmento{{Texto: "Ελληνικά: Ωμέγα · Български: Жизнь · Ő ș ț ł"}}})
@@ -160,7 +160,7 @@ func completo(titulo string) *Doc {
 	d.ItemLista(3, false, Parrafo{Fragmentos: []Fragmento{{Texto: "Un nivel que salta de golpe"}}})
 	d.Regla()
 	d.Parrafo(Parrafo{Cita: true, Fragmentos: []Fragmento{{Texto: "Lo que se mide, mejora. " + lorem}}})
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		d.Parrafo(Parrafo{Fragmentos: []Fragmento{{Texto: lorem + lorem + lorem, Subrayado: i%7 == 0, Tachado: i%11 == 3}}, Despues: 6})
 	}
 	d.Parrafo(Parrafo{Rol: "H2", Fragmentos: []Fragmento{{Texto: "Segunda sección"}}, Tam: 16})

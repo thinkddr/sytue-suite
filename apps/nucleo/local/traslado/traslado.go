@@ -33,6 +33,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -651,8 +652,8 @@ func BorrarOrigen(inf Informe) (quedan int, err error) {
 		}
 	}
 	// Las carpetas, de las más hondas a las de arriba.
-	for i := len(inf.carpetas) - 1; i >= 0; i-- {
-		if err := os.Remove(filepath.Join(inf.Origen, inf.carpetas[i])); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, v := range slices.Backward(inf.carpetas) {
+		if err := os.Remove(filepath.Join(inf.Origen, v)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			quedan++
 		}
 	}

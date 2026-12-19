@@ -80,8 +80,8 @@ func TestLaListaPideAlServicioLoQueSeFiltra(t *testing.T) {
 
 	var listas []string
 	for _, v := range sf.vistas() {
-		if strings.HasPrefix(v, "GET /api/v1/factura_venta/?") {
-			listas = append(listas, strings.TrimPrefix(v, "GET /api/v1/factura_venta/?"))
+		if after, ok := strings.CutPrefix(v, "GET /api/v1/factura_venta/?"); ok {
+			listas = append(listas, after)
 		}
 	}
 	quiere := []string{

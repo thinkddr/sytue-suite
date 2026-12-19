@@ -45,7 +45,7 @@ func (k *KubeLogStreamer) StreamDeploymentLogs(ctx context.Context, dep domain.D
 	if err != nil {
 		return err
 	}
-	opts := &corev1.PodLogOptions{Follow: true, TailLines: ptrInt64(200)}
+	opts := &corev1.PodLogOptions{Follow: true, TailLines: new(int64(200))}
 	rc, err := k.cs.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
 	if err != nil {
 		return fmt.Errorf("runtime: abrir stream de logs: %w", err)
@@ -261,5 +261,3 @@ func kubeClientset(kubeconfigPath string) (*rest.Config, kubernetes.Interface, e
 	}
 	return restCfg, cs, nil
 }
-
-func ptrInt64(v int64) *int64 { return &v }

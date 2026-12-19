@@ -5,6 +5,7 @@ package notes
 
 import (
 	"image/color"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -257,9 +258,9 @@ func (r *filaArbolRenderer) colocarBoton(x, der, alto float32) {
 		x += GlifoFilaArbol + HuecoBotonArbol
 	}
 	// Lo de la derecha, de fuera hacia dentro.
-	for i := len(r.puntos) - 1; i >= 0; i-- {
+	for _, v := range slices.Backward(r.puntos) {
 		der -= PuntoArbol
-		centro(r.puntos[i], PuntoArbol, der)
+		centro(v, PuntoArbol, der)
 		der -= HuecoBotonArbol
 	}
 	if o := r.f.Recordatorio; o != nil {

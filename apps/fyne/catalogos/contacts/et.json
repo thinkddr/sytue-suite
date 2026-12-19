@@ -67,6 +67,8 @@
   "detail.addLabel": "Lisa silt",
   "detail.addressCopied": "Aadress kopeeritud",
   "detail.allLabelsAssigned": "Sellel kontaktil on juba kõik sildid.",
+  "detail.call": "Helista",
+  "detail.copy": "Kopeeri",
   "detail.copyEmail": "Kopeeri e-posti aadress",
   "detail.copyFailed": "Ei õnnestunud kopeerida",
   "detail.copyValue": "Kopeeri {value}",

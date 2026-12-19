@@ -8,6 +8,7 @@ package bases
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -84,8 +85,7 @@ func esCSV(ruta string) bool { return strings.EqualFold(filepath.Ext(ruta), ".cs
 
 // errorDeAdjunto es el mensaje de un fallo al subir, como DialogoAdjuntos.tsx.
 func (p *Pantalla) errorDeAdjunto(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusRequestEntityTooLarge:
 			return p.t("attach.tooLarge")
@@ -169,9 +169,7 @@ func leerConTope(ruta string, tope int64) ([]byte, error) {
 // del registro de partida, que puede seguir en otra ventana de la rejilla.
 func conAdjuntos(r api.BasesRecord, campo string, lista []api.BasesAttachment) api.BasesRecord {
 	m := make(map[string][]api.BasesAttachment, len(r.Attachments)+1)
-	for k, v := range r.Attachments {
-		m[k] = v
-	}
+	maps.Copy(m, r.Attachments)
 	m[campo] = lista
 	r.Attachments = m
 	return r

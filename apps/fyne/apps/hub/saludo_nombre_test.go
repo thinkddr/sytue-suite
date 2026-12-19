@@ -25,7 +25,7 @@ func TestElNombreDelSaludoNoSeParte(t *testing.T) {
 				if strings.HasSuffix(l, "-") {
 					t.Errorf("a %v, «%s» se parte con guion: %q", ancho, nombre, lineas)
 				}
-				for _, palabra := range strings.Fields(l) {
+				for palabra := range strings.FieldsSeq(l) {
 					if palabra == nombre {
 						entero = true
 					}

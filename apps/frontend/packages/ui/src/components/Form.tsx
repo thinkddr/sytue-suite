@@ -3,7 +3,17 @@
  * Label asociado, aria-invalid, aria-describedby; el error se comunica con
  * texto + icono (no solo color). docs/design.md §9.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type {
+  ComponentChildren,
+  InputEventHandler,
+  InputHTMLAttributes,
+  JSX,
+  LooseInputHTMLAttributes,
+  LooseSelectHTMLAttributes,
+  SelectHTMLAttributes,
+  Signalish,
+  TextareaHTMLAttributes,
+} from 'preact';
 import { useId } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
@@ -12,8 +22,8 @@ import { Icon } from './Icon.js';
 // `text-ellipsis`: un `placeholder` (o un valor sin foco) que no cabe acaba en «…» y no
 // cortado a tijera, que parecía el ejemplo entero (el asistente de Calendar en 390).
 const controlBase =
-  'rounded-md border bg-surface text-text text-ellipsis placeholder:text-text-subtle ' +
-  'transition-colors duration-150 focus-visible:outline-none ' +
+  'sytue-campo rounded-md border bg-surface text-text text-ellipsis placeholder:text-text-subtle ' +
+  'transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-none ' +
   'disabled:opacity-50 disabled:pointer-events-none';
 
 /**
@@ -159,9 +169,10 @@ export function describedBy(id: string, help?: string, error?: string): string |
  */
 export type InputSize = 'sm' | 'md';
 
-export interface InputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'size'> {
+export interface InputProps extends Omit<LooseInputHTMLAttributes<HTMLInputElement>, 'size'> {
   invalid?: boolean;
   leadingIcon?: JSX.Element | undefined;
+  list?: Signalish<string | undefined>;
   size?: InputSize;
 }
 
@@ -193,8 +204,8 @@ const INPUT_SIZE: Record<InputSize, { plain: string; withIcon: string }> = {
  * que acordarse de esto en cada formulario.
  */
 function sinDobleRelleno(
-  handler: JSX.InputEventHandler<HTMLInputElement> | undefined,
-): JSX.InputEventHandler<HTMLInputElement> {
+  handler: InputEventHandler<HTMLInputElement> | undefined,
+): InputEventHandler<HTMLInputElement> {
   return function (this: HTMLInputElement, e) {
     const el = e.currentTarget;
     const [primero, ...resto] = el.value.split(/\s+/).filter(Boolean);
@@ -242,7 +253,7 @@ export function Input({
             propias.control,
           )}
           aria-invalid={invalid ? 'true' : undefined}
-          {...rest}
+          {...(rest as InputHTMLAttributes<HTMLInputElement>)}
         />
       </div>
     );
@@ -257,14 +268,14 @@ export function Input({
         cls,
       )}
       aria-invalid={invalid ? 'true' : undefined}
-      {...rest}
+      {...(rest as InputHTMLAttributes<HTMLInputElement>)}
     />
   );
 }
 
 // ---- Textarea ----
 
-export interface TextareaProps extends JSX.TextareaHTMLAttributes<HTMLTextAreaElement> {
+export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   invalid?: boolean;
 }
 
@@ -287,7 +298,7 @@ export function Textarea({ invalid, class: cls, rows = 4, ...rest }: TextareaPro
 
 // ---- Select ----
 
-export interface SelectProps extends Omit<JSX.SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
+export interface SelectProps extends Omit<LooseSelectHTMLAttributes<HTMLSelectElement>, 'size'> {
   invalid?: boolean;
   /** Misma escala que `Input`: `sm` para cromo denso, `md` para formulario. */
   size?: InputSize;
@@ -329,7 +340,7 @@ export function Select({
           propias.control,
         )}
         aria-invalid={invalid ? 'true' : undefined}
-        {...rest}
+        {...(rest as SelectHTMLAttributes<HTMLSelectElement>)}
       >
         {children}
       </select>
@@ -347,7 +358,7 @@ export function Select({
 
 // ---- Checkbox / Radio ----
 
-export interface ChoiceProps extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+export interface ChoiceProps extends Omit<LooseInputHTMLAttributes<HTMLInputElement>, 'type'> {
   /**
    * Sin `label` sale SOLO el control —el aro y el `<input>`—, para la casilla que ya
    * tiene su etiqueta fuera (un `<label>` que la envuelve, un `for`) o que se nombra con
@@ -425,7 +436,21 @@ function Choice(type: 'checkbox' | 'radio') {
           ringClass,
         )}
       >
-        <input id={label ? fieldId : id} type={type} class={input} {...rest} />
+        {type === 'checkbox' ? (
+          <input
+            id={label ? fieldId : id}
+            type="checkbox"
+            class={input}
+            {...(rest as Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>)}
+          />
+        ) : (
+          <input
+            id={label ? fieldId : id}
+            type="radio"
+            class={input}
+            {...(rest as Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>)}
+          />
+        )}
       </span>
     );
     if (!label) return control(cls ?? CHOICE_INPUT);
@@ -458,8 +483,8 @@ export const Radio = Choice('radio');
 // ---- Switch ----
 
 export interface SwitchProps extends Omit<
-  JSX.InputHTMLAttributes<HTMLInputElement>,
-  'type' | 'label'
+  LooseInputHTMLAttributes<HTMLInputElement>,
+  'type' | 'label' | 'role'
 > {
   label: string;
   checked?: boolean;
@@ -482,6 +507,7 @@ export function Switch({ label, checked, class: cls, id, ...rest }: SwitchProps)
     >
       <span class={cx('relative inline-flex shrink-0', PRIMERA_LINEA.carril.control)}>
         <input
+          {...rest}
           id={fieldId}
           type="checkbox"
           // El checkbox nativo ya expone el estado por `checked`: añadir `aria-checked`
@@ -491,7 +517,6 @@ export function Switch({ label, checked, class: cls, id, ...rest }: SwitchProps)
           role="switch"
           checked={checked}
           class="peer sr-only"
-          {...rest}
         />
         {/* El carril APAGADO es un componente de interfaz: WCAG 1.4.11 le exige 3:1
             contra el fondo.

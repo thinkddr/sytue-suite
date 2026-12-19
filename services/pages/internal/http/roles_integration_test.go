@@ -39,7 +39,7 @@ func TestUnMiembroNoDecideLaDireccionLosDatosLegalesNiElCobro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hd := &Handlers{Deps: Deps{Store: st, Tienda: tienda.Nuevo(st, kc, "https://web.example.test", "sites.example.test", nil, nil)}}
+	hd := &Handlers{Store: st, Tienda: tienda.Nuevo(st, kc, "https://web.example.test", "sites.example.test", nil, nil)}
 	r := chi.NewRouter()
 	g := grupos{api: r}
 	montarSitios(g, hd)

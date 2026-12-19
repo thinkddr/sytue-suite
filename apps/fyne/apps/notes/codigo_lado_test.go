@@ -141,7 +141,7 @@ func TestElCodigoSinAjusteSeDesplazaDeLado(t *testing.T) {
 	// El ratón arrastrando por el código selecciona, como en un `<pre>`, y no lo corre.
 	desde, hasta := puntoDeLetra(t, ed, Pos{1, 3}), puntoDeLetra(t, ed, Pos{1, 9})
 	local := desde.Subtract(lado.Position())
-	lado.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: local.Add(hasta.Subtract(desde))}, Dragged: fyne.NewDelta(hasta.X-desde.X, 0)})
+	lado.Dragged(&fyne.DragEvent{Position: local.Add(hasta.Subtract(desde)), Dragged: fyne.NewDelta(hasta.X-desde.X, 0)})
 	lado.DragEnd()
 	if a, b := ed.seleccion(); a != (Pos{1, 3}) || b != (Pos{1, 9}) || lado.X() != 0 {
 		t.Fatalf("arrastrar con el ratón selecciona de %v a %v y deja el bloque en %g", a, b, lado.X())

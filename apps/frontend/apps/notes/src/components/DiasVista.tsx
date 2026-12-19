@@ -253,11 +253,14 @@ export function AgendaDia({
   locale,
   date,
   version,
+  onCrearNotaReunion,
 }: {
   t: T;
   locale: Locale;
   date: string;
   version: number;
+  /** Crea en un clic una nota de reunión preestructurada para ese evento del calendario. */
+  onCrearNotaReunion?: ((evento: api.EventoAgenda) => void) | undefined;
 }): JSX.Element | null {
   const [eventos, setEventos] = useState<api.EventoAgenda[]>([]);
   useEffect(() => {
@@ -277,21 +280,33 @@ export function AgendaDia({
   return (
     <ul class="notes-agenda" aria-label={t('agenda.title')}>
       {eventos.map((e) => (
-        <li key={e.id + e.start} class="notes-agenda-item">
-          <span class="notes-stream-glyph mt-0!">
-            <Icon name="calendar" size={14} />
+        <li key={e.id + e.start} class="notes-agenda-item group">
+          <span class="bg-primary/70 h-4 w-[3px] shrink-0 rounded-full" aria-hidden="true" />
+          <span class="notes-agenda-time min-w-[2.75rem]">
+            {e.allDay ? t('agenda.allDay') : hora(e.start)}
           </span>
           {e.url ? (
             <a
-              class="sytue-focus-ring min-w-0 flex-1 truncate rounded-sm hover:underline"
+              class="sytue-focus-ring min-w-0 flex-1 truncate rounded-sm font-medium hover:underline"
               href={e.url}
             >
               {e.name}
             </a>
           ) : (
-            <span class="min-w-0 flex-1 truncate">{e.name}</span>
+            <span class="min-w-0 flex-1 truncate font-medium">{e.name}</span>
           )}
-          <span class="notes-agenda-time">{e.allDay ? t('agenda.allDay') : hora(e.start)}</span>
+          {onCrearNotaReunion ? (
+            <button
+              type="button"
+              onClick={() => onCrearNotaReunion(e)}
+              title={t('agenda.createNote')}
+              aria-label={`${t('agenda.createNote')}: ${e.name}`}
+              class="text-text-subtle hover:bg-surface hover:text-text sytue-focus-ring inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
+            >
+              <Icon name="pen" size={12} aria-hidden="true" />
+              <span class="max-sm:sr-only">{t('agenda.createNote')}</span>
+            </button>
+          ) : null}
         </li>
       ))}
     </ul>

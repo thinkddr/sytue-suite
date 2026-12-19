@@ -45,10 +45,10 @@ func TestOpenAPIWebAtaRutas(t *testing.T) {
 		pub.Use(cabecerasDeWeb, conPlazo(plazoAPI), httpx.MaxBodyBytes(maxCuerpoPublico))
 		g.publico = pub
 	})
-	h := &Handlers{Deps: Deps{
+	h := &Handlers{
 		Store:  st,
 		Tienda: tiendaSvc,
-	}}
+	}
 
 	montarPublicoTienda(g, h)
 	montarDenuncias(g, h)

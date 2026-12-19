@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"time"
@@ -196,9 +197,7 @@ func (h *Handlers) saveOAuthRefresh(ctx context.Context, inst *domain.AppInstanc
 	if err := h.store.MergeSecrets(ctx, inst.ID, secrets); err != nil {
 		return connector.Instance{}, time.Time{}, toAPIError(err)
 	}
-	for key, value := range secrets {
-		conn.Secrets[key] = value
-	}
+	maps.Copy(conn.Secrets, secrets)
 	if tok.ExpiresIn > 0 {
 		expires = time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second).UTC()
 		cfg[configKeyExpires] = expires.Format(time.RFC3339)
@@ -237,12 +236,8 @@ func (h *Handlers) savePersonalOAuthRefresh(ctx context.Context, inst *domain.Ap
 	if !applied {
 		return connector.Instance{}, time.Time{}, httpx.ErrConflict.WithCode("external_reconnect_required").WithMessage("The account changed while this operation was in progress. Refresh the connected account before trying again.")
 	}
-	for key, value := range patch {
-		conn.Config[key] = value
-	}
-	for key, value := range secrets {
-		conn.Secrets[key] = value
-	}
+	maps.Copy(conn.Config, patch)
+	maps.Copy(conn.Secrets, secrets)
 	expires, _ := time.Parse(time.RFC3339, conn.Config[configKeyExpires])
 	return conn, expires, nil
 }

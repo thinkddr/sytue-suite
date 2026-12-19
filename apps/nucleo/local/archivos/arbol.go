@@ -165,7 +165,7 @@ func (t *Arbol) resolver(r string) (string, error) {
 		return "", &fs.PathError{Op: "abrir", Path: r, Err: fs.ErrNotExist}
 	}
 	actual, id := t.raiz, raiz.ID
-	for _, nombre := range strings.Split(rel, string(filepath.Separator)) {
+	for nombre := range strings.SplitSeq(rel, string(filepath.Separator)) {
 		hijo := filepath.Join(actual, nombre)
 		t.mu.Lock()
 		h, ok := t.ids[hijo]

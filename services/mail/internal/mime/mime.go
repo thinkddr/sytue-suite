@@ -270,7 +270,7 @@ func rescatarDireccion(valor string) (addr, nombre string) {
 // trozo fuera en vez de perder la lista entera.
 func rescatarDirecciones(valor string) []string {
 	var out []string
-	for _, trozo := range strings.Split(valor, ",") {
+	for trozo := range strings.SplitSeq(valor, ",") {
 		if dir, _ := rescatarDireccion(trozo); dir != "" {
 			out = append(out, dir)
 		}

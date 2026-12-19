@@ -50,7 +50,7 @@ func NotebookAPDF(nb Notebook, notas []Note) []byte {
 			// El contenido es HTML; al PDF va su TEXTO. Se reutiliza el mismo
 			// conversor que el volcado a `.txt`, que ya respeta los cortes de línea
 			// de párrafos y listas: sin él, la nota entera saldría como un renglón.
-			for _, linea := range strings.Split(TextoDeHTML(n.Content), "\n") {
+			for linea := range strings.SplitSeq(TextoDeHTML(n.Content), "\n") {
 				if strings.TrimSpace(linea) == "" {
 					w.Hueco(4)
 					continue

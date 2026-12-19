@@ -199,7 +199,7 @@ func (d *PDFDoc) widgetEnZona(c *campoCensura, pagina map[int]int, zonas map[int
 // total o una copia del dato censurado. Hasta que no cambie nada, porque quitar
 // uno puede arrastrar al que dependía de él.
 func (f *formularioCensura) quitarDependientes(d *PDFDoc) {
-	for vuelta := 0; vuelta < maxVueltasDependencias; vuelta++ {
+	for range maxVueltasDependencias {
 		var nombres []string
 		for _, c := range f.campos {
 			if c.quitado && !c.firma && c.nombre != "" {

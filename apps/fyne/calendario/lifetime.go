@@ -3,6 +3,7 @@ package calendario
 
 import (
 	"context"
+	"slices"
 	"weak"
 
 	"fyne.io/fyne/v2"
@@ -92,8 +93,8 @@ func (a *App) Cerrar() {
 	}
 	// Dialogo.Cerrar also stops mobile keyboard tracking; removing its layer
 	// directly would leave that goroutine running while the keyboard stays up.
-	for i := len(a.dialogos) - 1; i >= 0; i-- {
-		if d := a.dialogos[i].Value(); d != nil {
+	for _, v := range slices.Backward(a.dialogos) {
+		if d := v.Value(); d != nil {
 			d.Cerrar()
 		}
 	}

@@ -5,6 +5,7 @@ package drive
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -380,9 +381,9 @@ func (c *cabeceraEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Resize(fyne.NewSize(ancho, h))
 	}
 	derecha := t.Width - canalon
-	for i := len(c.acciones) - 1; i >= 0; i-- {
-		m := c.acciones[i].MinSize()
-		poner(c.acciones[i], derecha-m.Width, m.Width)
+	for _, v := range slices.Backward(c.acciones) {
+		m := v.MinSize()
+		poner(v, derecha-m.Width, m.Width)
 		derecha -= m.Width + HuecoAcciones
 	}
 	x := canalon

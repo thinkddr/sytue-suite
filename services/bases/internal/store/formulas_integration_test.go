@@ -45,7 +45,7 @@ func (e *entorno) valor(tenant, registro, campo string) (v string) {
 
 func (e *entorno) vaciarCola() {
 	e.t.Helper()
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		n, err := e.s.RecalcularPendientes(e.ctx)
 		e.ok(err)
 		if n == 0 {
@@ -234,8 +234,8 @@ func TestFormulaPorLaCola(t *testing.T) {
 	e := nuevo(t)
 	pedidos, lineas, enlace, importe, total := pedidosYLineas(e)
 	linea := e.registro(ana, lineas.ID, dato(importe.ID, `7`))
-	var ps []domain.Registro
-	for i := 0; i < 6; i++ {
+	ps := make([]domain.Registro, 0, 6)
+	for range 6 {
 		p, err := e.s.CrearRegistro(e.ctx, ana, pedidos.ID, nil, map[string][]string{enlace.ID: {linea.ID}})
 		e.ok(err)
 		ps = append(ps, p)

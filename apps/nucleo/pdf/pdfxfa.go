@@ -360,7 +360,7 @@ func comunesXFA(n *nodoXML, c *CampoFormulario) {
 }
 
 func (l *lectorXFA) campo(n *nodoXML, ruta []string) {
-	c := campoXFA{ruta: ruta, CampoFormulario: CampoFormulario{Nombre: strings.Join(ruta, "."), Tipo: CampoTexto}}
+	c := campoXFA{ruta: ruta, Nombre: strings.Join(ruta, "."), Tipo: CampoTexto}
 	comunesXFA(n, &c.CampoFormulario)
 	if !c.segunSuControl(n.primero("ui")) {
 		return // un botón, una firma: no guardan un valor que se escriba a mano
@@ -460,7 +460,7 @@ func (c *campoXFA) segunSusListas(n *nodoXML) {
 
 // grupoDeRadio es un <exclGroup>: un dato, y un botón por valor posible.
 func (l *lectorXFA) grupoDeRadio(n *nodoXML, ruta []string) {
-	c := campoXFA{ruta: ruta, exporta: map[string]string{}, CampoFormulario: CampoFormulario{Nombre: strings.Join(ruta, "."), Tipo: CampoOpcion}}
+	c := campoXFA{ruta: ruta, exporta: map[string]string{}, Nombre: strings.Join(ruta, "."), Tipo: CampoOpcion}
 	comunesXFA(n, &c.CampoFormulario)
 	for i, f := range n.elementos("field") {
 		valor := valorDeRadioXFA(f, i)

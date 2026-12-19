@@ -51,7 +51,7 @@ func TestAlertMailMIMEProtectsBodyAndPreservesContent(t *testing.T) {
 		t.Fatal("body did not round trip")
 	}
 	encoded := strings.SplitN(message.content, "\r\n\r\n", 2)[1]
-	for _, line := range strings.Split(encoded, "\r\n") {
+	for line := range strings.SplitSeq(encoded, "\r\n") {
 		if len(line) > 76 {
 			t.Fatal("MIME line too long")
 		}

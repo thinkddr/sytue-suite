@@ -61,14 +61,17 @@ export function Stat({
   const texto = String(value);
   const cuerpo = (
     <>
-      <p class="text-text-muted truncate text-sm" title={label}>
+      <p class="text-text-muted truncate text-xs font-medium" title={label}>
         {label}
       </p>
-      <p class={cx('sytue-h3 mt-1 truncate tabular-nums', toneClass[tone])} title={texto}>
+      <p
+        class={cx('sytue-h3 mt-1.5 truncate tracking-tight tabular-nums', toneClass[tone])}
+        title={texto}
+      >
         {texto}
       </p>
       {hint !== undefined && hint !== null && hint !== '' ? (
-        <p class="sytue-meta mt-0.5">{hint}</p>
+        <p class="sytue-meta mt-1">{hint}</p>
       ) : null}
     </>
   );

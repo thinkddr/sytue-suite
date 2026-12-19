@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,13 +82,7 @@ func TestBibliotecaCubreTodasLasVerticales(t *testing.T) {
 			t.Errorf("foto %s no tiene verticales asignadas", f.ID)
 		}
 		for _, v := range f.Verticales {
-			valida := false
-			for _, esperada := range verticalesEsperadas {
-				if v == esperada {
-					valida = true
-					break
-				}
-			}
+			valida := slices.Contains(verticalesEsperadas, v)
 			if !valida {
 				t.Errorf("foto %s tiene vertical desconocida %q", f.ID, v)
 			}

@@ -377,8 +377,8 @@ func (a *API) guardLegacyPrivateMail(next http.Handler) http.Handler {
 }
 
 func legacyMailControlPath(path string) bool {
-	if strings.HasPrefix(path, "/api/v1/aliases/") {
-		raw := strings.TrimPrefix(path, "/api/v1/aliases/")
+	if after, ok := strings.CutPrefix(path, "/api/v1/aliases/"); ok {
+		raw := after
 		id, err := uuid.Parse(raw)
 		return err == nil && id.String() == raw
 	}

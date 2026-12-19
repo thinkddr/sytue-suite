@@ -31,7 +31,7 @@ type aplicadorFalso struct {
 func (a *aplicadorFalso) AplicarRespuestas(_ context.Context, _ agenda.Local, _ string, replies [][]byte) []agenda.EstadoRespuesta {
 	out := make([]agenda.EstadoRespuesta, len(replies))
 	for i, r := range replies {
-		uid := strings.SplitN(strings.SplitN(string(r), "UID:", 2)[1], "\r\n", 2)[0]
+		uid, _, _ := strings.Cut(strings.SplitN(string(r), "UID:", 2)[1], "\r\n")
 		a.recibido = append(a.recibido, uid)
 		out[i] = a.por[uid]
 	}

@@ -655,7 +655,9 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   function filaEnfocada(): number | null {
     const activo = document.activeElement;
     const fila =
-      activo instanceof HTMLElement ? activo.closest(`#${CONTACT_LIST_ID} [data-fila]`) : null;
+      activo instanceof HTMLElement && activo.isConnected
+        ? activo.closest(`#${CONTACT_LIST_ID} [data-fila]`)
+        : null;
     const n = fila ? Number(fila.getAttribute('data-fila')) : Number.NaN;
     return Number.isInteger(n) ? n : null;
   }
@@ -697,7 +699,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
     if (atajosOpen || !esAtajoDeApp(e)) return;
     const accion = accionDeAtajo(e.key);
     if (!accion) return;
-    const enFila = filaEnfocada();
+    const enFila = focoPendiente.current ?? filaEnfocada();
     const abierta = selected ? filtered.findIndex((c) => c.href === selected.href) : -1;
     // Sobre quién actúan e, s y x: la fila con el foco; si no, la ficha abierta.
     const indice = enFila ?? (abierta >= 0 ? abierta : null);
@@ -1272,9 +1274,10 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
             onKeyDown={teclaDeLista}
             renderItem={(fila) => {
               if (fila.tipo === 'cabecera') {
-                // Alineada con la casilla: el `border-l-2 px-3` de las filas.
+                // Alineada con la casilla: el `border-l-2 px-3` de las filas, con banda
+                // sutil de 28 px para separar visualmente cada sección alfabética.
                 return (
-                  <div class="sytue-overline text-text-subtle border-l-2 border-l-transparent px-3 pt-3 pb-1">
+                  <div class="sytue-overline sytue-contacts-letter flex h-7 items-center border-l-2 border-l-transparent px-3">
                     {fila.inicial}
                   </div>
                 );
@@ -1283,7 +1286,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
               const c = filtered[index];
               if (!c) return null;
               const isSelected = selected?.href === c.href;
-              const subtitle = c.emails[0] ?? c.organization;
+              const subtitle = c.emails[0] ?? c.organization ?? c.phones[0];
               const parada = index === cursorFila ? 0 : -1;
               return (
                 <div
@@ -1326,7 +1329,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                       }
                     }}
                     onFocus={() => setCursor(index)}
-                    class="sytue-focus-ring-inner flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left"
+                    class="sytue-focus-ring-inner flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
                     aria-current={isSelected ? 'true' : undefined}
                     // En el modo de selección del teléfono la fila marca: lo dice como
                     // un conmutador, y la casilla de al lado sigue ahí para quien la busque.

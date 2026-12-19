@@ -53,7 +53,7 @@ func (r *repeatedMIMEReader) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	n := int(min(int64(len(p)), r.remaining))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p[i] = 'x'
 	}
 	r.remaining -= int64(n)

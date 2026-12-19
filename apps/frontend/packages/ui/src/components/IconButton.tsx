@@ -18,7 +18,7 @@
  *
  * docs/design.md §2.3, §4.3.
  */
-import type { JSX } from 'preact';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 import { Tooltip } from './Tooltip.js';
 
@@ -51,7 +51,7 @@ export type IconButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 export type IconButtonTone = 'default' | 'danger' | 'header' | 'media' | 'subtle';
 
 export interface IconButtonProps extends Omit<
-  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  ButtonHTMLAttributes<HTMLButtonElement>,
   'size' | 'label'
 > {
   /** Nombre accesible. Obligatorio: el icono no dice nada a quien no lo ve. */
@@ -150,14 +150,25 @@ export function IconButton({
   // Variante ENLACE, como la de `Button`: un `<a>` no entiende `disabled`, así que
   // inerte es sin `href` (fuera de la tabulación) y con `aria-disabled`.
   if (href !== undefined) {
+    const anchorRest = rest as unknown as Omit<
+      AnchorHTMLAttributes<HTMLAnchorElement>,
+      'href' | 'role'
+    >;
+    if (disabled) {
+      return conAyuda(
+        <a
+          aria-disabled="true"
+          {...nombre}
+          class={cx(klass, 'pointer-events-none opacity-40')}
+          {...anchorRest}
+          role={rest.role}
+        >
+          {children}
+        </a>,
+      );
+    }
     return conAyuda(
-      <a
-        href={disabled ? undefined : href}
-        aria-disabled={disabled ? 'true' : undefined}
-        {...nombre}
-        class={cx(klass, disabled && 'pointer-events-none opacity-40')}
-        {...(rest as unknown as JSX.HTMLAttributes<HTMLAnchorElement>)}
-      >
+      <a href={href} {...nombre} class={klass} {...anchorRest}>
         {children}
       </a>,
     );

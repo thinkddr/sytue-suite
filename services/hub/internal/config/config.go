@@ -312,7 +312,7 @@ func firstNonEmpty(vals ...string) string {
 // despliegue, donde una coma de más es lo normal.
 func listaDeApps(v string) []string {
 	var out []string
-	for _, parte := range strings.Split(v, ",") {
+	for parte := range strings.SplitSeq(v, ",") {
 		if clave := strings.ToLower(strings.TrimSpace(parte)); clave != "" {
 			out = append(out, clave)
 		}

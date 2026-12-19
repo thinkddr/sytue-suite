@@ -135,7 +135,7 @@ func configAPI(c dominio.ConfigVista) api.BasesViewConfig {
 // ordenDe lee el orden de un momento: `campo:asc|desc` separados por comas.
 func ordenDe(s string) ([]dominio.Orden, error) {
 	var out []dominio.Orden
-	for _, parte := range strings.Split(s, ",") {
+	for parte := range strings.SplitSeq(s, ",") {
 		if parte = strings.TrimSpace(parte); parte == "" {
 			continue
 		}

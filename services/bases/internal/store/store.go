@@ -65,8 +65,8 @@ func (s *Store) en(ctx context.Context, a domain.Actor, fn func(tx pgx.Tx) error
 
 // esFK indica un 23503 (violación de clave foránea): lo que enlaza todavía existe.
 func esFK(err error) bool {
-	var pe *pgconn.PgError
-	return errors.As(err, &pe) && pe.Code == "23503"
+	pe, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pe.Code == "23503"
 }
 
 // aplicaAlActor es el filtro de `base_permissions` (alias p) con las entradas que

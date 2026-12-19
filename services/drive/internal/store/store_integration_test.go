@@ -104,7 +104,7 @@ func TestListFilesPageKeyset(t *testing.T) {
 	}
 
 	const total = 25
-	for i := 0; i < total; i++ {
+	for i := range total {
 		seedFile(ctx, t, st, root.ID, fmt.Sprintf("file-%02d.txt", i), 1)
 	}
 
@@ -391,7 +391,7 @@ func TestDriveRecentAndFavorites(t *testing.T) {
 	// Keyset: recorrido en páginas de 1 cubre ambos sin repetir ni saltar.
 	var seen []uuid.UUID
 	cur := store.RecentCursor{}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		page, nx, err := st.ListRecent(ctx, cur, 1)
 		if err != nil {
 			t.Fatalf("ListRecent página: %v", err)

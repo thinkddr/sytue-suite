@@ -4,6 +4,7 @@
 package erp
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -165,9 +166,7 @@ func NuevoAsistente(tr *i18n.Translator, org *api.ERPOrganizacion, anio int) *As
 	}
 	if org != nil {
 		a.Pais, a.Forma = org.Pais, org.Forma
-		for c, v := range org.Condiciones {
-			a.Cond[c] = v
-		}
+		maps.Copy(a.Cond, org.Condiciones)
 		for c, v := range map[string]string{"nombre": org.Nombre, "nif": org.NIF, "direccion": org.Direccion, "cp": org.CP, "ciudad": org.Ciudad} {
 			a.campos[c].PonerTexto(v)
 		}
@@ -262,9 +261,7 @@ func (a *Asistente) Pendientes() []string {
 func (a *Asistente) Perfil() api.ERPOrganizacion {
 	v := func(c string) string { return strings.TrimSpace(a.campos[c].Texto()) }
 	cond := map[string]bool{}
-	for k, s := range a.Cond {
-		cond[k] = s
-	}
+	maps.Copy(cond, a.Cond)
 	return api.ERPOrganizacion{
 		Nombre: v("nombre"), NIF: v("nif"), Direccion: v("direccion"), CP: v("cp"), Ciudad: v("ciudad"),
 		Pais: a.Pais, Forma: a.Forma, Condiciones: cond,

@@ -20,11 +20,9 @@ import (
 func TestRestartDeploymentTocaElPodTemplate(t *testing.T) {
 	t.Parallel()
 	dep := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "app-abc123",
-			Namespace: "tenant-acme",
-			Labels:    map[string]string{"sytue.eu/deployment": "d-1"},
-		},
+		Name:      "app-abc123",
+		Namespace: "tenant-acme",
+		Labels:    map[string]string{"sytue.eu/deployment": "d-1"},
 		Spec: appsv1.DeploymentSpec{
 			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{
 				Labels: map[string]string{"sytue.eu/deployment": "d-1"},
@@ -33,11 +31,11 @@ func TestRestartDeploymentTocaElPodTemplate(t *testing.T) {
 	}
 	// Un Deployment de OTRO proyecto en el mismo namespace: el selector tiene que
 	// dejarlo fuera. Reiniciar de más es tirar producción ajena.
-	otro := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{
+	otro := &appsv1.Deployment{
 		Name:      "app-zzz999",
 		Namespace: "tenant-acme",
 		Labels:    map[string]string{"sytue.eu/deployment": "d-2"},
-	}}
+	}
 	cs := fake.NewSimpleClientset(dep, otro)
 	k := &KubeLogStreamer{cs: cs}
 

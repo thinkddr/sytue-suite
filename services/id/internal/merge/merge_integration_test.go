@@ -73,7 +73,7 @@ func entorno(t *testing.T) (*pgtest.Harness, *pg.Pool, context.Context) {
 		SELECT $1, s.id, now(), '\x000102030405060708090a0b0c0d0e0f'::bytea,
 		       'pageview', '/', 'ES', 'firefox', 'linux', 'desktop'
 		FROM analytics_sites s WHERE s.tenant = $1`
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, err := admin.Exec(ctx, evento, origen); err != nil {
 			t.Fatalf("sembrar evento del origen: %v", err)
 		}

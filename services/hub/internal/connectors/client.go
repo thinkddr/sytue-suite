@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,9 +63,7 @@ func (c *httpClient) getJSONCon(ctx context.Context, token, path string, query u
 	if err != nil {
 		return fmt.Errorf("conector: construir petición: %w", err)
 	}
-	for clave, valores := range header {
-		req.Header[clave] = valores
-	}
+	maps.Copy(req.Header, header)
 	req.Header.Set("Accept", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

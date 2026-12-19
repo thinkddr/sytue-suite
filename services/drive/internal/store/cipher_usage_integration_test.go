@@ -25,7 +25,7 @@ func TestCipherUsageCountsExactOwnerProductAndRetainsPendingProviderDeletion(t *
 		if _, err := st.EnsureQuota(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
-		blob := domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: strings.Repeat(id, 26), Product: product, SizeBytes: size, SHA256: strings.Repeat("a", 64)}, OwnerSub: owner, StorageKey: key}
+		blob := domain.CipherBlob{ID: strings.Repeat(id, 26), Product: product, SizeBytes: size, SHA256: strings.Repeat("a", 64), OwnerSub: owner, StorageKey: key}
 		if err := st.ReservarSubida(ctx, key, size, time.Now().Add(time.Minute), !store.EsExterno(key)); err != nil {
 			t.Fatal(err)
 		}

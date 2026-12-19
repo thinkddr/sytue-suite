@@ -63,62 +63,62 @@ export function ModoContenido({
           editor en una pantalla grande.
         </p>
       </div>
-      <div class="space-y-3" role="list">
+      <ul class="space-y-3">
         {nodos.map((nodo) => (
-          <article
-            key={nodo.id}
-            class="border-border bg-surface rounded-lg border p-3"
-            role="listitem"
-          >
-            <h3 class="text-text text-sm font-medium">{nodo.name || nodo.type}</h3>
-            {nodo.type === 'text' && (
-              <label class="text-text-muted mt-3 block text-xs font-medium">
-                Texto ({idioma.toUpperCase()})
-                <textarea
-                  rows={3}
-                  value={nodo.content[idioma]?.map((tramo) => tramo.text).join('') ?? ''}
-                  onInput={(evento) => onActualizar(nodo.id, { text: evento.currentTarget.value })}
-                  class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
-                />
-              </label>
-            )}
-            {nodo.type === 'image' && (
-              <>
+          <li key={nodo.id}>
+            <article class="border-border bg-surface rounded-lg border p-3">
+              <h3 class="text-text text-sm font-medium">{nodo.name || nodo.type}</h3>
+              {nodo.type === 'text' && (
                 <label class="text-text-muted mt-3 block text-xs font-medium">
-                  Texto alternativo ({idioma.toUpperCase()})
-                  <input
-                    value={nodo.alt[idioma] ?? ''}
+                  Texto ({idioma.toUpperCase()})
+                  <textarea
+                    rows={3}
+                    value={nodo.content[idioma]?.map((tramo) => tramo.text).join('') ?? ''}
                     onInput={(evento) =>
-                      onActualizar(nodo.id, {
-                        alt: { ...nodo.alt, [idioma]: evento.currentTarget.value },
-                      })
+                      onActualizar(nodo.id, { text: evento.currentTarget.value })
                     }
                     class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
                   />
                 </label>
-                <EtiquetaEnlace nodo={nodo} onActualizar={onActualizar} />
-              </>
-            )}
-            {(nodo.type === 'button' || nodo.type === 'cart_button') && (
-              <>
-                <label class="text-text-muted mt-3 block text-xs font-medium">
-                  Rótulo ({idioma.toUpperCase()})
-                  <input
-                    value={nodo.label[idioma] ?? ''}
-                    onInput={(evento) =>
-                      onActualizar(nodo.id, { label: evento.currentTarget.value })
-                    }
-                    class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
-                  />
-                </label>
-                {nodo.type === 'button' && (
+              )}
+              {nodo.type === 'image' && (
+                <>
+                  <label class="text-text-muted mt-3 block text-xs font-medium">
+                    Texto alternativo ({idioma.toUpperCase()})
+                    <input
+                      value={nodo.alt[idioma] ?? ''}
+                      onInput={(evento) =>
+                        onActualizar(nodo.id, {
+                          alt: { ...nodo.alt, [idioma]: evento.currentTarget.value },
+                        })
+                      }
+                      class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
+                    />
+                  </label>
                   <EtiquetaEnlace nodo={nodo} onActualizar={onActualizar} />
-                )}
-              </>
-            )}
-          </article>
+                </>
+              )}
+              {(nodo.type === 'button' || nodo.type === 'cart_button') && (
+                <>
+                  <label class="text-text-muted mt-3 block text-xs font-medium">
+                    Rótulo ({idioma.toUpperCase()})
+                    <input
+                      value={nodo.label[idioma] ?? ''}
+                      onInput={(evento) =>
+                        onActualizar(nodo.id, { label: evento.currentTarget.value })
+                      }
+                      class="border-border bg-bg text-text sytue-focus-ring mt-1 block w-full rounded border p-2 text-sm"
+                    />
+                  </label>
+                  {nodo.type === 'button' && (
+                    <EtiquetaEnlace nodo={nodo} onActualizar={onActualizar} />
+                  )}
+                </>
+              )}
+            </article>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }

@@ -1092,4 +1092,11 @@ export const sk: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adresu sa nepodarilo skopírovať',
   'reader.viewPlain': 'Zobraziť ako obyčajný text',
   'reader.viewFormatted': 'Zobraziť s formátovaním',
+  'list.group.today': 'Dnes',
+  'list.group.yesterday': 'Včera',
+  'list.group.thisWeek': 'Tento týždeň',
+  'list.group.thisMonth': 'Tento mesiac',
+  'list.group.older': 'Staršie',
+  'reader.quickReplyPlaceholder': 'Odpovedať {name}…',
+  'reader.quickReplyExpand': 'Otvoriť úplný editor',
 };

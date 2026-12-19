@@ -20,7 +20,7 @@ export interface MenuPestanaProps {
   tabColor: string | undefined;
   options: OpcionesPestana;
   /** El ▾: SheetCanvas lo pulsa por código con Mayús+F10, la tecla de menú o el clic derecho. */
-  triggerRef: RefObject<HTMLButtonElement>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   onRename: () => void;
   onDuplicate: () => void;
   onMove: (delta: -1 | 1) => void;

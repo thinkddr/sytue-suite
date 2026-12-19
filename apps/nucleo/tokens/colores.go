@@ -780,17 +780,17 @@ func ConAlfa(c color.NRGBA, a float64) color.NRGBA {
 // declaraciones lee las custom properties del PRIMER bloque que abre `apertura`.
 // Ninguno de los dos bloques que interesan anida llaves.
 func declaraciones(css, apertura string) (map[string]string, error) {
-	i := strings.Index(css, apertura)
-	if i < 0 {
+	_, after, ok := strings.Cut(css, apertura)
+	if !ok {
 		return nil, fmt.Errorf("falta el bloque %q", apertura)
 	}
-	cuerpo := css[i+len(apertura):]
-	j := strings.IndexByte(cuerpo, '}')
-	if j < 0 {
+	cuerpo := after
+	before0, _, ok0 := strings.Cut(cuerpo, "}")
+	if !ok0 {
 		return nil, fmt.Errorf("el bloque %q no cierra", apertura)
 	}
 	decl := map[string]string{}
-	for _, m := range reDecl().FindAllStringSubmatch(cuerpo[:j], -1) {
+	for _, m := range reDecl().FindAllStringSubmatch(before0, -1) {
 		// La última declaración gana, como en CSS: `--sytue-primary` aparece dos
 		// veces en :root (azul primero, tinta después) y la que vale es la tinta.
 		decl[m[1]] = strings.TrimSpace(reEspacios().ReplaceAllString(m[2], " "))

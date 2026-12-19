@@ -11,8 +11,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
-func ptr[T any](v T) *T { return &v }
-
 // Las rutas que antes solo tenía el servicio (Anexo A) funcionan sobre el almacén en
 // claro y sobreviven a reabrir: diario con traslado, «Este día», tareas, posponer,
 // etiquetas con estados, recordatorios, mover, archivar y purgar.
@@ -37,7 +35,7 @@ func TestRutasLocalesDeNotas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hecha, err := repo.CreateNote(ctx, ayer.ID, api.NoteInput{Kind: "todo", Title: "Hecha", Checked: ptr(true)})
+	hecha, err := repo.CreateNote(ctx, ayer.ID, api.NoteInput{Kind: "todo", Title: "Hecha", Checked: new(true)})
 	if err != nil {
 		t.Fatal(err)
 	}

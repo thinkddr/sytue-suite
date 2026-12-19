@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -144,11 +145,8 @@ func Begin(c *keycrypto.Cipher, f Flow, tenant, sub, instanceID, redirectURI, se
 	q.Set("state", sealed)
 	q.Set("code_challenge", challenge(verifier))
 	q.Set("code_challenge_method", "S256")
-	for _, scope := range f.Scopes {
-		if scope == "openid" {
-			q.Set("nonce", challenge(verifier))
-			break
-		}
+	if slices.Contains(f.Scopes, "openid") {
+		q.Set("nonce", challenge(verifier))
 	}
 	for k, val := range f.Extra {
 		if q.Get(k) == "" {

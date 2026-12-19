@@ -110,7 +110,7 @@ func buildDocxNumbering() string {
 	b.WriteString(`<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`)
 	// abstractNum 0: viñetas.
 	b.WriteString(`<w:abstractNum w:abstractNumId="0">`)
-	for lvl := 0; lvl < 9; lvl++ {
+	for lvl := range 9 {
 		ind := strconv.Itoa(720 * (lvl + 1))
 		b.WriteString(`<w:lvl w:ilvl="` + strconv.Itoa(lvl) + `"><w:start w:val="1"/><w:numFmt w:val="bullet"/>` +
 			`<w:lvlText w:val="&#8226;"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="` + ind + `" w:hanging="360"/></w:pPr>` +
@@ -119,7 +119,7 @@ func buildDocxNumbering() string {
 	b.WriteString(`</w:abstractNum>`)
 	// abstractNum 1: numerada.
 	b.WriteString(`<w:abstractNum w:abstractNumId="1">`)
-	for lvl := 0; lvl < 9; lvl++ {
+	for lvl := range 9 {
 		ind := strconv.Itoa(720 * (lvl + 1))
 		b.WriteString(`<w:lvl w:ilvl="` + strconv.Itoa(lvl) + `"><w:start w:val="1"/><w:numFmt w:val="decimal"/>` +
 			`<w:lvlText w:val="%` + strconv.Itoa(lvl+1) + `."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="` + ind + `" w:hanging="360"/></w:pPr></w:lvl>`)
@@ -141,7 +141,7 @@ func numeracionDocx(vinetas []string) string {
 	var b strings.Builder
 	for i, v := range vinetas {
 		b.WriteString(`<w:abstractNum w:abstractNumId="` + strconv.Itoa(i+2) + `">`)
-		for lvl := 0; lvl < 9; lvl++ {
+		for lvl := range 9 {
 			ind := strconv.Itoa(720 * (lvl + 1))
 			b.WriteString(`<w:lvl w:ilvl="` + strconv.Itoa(lvl) + `"><w:start w:val="1"/><w:numFmt w:val="bullet"/>` +
 				`<w:lvlText w:val="` + xmlEscape(v) + `"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="` + ind + `" w:hanging="360"/></w:pPr></w:lvl>`)

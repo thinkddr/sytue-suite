@@ -77,7 +77,7 @@ func TestCadaFicheroVaALaAppQueLoDeclara(t *testing.T) {
 	}
 	quien := map[string][]string{}
 	for app, exts := range metadatos(t, "extensiones") {
-		for _, e := range strings.Split(exts, ",") {
+		for e := range strings.SplitSeq(exts, ",") {
 			if e = strings.TrimSpace(e); e != "" {
 				quien[e] = append(quien[e], producto[app])
 			}

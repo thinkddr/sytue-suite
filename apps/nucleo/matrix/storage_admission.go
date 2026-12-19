@@ -269,8 +269,7 @@ func (c *Client) sendAdmittedStoragePQWire(ctx context.Context, target storage.P
 		}
 	}
 	ref, err := prepared.Send(ctx, c.buildStorageAdmissionHook(fixed, prepared, snapshot))
-	var accepted *storedStorageAcceptance
-	if errors.As(err, &accepted) {
+	if accepted, ok := errors.AsType[*storedStorageAcceptance](err); ok {
 		ref = accepted.reference
 		err = nil
 	}

@@ -107,7 +107,7 @@ func TestCompartidoConmigoVaPorLaCuentaConLaBoveda(t *testing.T) {
 	p.cargarCompartido()
 	s.esperar(t, "GET /api/v1/shared-with-me")
 
-	raiz := api.Compartido{File: api.File{ID: "r1", Name: "Proyecto"}, IsDir: true, Permission: "view"}
+	raiz := api.Compartido{ID: "r1", Name: "Proyecto", IsDir: true, Permission: "view"}
 	fyne.DoAndWait(func() { c.Raiz, c.Subcamino, c.Permiso = &raiz, "", raiz.Permission })
 	p.engancharPeticion(raiz)
 	c.Peticion.Pedir()
@@ -116,7 +116,7 @@ func TestCompartidoConmigoVaPorLaCuentaConLaBoveda(t *testing.T) {
 	p.cargarCarpetaCompartida()
 	s.esperar(t, "GET /api/v1/shared/r1/list")
 
-	p.verODescargarCompartido(api.Compartido{File: api.File{Name: "notas.txt", Path: "notas.txt", SizeBytes: 3}}, "r1", "notas.txt")
+	p.verODescargarCompartido(api.Compartido{Name: "notas.txt", Path: "notas.txt", SizeBytes: 3}, "r1", "notas.txt")
 	s.esperar(t, "GET /api/v1/shared/r1/content?notas.txt")
 
 	p.descargarCompartido("r1", "copia.zip", "copia.zip")

@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"math"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -59,13 +60,12 @@ func (f filaCentro) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 var AltoSegmento = tema.Espacio(7)
 
 // segmento es una opción del segmentado de Notepads (`.notes-seg-item`): una palabra
-// que se elige. La elegida va en tinta y las demás en gris, sin píldora: convertía cada
-// fila de opciones en una botonera. `cuenta` es el número que la acompaña («Todas 11»),
-// o "". Entre una y otra, `HuecoSegmento`.
+// que se elige, con píldora sentada (`surface-sunken`) en la activa y suelo táctil de
+// 44 dp en dedo (`Fila: true`). `cuenta` es el número que la acompaña («Todas 11»), o "".
 func segmento(rotulo, cuenta string, elegido bool, v tema.Variante, accion func()) *Opcion {
 	tinta, peso := "text-subtle", ui.Normal
 	if elegido {
-		tinta, peso = "text", ui.Medio
+		tinta, peso = "text", ui.SemiNegrita
 	}
 	piezas := []fyne.CanvasObject{lineaTok(rotulo, tema.TextoSM, peso, tinta, v)}
 	nombre := rotulo
@@ -73,10 +73,14 @@ func segmento(rotulo, cuenta string, elegido bool, v tema.Variante, accion func(
 		piezas = append(piezas, lineaTok(cuenta, tema.TextoXS, ui.Normal, "text-subtle", v))
 		nombre += " " + cuenta
 	}
-	o := NuevaOpcion(nombre, container.New(filaCentro{hueco: tema.Espacio(1)}, piezas...), accion)
-	o.PX, o.PY = 0, (AltoSegmento-tema.TextoSM.Linea)/2
+	o := NuevaOpcion(nombre, container.New(filaCentro{hueco: tema.Espacio(1.5)}, piezas...), accion)
+	o.PX, o.PY = tema.Espacio(2), (AltoSegmento-tema.TextoSM.Linea)/2
+	o.Radio = tema.RadioMD
+	o.Fila = true
 	filaDePagina(o)
-	o.Activa, o.FondoActivo = elegido, color.NRGBA{}
+	if elegido {
+		o.Activa, o.FondoActivo = true, tema.Color("surface-sunken", v)
+	}
 	return o
 }
 
@@ -87,13 +91,15 @@ func filaDePagina(o *Opcion) *Opcion {
 	return o
 }
 
-// HuecoSegmento es el `gap-x-3` de `.notes-seg`.
-var HuecoSegmento = tema.Espacio(3)
+// HuecoSegmento es el `gap-1` de `.notes-seg`.
+var HuecoSegmento = tema.Espacio(1)
 
 // enVozBaja deja un botón de la libreta en gris (`.notes-day-nav`, `.notes-capture`): el
 // glifo en `text-subtle` y en `text` al pasar, con el velo neutro y no el tinte de marca.
+// En táctil garantiza el suelo de 44 dp (WCAG / Apple HIG) sin alterar el escritorio.
 func enVozBaja(b *ui.BotonIcono) *ui.BotonIcono {
 	b.Trazo, b.TrazoEncima, b.FondoEncima, b.FondoPulsado = "text-subtle", "text", "bg-subtle", "bg-subtle"
+	b.Lado = ui.SueloTactil(b.Lado)
 	return b
 }
 
@@ -141,10 +147,10 @@ var ladoAro = tema.Espacio(3.5)
 // reloj, en la rejilla de 24 de los iconos. Dos radios hacen el grosor de `stroke-width
 // 2.5` sobre 16 de la web, que el trazo fijo de los iconos (2 sobre 24) dejaría en la mitad.
 func arco(fraccion float64) string {
-	d := ""
+	var d strings.Builder
 	for _, r := range []float64{9.4, 8} {
 		if fraccion >= 0.999 {
-			d += fmt.Sprintf("M12 %.2fa%.2f %.2f 0 1 1 0 %.2fa%.2f %.2f 0 1 1 0 %.2f", 12-r, r, r, 2*r, r, r, -2*r)
+			fmt.Fprintf(&d, "M12 %.2fa%.2f %.2f 0 1 1 0 %.2fa%.2f %.2f 0 1 1 0 %.2f", 12-r, r, r, 2*r, r, r, -2*r)
 			continue
 		}
 		a := 2 * math.Pi * fraccion
@@ -152,21 +158,28 @@ func arco(fraccion float64) string {
 		if fraccion > 0.5 {
 			largo = 1
 		}
-		d += fmt.Sprintf("M12 %.2fA%.2f %.2f 0 %d 1 %.2f %.2f", 12-r, r, r, largo, 12+r*math.Sin(a), 12-r*math.Cos(a))
+		fmt.Fprintf(&d, "M12 %.2fA%.2f %.2f 0 %d 1 %.2f %.2f", 12-r, r, r, largo, 12+r*math.Sin(a), 12-r*math.Cos(a))
 	}
-	return d
+	return d.String()
 }
 
-// aroProgreso es el progreso de las tareas (`.notes-ring`): un aro de 14 px y «2/5».
+// aroProgreso es el progreso de las tareas (`.notes-ring`): un aro de 14 px en `primary`
+// mientras quedan tareas y en `success` con el recuento en `success-text` al completarlas.
 func aroProgreso(hechas, total int, v tema.Variante) fyne.CanvasObject {
+	completo := total > 0 && hechas >= total
+	colorArco := tema.Color("primary", v)
+	tintaTexto, pesoTexto := "text-subtle", ui.Normal
+	if completo {
+		colorArco = tema.Color("success", v)
+		tintaTexto, pesoTexto = "success-text", ui.Medio
+	}
 	capas := []fyne.CanvasObject{iconos.TrazoDeRuta(arco(1), ladoAro, tema.Color("border", v)).Objeto()}
 	if hechas > 0 {
-		// En gris, como el resto de la cabecera: lo hecho se retira, no se celebra.
-		capas = append(capas, iconos.TrazoDeRuta(arco(float64(hechas)/float64(total)), ladoAro, tema.Color("text-subtle", v)).Objeto())
+		capas = append(capas, iconos.TrazoDeRuta(arco(float64(hechas)/float64(total)), ladoAro, colorArco).Objeto())
 	}
 	aro := container.New(&lado{l: ladoAro}, capas...)
 	return container.New(filaCentro{hueco: tema.Espacio(1.5)}, aro,
-		lineaTok(strconv.Itoa(hechas)+"/"+strconv.Itoa(total), tema.TextoXS, ui.Normal, "text-subtle", v))
+		lineaTok(strconv.Itoa(hechas)+"/"+strconv.Itoa(total), tema.TextoXS, pesoTexto, tintaTexto, v))
 }
 
 // lado es una caja cuadrada con sus hijos apilados dentro.

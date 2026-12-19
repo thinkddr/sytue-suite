@@ -91,12 +91,7 @@ func TestAnalizarAvisaDeQueNoHayReflujo(t *testing.T) {
 }
 
 func contieneAviso(avisos []string, cual string) bool {
-	for _, a := range avisos {
-		if a == cual {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(avisos, cual)
 }
 
 func TestEsSubconjunto(t *testing.T) {

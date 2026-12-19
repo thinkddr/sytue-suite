@@ -516,7 +516,7 @@ func TestElClicQueCierraElMenuNoSePierde(t *testing.T) {
 	if !cp.TapThrough() || !cp.ScrollThrough() {
 		t.Error("la capa de un menú se come el clic y la rueda que la cierran")
 	}
-	m.capa.fondo.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{AbsolutePosition: fyne.NewPos(410, 410)}})
+	m.capa.fondo.MouseDown(&desktop.MouseEvent{AbsolutePosition: fyne.NewPos(410, 410)})
 	if m.Abierto() {
 		t.Fatal("apretar fuera no cierra el menú")
 	}

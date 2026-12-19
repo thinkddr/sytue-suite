@@ -10,7 +10,7 @@
  * `@sytue/shell` (menciones.ts), la misma que el editor de notas de Notepads; aquí solo
  * queda la lista de un `<textarea>`.
  */
-import type { HTMLAttributes, JSX } from 'preact';
+import type { JSX, TextareaHTMLAttributes } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
 import {
   candidatos,
@@ -33,13 +33,8 @@ export function useMenciones(
   etiqueta: string,
 ): {
   campo: Pick<
-    HTMLAttributes<HTMLTextAreaElement>,
-    | 'onKeyDown'
-    | 'role'
-    | 'aria-expanded'
-    | 'aria-controls'
-    | 'aria-activedescendant'
-    | 'aria-autocomplete'
+    TextareaHTMLAttributes<HTMLTextAreaElement>,
+    'onKeyDown' | 'aria-haspopup' | 'aria-controls' | 'aria-activedescendant' | 'aria-autocomplete'
   >;
   lista: JSX.Element | null;
 } {
@@ -78,9 +73,8 @@ export function useMenciones(
   return {
     campo: {
       onKeyDown,
-      role: 'combobox',
+      'aria-haspopup': 'listbox',
       'aria-autocomplete': 'list',
-      'aria-expanded': abierta,
       'aria-controls': abierta ? id : undefined,
       'aria-activedescendant': abierta ? `${id}-${i}` : undefined,
     },

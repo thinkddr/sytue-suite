@@ -63,6 +63,7 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 		return nil, err
 	}
 	translate := cfg.Matrix.Translate
+	driveURL := suite.URL("drive")
 	host := &anfitrionDrive{
 		translate: translate,
 		identity: func() (auth.IdentitySnapshot, bool) {
@@ -70,11 +71,28 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 		},
 		puede: cfg.Matrix.CanStart,
 		abrir: func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
-			recursos, repository, err := AbrirDriveBoveda(ctx, fabrica, suite.URL("drive"), vault)
+			recursos, repository, err := AbrirDriveBoveda(ctx, fabrica, driveURL, vault)
 			if err != nil {
 				return nil, nil, err
 			}
 			return recursos, repository, nil
+		},
+		compartido: &soporteDriveCompartido{
+			tomar: func(owner auth.IdentitySnapshot) (*PrestamoDriveCompartido, bool) {
+				return TomarDriveCompartido(suite, owner, driveURL)
+			},
+			enCurso: func(owner auth.IdentitySnapshot) bool {
+				return EnCursoDriveCompartido(suite, owner, driveURL)
+			},
+			esperar: func(ctx context.Context, owner auth.IdentitySnapshot) (*PrestamoDriveCompartido, bool) {
+				return EsperarDriveCompartido(ctx, suite, owner, driveURL)
+			},
+			abrir: func(ctx context.Context, owner auth.IdentitySnapshot, vault *pqvault.Vault) (*PrestamoDriveCompartido, error) {
+				return AbrirDriveCompartido(ctx, suite, owner, driveURL, fabrica, vault)
+			},
+			invalidar: func(owner auth.IdentitySnapshot) {
+				InvalidarDriveCompartido(suite.Sesion, owner, driveURL)
+			},
 		},
 		montar:   cfg.MontarBoveda,
 		estado:   cfg.Matrix.State,
@@ -135,16 +153,27 @@ type repositorioBoveda interface {
 // DriveRepository es el repositorio de dominio que envuelve.
 func (r *PreparedDriveRepository) DriveRepository() *privateDrive.Repository { return r.Repository }
 
+// soporteDriveCompartido conecta anfitrionDrive al pool compartido del proceso
+// (ADR 0095). Nil en pruebas unitarias que ejercitan anfitrionDrive aislado.
+type soporteDriveCompartido struct {
+	tomar     func(auth.IdentitySnapshot) (*PrestamoDriveCompartido, bool)
+	enCurso   func(auth.IdentitySnapshot) bool
+	esperar   func(context.Context, auth.IdentitySnapshot) (*PrestamoDriveCompartido, bool)
+	abrir     func(context.Context, auth.IdentitySnapshot, *pqvault.Vault) (*PrestamoDriveCompartido, error)
+	invalidar func(auth.IdentitySnapshot)
+}
+
 type anfitrionDrive struct {
-	translate func(string) string
-	identity  func() (auth.IdentitySnapshot, bool)
-	puede     func() bool
-	puerta    func(func(context.Context, *pqvault.Vault)) (puertaDrive, error)
-	abrir     func(context.Context, *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error)
-	montar    func(context.Context, Cuenta, *privateDrive.Repository) (ApplicationView, error)
-	estado    func(ApplicationState, error)
-	dispatch  func(func())
-	slot      *fyne.Container
+	translate  func(string) string
+	identity   func() (auth.IdentitySnapshot, bool)
+	puede      func() bool
+	puerta     func(func(context.Context, *pqvault.Vault)) (puertaDrive, error)
+	abrir      func(context.Context, *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error)
+	compartido *soporteDriveCompartido
+	montar     func(context.Context, Cuenta, *privateDrive.Repository) (ApplicationView, error)
+	estado     func(ApplicationState, error)
+	dispatch   func(func())
+	slot       *fyne.Container
 	// sinSesion es la página de quien no ha entrado, con su «Iniciar sesión».
 	sinSesion func() fyne.CanvasObject
 	// sinVaciar: un fallo de carga solo deja reintentar (AplicacionDriveConfig.SinSoltar).
@@ -160,6 +189,7 @@ type anfitrionDrive struct {
 	// fallo es el último fallo al cargar el Drive de la bóveda (para volver a él).
 	fallo    error
 	recursos *RecursosBoveda
+	prestamo *PrestamoDriveCompartido
 	repo     repositorioBoveda
 	vista    *ApplicationView
 }
@@ -218,6 +248,49 @@ func (h *anfitrionDrive) actual(life context.Context, owner auth.IdentitySnapsho
 }
 
 func (h *anfitrionDrive) abrirPuerta(life context.Context, owner auth.IdentitySnapshot, vaciar bool) {
+	if h.compartido != nil {
+		if vaciar {
+			h.compartido.invalidar(owner)
+		} else if h.reutilizarCompartido(life, owner) {
+			return
+		}
+	}
+	h.abrirPuertaPropia(life, owner, vaciar)
+}
+
+func (h *anfitrionDrive) reutilizarCompartido(life context.Context, owner auth.IdentitySnapshot) bool {
+	if prestamo, ok := h.compartido.tomar(owner); ok {
+		h.montarPrestamo(life, owner, prestamo)
+		return true
+	}
+	if h.compartido.enCurso == nil || !h.compartido.enCurso(owner) {
+		return false
+	}
+	h.ocupado = true
+	h.enseñarCargando()
+	go h.esperarPrestamoCompartido(life, owner)
+	return true
+}
+
+func (h *anfitrionDrive) esperarPrestamoCompartido(life context.Context, owner auth.IdentitySnapshot) {
+	prestamo, ok := h.compartido.esperar(life, owner)
+	h.dispatch(func() {
+		if !h.actual(life, owner) {
+			if prestamo != nil {
+				go prestamo.Close()
+			}
+			return
+		}
+		h.ocupado = false
+		if ok && prestamo != nil {
+			h.montarPrestamo(life, owner, prestamo)
+			return
+		}
+		h.abrirPuertaPropia(life, owner, false)
+	})
+}
+
+func (h *anfitrionDrive) abrirPuertaPropia(life context.Context, owner auth.IdentitySnapshot, vaciar bool) {
 	var vigente puertaDrive
 	puerta, err := h.puerta(func(ctx context.Context, vault *pqvault.Vault) {
 		h.bovedaLista(life, owner, vigente, ctx, vault)
@@ -236,6 +309,24 @@ func (h *anfitrionDrive) abrirPuerta(life context.Context, owner auth.IdentitySn
 	puerta.Iniciar(life)
 }
 
+func (h *anfitrionDrive) montarPrestamo(life context.Context, owner auth.IdentitySnapshot, prestamo *PrestamoDriveCompartido) {
+	if !h.actual(life, owner) || h.repo != nil {
+		go prestamo.Close()
+		return
+	}
+	view, err := h.montar(prestamo.Context(), prestamo, prestamo.DriveRepository()) //nolint:contextcheck // La vista vive lo que la cuenta compartida.
+	if err != nil {
+		go prestamo.Close()
+		h.fallarAbierta(err) //nolint:contextcheck // Soltar la bóveda vive más que esta apertura.
+		return
+	}
+	h.prestamo, h.repo, h.vista = prestamo, prestamo, &view
+	h.enseñar(view.Object)
+	if h.estado != nil {
+		h.estado(ApplicationReady, nil)
+	}
+}
+
 // bovedaLista recibe la bóveda abierta (hilo de la interfaz): abre los recursos y
 // el repositorio, y lo inicializa fuera del hilo.
 //
@@ -247,6 +338,13 @@ func (h *anfitrionDrive) bovedaLista(life context.Context, owner auth.IdentitySn
 	}
 	h.ocupado = true
 	h.enseñarCargando()
+	if h.compartido != nil {
+		go func() {
+			prestamo, err := h.compartido.abrir(ctx, owner, vault)
+			h.dispatch(func() { h.inicializadaPrestamo(life, owner, puerta, prestamo, err) })
+		}()
+		return
+	}
 	go func() {
 		recursos, repo, err := h.abrir(ctx, vault)
 		if err == nil {
@@ -256,6 +354,31 @@ func (h *anfitrionDrive) bovedaLista(life context.Context, owner auth.IdentitySn
 		}
 		h.dispatch(func() { h.inicializada(life, owner, puerta, recursos, repo, err) })
 	}()
+}
+
+func (h *anfitrionDrive) inicializadaPrestamo(life context.Context, owner auth.IdentitySnapshot, puerta puertaDrive, prestamo *PrestamoDriveCompartido, err error) {
+	vigente := h.actual(life, owner) && h.vigente == puerta
+	if vigente {
+		h.ocupado = false
+	}
+	if err == nil && vigente && prestamo != nil {
+		var view ApplicationView
+		view, err = h.montar(prestamo.Context(), prestamo, prestamo.DriveRepository()) //nolint:contextcheck // La vista vive lo que la cuenta compartida.
+		if err == nil {
+			h.prestamo, h.repo, h.vista = prestamo, prestamo, &view
+			h.enseñar(view.Object)
+			if h.estado != nil {
+				h.estado(ApplicationReady, nil)
+			}
+			return
+		}
+	}
+	if prestamo != nil {
+		go prestamo.Close()
+	}
+	if vigente {
+		h.fallarAbierta(err) //nolint:contextcheck // Soltar la bóveda vive más que esta apertura.
+	}
 }
 
 func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentitySnapshot, puerta puertaDrive, recursos *RecursosBoveda, repo repositorioBoveda, err error) {
@@ -324,6 +447,9 @@ func (h *anfitrionDrive) vaciar() {
 	if h.cerrado || h.ocupado || h.life == nil || !h.actual(h.life, h.owner) {
 		return
 	}
+	if h.compartido != nil {
+		h.compartido.invalidar(h.owner)
+	}
 	h.soltarBoveda()
 	h.abrirPuerta(h.life, h.owner, true)
 }
@@ -342,23 +468,27 @@ func (h *anfitrionDrive) fallar(err error) {
 }
 
 // soltarBoveda cierra la puerta, desmonta la vista y retira repositorio y
-// bóveda. Lo pendiente queda en el diario de la bóveda.
+// bóveda (o suelta solo el préstamo si es compartida). Lo pendiente queda en el diario.
 func (h *anfitrionDrive) soltarBoveda() {
 	if h.vigente != nil {
 		h.vigente.Cerrar()
 		h.vigente = nil
 	}
-	view, repo, recursos := h.vista, h.repo, h.recursos
-	h.vista, h.repo, h.recursos = nil, nil, nil
+	view, repo, recursos, prestamo := h.vista, h.repo, h.recursos, h.prestamo
+	h.vista, h.repo, h.recursos, h.prestamo = nil, nil, nil, nil
 	if view != nil && view.Detach != nil {
 		view.Detach()
 	}
-	if repo == nil && recursos == nil {
+	if repo == nil && recursos == nil && prestamo == nil {
 		return
 	}
 	go func() {
 		if view != nil && view.Join != nil {
 			_ = view.Join(context.Background())
+		}
+		if prestamo != nil {
+			prestamo.Close()
+			return
 		}
 		if repo != nil {
 			repo.Close()

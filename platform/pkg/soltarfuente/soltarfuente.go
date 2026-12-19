@@ -158,7 +158,6 @@ func Error(err error) *httpx.Error {
 // cualquier otro, que traduce quien llama (los de la bóveda, al vaciar y soltar a
 // la vez, tienen sus propios códigos).
 func ErrorDeSoltar(err error) *httpx.Error {
-	var failure *pgconn.PgError
 	switch {
 	case errors.Is(err, pg.ErrPrivateStorageReleaseStale):
 		return httpx.ErrConflict.WithCode("private_storage_release_stale")
@@ -170,9 +169,10 @@ func ErrorDeSoltar(err error) *httpx.Error {
 		return httpx.ErrPrivateStorageAdmissionClosed
 	case errors.Is(err, pg.ErrPrivateStorageScope):
 		return httpx.ErrConflict.WithCode("storage_identity_changed")
-	case errors.As(err, &failure) && failure.Code == "PST01":
-		return httpx.ErrConflict.WithCode("private_storage_frozen")
 	default:
+		if failure, ok := errors.AsType[*pgconn.PgError](err); ok && failure.Code == "PST01" {
+			return httpx.ErrConflict.WithCode("private_storage_frozen")
+		}
 		return nil
 	}
 }

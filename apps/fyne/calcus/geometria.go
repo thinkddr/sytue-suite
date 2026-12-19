@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"strconv"
@@ -107,9 +108,7 @@ func leerMedida(valor string) (medidaPedida, bool) {
 // No toca el mapa de entrada: la foto del historial lo comparte.
 func conMedidas(medidas map[string]float64, indices []int, px *float64, serie, tope float32) map[string]float64 {
 	out := make(map[string]float64, len(medidas)+len(indices))
-	for k, v := range medidas {
-		out[k] = v
-	}
+	maps.Copy(out, medidas)
 	m := float64(serie)
 	if px != nil {
 		m = math.Min(float64(tope), math.Max(float64(MinMedida), redondeoJS(*px)))

@@ -106,7 +106,7 @@ func (*Driver) Query(ctx context.Context, inst connector.Instance, rt connector.
 	maxRows, pageSize := q.maxRows(), q.pageSize()
 	out := make([]map[string]any, 0, 128)
 	offset := q.Offset
-	for page := 0; page < maxPages; page++ {
+	for range maxPages {
 		recs, err := fetchPage(ctx, rt, inst, base+"/api/now/table/"+url.PathEscape(q.table())+"?"+q.params(pageSize, offset).Encode())
 		if err != nil {
 			return connector.Table{}, err

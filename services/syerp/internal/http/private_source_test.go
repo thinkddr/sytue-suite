@@ -22,7 +22,7 @@ type erpSourceFixture struct{ calls int }
 
 func (f *erpSourceFixture) PrivateStorageState(context.Context, string) (storage.AppMigrationState, error) {
 	f.calls++
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: erpSourceScope, Mode: "legacy"}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: erpSourceScope, Mode: "legacy"}, nil
 }
 
 func (f *erpSourceFixture) PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {

@@ -159,8 +159,7 @@ func etiquetasDeStructs(f *ast.File) map[string]map[string]bool {
 // etiquetasDe da los nombres JSON de los campos de `tipo` (de `solo`, si no es nil).
 func etiquetasDe(tipo reflect.Type, solo []string) []string {
 	var out []string
-	for i := range tipo.NumField() {
-		campo := tipo.Field(i)
+	for campo := range tipo.Fields() {
 		if solo != nil && !slices.Contains(solo, campo.Name) {
 			continue
 		}

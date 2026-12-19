@@ -136,8 +136,8 @@ func (e *spfEval) matches(ctx context.Context, term, domainName string) bool {
 		return cidr.Contains(e.ip)
 	case lower == "a" || strings.HasPrefix(lower, "a:"):
 		host := domainName
-		if i := strings.IndexByte(term, ':'); i >= 0 {
-			host = term[i+1:]
+		if _, after, ok := strings.Cut(term, ":"); ok {
+			host = after
 		}
 		e.budget--
 		addrs, err := e.res.LookupIPAddr(ctx, host)
@@ -151,8 +151,8 @@ func (e *spfEval) matches(ctx context.Context, term, domainName string) bool {
 		}
 	case lower == "mx" || strings.HasPrefix(lower, "mx:"):
 		host := domainName
-		if i := strings.IndexByte(term, ':'); i >= 0 {
-			host = term[i+1:]
+		if _, after, ok := strings.Cut(term, ":"); ok {
+			host = after
 		}
 		e.budget--
 		mxs, err := e.res.LookupMX(ctx, host)
@@ -297,7 +297,7 @@ func leerDMARC(ctx context.Context, res Resolver, dominio string, deSubdominio b
 		}
 		p := politicaDMARC{disposicion: "none"}
 		var sp string
-		for _, tag := range strings.Split(t, ";") {
+		for tag := range strings.SplitSeq(t, ";") {
 			k, v, _ := strings.Cut(strings.TrimSpace(tag), "=")
 			v = strings.ToLower(strings.TrimSpace(v))
 			switch strings.ToLower(strings.TrimSpace(k)) {

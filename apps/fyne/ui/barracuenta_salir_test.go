@@ -135,7 +135,7 @@ func TestCerrarSesionSubeLoPendienteYApagaDescartarMientrasSube(t *testing.T) {
 				t.Error("missing exact legacy capability scope", err)
 			}
 			stateChecks.Add(1)
-			response = storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}
+			response = storage.AppMigrationState{Version: 1, Scope: scope, Mode: "legacy"}
 		case strings.HasSuffix(r.URL.Path, "/.well-known/openid-configuration"):
 			response = map[string]string{"issuer": suite.URL("id"), "authorization_endpoint": suite.URL("id") + "/authorize", "token_endpoint": suite.URL("id") + "/token", "revocation_endpoint": suite.URL("id") + "/revoke"}
 		}
@@ -299,7 +299,7 @@ func TestSubirSinAvanceDiceComoSalirSinPerderNada(t *testing.T) {
 		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/private-storage/migration") {
 			scope := storage.Scope{Tenant: "acme", Subject: "ada", Product: "notes"}
 			now := time.Now().UTC()
-			response = storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &now, Rows: 1}}
+			response = storage.AppMigrationState{Version: 1, Scope: scope, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &now, Rows: 1}
 		} else if r.Method != http.MethodGet {
 			escrituras.Add(1)
 		}

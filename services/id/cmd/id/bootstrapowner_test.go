@@ -3,7 +3,10 @@
 
 package main
 
-import "testing"
+import (
+	"maps"
+	"testing"
+)
 
 // entorno construye un lector de entorno de mentira a partir de un mapa.
 func entorno(vars map[string]string) func(string) string {
@@ -39,12 +42,8 @@ func TestBootstrapOwnerNormalizaYExigeCredenciales(t *testing.T) {
 	}
 	con := func(extra map[string]string) map[string]string {
 		vars := map[string]string{}
-		for k, v := range base {
-			vars[k] = v
-		}
-		for k, v := range extra {
-			vars[k] = v
-		}
+		maps.Copy(vars, base)
+		maps.Copy(vars, extra)
 		return vars
 	}
 

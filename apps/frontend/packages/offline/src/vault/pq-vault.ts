@@ -266,6 +266,14 @@ export interface PqVaultOpenOptions {
    * `PqVaultError('missing')`.
    */
   existing?: boolean | undefined;
+  /**
+   * Si se asegura y registra en Sytue ID la clave de firma híbrida de la bóveda
+   * (ADR 0087). Solo `mail` firma acciones de entrada contra Sytue ID; con `false`,
+   * abrir la bóveda omite `addSigningKey` y `registerSigningKey` (sin petición HTTP a
+   * `/api/pq-vault/signing-key` ni expansión ML-DSA-65 en Wasm). Por defecto `true`
+   * cuando se omite para mantener compatibilidad con llamantes y pruebas existentes.
+   */
+  registerSigningKey?: boolean | undefined;
 }
 
 /** Lo que hace falta para hablar con la bóveda sin abrirla. */
@@ -1078,9 +1086,13 @@ export class PqVault {
           identity: decoder.decode(identityBytes),
           owner_key: ownerB64,
         };
-        // La clave de firma nace con la bóveda (ADR 0087). Si el núcleo no la da,
-        // la bóveda se crea igual: se añadirá en la siguiente apertura.
-        const signing = await createSigningKey(core).catch(() => undefined);
+        // La clave de firma nace con la bóveda (ADR 0087). Si `registerSigningKey` es
+        // `false` (Drive, ADR 0095) no se genera ni se registra; si el núcleo no la da,
+        // la bóveda se crea igual y se añadirá cuando toque.
+        const signing =
+          options.registerSigningKey === false
+            ? undefined
+            : await createSigningKey(core).catch(() => undefined);
         if (signing) secret.signing_key = signing;
         const wrapped = await bridge.wrap(bridgeOpts, {
           tenant: scope.tenant,
@@ -1158,8 +1170,11 @@ export class PqVault {
 
       // Una bóveda de antes de la ADR 0087 gana su clave de firma: se vuelve a sellar
       // el mismo secreto con ella y se guarda el envoltorio. Nada de esto impide
-      // abrir la bóveda: si falla, se intenta en la siguiente apertura.
-      if (!secret.signing_key && !options.existing) {
+      // abrir la bóveda: si falla, se intenta en la siguiente apertura. Con
+      // `registerSigningKey === false` (Drive, ADR 0095) se omite por completo: ni
+      // petición a Sytue ID ni trabajo ML-DSA-65 en el núcleo.
+      const wantSigningKey = options.registerSigningKey !== false && !options.existing;
+      if (!secret.signing_key && wantSigningKey) {
         secret = await addSigningKey({
           core,
           bridge,
@@ -1181,36 +1196,38 @@ export class PqVault {
       }
       const signing: SigningKeyOutcome = options.existing
         ? { status: 'unavailable', check: 'signing_existing' }
-        : secret.signing_key
-          ? await registerSigningKey({
-              core,
-              scope,
-              signingKey: secret.signing_key,
-              handover: options.handover,
-              call: (method, body) =>
-                f(`${base}/api/pq-vault/signing-key`, {
-                  method,
-                  credentials: 'same-origin',
-                  ...(body
-                    ? {
-                        headers: { 'content-type': 'application/json' },
-                        body: JSON.stringify(body),
-                      }
-                    : {}),
-                  ...(options.signal ? { signal: options.signal } : {}),
-                }),
-            }).catch((error: unknown): SigningKeyOutcome => ({
-              status: 'unavailable',
-              // Con el código fijo del fallo cuando lo hay (`signing_failed_crypto_rejected`):
-              // `signing_failed` a secas no decía si fue el núcleo, la red o Sytue ID.
-              check:
-                error instanceof PqVaultError && error.check
-                  ? error.check
-                  : error instanceof Error && /^[a-z0-9_]{1,40}$/u.test(error.message)
-                    ? `signing_failed_${error.message}`
-                    : 'signing_failed',
-            }))
-          : { status: 'missing', check: 'signing_missing' };
+        : options.registerSigningKey === false
+          ? { status: 'unavailable', check: 'signing_skipped' }
+          : secret.signing_key
+            ? await registerSigningKey({
+                core,
+                scope,
+                signingKey: secret.signing_key,
+                handover: options.handover,
+                call: (method, body) =>
+                  f(`${base}/api/pq-vault/signing-key`, {
+                    method,
+                    credentials: 'same-origin',
+                    ...(body
+                      ? {
+                          headers: { 'content-type': 'application/json' },
+                          body: JSON.stringify(body),
+                        }
+                      : {}),
+                    ...(options.signal ? { signal: options.signal } : {}),
+                  }),
+              }).catch((error: unknown): SigningKeyOutcome => ({
+                status: 'unavailable',
+                // Con el código fijo del fallo cuando lo hay (`signing_failed_crypto_rejected`):
+                // `signing_failed` a secas no decía si fue el núcleo, la red o Sytue ID.
+                check:
+                  error instanceof PqVaultError && error.check
+                    ? error.check
+                    : error instanceof Error && /^[a-z0-9_]{1,40}$/u.test(error.message)
+                      ? `signing_failed_${error.message}`
+                      : 'signing_failed',
+              }))
+            : { status: 'missing', check: 'signing_missing' };
       options.signal?.throwIfAborted();
 
       const hmacKey = await importHmacKey(secret.owner_key);

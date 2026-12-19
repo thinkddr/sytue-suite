@@ -180,7 +180,7 @@ func leerFDSelectCFF(b []byte, off, numGlifos, numFDs int) []int {
 		if off+3+3*nRangos+2 > len(b) {
 			return nil
 		}
-		for r := 0; r < nRangos; r++ {
+		for r := range nRangos {
 			pos := off + 3 + 3*r
 			ini := int(be.Uint16(b[pos:]))
 			fd := int(b[pos+2])

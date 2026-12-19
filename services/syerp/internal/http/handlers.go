@@ -147,7 +147,7 @@ func (h *Handlers) Catalogo(w http.ResponseWriter, r *http.Request) {
 // coincideETag compara la cabecera If-None-Match con el sello. Admite lista y
 // la marca `W/` de validador débil, que es lo que añaden algunos proxies.
 func coincideETag(cabecera, etag string) bool {
-	for _, candidato := range strings.Split(cabecera, ",") {
+	for candidato := range strings.SplitSeq(cabecera, ",") {
 		if strings.TrimPrefix(strings.TrimSpace(candidato), "W/") == etag {
 			return true
 		}

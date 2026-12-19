@@ -104,7 +104,7 @@ func (c *Scaleway) HasZone() bool { return c != nil && c.zone != "" }
 // publicarlo en el sitio equivocado.
 func (c *Scaleway) corto(fqdn string) string {
 	fqdn = strings.TrimSuffix(strings.TrimSpace(fqdn), ".")
-	if s := strings.TrimSuffix(fqdn, "."+c.zone); s != fqdn {
+	if s, ok := strings.CutSuffix(fqdn, "."+c.zone); ok {
 		return s
 	}
 	return fqdn

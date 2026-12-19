@@ -228,6 +228,8 @@ export const es: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Selecciona un contacto',
   'detail.emptyDescription': 'Elige un contacto de la lista para ver su ficha, o crea uno nuevo.',
   'detail.sendEmail': 'Enviar correo',
+  'detail.call': 'Llamar',
+  'detail.copy': 'Copiar',
   'detail.meeting': 'Crear una reunión',
   'detail.meetingTitle': 'Reunión con {name}',
   'detail.copyEmail': 'Copiar el correo',

@@ -592,7 +592,7 @@ func TestExportarPorTramos(t *testing.T) {
 	base := idDeRespuesta(t, llamar(t, srv, "ana", "acme", "POST", "/bases", `{"name":"Grande"}`))
 	var b strings.Builder
 	b.WriteString("n\n")
-	for i := 0; i < 1203; i++ {
+	for i := range 1203 {
 		fmt.Fprintf(&b, "%d\n", i)
 	}
 	w := llamar(t, srv, "ana", "acme", "POST", "/bases/"+base+"/import?name=Grande", b.String())

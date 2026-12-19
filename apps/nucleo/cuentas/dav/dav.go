@@ -625,7 +625,7 @@ func (c *Cliente) porSync(ctx context.Context, col Coleccion, token string, etag
 	cambiados := map[string]string{}
 	var orden []string
 	primera := token == ""
-	for vuelta := 0; vuelta < 50; vuelta++ {
+	for range 50 {
 		cuerpo := `<d:sync-collection xmlns:d="DAV:"><d:sync-token>` + escapar(token) + `</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>`
 		ms, desdeURL, err := c.multiestado(ctx, "REPORT", col.URL, "0", cuerpo)
 		if err != nil {
@@ -945,7 +945,7 @@ func (c *Cliente) Planifica(ctx context.Context, coleccion string) (bool, error)
 		return false, errorDe(resp, cuerpo)
 	}
 	for _, v := range resp.Header.Values("DAV") {
-		for _, x := range strings.Split(v, ",") {
+		for x := range strings.SplitSeq(v, ",") {
 			if strings.EqualFold(strings.TrimSpace(x), "calendar-auto-schedule") {
 				return true, nil
 			}

@@ -26,7 +26,7 @@ type officeSourceFixture struct {
 
 func (f *officeSourceFixture) State(_ context.Context, scope storage.Scope) (storage.AppMigrationState, error) {
 	f.calls++
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: scope, Mode: "legacy"}, nil
 }
 
 func (f *officeSourceFixture) Page(context.Context, storage.Scope, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {

@@ -58,7 +58,7 @@ func TestObservarCancelImpideGuardarAntesDeDragEnd(t *testing.T) {
 	guardados := 0
 	asa.AlSoltar = func(fyne.Position) { guardados++ }
 	g.observarPulsacion(eventoGesto(mobile.FilterBegin, 40, 40, asa), mobile.FilterPass)
-	asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: fyne.NewPos(50, 60)}})
+	asa.Dragged(&fyne.DragEvent{AbsolutePosition: fyne.NewPos(50, 60)})
 	g.observarPulsacion(eventoGesto(mobile.FilterCancel, 50, 60, asa), mobile.FilterPass)
 	asa.DragEnd()
 	if guardados != 0 || asa.pulsado {

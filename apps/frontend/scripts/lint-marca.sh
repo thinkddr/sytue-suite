@@ -102,6 +102,10 @@ sucio="$(git status --porcelain -- "${destinos[@]}" 2>/dev/null)"
 UMBRAL=0.01
 if [ -n "$sucio" ]; then
   reales=""
+  paralelo_max="${SYTUE_BRANDING_JOBS:-4}"
+  idx=0
+  pids_cmp=()
+  ficheros_cmp=()
   for f in $(printf '%s\n' "$sucio" | awk '{print $2}'); do
     case "$f" in
       *.png | *.ico) ;;
@@ -109,26 +113,45 @@ if [ -n "$sucio" ]; then
       # distinto es un cambio distinto, no un detalle del compresor.
       *) reales="$reales $f"; continue ;;
     esac
-    # CON SU EXTENSIÓN: ImageMagick deduce el formato por el nombre, y un `.ico`
-    # volcado a un temporal sin extensión da «no decode delegate for this image
-    # format». Sin esto, los diecinueve favicons salían como «ilegible» y el gate
-    # fallaba por no saber leerlos, que es peor que no comprobarlos.
-    viejo_img="$tmp_img.${f##*.}"
-    if ! git show "HEAD:$f" >"$viejo_img" 2>/dev/null; then
-      reales="$reales $f(nuevo)"; continue
+    idx=$((idx + 1))
+    res_file="$tmp_img.$idx.res"
+    ficheros_cmp+=("$res_file")
+    (
+      # CON SU EXTENSIÓN: ImageMagick deduce el formato por el nombre, y un `.ico`
+      # volcado a un temporal sin extensión da «no decode delegate for this image
+      # format». Sin esto, los diecinueve favicons salían como «ilegible» y el gate
+      # fallaba por no saber leerlos, que es peor que no comprobarlos.
+      viejo_img="$tmp_img.$idx.${f##*.}"
+      if ! git show "HEAD:$f" >"$viejo_img" 2>/dev/null; then
+        printf '%s\n' "$f(nuevo)" >"$res_file"
+        rm -f "$viejo_img"
+        exit 0
+      fi
+      # `[0]` en los dos lados: un .ico lleva varios tamaños dentro y hay que
+      # comparar el mismo, que es el primero (64px).
+      # `e-05` TAMBIÉN ES UN NÚMERO. ImageMagick imprime el RMSE normalizado entre
+      # paréntesis y usa notación científica cuando es diminuto —«(6.6261e-05)»—, que
+      # es justo el caso de la recompresión. Un patrón que solo aceptara dígitos y
+      # punto no lo captura, deja `r` vacío y el fichero se cuenta como «ilegible»:
+      # el gate acababa fallando por los ficheros que MENOS cambian.
+      r="$(magick compare -metric RMSE "${viejo_img}[0]" "${f}[0]" null: 2>&1 |
+        grep -oE '\([0-9.]+(e-?[0-9]+)?\)' | tr -d '()')"
+      rm -f "$viejo_img"
+      if [ -z "$r" ]; then
+        printf '%s\n' "$f(ilegible)" >"$res_file"
+      elif awk -v r="$r" -v u="$UMBRAL" 'BEGIN{exit !(r+0 > u+0)}'; then
+        printf '%s\n' "$f($r)" >"$res_file"
+      fi
+    ) &
+    pids_cmp+=("$!")
+    if [ "${#pids_cmp[@]}" -ge "$paralelo_max" ]; then
+      wait "${pids_cmp[0]}"
+      pids_cmp=("${pids_cmp[@]:1}")
     fi
-    # `[0]` en los dos lados: un .ico lleva varios tamaños dentro y hay que
-    # comparar el mismo, que es el primero (64px).
-    # `e-05` TAMBIÉN ES UN NÚMERO. ImageMagick imprime el RMSE normalizado entre
-    # paréntesis y usa notación científica cuando es diminuto —«(6.6261e-05)»—, que
-    # es justo el caso de la recompresión. Un patrón que solo aceptara dígitos y
-    # punto no lo captura, deja `r` vacío y el fichero se cuenta como «ilegible»:
-    # el gate acababa fallando por los ficheros que MENOS cambian.
-    r="$(magick compare -metric RMSE "${viejo_img}[0]" "${f}[0]" null: 2>&1 |
-      grep -oE '\([0-9.]+(e-?[0-9]+)?\)' | tr -d '()')"
-    rm -f "$viejo_img"
-    [ -n "$r" ] || { reales="$reales $f(ilegible)"; continue; }
-    awk -v r="$r" -v u="$UMBRAL" 'BEGIN{exit !(r+0 > u+0)}' && reales="$reales $f($r)"
+  done
+  for pid in "${pids_cmp[@]}"; do wait "$pid"; done
+  for res_file in "${ficheros_cmp[@]}"; do
+    [ -s "$res_file" ] && reales="$reales $(cat "$res_file")"
   done
   if [ -n "$reales" ]; then
     echo "✗ marca: lo versionado NO es lo que producen los generadores." >&2

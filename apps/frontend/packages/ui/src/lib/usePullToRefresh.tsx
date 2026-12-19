@@ -100,7 +100,7 @@ function hayCapaModalAbierta(): boolean {
 }
 
 export function usePullToRefresh(
-  contenedorRef: RefObject<HTMLElement>,
+  contenedorRef: RefObject<HTMLElement | null>,
   opciones?: OpcionesRefrescoTactil,
 ): EstadoRefrescoTactil {
   const [recorrido, setRecorrido] = useState(0);

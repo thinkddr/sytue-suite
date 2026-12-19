@@ -830,8 +830,8 @@ func escribirTramo(b *strings.Builder, t Tramo) {
 	if t.EnSpan {
 		b.WriteString("</span>")
 	}
-	for i := len(t.Marcas) - 1; i >= 0; i-- {
-		b.WriteString("</" + t.Marcas[i] + ">")
+	for _, v := range slices.Backward(t.Marcas) {
+		b.WriteString("</" + v + ">")
 	}
 	if t.Enlace != "" {
 		b.WriteString("</a>")

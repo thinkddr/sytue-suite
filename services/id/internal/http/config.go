@@ -530,10 +530,7 @@ func Load() (Config, error) {
 	cfg.KeyRetireAfter = l.GetDurationDefault("KEY_RETIRE_AFTER", 0)
 	if cfg.KeyRetireAfter <= 0 {
 		// Ventana de retiro por defecto: >= vida del access token, con margen.
-		cfg.KeyRetireAfter = 2 * cfg.AccessTokenTTL
-		if cfg.KeyRetireAfter < 30*time.Minute {
-			cfg.KeyRetireAfter = 30 * time.Minute
-		}
+		cfg.KeyRetireAfter = max(2*cfg.AccessTokenTTL, 30*time.Minute)
 	}
 
 	return cfg, mergeErr(baseErr, l.Err())

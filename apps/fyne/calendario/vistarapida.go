@@ -101,7 +101,13 @@ type AccionesVistaRapida struct {
 func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVistaRapida) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	util := AnchoVistaRapida - 2*(rellenoRapida+tema.Borde)
-	hijos := []fyne.CanvasObject{p.cabeceraVistaRapida(o, util, a, v)}
+	franjaTop := canvas.NewRectangle(o.Color)
+	franjaTop.CornerRadius = 1.5
+	franjaTop.SetMinSize(fyne.NewSize(util, 3))
+	hijos := []fyne.CanvasObject{
+		container.New(ui.Margen{Abj: tema.Espacio(2)}, franjaTop),
+		p.cabeceraVistaRapida(o, util, a, v),
+	}
 
 	// El detalle, sangrado bajo el título.
 	detalle := p.detalleVistaRapida(o, util, a.Unirse)
@@ -383,12 +389,13 @@ type botonUnirse struct {
 func nuevoBotonUnirse(texto string, alPulsar func()) *botonUnirse {
 	b := &botonUnirse{}
 	b.Texto, b.AlPulsar, b.Variante, b.Talla = texto, alPulsar, ui.Primario, ui.TallaXS
+	b.Icono, b.TamIcono = iconos.Video, 14
 	b.ExtendBaseWidget(b)
 	return b
 }
 
-// MinSize es `px-2.5 py-1` sobre la línea de `text-xs`: 21 de alto.
+// MinSize es `px-3 py-1.5` con el glifo de vídeo sobre `text-xs`, con suelo táctil en dedo.
 func (b *botonUnirse) MinSize() fyne.Size {
-	return fyne.NewSize(ui.Medir(b.Texto, tema.TextoXS, ui.SemiNegrita).Width+2*espacio2p5,
-		tema.TextoXS.Linea+2*tema.Espacio(1))
+	ancho := ui.Medir(b.Texto, tema.TextoXS, ui.SemiNegrita).Width + 2*espacio3 + 14 + espacio1p5
+	return fyne.NewSize(ancho, ui.SueloTactil(tema.TextoXS.Linea+2*espacio1p5))
 }

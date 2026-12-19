@@ -68,16 +68,19 @@ type Visor struct {
 
 	medido fyne.Size
 
-	fondo    *canvas.Rectangle
-	imagen   *canvas.Image
-	aviso    fyne.CanvasObject
-	inicio   *ui.Boton
-	barra    *fyne.Container
-	toque    *toque
-	raiz     *fyne.Container
-	tiempo   *canvas.Text
-	progreso *ui.Deslizador
-	boton    *ui.BotonIcono
+	fondo      *canvas.Rectangle
+	imagen     *canvas.Image
+	aviso      fyne.CanvasObject
+	inicio     *ui.Boton
+	fondoBarra *canvas.Rectangle
+	lineaBarra *canvas.Rectangle
+	barra      *fyne.Container
+	barraCaja  *fyne.Container
+	toque      *toque
+	raiz       *fyne.Container
+	tiempo     *canvas.Text
+	progreso   *ui.Deslizador
+	boton      *ui.BotonIcono
 }
 
 // NuevoVisor crea el visor vacío (negro, con el póster si se le pone).
@@ -89,12 +92,15 @@ func NuevoVisor(v Vista) *Visor {
 	x.imagen.CornerRadius = tema.Forma("radius-card")
 	x.imagen.FillMode = canvas.ImageFillContain
 	x.imagen.ScaleMode = canvas.ImageScaleSmooth
+	x.fondoBarra = canvas.NewRectangle(tema.Color("surface", v.Variante))
+	x.lineaBarra = canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
 	x.barra = container.NewWithoutLayout()
+	x.barraCaja = container.New(&fondoBarraLayout{}, x.fondoBarra, x.lineaBarra, x.barra)
 	// Tocar el vídeo lo pausa o lo sigue, como en cualquier reproductor de teléfono (y
 	// como el clic sobre el <video> de la web).
 	x.toque = &toque{al: x.alternar}
 	x.toque.ExtendBaseWidget(x.toque)
-	x.raiz = container.New(&visorLayout{x: x}, x.fondo, x.imagen, x.toque, x.barra)
+	x.raiz = container.New(&visorLayout{x: x}, x.fondo, x.imagen, x.toque, x.barraCaja)
 	return x
 }
 
@@ -138,13 +144,26 @@ func (x *Visor) Aviso(texto string, rueda bool) {
 // cambiar pausa, silencio o espectadores, y cada medio segundo para el tiempo.
 func (x *Visor) Rehacer() {
 	v := x.v
+	x.fondoBarra.FillColor = tema.Color("surface", v.Variante)
+	x.lineaBarra.FillColor = tema.Color("border-subtle", v.Variante)
+	x.fondoBarra.Refresh()
+	x.lineaBarra.Refresh()
+	ladoMando := float32(ui.LadoIconoLG)
+	if v.Movil {
+		ladoMando = ui.SueloTactil(ui.LadoIconoLG)
+	}
+	mando := func(icono iconos.Icono, rotulo string, al func(), activo bool) *ui.BotonIcono {
+		b := botonVisor(icono, rotulo, al, activo)
+		b.Lado = ladoMando
+		return b
+	}
 	var hijos []fyne.CanvasObject
 	if x.Mando != nil && !x.Directo {
 		glifo, rotulo := iconos.Pausa, "player.pause"
 		if x.Mando.Pausado() {
 			glifo, rotulo = iconos.Reproducir, "player.play"
 		}
-		x.boton = botonVisor(glifo, v.Traduce(rotulo), x.Mando.Alternar, true)
+		x.boton = mando(glifo, v.Traduce(rotulo), x.Mando.Alternar, true)
 		d := x.Mando.Duracion()
 		x.progreso = ui.NuevoDeslizador(0, max(d.Seconds(), 0.001), x.Mando.Posicion().Seconds(), func(s float64) {
 			x.Mando.Buscar(time.Duration(s * float64(time.Second)))
@@ -161,7 +180,7 @@ func (x *Visor) Rehacer() {
 	if silencio {
 		glifo, rotulo = iconos.VozApagada, "player.unmute"
 	}
-	derecha := []fyne.CanvasObject{botonVisor(glifo, v.Traduce(rotulo), x.AlSilencio, x.AlSilencio != nil)}
+	derecha := []fyne.CanvasObject{mando(glifo, v.Traduce(rotulo), x.AlSilencio, x.AlSilencio != nil)}
 	var volumen fyne.CanvasObject
 	if x.Mando != nil {
 		vol := ui.NuevoDeslizador(0, 1, x.volumen, func(f float64) {
@@ -178,13 +197,13 @@ func (x *Visor) Rehacer() {
 		if x.ConCalidad {
 			rotulo = "player.quality"
 		}
-		b = botonIconoVisor(iconos.Ajustes, v.Traduce(rotulo), func() { x.AlCalidad(b) })
+		b = mando(iconos.Ajustes, v.Traduce(rotulo), func() { x.AlCalidad(b) }, true)
 		derecha = append(derecha, b)
 	}
 	if x.AlPiP != nil {
-		derecha = append(derecha, botonIconoVisor(iconos.ImagenEnImagen, v.Traduce("player.pip"), x.AlPiP))
+		derecha = append(derecha, mando(iconos.ImagenEnImagen, v.Traduce("player.pip"), x.AlPiP, true))
 	}
-	derecha = append(derecha, botonVisor(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
+	derecha = append(derecha, mando(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
 	hijos = append(hijos, derecha...)
 	x.barra.Objects = hijos
 	x.barra.Layout = &barraVisor{directo: x.Directo || x.Mando == nil, derecha: len(derecha), volumen: volumen}
@@ -419,6 +438,23 @@ func (b *barraVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // avisoVisor centra la rueda y el mensaje sobre el cuadro.
 type avisoVisor struct{}
+
+// fondoBarraLayout da superficie y un filete inferior de 1 px a la barra de mandos del
+// reproductor para separarla del contenido de la página sin añadir altura.
+type fondoBarraLayout struct{}
+
+func (*fondoBarraLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return objs[2].MinSize()
+}
+
+func (*fondoBarraLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+	objs[1].Move(fyne.NewPos(0, max(t.Height-1, 0)))
+	objs[1].Resize(fyne.NewSize(t.Width, 1))
+	objs[2].Move(fyne.NewPos(0, 0))
+	objs[2].Resize(t)
+}
 
 func (avisoVisor) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
 

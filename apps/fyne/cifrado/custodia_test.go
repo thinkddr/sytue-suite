@@ -452,7 +452,7 @@ func TestElSytueIDComprobadoRetiraLosEnvoltoriosDeLa0082(t *testing.T) {
 	m := material(t)
 	client := &clienteFalso{keyID: "k1", valida: claveDePrueba}
 	viejo := envoltorioViejo(t, "una contraseña", "k1", claveDePrueba)
-	servicio := &servicioQueRetira{servicioFalso: servicioFalso{envoltorios: []recoverywrap.Wrapper{viejo}}}
+	servicio := &servicioQueRetira{envoltorios: []recoverywrap.Wrapper{viejo}}
 	custodia := Custodia{Servicio: servicio, Cuenta: cuentaAislada}
 
 	// Solo el viejo: nada que retirar.

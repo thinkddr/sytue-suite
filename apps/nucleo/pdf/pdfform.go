@@ -25,6 +25,7 @@ package pdf
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -177,9 +178,7 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 	}
 
 	efectivo := pdfDict{}
-	for k, v := range heredado {
-		efectivo[k] = v
-	}
+	maps.Copy(efectivo, heredado)
 	for _, k := range atributosHeredadosDeCampo {
 		if v, hay := dict[k]; hay {
 			efectivo[k] = v
@@ -520,9 +519,7 @@ func conLosYaRellenos(campos []CampoFormulario, valores map[string]string) map[s
 		}
 		todos[c.Nombre] = c.Valor
 	}
-	for k, v := range valores {
-		todos[k] = v
-	}
+	maps.Copy(todos, valores)
 	return todos
 }
 
@@ -1348,7 +1345,7 @@ func interpretarDA(da string) (float64, [3]float64) {
 			}
 		case "rg":
 			if i >= 3 {
-				for j := 0; j < 3; j++ {
+				for j := range 3 {
 					// Un valor ilegible deja los componentes a cero, que es negro: el color por
 					// defecto de un campo y la degradación que ya se quería.
 					_, _ = fmt.Sscanf(campos[i-3+j], "%f", &color[j])
@@ -1471,7 +1468,7 @@ func (e *PDFEnsamblador) fundirWidgets(doc *PDFDoc, widgets []pdfDict) {
 func matrizDeApariencia(l *lienzo, ap *pdfStream, rect [4]float64) matriz {
 	m := identidad
 	if arr, ok := l.d.resolver(ap.Dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			m[i] = comoReal(l.d.resolver(arr[i]))
 		}
 	}
@@ -1501,9 +1498,7 @@ func (e *PDFEnsamblador) recursosConXObjects(pp *paginaPendiente, nuevos pdfDict
 	rec := pdfDict{}
 	switch v := pp.dict["Resources"].(type) {
 	case pdfDict:
-		for k, x := range v {
-			rec[k] = x
-		}
+		maps.Copy(rec, v)
 	case pdfRef:
 		if orig, ok := pp.origen.resolver(pp.p.dict["Resources"]).(pdfDict); ok {
 			for _, k := range clavesOrdenadas(orig) {
@@ -1514,19 +1509,13 @@ func (e *PDFEnsamblador) recursosConXObjects(pp *paginaPendiente, nuevos pdfDict
 	xo := pdfDict{}
 	switch ya := rec["XObject"].(type) {
 	case pdfDict:
-		for k, x := range ya {
-			xo[k] = x
-		}
+		maps.Copy(xo, ya)
 	case pdfRef:
 		if orig, ok := pp.origen.resolver(ya).(pdfDict); ok {
-			for k, x := range orig {
-				xo[k] = x
-			}
+			maps.Copy(xo, orig)
 		}
 	}
-	for k, v := range nuevos {
-		xo[k] = v
-	}
+	maps.Copy(xo, nuevos)
 	rec["XObject"] = xo
 	return rec
 }

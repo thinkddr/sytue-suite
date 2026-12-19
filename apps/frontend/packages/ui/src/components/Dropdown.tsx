@@ -18,9 +18,14 @@
  * hoja en el teléfono—, no un segundo componente: al cerrar con Escape, Tab o una acción,
  * el foco vuelve a lo que lo tenía al abrirse (la rejilla de Calcus).
  */
-import type { ComponentChildren, JSX } from 'preact';
+import {
+  createPortal,
+  type AnchorHTMLAttributes,
+  type ButtonHTMLAttributes,
+  type ComponentChildren,
+  type JSX,
+} from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import { cx } from '../lib/cx.js';
 import { plegar } from '@sytue/i18n';
 import { tecladoEnOtraSuperposicion } from '../lib/atajos.js';
@@ -551,7 +556,7 @@ export function Dropdown({
 }
 
 export interface MenuItemProps extends Omit<
-  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  ButtonHTMLAttributes<HTMLButtonElement>,
   'icon' | 'size'
 > {
   icon?: JSX.Element;
@@ -585,7 +590,7 @@ export function MenuItem({
     'disabled:pointer-events-none disabled:opacity-50',
     // El ítem destructivo tiñe también su hover/foco (spec §Dropdown).
     danger
-      ? 'text-danger-text hover:bg-danger-bg focus-visible:bg-danger-bg'
+      ? 'text-danger-text hover:bg-danger-bg focus-visible:bg-danger-bg active:bg-danger-bg-active'
       : 'text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle',
     cls,
   );
@@ -602,11 +607,11 @@ export function MenuItem({
   if (href !== undefined) {
     return (
       <a
+        {...(rest as unknown as Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'role'>)}
         role="menuitem"
         href={href}
         download={download === true ? '' : download || undefined}
         class={klass}
-        {...(rest as unknown as JSX.HTMLAttributes<HTMLAnchorElement>)}
       >
         {inner}
       </a>

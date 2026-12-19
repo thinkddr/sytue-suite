@@ -331,8 +331,7 @@ func (c *dialogoCompartir) revocar(s api.DriveShare) {
 // motivoLargo es el mensaje que el servicio da con un error —en compartir, un 403 que
 // explica qué etiqueta lo bloquea—, o vacío si no dio ninguno.
 func motivoLargo(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Message()
 	}
 	return ""

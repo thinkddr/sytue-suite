@@ -37,10 +37,9 @@ const (
 
 // Code calcula el código TOTP para un secreto y un instante dados.
 func Code(secret []byte, t time.Time) string {
-	unix := t.Unix()
-	if unix < 0 { // antes de 1970: reloj roto; trátalo como el instante cero
-		unix = 0
-	}
+	unix := max(t.Unix(),
+		// antes de 1970: reloj roto; trátalo como el instante cero
+		0)
 	return hotp(secret, uint64(unix)/period) //nolint:gosec // G115: unix se fuerza a >= 0 justo arriba.
 }
 
@@ -86,7 +85,7 @@ func hotp(secret []byte, counter uint64) string {
 
 func pow10(n int) uint32 {
 	p := uint32(1)
-	for i := 0; i < n; i++ {
+	for range n {
 		p *= 10
 	}
 	return p

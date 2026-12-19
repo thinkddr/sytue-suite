@@ -27,7 +27,7 @@ export interface CuadroNombresProps {
   onIr: (texto: string) => boolean;
   /** Devuelve el foco a la rejilla sin moverse (Escape). */
   onVolver: () => void;
-  campoRef: RefObject<HTMLInputElement>;
+  campoRef: RefObject<HTMLInputElement | null>;
 }
 
 export function CuadroNombres({ campoRef, ...p }: CuadroNombresProps): JSX.Element {

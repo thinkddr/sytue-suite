@@ -1101,4 +1101,11 @@ export const lt: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adreso nukopijuoti nepavyko',
   'reader.viewPlain': 'Rodyti kaip paprastą tekstą',
   'reader.viewFormatted': 'Rodyti su formatavimu',
+  'list.group.today': 'Šiandien',
+  'list.group.yesterday': 'Vakar',
+  'list.group.thisWeek': 'Šią savaitę',
+  'list.group.thisMonth': 'Šį mėnesį',
+  'list.group.older': 'Senesni',
+  'reader.quickReplyPlaceholder': 'Atsakyti {name}…',
+  'reader.quickReplyExpand': 'Atidaryti pilną redaktorių',
 };

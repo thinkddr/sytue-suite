@@ -110,7 +110,7 @@ func (d *PDFDoc) rectDeAnotacion(ad pdfDict) ([4]float64, bool) {
 		return [4]float64{}, false
 	}
 	var v [4]float64
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = comoReal(d.resolver(arr[i]))
 	}
 	r := [4]float64{min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3])}

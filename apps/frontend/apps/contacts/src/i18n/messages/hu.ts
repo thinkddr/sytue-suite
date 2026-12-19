@@ -200,6 +200,8 @@ export const hu: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Válasszon egy névjegyet a listából a lapja megtekintéséhez, vagy hozzon létre újat.',
   'detail.sendEmail': 'E-mail küldése',
+  'detail.call': 'Hívás',
+  'detail.copy': 'Másolás',
   'detail.meeting': 'Megbeszélés létrehozása',
   'detail.meetingTitle': 'Megbeszélés vele: {name}',
   'detail.copyEmail': 'E-mail-cím másolása',

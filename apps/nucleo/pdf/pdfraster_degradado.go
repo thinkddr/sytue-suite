@@ -118,7 +118,7 @@ func (l *lienzo) configurarDegradadoTipo1(g *degradadoRaster, dict pdfDict, dom 
 		return
 	}
 	var ms matriz
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		ms[i] = comoReal(l.d.resolver(arr[i]))
 	}
 	if invMs, ok := ms.inversa(); ok {

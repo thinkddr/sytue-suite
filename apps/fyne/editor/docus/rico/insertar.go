@@ -22,21 +22,22 @@ import (
 // fila en <th> si `cabecera`, y el párrafo de escape detrás (`tableHtml` de Insertar.tsx).
 func HTMLTabla(filas, cols int, cabecera bool) string {
 	fila := func(etiqueta string) string {
-		s := "<tr>"
+		var s strings.Builder
+		s.WriteString("<tr>")
 		for range cols {
-			s += "<" + etiqueta + "><br></" + etiqueta + ">"
+			s.WriteString("<" + etiqueta + "><br></" + etiqueta + ">")
 		}
-		return s + "</tr>"
+		return s.String() + "</tr>"
 	}
-	cuerpo := ""
+	var cuerpo strings.Builder
 	for f := range filas {
 		if f == 0 && cabecera {
-			cuerpo += fila("th")
+			cuerpo.WriteString(fila("th"))
 		} else {
-			cuerpo += fila("td")
+			cuerpo.WriteString(fila("td"))
 		}
 	}
-	return "<table><tbody>" + cuerpo + "</tbody></table><p><br></p>"
+	return "<table><tbody>" + cuerpo.String() + "</tbody></table><p><br></p>"
 }
 
 // HTMLSaltoPagina es el `PAGE_BREAK_HTML` de Insertar.tsx.
@@ -117,8 +118,7 @@ func superiorDe(n *html.Node) *html.Node {
 func (d *Documento) primeroDesde(n *html.Node) (Lugar, bool) {
 	bloques := d.Bloques()
 	ancla := make(map[*html.Node]int, len(bloques))
-	for k := len(bloques) - 1; k >= 0; k-- {
-		b := bloques[k]
+	for k, b := range slices.Backward(bloques) {
 		a := b.cont
 		if a == nil || a.DataAtom == atom.Body || (!b.cubre() && b.primero != nil) {
 			a = b.primero
@@ -232,8 +232,7 @@ func (d *Documento) PegarBloques(bloques []Bloque, i, pos int, fragmento string)
 		nuevos[n] = true
 	}
 	tras := d.Bloques()
-	for k := len(tras) - 1; k >= 0; k-- {
-		b := tras[k]
+	for _, b := range slices.Backward(tras) {
 		n := b.cont
 		if n == nil || n.DataAtom == atom.Body {
 			n = b.primero

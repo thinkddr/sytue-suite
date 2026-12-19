@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"maps"
 	"strconv"
 	"sync"
 
@@ -119,9 +120,7 @@ func (d *Documento) Leer(ctx context.Context, ruta string, campos map[string]str
 func (d *Documento) Binario(ctx context.Context, ruta string, campos map[string]string) ([]byte, error) {
 	doc, clave := d.paraElMotor()
 	c := map[string]string{"clave": clave}
-	for k, v := range campos {
-		c[k] = v
-	}
+	maps.Copy(c, campos)
 	r, err := d.pdf.Motor(ctx, ruta, c, nil, doc)
 	return r.Datos, err
 }

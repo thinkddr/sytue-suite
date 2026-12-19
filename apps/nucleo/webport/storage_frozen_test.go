@@ -19,7 +19,7 @@ func TestFrozenStoragePortPinsActualSourceIdentityRoutingAndFences(t *testing.T)
 				current.Binding.MatrixUserID = storage.IsolatedMatrixUserPrefix(identity.Scope) + "test:matrix.test"
 			}
 			bindingReads, hostCalls := 0, 0
-			port := storagePort{sourcePort: sourcePort{id: "port", identity: current}, handle: func(method Method, _ []byte) ([]byte, error) {
+			port := storagePort{id: "port", identity: current, handle: func(method Method, _ []byte) ([]byte, error) {
 				hostCalls++
 				switch method {
 				case StorageBindings:

@@ -56,7 +56,7 @@ func TestLasIlustracionesSonLasDeBranding(t *testing.T) {
 // `oksvg` no entiende `var(--sytue-*)` y ABORTA EL FICHERO ENTERO, así que un estado
 // vacío salía sin dibujo. Aquí se pintan las doce y se cuenta tinta.
 func TestLasIlustracionesSePintan(t *testing.T) {
-	for i := Ilustracion(0); i < numIlustraciones; i++ {
+	for i := range numIlustraciones {
 		m := i.MedidaNatural()
 		if m.Width <= 0 || m.Height <= 0 {
 			t.Errorf("%s: el SVG no declara width/height y su medida natural sale %v", i, m)

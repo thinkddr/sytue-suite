@@ -133,9 +133,10 @@ export function EmptyState({
       </Titulo>
       {description ? (
         <p
-          class={
-            compact ? 'text-text-muted max-w-xs text-sm' : 'text-text-muted max-w-sm text-base'
-          }
+          class={cx(
+            compact ? 'text-text-muted max-w-xs text-sm' : 'text-text-muted max-w-sm text-base',
+            'text-pretty',
+          )}
         >
           {description}
         </p>

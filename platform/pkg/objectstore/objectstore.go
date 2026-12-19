@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -127,7 +128,7 @@ func (c *Client) GetRaw(ctx context.Context, t tenancy.Tenant, key string) (io.R
 	}
 	// Do not Stat here: MinIO can return EOF from a cached zero-size HEAD
 	// without issuing the GET, which cannot prove the empty object exists.
-	return &rawS3Body{rawBody: rawBody{ReadCloser: obj, cancel: cancel}, object: obj}, nil
+	return &rawS3Body{ReadCloser: obj, cancel: cancel, object: obj}, nil
 }
 
 type rawS3Body struct {
@@ -300,9 +301,7 @@ func (c *Client) Put(ctx context.Context, t tenancy.Tenant, key string, r io.Rea
 		}
 		if comprimido != nil {
 			meta = make(map[string]string, len(opts.Metadata)+1)
-			for k, v := range opts.Metadata {
-				meta[k] = v
-			}
+			maps.Copy(meta, opts.Metadata)
 			meta[metaCodificacion] = "gzip"
 			r, size = bytes.NewReader(comprimido), int64(len(comprimido))
 		} else {

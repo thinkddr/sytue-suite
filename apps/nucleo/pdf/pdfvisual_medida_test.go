@@ -31,17 +31,18 @@ func TestMedirComparacionVisual(t *testing.T) {
 	}
 	pagina := func(palabra string) paginaVisual {
 		var sb strings.Builder
-		for l := 0; l < 56; l++ {
+		for l := range 56 {
 			sb.WriteString(texto(56, 790-float64(l)*13.5, 10,
 				fmt.Sprintf("Linea %d del contrato: el plazo de %s dias se contara desde la firma y sera prorrogable.", l, palabra)))
 		}
-		for c := 0; c < 12; c++ {
+		for c := range 12 {
 			fmt.Fprintf(&sb, "0.85 g %d 40 40 18 re f\n", 56+c*44)
 		}
 		return a4(sb.String())
 	}
-	var pa, pb []paginaVisual
-	for i := 0; i < n; i++ {
+	pa := make([]paginaVisual, 0, n)
+	pb := make([]paginaVisual, 0, n)
+	for range n {
 		pa = append(pa, pagina("treinta"))
 		pb = append(pb, pagina("sesenta"))
 	}

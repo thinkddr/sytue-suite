@@ -29,7 +29,7 @@ func asistenteFalso(respuesta string, fallo error, pedido *api.PeticionIA) func(
 // esperarIA deja correr la rutina del asistente hasta que acaba.
 func esperarIA(t *testing.T, ed *EditorNota) {
 	t.Helper()
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		fyne.DoAndWait(func() {})
 		trabajando := true
 		fyne.DoAndWait(func() { trabajando = ed.iaTrabajando })

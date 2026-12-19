@@ -195,8 +195,7 @@ func (r *filaCabeceraRenderer) Layout(t fyne.Size) {
 	h := f.campo.alto(w)
 	f.campo.colocar(fyne.NewPos(x, centro(h)), fyne.NewSize(w, h))
 	fin := t.Width - margenFila
-	for i := len(f.extras) - 1; i >= 0; i-- {
-		e := f.extras[i]
+	for _, e := range slices.Backward(f.extras) {
 		if !e.Visible() {
 			continue
 		}
@@ -1322,8 +1321,7 @@ func (p *pieRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		x += m.Width + tema.Espacio(1)
 	}
 	x = t.Width
-	for i := len(p.derecha) - 1; i >= 0; i-- {
-		o := p.derecha[i]
+	for _, o := range slices.Backward(p.derecha) {
 		m := o.MinSize()
 		x -= m.Width
 		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))

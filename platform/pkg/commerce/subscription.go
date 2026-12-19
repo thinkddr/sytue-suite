@@ -10,6 +10,8 @@
 // este fichero, con su revisión y su historia.
 package commerce
 
+import "slices"
+
 // SytueOneCurrency es la divisa contractual de toda suscripción.
 const SytueOneCurrency = "EUR"
 
@@ -123,12 +125,7 @@ func (p Plan) PrecioDeContrato(cents int) bool {
 	if cents == p.UnitPriceCents(false) || cents == p.UnitPriceCents(true) {
 		return true
 	}
-	for _, anterior := range preciosAnteriores[p] {
-		if cents == anterior {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(preciosAnteriores[p], cents)
 }
 
 // Free indica si el plan no cuesta nada.

@@ -112,7 +112,7 @@ func parseMaxAge(cc string) time.Duration {
 	if cc == "" {
 		return 0
 	}
-	for _, part := range strings.Split(cc, ",") {
+	for part := range strings.SplitSeq(cc, ",") {
 		part = strings.ToLower(strings.TrimSpace(part))
 		if part == "no-store" || part == "no-cache" {
 			return 0

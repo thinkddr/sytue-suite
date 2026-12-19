@@ -376,7 +376,7 @@ func deslizar(m *mesCompacto, x, dx float32) {
 	pos := fyne.NewPos(x, 100)
 	for range 4 {
 		pos = pos.Add(fyne.NewDelta(dx/4, 0))
-		m.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: pos}, Dragged: fyne.NewDelta(dx/4, 0)})
+		m.Dragged(&fyne.DragEvent{Position: pos, Dragged: fyne.NewDelta(dx/4, 0)})
 	}
 	m.DragEnd()
 }
@@ -496,12 +496,12 @@ func arrastrarAsa(t *testing.T, w fyne.Window, dy float32, paso time.Duration, s
 	m := mesDe(t, w.Content())
 	for range 4 {
 		ahora = ahora.Add(paso)
-		m.asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(195, 16)}, Dragged: fyne.NewDelta(0, dy/4)})
+		m.asa.Dragged(&fyne.DragEvent{Position: fyne.NewPos(195, 16), Dragged: fyne.NewDelta(0, dy/4)})
 	}
 	if soltar {
 		// Soltar QUIETO: 150 ms parado, y lo de antes sale de la ventana de velocidad.
 		ahora = ahora.Add(150 * time.Millisecond)
-		m.asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(195, 16)}})
+		m.asa.Dragged(&fyne.DragEvent{Position: fyne.NewPos(195, 16)})
 		m.asa.DragEnd()
 	}
 	return m

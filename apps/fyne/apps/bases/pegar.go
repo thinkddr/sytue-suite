@@ -52,7 +52,7 @@ func valorPegado(campo api.BasesField, texto string) (any, bool) {
 		return true, true
 	case api.BasesKindMultiselect:
 		var elegidos []any
-		for _, parte := range strings.Split(t, ",") {
+		for parte := range strings.SplitSeq(t, ",") {
 			parte = strings.TrimSpace(parte)
 			if parte == "" {
 				continue

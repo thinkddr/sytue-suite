@@ -442,14 +442,15 @@ type mesRenderer struct {
 	// depende de él (repartirSemana), y Layout la rehace si con el nuevo cabe otra cosa.
 	alto float32
 	// hecho es la clave del último rehacer: con la misma, Refresh no rehace nada.
-	hecho   claveMes
-	fondo   *canvas.Rectangle
-	dias    []*ui.Versal      // los siete nombres de día
-	filete  *canvas.Rectangle // el `border-b` de la fila de nombres
-	celdas  []*celdaMes
-	barras  [][]*barraEvento  // por semana, las barras visibles
-	semanas []*pastillaSemana // el número de cada semana, si se pide
-	objetos []fyne.CanvasObject
+	hecho    claveMes
+	fondo    *canvas.Rectangle
+	findeCab *canvas.Rectangle
+	dias     []*ui.Versal      // los siete nombres de día
+	filete   *canvas.Rectangle // el `border-b` de la fila de nombres
+	celdas   []*celdaMes
+	barras   [][]*barraEvento  // por semana, las barras visibles
+	semanas  []*pastillaSemana // el número de cada semana, si se pide
+	objetos  []fyne.CanvasObject
 }
 
 // disposicionMes es `buildMonthLayout`: las BARRAS (día completo o varios días),
@@ -502,7 +503,8 @@ func (m *Mes) repartir() disposicionMes {
 func (r *mesRenderer) rehacer(v tema.Variante) {
 	m := r.m
 	r.hecho = m.clave(v)
-	r.objetos = []fyne.CanvasObject{r.fondo}
+	r.findeCab = canvas.NewRectangle(colorFinDeSemana(v))
+	r.objetos = []fyne.CanvasObject{r.fondo, r.findeCab}
 	r.dias = r.dias[:0]
 	for _, nombre := range i18n.WeekdaysShort(m.Locale) {
 		// `sytue-overline`: versalitas de `text-xs` semi-negrita con su tracking de
@@ -585,6 +587,11 @@ func (r *mesRenderer) Layout(t fyne.Size) {
 	}
 	r.fondo.Resize(t)
 	ancho := Cuadricula.AnchoColumna(t.Width)
+	if r.findeCab != nil {
+		xFinde := Cuadricula.X(t.Width, 5)
+		r.findeCab.Move(fyne.NewPos(xFinde, 0))
+		r.findeCab.Resize(fyne.NewSize(max(t.Width-xFinde, 0), AltoDiasSemana))
+	}
 	for c, d := range r.dias {
 		// `px-2.5 py-2`, y el rótulo se recorta si no cabe (`truncate`).
 		d.Colocar(Cuadricula.X(t.Width, c)+espacio2p5, espacio2)

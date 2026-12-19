@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -116,7 +117,7 @@ func ParseTrustedProxies(csv string) (TrustedProxies, error) {
 	if csv == "" || strings.EqualFold(csv, "none") {
 		return out, nil
 	}
-	for _, raw := range strings.Split(csv, ",") {
+	for raw := range strings.SplitSeq(csv, ",") {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
@@ -171,8 +172,8 @@ func (t TrustedProxies) ClientIP(remoteAddr, xff string) string {
 	// Peer de confianza: la entrada más a la derecha que NO sea otro proxy nuestro
 	// es quien habló con el primer salto de la cadena.
 	partes := strings.Split(xff, ",")
-	for i := len(partes) - 1; i >= 0; i-- {
-		ip := Normalize(strings.TrimSpace(partes[i]))
+	for _, parte := range slices.Backward(partes) {
+		ip := Normalize(strings.TrimSpace(parte))
 		if ip == "" {
 			continue
 		}

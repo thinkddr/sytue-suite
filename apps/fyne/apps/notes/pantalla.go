@@ -120,10 +120,11 @@ type Pantalla struct {
 	// salido: el `draft` de la web. El campo es de UNA línea y los enseña como espacios.
 	capturaTexto string
 	tipoCaptura  string
-	// capturaEnfocada y lineaCaptura son el `focus-within` de la fila de captura: la
-	// línea de debajo pasa a `primary`.
+	// capturaEnfocada, lineaCaptura y cajaCaptura son el `focus-within` de la barra de
+	// captura: el borde pasa a `primary` y la marca sube de contraste.
 	capturaEnfocada bool
 	lineaCaptura    *canvas.Rectangle
+	cajaCaptura     *cajaCapturaWidget
 	// pistaCaptura es la pista de la sintaxis: solo se ve con el foco en la captura.
 	pistaCaptura  fyne.CanvasObject
 	añadirCaptura *ui.BotonIcono

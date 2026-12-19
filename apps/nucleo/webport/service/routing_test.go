@@ -20,7 +20,7 @@ func TestOriginalRoutingAndCipherUsageAPIsTraverseOnlyFixedScopedOperations(t *t
 	var body []byte
 	offset := int64(0)
 	seen := []string{}
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method webport.Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method webport.Method, raw []byte) ([]byte, error) {
 		switch method {
 		case webport.ServiceRequest:
 			if len(raw) < 4 {

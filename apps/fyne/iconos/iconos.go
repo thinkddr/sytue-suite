@@ -43,6 +43,8 @@ package iconos
 
 // paridad-web: apps/frontend/packages/ui/src/components/Icon.tsx
 
+import "slices"
+
 // Icono es un icono de trazo del catálogo compartido. El cero es Ninguno, y los demás
 // valores válidos son las constantes de abajo y solo esas.
 type Icono uint8
@@ -199,9 +201,9 @@ var propios = []struct {
 
 // Origen es el `.tsx` del que sale este icono.
 func (i Icono) Origen() string {
-	for n := len(propios) - 1; n >= 0; n-- {
-		if i >= propios[n].desde {
-			return propios[n].fuente
+	for _, propio := range slices.Backward(propios) {
+		if i >= propio.desde {
+			return propio.fuente
 		}
 	}
 	return FuenteComun

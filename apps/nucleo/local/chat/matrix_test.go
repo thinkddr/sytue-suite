@@ -246,8 +246,7 @@ func TestMatrixAltaConContrasenaYReabrir(t *testing.T) {
 }
 
 func TestMatrixLeeEscribeYEscucha(t *testing.T) {
-	ctx, cancelar := context.WithCancel(context.Background())
-	defer cancelar()
+	ctx := t.Context()
 	f, srv := nuevoFalso(t)
 	m := NuevaMatrix(srv.URL, yoMx, "tok", srv.Client())
 

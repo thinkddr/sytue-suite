@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -330,9 +331,7 @@ func (r *Registro) primeraDelDia(tenant, actor, accion, objetivo, ip string) boo
 
 func (p *peticion) evento(tenant, actor, accion, objetivo string, detalle map[string]any) Evento {
 	d := make(map[string]any, len(detalle)+2)
-	for k, v := range detalle {
-		d[k] = v
-	}
+	maps.Copy(d, detalle)
 	if p.requestID != "" {
 		d["request_id"] = p.requestID
 	}

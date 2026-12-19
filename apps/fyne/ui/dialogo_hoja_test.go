@@ -161,7 +161,7 @@ func TestBajarLaHojaPorLaCabeceraLaCierra(t *testing.T) {
 	t.Cleanup(d.Cerrar)
 	y0 := d.Position().Y
 	tirar := func(desde, cuanto float32) {
-		d.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, desde+cuanto)}, Dragged: fyne.Delta{DY: cuanto}})
+		d.Dragged(&fyne.DragEvent{Position: fyne.NewPos(100, desde+cuanto), Dragged: fyne.Delta{DY: cuanto}})
 	}
 	tirar(10, 40)
 	if d.Position().Y != y0+40 {

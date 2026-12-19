@@ -41,7 +41,7 @@ func (x tareas) crear(nb uuid.UUID, sub, titulo string, padre *uuid.UUID) domain
 // marcar completa (hecha) o cancela (!hecha) una tarea por el PUT de siempre.
 func (x tareas) marcar(n domain.Note, hecha bool) domain.Note {
 	x.t.Helper()
-	in := domain.NoteInput{Kind: n.Kind, Title: n.Title, Checked: siBool(hecha), Cancelled: siBool(!hecha)}
+	in := domain.NoteInput{Kind: n.Kind, Title: n.Title, Checked: new(hecha), Cancelled: new(!hecha)}
 	if err := in.Normalize(false); err != nil {
 		x.t.Fatal(err)
 	}

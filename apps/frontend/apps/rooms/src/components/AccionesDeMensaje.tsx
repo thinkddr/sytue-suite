@@ -46,7 +46,7 @@ import { EmojiPickerButton } from './EmojiPicker.js';
  * es `basis-full` y cae a su renglón).
  */
 export const BARRA_FLOTANTE =
-  'sytue-popover-surface border-border pointer-events-none absolute z-10 flex items-center gap-0.5 rounded-md border p-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100';
+  'sytue-popover-surface border-border-strong/80 bg-surface-raised pointer-events-none absolute z-10 flex items-center gap-0.5 rounded-lg border p-0.5 opacity-0 shadow-[var(--shadow-md)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100';
 /**
  * Sin hueco entre botones y desde el borde de la fila, no desde el texto: siete dianas
  * de 44 son 308 px, y sangradas bajo el texto la última caía a un segundo renglón en
@@ -318,7 +318,7 @@ export function FilaDeReacciones({
             {...(who ? { title: who } : {})}
             onClick={() => onReact?.(m.id, r.emoji)}
             class={cx(
-              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium transition-colors duration-150',
+              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors duration-150 pointer-coarse:min-h-[36px] pointer-coarse:px-2.5',
               r.mine
                 ? // Texto coloreado con el rol -text (AA sobre su tinte, §1.6);
                   // el hover del borde tambien remapea bien en oscuro.
@@ -340,7 +340,7 @@ export function FilaDeReacciones({
           t={t}
           label={t('reaction.addOne')}
           title={t('reaction.addOne')}
-          triggerClass="inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle sytue-focus-ring"
+          triggerClass="inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle pointer-coarse:min-h-[36px] pointer-coarse:min-w-[36px] sytue-focus-ring"
         >
           <span class="text-sm leading-none font-semibold" aria-hidden="true">
             +

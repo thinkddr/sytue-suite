@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"time"
 
@@ -326,9 +327,7 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 		"sytue.eu/component":           "cloud-build",
 		"sytue.eu/stack":               "go",
 	}
-	for k, v := range spec.Labels {
-		labels[k] = v
-	}
+	maps.Copy(labels, spec.Labels)
 
 	// Primer initContainer: clona con la credencial efímera y host key fijada.
 	// El builder que ejecuta código del tenant corre después sin credencial git.
@@ -389,34 +388,33 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 	}
 
 	volumes := []corev1.Volume{
-		{Name: "workspace", VolumeSource: corev1.VolumeSource{
+		{
+			Name:     "workspace",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("4Gi")},
-		}},
-		{Name: "cache", VolumeSource: corev1.VolumeSource{
+		},
+		{
+			Name:     "cache",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity(firstNonEmpty(c.cacheVolumeSize, "8Gi"))},
-		}},
-		{Name: "tmp", VolumeSource: corev1.VolumeSource{
+		},
+		{
+			Name:     "tmp",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("1Gi")},
-		}},
+		},
 	}
 	if spec.RegistrySecret != "" {
 		volumes = append(volumes, corev1.Volume{
 			Name: "docker-config",
-			VolumeSource: corev1.VolumeSource{
-				Secret: &corev1.SecretVolumeSource{
-					SecretName: spec.RegistrySecret,
-					Items: []corev1.KeyToPath{
-						{Key: ".dockerconfigjson", Path: "config.json"},
-					},
+			Secret: &corev1.SecretVolumeSource{
+				SecretName: spec.RegistrySecret,
+				Items: []corev1.KeyToPath{
+					{Key: ".dockerconfigjson", Path: "config.json"},
 				},
 			},
 		})
 	} else {
 		volumes = append(volumes, corev1.Volume{
-			Name: "docker-config",
-			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("16Mi")},
-			},
+			Name:     "docker-config",
+			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("16Mi")},
 		})
 	}
 
@@ -444,10 +442,8 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 		})
 		volumes = append(volumes, corev1.Volume{
 			Name: "dockerfile",
-			VolumeSource: corev1.VolumeSource{
-				ConfigMap: &corev1.ConfigMapVolumeSource{
-					LocalObjectReference: corev1.LocalObjectReference{Name: configMapNameFor(spec.Name)},
-				},
+			ConfigMap: &corev1.ConfigMapVolumeSource{
+				Name: configMapNameFor(spec.Name),
 			},
 		})
 	}
@@ -459,14 +455,12 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 		})
 		volumes = append(volumes, corev1.Volume{
 			Name: "git-ssh",
-			VolumeSource: corev1.VolumeSource{
-				Secret: &corev1.SecretVolumeSource{
-					SecretName:  gitSSHSecretName(spec.Name),
-					DefaultMode: ptrInt32(0o400),
-					Items: []corev1.KeyToPath{
-						{Key: "id_rsa", Path: "id_rsa", Mode: ptrInt32(0o400)},
-						{Key: "known_hosts", Path: "known_hosts", Mode: ptrInt32(0o444)},
-					},
+			Secret: &corev1.SecretVolumeSource{
+				SecretName:  gitSSHSecretName(spec.Name),
+				DefaultMode: new(int32(0o400)),
+				Items: []corev1.KeyToPath{
+					{Key: "id_rsa", Path: "id_rsa", Mode: new(int32(0o400))},
+					{Key: "known_hosts", Path: "known_hosts", Mode: new(int32(0o444))},
 				},
 			},
 		})
@@ -476,8 +470,8 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 	if spec.GitToken != "" {
 		secretRef := func(key string) *corev1.EnvVarSource {
 			return &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-				LocalObjectReference: corev1.LocalObjectReference{Name: gitTokenSecretName(spec.Name)},
-				Key:                  key,
+				Name: gitTokenSecretName(spec.Name),
+				Key:  key,
 			}}
 		}
 		gitClone.Env = append(gitClone.Env,
@@ -507,12 +501,10 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 	}
 
 	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        spec.Name,
-			Namespace:   spec.Namespace,
-			Labels:      labels,
-			Annotations: spec.Annotations,
-		},
+		Name:        spec.Name,
+		Namespace:   spec.Namespace,
+		Labels:      labels,
+		Annotations: spec.Annotations,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,
@@ -560,20 +552,18 @@ func configMapNameFor(jobName string) string { return jobName + "-dockerfile" }
 // dejar ConfigMaps huérfanos a escala.
 func dockerfileConfigMap(spec JobSpec, owner *batchv1.Job) *corev1.ConfigMap {
 	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      configMapNameFor(spec.Name),
-			Namespace: spec.Namespace,
-			Labels: map[string]string{
-				"app.kubernetes.io/managed-by": "sytue-cloud",
-				"sytue.eu/component":           "cloud-build",
-			},
-			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "batch/v1",
-				Kind:       "Job",
-				Name:       owner.Name,
-				UID:        owner.UID,
-			}},
+		Name:      configMapNameFor(spec.Name),
+		Namespace: spec.Namespace,
+		Labels: map[string]string{
+			"app.kubernetes.io/managed-by": "sytue-cloud",
+			"sytue.eu/component":           "cloud-build",
 		},
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: "batch/v1",
+			Kind:       "Job",
+			Name:       owner.Name,
+			UID:        owner.UID,
+		}},
 		Data: map[string]string{generatedDockerfileName: spec.DockerfileContent},
 	}
 }
@@ -582,20 +572,18 @@ func gitSSHSecretName(jobName string) string { return jobName + "-git-ssh" }
 
 func gitSSHSecret(spec JobSpec, owner *batchv1.Job) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      gitSSHSecretName(spec.Name),
-			Namespace: spec.Namespace,
-			Labels: map[string]string{
-				"app.kubernetes.io/managed-by": "sytue-cloud",
-				"sytue.eu/component":           "cloud-build",
-			},
-			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "batch/v1",
-				Kind:       "Job",
-				Name:       owner.Name,
-				UID:        owner.UID,
-			}},
+		Name:      gitSSHSecretName(spec.Name),
+		Namespace: spec.Namespace,
+		Labels: map[string]string{
+			"app.kubernetes.io/managed-by": "sytue-cloud",
+			"sytue.eu/component":           "cloud-build",
 		},
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: "batch/v1",
+			Kind:       "Job",
+			Name:       owner.Name,
+			UID:        owner.UID,
+		}},
 		Type: corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"id_rsa":      spec.GitSSHKeyContent,
@@ -612,20 +600,18 @@ func gitTokenSecretName(jobName string) string { return jobName + "-git-token" }
 // no sobrevive a la build.
 func gitTokenSecret(spec JobSpec, owner *batchv1.Job) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      gitTokenSecretName(spec.Name),
-			Namespace: spec.Namespace,
-			Labels: map[string]string{
-				"app.kubernetes.io/managed-by": "sytue-cloud",
-				"sytue.eu/component":           "cloud-build",
-			},
-			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "batch/v1",
-				Kind:       "Job",
-				Name:       owner.Name,
-				UID:        owner.UID,
-			}},
+		Name:      gitTokenSecretName(spec.Name),
+		Namespace: spec.Namespace,
+		Labels: map[string]string{
+			"app.kubernetes.io/managed-by": "sytue-cloud",
+			"sytue.eu/component":           "cloud-build",
 		},
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: "batch/v1",
+			Kind:       "Job",
+			Name:       owner.Name,
+			UID:        owner.UID,
+		}},
 		Type: corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"username": "x-access-token",
@@ -633,5 +619,3 @@ func gitTokenSecret(spec JobSpec, owner *batchv1.Job) *corev1.Secret {
 		},
 	}
 }
-
-func ptrInt32(v int32) *int32 { return &v }

@@ -177,7 +177,7 @@ func TestMedirCompatibilidad(t *testing.T) {
 		return nil
 	})
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		medir(fmt.Sprintf("pintar-%d", i+1), func(o *opCompat) error {
 			p, err := doc.Pagina(i)
 			if err != nil {
@@ -460,7 +460,7 @@ func raizDeCadena(cadena []byte) *x509.CertPool {
 // pilaCorta se queda con las primeras líneas de la pila que son del paquete.
 func pilaCorta(pila []byte) string {
 	var out []string
-	for _, l := range strings.Split(string(pila), "\n") {
+	for l := range strings.SplitSeq(string(pila), "\n") {
 		if strings.Contains(l, "/domain/") && strings.Contains(l, ".go:") && !strings.Contains(l, "_test.go") {
 			out = append(out, strings.TrimSpace(l[strings.LastIndex(l, "/")+1:]))
 			if len(out) == 4 {

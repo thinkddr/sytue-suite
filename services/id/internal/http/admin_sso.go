@@ -163,7 +163,7 @@ func ensureOpenID(scopes string) string {
 	if scopes == "" {
 		return "openid email profile"
 	}
-	for _, s := range strings.Fields(scopes) {
+	for s := range strings.FieldsSeq(scopes) {
 		if s == "openid" {
 			return scopes
 		}

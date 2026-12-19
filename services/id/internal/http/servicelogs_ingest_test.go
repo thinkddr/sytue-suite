@@ -59,7 +59,7 @@ func TestIngestServiceLogsLoteEnorme(t *testing.T) {
 	s := &Server{cfg: Config{LogIngestToken: "secreto"}}
 	var b strings.Builder
 	b.WriteString("[")
-	for i := 0; i < ingestaMaxEntradas+1; i++ {
+	for i := range ingestaMaxEntradas + 1 {
 		if i > 0 {
 			b.WriteString(",")
 		}

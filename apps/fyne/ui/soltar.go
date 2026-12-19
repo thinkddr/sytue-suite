@@ -31,8 +31,8 @@ func SoltarEnCampo(campo fyne.CanvasObject, texto string, pos fyne.Position) boo
 	// El clic que pone ahí el cursor y el foco, como el `drop` del navegador.
 	if m, ok := campo.(desktop.Mouseable); ok {
 		e := &desktop.MouseEvent{
-			PointEvent: fyne.PointEvent{Position: pos.Subtract(a), AbsolutePosition: pos},
-			Button:     desktop.MouseButtonPrimary,
+			Position: pos.Subtract(a), AbsolutePosition: pos,
+			Button: desktop.MouseButtonPrimary,
 		}
 		m.MouseDown(e)
 		m.MouseUp(e)

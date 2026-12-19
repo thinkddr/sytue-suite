@@ -361,15 +361,15 @@ func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
 		before, _ = strconv.ParseInt(c, 10, 64)
 	}
 	page := api.PQVaultRecordPage{Entries: []api.PQVaultRecord{}}
-	for i := len(f.Records) - 1; i >= 0; i-- {
-		if f.Records[i].Seq >= before {
+	for _, v := range slices.Backward(f.Records) {
+		if v.Seq >= before {
 			continue
 		}
 		if len(page.Entries) == limit {
 			page.NextCursor = strconv.FormatInt(page.Entries[len(page.Entries)-1].Seq, 10)
 			break
 		}
-		page.Entries = append(page.Entries, f.Records[i])
+		page.Entries = append(page.Entries, v)
 	}
 	f.json(w, http.StatusOK, page)
 }

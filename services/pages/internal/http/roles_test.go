@@ -83,7 +83,7 @@ func TestMatrizDeRolesDeLaAPI(t *testing.T) {
 	r.Route("/webhooks", func(wh chi.Router) { g.webhooks = wh })
 	g.borde = r
 	// Con el secreto del publicador puesto: esa verja es otra, la del BFF, no la del rol.
-	montarRutas(g, &Handlers{Deps: Deps{Store: store.New(nil), Cfg: config.Config{PublicadorSecret: "secreto-publicador"}}})
+	montarRutas(g, &Handlers{Store: store.New(nil), Cfg: config.Config{PublicadorSecret: "secreto-publicador"}})
 
 	codigo := func(metodo, ruta string, roles []string) int {
 		camino := reParametro.ReplaceAllString(ruta, "00000000-0000-0000-0000-000000000001")

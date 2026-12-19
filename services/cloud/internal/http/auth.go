@@ -6,6 +6,7 @@ package cloudhttp
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -348,12 +349,7 @@ func (h *Handlers) humanHasRole(r *http.Request, roles ...string) bool {
 }
 
 func roleIn(role string, allowed []string) bool {
-	for _, a := range allowed {
-		if role == a {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, role)
 }
 
 // canRedefineExecution decide quién puede cambiar los campos de un proyecto que

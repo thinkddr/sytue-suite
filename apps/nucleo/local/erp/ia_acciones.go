@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -282,9 +283,9 @@ func (a *Almacen) parecido(ctx context.Context, modelo, texto string) (api.ERPRe
 		return api.ERPRegistro{}, false, err
 	}
 	q := plegar(strings.TrimSpace(texto))
-	for i := len(regs) - 1; i >= 0; i-- {
-		if coincide(regs[i], q) {
-			return regs[i], true, nil
+	for _, reg := range slices.Backward(regs) {
+		if coincide(reg, q) {
+			return reg, true, nil
 		}
 	}
 	return api.ERPRegistro{}, false, nil
@@ -325,9 +326,7 @@ func tareaFactura(m *catalogo.Modelo) string {
 func jsonDe(partes ...map[string]any) json.RawMessage {
 	todo := map[string]any{}
 	for _, p := range partes {
-		for k, v := range p {
-			todo[k] = v
-		}
+		maps.Copy(todo, p)
 	}
 	crudo, _ := json.Marshal(todo)
 	return crudo

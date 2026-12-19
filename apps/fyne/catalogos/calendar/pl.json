@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Brak nadchodzących wydarzeń",
+  "agenda.filterAll": "Wszystkie",
+  "agenda.filterGuests": "Z gośćmi",
+  "agenda.filterVideo": "Wideorozmowa",
   "agenda.noMatches": "Brak wyników",
   "agenda.search": "Szukaj wydarzeń",
   "availability.copied": "Skopiowano dostępność",
@@ -501,6 +504,9 @@
   "shortcuts.prev": "Poprzedni okres",
   "shortcuts.title": "Skróty klawiszowe",
   "shortcuts.today": "Przejdź do dzisiaj",
+  "sidebar.happeningNow": "Trwa teraz",
+  "sidebar.inMinutes": "Za {count} min",
+  "sidebar.nextUp": "Następne",
   "subscribe.aria": "Subskrybuj kalendarz z adresu URL",
   "subscribe.byUrl": "Subskrybuj z URL (.ics)",
   "subscribe.defaultName": "Subskrybowany kalendarz",

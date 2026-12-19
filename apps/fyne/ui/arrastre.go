@@ -28,10 +28,10 @@ type AsaArrastre struct {
 var _ fyne.Draggable = (*AsaArrastre)(nil)
 
 func NuevaAsaArrastre(rotulo string) *AsaArrastre {
-	a := &AsaArrastre{Boton: Boton{
+	a := &AsaArrastre{
 		Rotulo: rotulo, Variante: Fantasma, Talla: TallaSM,
 		Icono: iconos.Arrastrar, TamIcono: 16, SoloIcono: true, Atenuado: true,
-	}}
+	}
 	a.ExtendBaseWidget(a)
 	return a
 }

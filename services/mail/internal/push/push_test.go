@@ -80,7 +80,7 @@ func TestDispatchNoSeBloqueaConUnClienteLleno(t *testing.T) {
 
 	hecho := make(chan struct{})
 	go func() {
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			h.Dispatch("acme", Llegada{AccountID: cuenta})
 		}
 		close(hecho)

@@ -34,8 +34,8 @@ func (s *synapseDeCuentas) servir(t *testing.T) http.HandlerFunc {
 			encode(t, w, map[string]any{"users": []map[string]string{{"name": s.humana}, {"name": s.almacen}}})
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/") {
-			mxid := strings.TrimPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/")
+		if after, ok := strings.CutPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/"); ok {
+			mxid := after
 			var body map[string]bool
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			s.pedidas[mxid] = append(s.pedidas[mxid], map[bool]string{true: "suspender", false: "reanudar"}[body["suspend"]])

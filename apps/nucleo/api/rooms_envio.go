@@ -84,7 +84,7 @@ func (r *Rooms) ReplyWith(ctx context.Context, raiz, texto string, o RoomsSend) 
 // texto y los adjuntos.
 func (r *Rooms) Schedule(ctx context.Context, canal, texto string, fileIDs []string, cuando time.Time) (RoomsScheduled, error) {
 	return PostJSON[RoomsScheduled](ctx, r.c, "/channels/"+url.PathEscape(canal)+"/messages", envio{
-		Body: texto, RoomsSend: RoomsSend{FileIDs: fileIDs}, SendAt: cuando.UTC().Format(time.RFC3339Nano),
+		Body: texto, FileIDs: fileIDs, SendAt: cuando.UTC().Format(time.RFC3339Nano),
 	})
 }
 
@@ -93,7 +93,7 @@ func (r *Rooms) Schedule(ctx context.Context, canal, texto string, fileIDs []str
 // publica, al vencer, también en el feed del canal.
 func (r *Rooms) ScheduleReply(ctx context.Context, raiz, texto string, fileIDs []string, cuando time.Time, alCanal bool) (RoomsScheduled, error) {
 	return PostJSON[RoomsScheduled](ctx, r.c, "/messages/"+url.PathEscape(raiz)+"/replies", envio{
-		Body: texto, RoomsSend: RoomsSend{FileIDs: fileIDs, AlsoInChannel: alCanal}, SendAt: cuando.UTC().Format(time.RFC3339Nano),
+		Body: texto, FileIDs: fileIDs, AlsoInChannel: alCanal, SendAt: cuando.UTC().Format(time.RFC3339Nano),
 	})
 }
 

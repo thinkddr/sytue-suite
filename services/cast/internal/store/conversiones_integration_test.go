@@ -34,8 +34,8 @@ func subidoYListo(ctx context.Context, t *testing.T, s *store.Store, tenant, own
 	}
 	pre := v.ID.String() + "/"
 	v, err = s.Terminar(ctx, j.ID, store.Estado{
-		HlsKey: ptr(pre + "hls/master.m3u8"), WebmKey: ptr(pre + "webm/720p.webm"), PosterKey: ptr(pre + "poster.jpg"),
-		BytesTotal: ptr(int64(1500)), HasAudio: ptr(conAudio), OriginalType: ptr("video/mp4"),
+		HlsKey: new(pre + "hls/master.m3u8"), WebmKey: new(pre + "webm/720p.webm"), PosterKey: new(pre + "poster.jpg"),
+		BytesTotal: new(int64(1500)), HasAudio: new(conAudio), OriginalType: new("video/mp4"),
 	})
 	if err != nil || v.Status != domain.StatusReady {
 		t.Fatalf("Terminar la subida: %+v %v", v, err)
@@ -161,11 +161,11 @@ func TestConversionesDeUnVideo(t *testing.T) {
 	}
 
 	// Un convert no termina como un póster: sin su conversión es entrada inválida.
-	if _, err := s.Terminar(ctx, j.ID, store.Estado{PosterKey: ptr("x")}); !errors.Is(err, domain.ErrEntradaInvalida) {
+	if _, err := s.Terminar(ctx, j.ID, store.Estado{PosterKey: new("x")}); !errors.Is(err, domain.ErrEntradaInvalida) {
 		t.Fatalf("terminar un convert sin conversión: %v", err)
 	}
 	clave := v.ID.String() + "/conversions/mp4.mp4"
-	hecho, err := s.Terminar(ctx, j.ID, store.Estado{Conversion: &store.ResultadoConversion{Format: "mp4", Key: clave, Bytes: 500}, HasAudio: ptr(true)})
+	hecho, err := s.Terminar(ctx, j.ID, store.Estado{Conversion: &store.ResultadoConversion{Format: "mp4", Key: clave, Bytes: 500}, HasAudio: new(true)})
 	if err != nil || hecho.BytesTotal != 2000 {
 		t.Fatalf("terminar mp4: %+v %v", hecho, err)
 	}
@@ -222,7 +222,7 @@ func TestConversionesDeUnVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Terminar(ctx, jm.ID, store.Estado{Conversion: &store.ResultadoConversion{Format: "mp3", Fallo: domain.MotivoSinAudio}, HasAudio: ptr(false)}); err != nil {
+	if _, err := s.Terminar(ctx, jm.ID, store.Estado{Conversion: &store.ResultadoConversion{Format: "mp3", Fallo: domain.MotivoSinAudio}, HasAudio: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = conversionDe(ctx, t, s, "acme", v.ID, "mp3")
@@ -242,7 +242,7 @@ func TestConversionesDeUnVideo(t *testing.T) {
 	if _, err := s.Reclamar(ctx, "replica"); err != nil {
 		t.Fatal(err)
 	}
-	if vq, err := s.Terminar(ctx, jq.ID, store.Estado{BytesTotal: ptr(int64(1700)), Elegidas: v.Qualities}); err != nil || vq.BytesTotal != 2200 {
+	if vq, err := s.Terminar(ctx, jq.ID, store.Estado{BytesTotal: new(int64(1700)), Elegidas: v.Qualities}); err != nil || vq.BytesTotal != 2200 {
 		t.Fatalf("calidades con una conversión: %+v %v", vq.BytesTotal, err)
 	}
 	// Un póster suma su diferencia sin pisar lo convertido.
@@ -253,7 +253,7 @@ func TestConversionesDeUnVideo(t *testing.T) {
 	if _, err := s.Reclamar(ctx, "replica"); err != nil {
 		t.Fatal(err)
 	}
-	if vp, err := s.Terminar(ctx, jp.ID, store.Estado{PosterKey: ptr(v.ID.String() + "/poster-2.jpg"), BytesDelta: ptr(int64(-50))}); err != nil || vp.BytesTotal != 2150 {
+	if vp, err := s.Terminar(ctx, jp.ID, store.Estado{PosterKey: new(v.ID.String() + "/poster-2.jpg"), BytesDelta: new(int64(-50))}); err != nil || vp.BytesTotal != 2150 {
 		t.Fatalf("póster: %+v %v", vp.BytesTotal, err)
 	}
 
@@ -301,7 +301,7 @@ func TestConversionDeUnVideoDeAntes(t *testing.T) {
 	}
 	if _, err := s.Terminar(ctx, j.ID, store.Estado{
 		Conversion: &store.ResultadoConversion{Format: "webm", Key: v.ID.String() + "/conversions/webm.webm", Bytes: 7},
-		HasAudio:   ptr(true), OriginalType: ptr("video/x-matroska"),
+		HasAudio:   new(true), OriginalType: new("video/x-matroska"),
 	}); err != nil {
 		t.Fatal(err)
 	}

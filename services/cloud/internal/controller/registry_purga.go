@@ -182,7 +182,7 @@ func (r *registryPurger) token(ctx context.Context, reto string) (string, error)
 		return "", fmt.Errorf("el registry no acepta las credenciales")
 	}
 	kv := map[string]string{}
-	for _, p := range strings.Split(params, ",") {
+	for p := range strings.SplitSeq(params, ",") {
 		k, v, _ := strings.Cut(strings.TrimSpace(p), "=")
 		kv[k] = strings.Trim(v, `"`)
 	}

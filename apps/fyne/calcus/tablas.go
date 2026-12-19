@@ -5,6 +5,7 @@ package calcus
 
 import (
 	"image/color"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -546,9 +547,7 @@ func (l *Libro) AlternarTotales(i int) bool {
 		nueva.TotalsRow = true
 		nueva.Range = Ref(r.C1, r.R1) + ":" + Ref(r.C2, r.R2+1)
 		nueva.Totals = map[string]string{}
-		for k, v := range t.Totals {
-			nueva.Totals[k] = v
-		}
+		maps.Copy(nueva.Totals, t.Totals)
 		nueva.Totals[strconv.Itoa(r.C2-r.C1)] = "sum"
 	} else {
 		nueva.TotalsRow, nueva.Totals = false, nil
@@ -570,9 +569,7 @@ func (l *Libro) FuncionTotal(nombre string, col int, fn string) bool {
 	}
 	t := h.tablas[i]
 	totales := map[string]string{}
-	for k, v := range t.Totals {
-		totales[k] = v
-	}
+	maps.Copy(totales, t.Totals)
 	if fn == "none" {
 		delete(totales, strconv.Itoa(col))
 	} else {

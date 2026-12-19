@@ -3,7 +3,10 @@
 
 package dominio
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // VariantesNIF devuelve las formas con las que un NIF puede aparecer escrito en
 // otra parte: en mayúsculas, sin espacios ni guiones, y también sin el prefijo
@@ -31,10 +34,8 @@ func VariantesNIF(nif string) []string {
 // MismoNIF dice si dos NIF escritos de forma distinta son el mismo.
 func MismoNIF(a, b string) bool {
 	for _, x := range VariantesNIF(a) {
-		for _, y := range VariantesNIF(b) {
-			if x == y {
-				return true
-			}
+		if slices.Contains(VariantesNIF(b), x) {
+			return true
 		}
 	}
 	return false
@@ -44,7 +45,7 @@ func MismoNIF(a, b string) bool {
 // NIF-IVA.
 var miembrosUE = func() map[string]bool {
 	m := map[string]bool{}
-	for _, p := range strings.Fields("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK") {
+	for p := range strings.FieldsSeq("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK") {
 		m[p] = true
 	}
 	return m

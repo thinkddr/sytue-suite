@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -442,9 +443,7 @@ func PatchGoogleEvent(actual domain.Event, body io.Reader) (GoogleEventRequest, 
 	if err := json.Unmarshal(base, &mezcla); err != nil {
 		return GoogleEventRequest{}, err
 	}
-	for k, v := range cambios {
-		mezcla[k] = v
-	}
+	maps.Copy(mezcla, cambios)
 	junto, err := json.Marshal(mezcla)
 	if err != nil {
 		return GoogleEventRequest{}, err

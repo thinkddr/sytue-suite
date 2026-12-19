@@ -37,10 +37,10 @@ func TestReconstruirOrganizaciones(t *testing.T) {
 	fecha := time.Now().Add(-24 * time.Hour).UTC().Truncate(time.Second)
 	fuente := func(context.Context) ([]Historico, error) {
 		return []Historico{
-			{Notification: Notification{Tenant: "globex", Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x"}, Clave: "mail:1", Fecha: fecha},
-			{Notification: Notification{Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x"}, Clave: "roto", Fecha: fecha},
+			{Tenant: "globex", Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x", Clave: "mail:1", Fecha: fecha},
+			{Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x", Clave: "roto", Fecha: fecha},
 			// Fuera de la ventana: no se manda.
-			{Notification: Notification{Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x"}, Clave: "viejo", Fecha: fecha.Add(-VentanaHistorica)},
+			{Subject: "ana", Source: "mail", Type: "mail.message.received", Title: "x", Clave: "viejo", Fecha: fecha.Add(-VentanaHistorica)},
 		}, nil
 	}
 	var out bytes.Buffer

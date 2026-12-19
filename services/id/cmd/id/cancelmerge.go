@@ -282,8 +282,7 @@ func decidirCancelacion(
 		return 1
 	}
 	decision := merge.PuedeCancelarse(m.Status, m.Services, m.FirstMoveAt, movida)
-	var no *merge.NoCancelable
-	if errors.As(decision, &no) {
+	if no, ok := errors.AsType[*merge.NoCancelable](decision); ok {
 		fmt.Fprintf(errOut, "no se cancela la fusión %s (%s → %s): %s\n", m.ID, source, target,
 			strings.ReplaceAll(no.Motivo, "{id}", m.ID))
 		return 1

@@ -49,8 +49,7 @@ func TestDriveSistemaArrancaSinConfiguracionYRetiraAntesDeCambiarCuenta(t *testi
 			}
 		}
 	}
-	ctx, parar := context.WithCancel(context.Background())
-	defer parar()
+	ctx := t.Context()
 	c.seguir(ctx)
 	esperar(1)    // sin carpeta previamente conectada ni clic
 	c.seguir(ctx) // tema/notificación de la misma cuenta no duplica conexión

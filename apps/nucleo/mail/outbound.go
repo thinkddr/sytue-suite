@@ -43,7 +43,7 @@ type outboundIntent struct {
 	Attempted    bool                     `json:"attempted,omitempty"`
 	Canceled     bool                     `json:"canceled,omitempty"`
 	Receipt      *model.SubmissionReceipt `json:"receipt,omitempty"`
-	MIME         storage.Reference        `json:"mime,omitempty"`
+	MIME         storage.Reference        `json:"mime"`
 	Nonce        []byte                   `json:"nonce,omitempty"`
 	Shared       bool                     `json:"shared,omitempty"`
 	Proposal     *outboundProposal        `json:"proposal,omitempty"`
@@ -600,12 +600,7 @@ func (r *Repository) publishAndSubmitOutgoing(ctx context.Context, s storage.Ato
 }
 
 func containsReady(states []string) bool {
-	for _, state := range states {
-		if state == "ready" {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(states, "ready")
 }
 
 func (r *Repository) cleanupOutbound(parent context.Context, attempt api.MailOutgoingAttempt) error {

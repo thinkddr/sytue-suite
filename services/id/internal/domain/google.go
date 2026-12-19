@@ -54,7 +54,7 @@ var googleIdentityAlias = map[string]string{
 func NormalizeGoogleScopes(scope string) string {
 	var out []string
 	visto := map[string]bool{}
-	for _, sc := range strings.Fields(scope) {
+	for sc := range strings.FieldsSeq(scope) {
 		if alias, ok := googleIdentityAlias[sc]; ok {
 			sc = alias
 		}
@@ -68,7 +68,7 @@ func NormalizeGoogleScopes(scope string) string {
 
 // HasGoogleAPIScope dice si una lista de scopes lleva alguno de APIs de Google.
 func HasGoogleAPIScope(scope string) bool {
-	for _, sc := range strings.Fields(scope) {
+	for sc := range strings.FieldsSeq(scope) {
 		if _, ok := GoogleScopes[sc]; ok {
 			return true
 		}

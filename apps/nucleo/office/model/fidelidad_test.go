@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -309,12 +310,7 @@ func cajas(v *vista) []any {
 
 func caja(f func(c any) bool) func(*vista) bool {
 	return func(v *vista) bool {
-		for _, c := range cajas(v) {
-			if f(c) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(cajas(v), f)
 	}
 }
 

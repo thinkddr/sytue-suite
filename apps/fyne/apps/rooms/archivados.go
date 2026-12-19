@@ -507,8 +507,7 @@ func (r *filaArchivadoRenderer) Layout(t fyne.Size) {
 	// Los botones, de derecha a izquierda, con el `gap-3` de la fila entre ellos.
 	xb := t.Width - CanalonFilaExplorar
 	botones := f.Botones()
-	for i := len(botones) - 1; i >= 0; i-- {
-		b := botones[i]
+	for _, b := range slices.Backward(botones) {
 		mb := b.MinSize()
 		xb -= mb.Width
 		b.Move(fyne.NewPos(xb, (t.Height-mb.Height)/2))

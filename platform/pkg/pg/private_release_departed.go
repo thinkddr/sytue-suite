@@ -150,13 +150,14 @@ func ReleaseDepartedPrivateStorage(ctx context.Context, tx pgx.Tx, r DepartedRel
 // PST03 de la valla (historia, pareja, generación) no son de quien suelta y
 // siguen siendo errores.
 func mapReleaseError(err error) error {
-	var failure *pgconn.PgError
-	switch {
-	case !errors.As(err, &failure) || failure.Code != "PST03":
+	failure, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || failure.Code != "PST03" {
 		return err
-	case failure.Message == "private_storage_release_stale":
+	}
+	switch failure.Message {
+	case "private_storage_release_stale":
 		return ErrPrivateStorageReleaseStale
-	case failure.Message == admissionClosedMessage:
+	case admissionClosedMessage:
 		return fmt.Errorf("%w: %w", ErrPrivateStorageAdmissionClosed, err)
 	}
 	return err

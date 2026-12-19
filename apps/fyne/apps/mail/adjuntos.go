@@ -220,8 +220,37 @@ const (
 )
 
 // AltoEnlaceAdjunto es el enlace de un adjunto: `py-2` y la línea de `text-sm`, con
-// su borde.
+// su borde (en pantalla táctil sube al suelo de 44 dp por WCAG 2.5.5).
 var AltoEnlaceAdjunto = 2*tema.Borde + 2*margenYEnlace + tema.TextoSM.Linea
+
+func altoEnlaceAdjunto() float32 { return ui.SueloTactil(AltoEnlaceAdjunto) }
+
+// ladoInsigniaAdjunto es la caja compacta con la extensión del fichero (PDF, XLSX…).
+const ladoInsigniaAdjunto float32 = 24
+
+// extensionAdjunto devuelve el código corto (máx. 4 letras) y los tokens AA de fondo/tinta.
+func extensionAdjunto(nombre string) (ext, fondo, texto string) {
+	ext = strings.ToUpper(strings.TrimPrefix(path.Ext(strings.TrimSpace(nombre)), "."))
+	if len(ext) > 4 {
+		ext = ext[:4]
+	}
+	switch ext {
+	case "PDF":
+		return ext, "danger-bg", "danger-text"
+	case "XLS", "XLSX", "ODS", "CSV":
+		return ext, "success-bg", "success-text"
+	case "DOC", "DOCX", "ODT", "RTF", "TXT", "MD":
+		return ext, "info-bg", "info-text"
+	case "PPT", "PPTX", "ODP", "ZIP", "TAR", "GZ", "7Z", "RAR":
+		return ext, "warning-bg", "warning-text"
+	case "PNG", "JPG", "JPEG", "WEBP", "GIF", "SVG", "AVIF":
+		return ext, "info-bg", "info-text"
+	case "":
+		return "FILE", "surface-sunken", "text-muted"
+	default:
+		return ext, "surface-sunken", "text-muted"
+	}
+}
 
 // AltoOriginal es el enlace «Original (.eml)»: `py-1.5` y la línea de `text-sm`.
 var AltoOriginal = 2*margenYOriginal + tema.TextoSM.Linea
@@ -244,10 +273,11 @@ func nuevoEnlaceAdjunto(nombre, tamano, rotulo string, alPulsar func()) *enlaceA
 // anchoNatural es el enlace sin truncar.
 func (e *enlaceAdjunto) anchoNatural() float32 { return anchoNaturalAdjunto(e.nombre, e.tamano) }
 
-// anchoNaturalAdjunto es la píldora de un adjunto con su nombre entero: es la única
-// cuenta, la del enlace y la de quien mide el bloque antes de montarlo.
+// anchoNaturalAdjunto es la píldora de un adjunto con su insignia de extensión y nombre
+// entero: es la única cuenta, la del enlace y la de quien mide el bloque antes de montarlo.
 func anchoNaturalAdjunto(nombre, tamano string) float32 {
-	return 2*tema.Borde + 2*margenXEnlace + ui.Medir(nombre, tema.TextoSM, ui.Normal).Width + huecoEnlace +
+	return 2*tema.Borde + 2*margenXEnlace + ladoInsigniaAdjunto + huecoOriginal +
+		ui.Medir(nombre, tema.TextoSM, ui.Normal).Width + huecoEnlace +
 		ui.Medir(tamano, tema.TextoSM, ui.Normal).Width + huecoEnlace + tallaFlecha
 }
 
@@ -264,16 +294,20 @@ func repartoAdjunto(natural, drive, util float32) (enlace float32, baja bool) {
 
 func (e *enlaceAdjunto) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ext, fondoExt, textoExt := extensionAdjunto(e.nombre)
 	r := &enlaceAdjuntoRenderer{
-		e:      e,
-		aro:    ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v),
-		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD),
-		nombre: ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text", v)),
-		tamano: ui.Texto(e.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
-		flecha: Glifo(DescargaD, tallaFlecha, "text-subtle", v),
+		e:        e,
+		aro:      ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v),
+		caja:     ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD),
+		extCaja:  ui.NuevaCaja(tema.Color(fondoExt, v), tema.Color("border-subtle", v), tema.RadioSM),
+		extTexto: ui.Texto(ext, tema.Escalon{Tam: 9, Linea: 11}, ui.Negrita, tema.Color(textoExt, v)),
+		nombre:   ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text", v)),
+		tamano:   ui.Texto(e.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		flecha:   Glifo(DescargaD, tallaFlecha, "text-subtle", v),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.nombre, r.tamano, r.flecha.Objeto())
+	r.objetos = append(r.objetos, r.extCaja.Objetos()...)
+	r.objetos = append(r.objetos, r.extTexto, r.nombre, r.tamano, r.flecha.Objeto())
 	r.Refresh()
 	return r
 }
@@ -282,13 +316,15 @@ type enlaceAdjuntoRenderer struct {
 	e              *enlaceAdjunto
 	aro            *ui.Aro
 	caja           *ui.Caja
+	extCaja        *ui.Caja
+	extTexto       *canvas.Text
 	nombre, tamano *canvas.Text
 	flecha         *iconos.Dibujo
 	objetos        []fyne.CanvasObject
 }
 
 func (r *enlaceAdjuntoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(min(r.e.anchoNatural(), max(r.e.ancho, 0)), AltoEnlaceAdjunto)
+	return fyne.NewSize(min(r.e.anchoNatural(), max(r.e.ancho, 0)), altoEnlaceAdjunto())
 }
 func (r *enlaceAdjuntoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *enlaceAdjuntoRenderer) Destroy()                     {}
@@ -304,6 +340,11 @@ func (r *enlaceAdjuntoRenderer) Layout(t fyne.Size) {
 	ui.ColocarTexto(r.tamano, tema.TextoSM, fin-wt, y)
 	fin -= wt + huecoEnlace
 	x := tema.Borde + margenXEnlace
+	ey := (t.Height - ladoInsigniaAdjunto) / 2
+	ui.MoverCaja(r.extCaja, fyne.NewPos(x, ey), fyne.NewSize(ladoInsigniaAdjunto, ladoInsigniaAdjunto))
+	ew := ui.Medir(r.extTexto.Text, tema.Escalon{Tam: 9, Linea: 11}, ui.Negrita).Width
+	ui.ColocarTexto(r.extTexto, tema.Escalon{Tam: 9, Linea: 11}, x+(ladoInsigniaAdjunto-ew)/2, ey+(ladoInsigniaAdjunto-11)/2)
+	x += ladoInsigniaAdjunto + huecoOriginal
 	ui.Truncar(r.nombre, r.e.nombre, tema.TextoSM, ui.Normal, max(fin-x, 0))
 	ui.ColocarTexto(r.nombre, tema.TextoSM, x, y)
 }
@@ -315,6 +356,9 @@ func (r *enlaceAdjuntoRenderer) Refresh() {
 		fondo, borde = tema.Color("bg", v), tema.Color("border-strong", v)
 	}
 	r.caja.Pintar(fondo, borde)
+	ext, fondoExt, textoExt := extensionAdjunto(r.e.nombre)
+	r.extCaja.Pintar(tema.Color(fondoExt, v), tema.Color("border-subtle", v))
+	r.extTexto.Text, r.extTexto.Color = ext, tema.Color(textoExt, v)
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.Enfocado())
 	r.nombre.Color = tema.Color("text", v)

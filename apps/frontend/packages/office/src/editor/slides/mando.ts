@@ -32,6 +32,28 @@ export type SlidesCommand =
   | 'iafill' // value: la respuesta del asistente — la reparte en diapositivas
   | 'bloque' // value: JSON de la diapositiva de un bloque reutilizable — va detrás de la actual
   | 'presentar';
+
+/** Acciones adicionales de la barra móvil (fuera de `SlidesCommand` para no alterar `comandos.json`). */
+export type SlidesMobileAction =
+  'duplicar' | 'ocultar' | 'eliminar' | 'cajaTexto' | 'notas' | 'tema' | 'fondo' | 'transicion';
+
+let slidesMobileHandler: ((action: SlidesMobileAction, value?: string) => void) | null = null;
+
+export function registrarAccionesMovilDeDiapos(
+  run: ((action: SlidesMobileAction, value?: string) => void) | null,
+): void {
+  slidesMobileHandler = run;
+}
+
+export function esManejadorMovilDeDiapos(
+  run: (action: SlidesMobileAction, value?: string) => void,
+): boolean {
+  return slidesMobileHandler === run;
+}
+
+export function dispatchSlidesMobileAction(action: SlidesMobileAction, value?: string): void {
+  slidesMobileHandler?.(action, value);
+}
 export type SlideLayoutId = 'titulo' | 'titulo-cuerpo' | 'dos-columnas';
 
 let slidesCommandHandler: ((cmd: SlidesCommand, value?: string) => void) | null = null;
@@ -118,6 +140,46 @@ export function subscribeSlidesLayouts(fn: () => void): () => void {
 export function publicarDisenos(layouts: readonly { id: string; name: string }[]): void {
   slidesLayoutsSnapshot = layouts;
   slidesLayoutsListeners.forEach((fn) => fn());
+}
+
+/** Estado ligero de la diapositiva activa para la hoja móvil de formato (sin importar el lienzo). */
+export interface SlidesMobileMeta {
+  theme: string;
+  background: string;
+  transition: string;
+  hidden: boolean;
+  notesOpen: boolean;
+  slideCount: number;
+  activeIndex: number;
+}
+
+const DEFAULT_SLIDES_META: SlidesMobileMeta = {
+  theme: '',
+  background: 'transparent',
+  transition: 'none',
+  hidden: false,
+  notesOpen: false,
+  slideCount: 1,
+  activeIndex: 0,
+};
+
+let slidesMetaSnapshot: SlidesMobileMeta = DEFAULT_SLIDES_META;
+const slidesMetaListeners = new Set<() => void>();
+
+export function getSlidesMeta(): SlidesMobileMeta {
+  return slidesMetaSnapshot;
+}
+
+export function subscribeSlidesMeta(fn: () => void): () => void {
+  slidesMetaListeners.add(fn);
+  return () => {
+    slidesMetaListeners.delete(fn);
+  };
+}
+
+export function publicarMetaDiapos(meta: SlidesMobileMeta): void {
+  slidesMetaSnapshot = meta;
+  slidesMetaListeners.forEach((fn) => fn());
 }
 
 /** Las tres plantillas de disposición (fuente única para la pestaña Inicio). */

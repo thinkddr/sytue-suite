@@ -385,7 +385,7 @@ func CompararPDF(a, b *PDFDoc) ([]DiferenciaPagina, error) {
 
 func lineasNoVacias(t string) []string {
 	var out []string
-	for _, l := range strings.Split(t, "\n") {
+	for l := range strings.SplitSeq(t, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			out = append(out, l)
 		}

@@ -211,7 +211,7 @@ func TestCadaAccionDelWidgetTieneQuienLaAtienda(t *testing.T) {
 			continue
 		}
 		producto := string(e[1])
-		for _, accion := range strings.Split(string(a[1]), ",") {
+		for accion := range strings.SplitSeq(string(a[1]), ",") {
 			if accion == "open" || accion == "search" {
 				continue
 			}

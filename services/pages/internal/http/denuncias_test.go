@@ -23,9 +23,7 @@ func routerDenunciasTest() *chi.Mux {
 	_ = lector.Refrescar(context.Background())
 
 	h := &Handlers{
-		Deps: Deps{
-			Lector: lector,
-		},
+		Lector: lector,
 	}
 
 	r := chi.NewRouter()

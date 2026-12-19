@@ -84,8 +84,7 @@ func cuadernoSinCifrar(t *testing.T, admin *pg.Pool, tenant, owner string) {
 // error es un fallo de base de datos: ese es justo el síntoma que no debe volver.
 func bloqueosDe(t *testing.T, err error) []pg.ScopeBoundBlocker {
 	t.Helper()
-	var dbErr *pgconn.PgError
-	if errors.As(err, &dbErr) {
+	if dbErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		t.Fatalf("la fusión llegó a escribir y falló en la base (%s %s): %v", dbErr.Code, dbErr.ConstraintName, err)
 	}
 	var bound *pg.ScopeBoundError

@@ -4,6 +4,7 @@
 package photos
 
 import (
+	"slices"
 	"unicode"
 	"unicode/utf8"
 
@@ -86,10 +87,8 @@ var (
 // accionDe busca una tecla (un `fyne.KeyName` o el de `teclaDeRuna`) en una tabla.
 func accionDe(tabla []filaAtajo, tecla string) accionAtajo {
 	for _, f := range tabla {
-		for _, k := range f.teclas {
-			if k == tecla {
-				return f.accion
-			}
+		if slices.Contains(f.teclas, tecla) {
+			return f.accion
 		}
 	}
 	return atajoNinguno

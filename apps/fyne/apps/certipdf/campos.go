@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"regexp"
@@ -439,9 +440,7 @@ func restablecerCampos(campos []Campo, valores map[string]string, r Restablecimi
 		return nombrado != r.Excepto
 	}
 	out := make(map[string]string, len(valores))
-	for k, v := range valores {
-		out[k] = v
-	}
+	maps.Copy(out, valores)
 	for _, x := range campos {
 		if x.Tipo == "boton" || x.Tipo == "firma" || !alcanza(x.Nombre) {
 			continue
@@ -708,7 +707,7 @@ func repartirFila(bs []*Accion, crece int, ancho, hueco float32) fyne.CanvasObje
 // palabraMasLarga es el `min-content` de un texto que se puede partir por los espacios.
 func palabraMasLarga(s string, e tema.Escalon, p ui.Peso) float32 {
 	var m float32
-	for _, w := range strings.Fields(s) {
+	for w := range strings.FieldsSeq(s) {
 		m = max(m, ui.Medir(w, e, p).Width)
 	}
 	return m

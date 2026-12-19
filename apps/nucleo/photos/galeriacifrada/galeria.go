@@ -472,10 +472,8 @@ func (g *Galeria) leerTodas(ctx context.Context, sub, ext string) (map[string][]
 		sem = make(chan struct{}, lectores)
 	)
 	for id, f := range nombres {
-		wg.Add(1)
 		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { <-sem }()
 			datos, err := g.leerFichero(ctx, f.ID, MaxEntrada)
 			if err != nil {
@@ -484,7 +482,7 @@ func (g *Galeria) leerTodas(ctx context.Context, sub, ext string) (map[string][]
 			mu.Lock()
 			out[id] = datos
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 	return out, ctx.Err()

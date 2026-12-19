@@ -111,7 +111,7 @@ func TestLaCabeceraDeDriveIluminaElRotuloBajoElPuntero(t *testing.T) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cab, r := cabeceraOrdenable(CampoNombre, false, &pulsado)
 	p := centroDe(r.fecha).Position
-	cab.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: p}})
+	cab.MouseIn(&desktop.MouseEvent{Position: p})
 	if got := r.fecha.letras[0].Color; got != tema.Color("text", v) {
 		t.Errorf("bajo el puntero «Modificado» pinta %v, quiero text", got)
 	}

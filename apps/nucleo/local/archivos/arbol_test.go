@@ -252,7 +252,7 @@ type docsMemoria struct {
 
 func nuevaMemoria() *docsMemoria {
 	m := &docsMemoria{docs: map[string]*docMem{}, ahora: time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)}
-	m.docs["raiz"] = &docMem{Documento: Documento{ID: "raiz", Nombre: "Descargas", Carpeta: true, Modificado: m.ahora}}
+	m.docs["raiz"] = &docMem{ID: "raiz", Nombre: "Descargas", Carpeta: true, Modificado: m.ahora}
 	return m
 }
 
@@ -325,7 +325,7 @@ func (m *docsMemoria) Crear(padre, nombre string, carpeta bool) (Documento, erro
 		return Documento{}, err
 	}
 	nombre = unico(func(n string) bool { return m.existe(padre, n, "") }, fat(nombre))
-	d := &docMem{Documento: Documento{ID: m.nuevoID(), Nombre: nombre, Carpeta: carpeta, Modificado: m.ahora}, padre: padre}
+	d := &docMem{ID: m.nuevoID(), Nombre: nombre, Carpeta: carpeta, Modificado: m.ahora, padre: padre}
 	m.docs[d.ID] = d
 	return d.Documento, nil
 }

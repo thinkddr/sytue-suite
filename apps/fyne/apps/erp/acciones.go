@@ -180,8 +180,7 @@ func ClaveDeError(e *api.Error) string {
 // código y en el idioma de quien mira; lo que no es del servicio —la red, el disco—,
 // «algo ha ido mal».
 func MensajeDeError(err error, tr *i18n.Translator) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		if texto, ok := textoLocal(e.Code(), tr); ok {
 			return texto
 		}

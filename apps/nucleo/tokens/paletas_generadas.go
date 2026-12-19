@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0x157ab43423fd5b8a
+const huellaGenerada uint64 = 0x8cf870428beec40e
 
 var coloresGenerados = []string{"app", "cobalto"}
 
@@ -71,9 +71,11 @@ var tokensGenerados = [...]tokenGenerado{
 	{"copper-600", [len(pedidosGenerados)][variantes]uint32{{0xb44a1dff, 0xb44a1dff, 0xb44a1dff}, {0xb44a1dff, 0xb44a1dff, 0xb44a1dff}}},
 	{"copper-700", [len(pedidosGenerados)][variantes]uint32{{0x963d17ff, 0x963d17ff, 0x963d17ff}, {0x963d17ff, 0x963d17ff, 0x963d17ff}}},
 	{"danger", [len(pedidosGenerados)][variantes]uint32{{0xc34134ff, 0xc34134ff, 0xc34134ff}, {0xc34134ff, 0xc34134ff, 0xc34134ff}}},
+	{"danger-active", [len(pedidosGenerados)][variantes]uint32{{0x7d261dff, 0x7d261dff, 0x7d261dff}, {0x7d261dff, 0x7d261dff, 0x7d261dff}}},
 	{"danger-bg", [len(pedidosGenerados)][variantes]uint32{{0xfbeae7ff, 0x3a1a16ff, 0xfbeae7ff}, {0xfbeae7ff, 0x3a1a16ff, 0xfbeae7ff}}},
+	{"danger-bg-active", [len(pedidosGenerados)][variantes]uint32{{0xf4d5d0ff, 0x4e231eff, 0xf4d5d0ff}, {0xf4d5d0ff, 0x4e231eff, 0xf4d5d0ff}}},
 	{"danger-hover", [len(pedidosGenerados)][variantes]uint32{{0x922e24ff, 0x922e24ff, 0x922e24ff}, {0x922e24ff, 0x922e24ff, 0x922e24ff}}},
-	{"danger-text", [len(pedidosGenerados)][variantes]uint32{{0xa3342aff, 0xf08f84ff, 0xa3342aff}, {0xa3342aff, 0xf08f84ff, 0xa3342aff}}},
+	{"danger-text", [len(pedidosGenerados)][variantes]uint32{{0xa3342aff, 0xf08f84ff, 0x962b22ff}, {0xa3342aff, 0xf08f84ff, 0x962b22ff}}},
 	{"focus-ring", [len(pedidosGenerados)][variantes]uint32{{0x0f7680ff, 0x7fd3d8ff, 0x0c636bff}, {0x0f7680ff, 0x7fd3d8ff, 0x0c636bff}}},
 	{"frame-bg", [len(pedidosGenerados)][variantes]uint32{{0xeaecedff, 0x101517ff, 0xe5e7e8ff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},
 	{"frame-from", [len(pedidosGenerados)][variantes]uint32{{0x0c5f68ff, 0x0d2a2eff, 0x09545cff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},
@@ -193,6 +195,7 @@ var tokensGenerados = [...]tokenGenerado{
 	{"rail-item-fill", [len(pedidosGenerados)][variantes]uint32{{0x00000000, 0x00000000, 0x00000000}, {0x00000000, 0x00000000, 0x00000000}}},
 	{"rail-item-hover", [len(pedidosGenerados)][variantes]uint32{{0xffffff14, 0xffffff0f, 0xffffff14}, {0x0f1d200d, 0xe5ebec0d, 0x0f1d200d}}},
 	{"selected", [len(pedidosGenerados)][variantes]uint32{{0x0f768029, 0x3cc4cc29, 0x0f768029}, {0x0f768029, 0x3cc4cc29, 0x0f768029}}},
+	{"selected-active", [len(pedidosGenerados)][variantes]uint32{{0x0f76803d, 0x3cc4cc3d, 0x0f76803d}, {0x0f76803d, 0x3cc4cc3d, 0x0f76803d}}},
 	{"sheet-bg", [len(pedidosGenerados)][variantes]uint32{{0xf5f7f8ff, 0x161b1dff, 0xf8fafbff}, {0xf5f7f8ff, 0x161b1dff, 0xeff1f2ff}}},
 	{"sidebar-active-bg", [len(pedidosGenerados)][variantes]uint32{{0xffffff24, 0x7fd3d829, 0xffffff24}, {0xffffffff, 0x1d2224ff, 0xffffffff}}},
 	{"sidebar-active-fg", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0xffffffff, 0xffffffff}, {0x0f1d20ff, 0xe5ebecff, 0x0f1d20ff}}},

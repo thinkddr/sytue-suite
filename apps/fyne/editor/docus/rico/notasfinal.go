@@ -4,6 +4,7 @@
 package rico
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -106,9 +107,9 @@ func alCuerpo(bloques []Bloque, i, pos int) (int, int) {
 	if i >= 0 && i < len(bloques) && delCuerpo(bloques[i]) {
 		return i, pos
 	}
-	for k := len(bloques) - 1; k >= 0; k-- {
-		if delCuerpo(bloques[k]) {
-			return k, len([]rune(bloques[k].Texto()))
+	for k, bloque := range slices.Backward(bloques) {
+		if delCuerpo(bloque) {
+			return k, len([]rune(bloque.Texto()))
 		}
 	}
 	return -1, 0

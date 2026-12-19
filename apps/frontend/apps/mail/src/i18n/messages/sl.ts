@@ -1097,4 +1097,11 @@ export const sl: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Naslova ni bilo mogoče kopirati',
   'reader.viewPlain': 'Prikaži kot navadno besedilo',
   'reader.viewFormatted': 'Prikaži z oblikovanjem',
+  'list.group.today': 'Danes',
+  'list.group.yesterday': 'Včeraj',
+  'list.group.thisWeek': 'Ta teden',
+  'list.group.thisMonth': 'Ta mesec',
+  'list.group.older': 'Starejše',
+  'reader.quickReplyPlaceholder': 'Odgovori {name}…',
+  'reader.quickReplyExpand': 'Odpri celoten urejevalnik',
 };

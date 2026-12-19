@@ -198,8 +198,7 @@ func TestMapIMAPErr(t *testing.T) {
 	}
 	for _, in := range cases {
 		got := mapIMAPErr(in)
-		var ie *imap.Error
-		if !errors.As(got, &ie) {
+		if _, ok := errors.AsType[*imap.Error](got); !ok {
 			t.Errorf("mapIMAPErr(%v) debe ser *imap.Error, got %T", in, got)
 		}
 	}

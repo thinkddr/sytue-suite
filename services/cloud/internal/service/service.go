@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -1719,10 +1720,8 @@ func (s *Service) validateCatalogApp(id string) error {
 			return nil
 		}
 	}
-	for _, pendiente := range cat.PendingMirror {
-		if pendiente == id {
-			return fmt.Errorf("%w: la app %q todavía no está disponible", domain.ErrInvalidInput, id)
-		}
+	if slices.Contains(cat.PendingMirror, id) {
+		return fmt.Errorf("%w: la app %q todavía no está disponible", domain.ErrInvalidInput, id)
 	}
 	return fmt.Errorf("%w: no existe la app %q en el catálogo", domain.ErrInvalidInput, id)
 }
@@ -1809,12 +1808,8 @@ func (s *Service) UpdateService(ctx context.Context, in UpdateServiceInput) (dom
 	// cambio): validar solo lo que llega dejaría pasar un cron al que se le quita
 	// la URL y se queda sin destino.
 	merged := make(map[string]string, len(cur.Config)+len(in.Config))
-	for k, v := range cur.Config {
-		merged[k] = v
-	}
-	for k, v := range in.Config {
-		merged[k] = v
-	}
+	maps.Copy(merged, cur.Config)
+	maps.Copy(merged, in.Config)
 	name := cur.Name
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)

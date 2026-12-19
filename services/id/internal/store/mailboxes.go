@@ -183,7 +183,7 @@ func (s *Store) asegurarDireccionBase(ctx context.Context, q pg.Querier, orgID, 
 		// La principal YA vive en el dominio base: no hay nada que añadir.
 		return nil
 	}
-	for n := 0; n < maxIntentosDireccion; n++ {
+	for n := range maxIntentosDireccion {
 		addr := domain.MailboxCandidate(local, baseDomain, n)
 		asignada, err := s.insertMailbox(ctx, q, orgID, userID, addr, false)
 		if err != nil {
@@ -273,7 +273,7 @@ func (s *Store) PromoteOrgMailDomain(ctx context.Context, orgID string) (int, er
 				orgID, p.userID); err != nil {
 				return errf("PromoteOrgMailDomain.degradar", err)
 			}
-			for n := 0; n < maxIntentosDireccion; n++ {
+			for n := range maxIntentosDireccion {
 				addr := domain.MailboxCandidate(local, principal, n)
 				asignada, err := s.insertMailbox(ctx, q, orgID, p.userID, addr, true)
 				if err != nil {

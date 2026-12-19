@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -661,9 +662,7 @@ func insertarNuevo(ctx context.Context, tx pgx.Tx, n Nuevo, antes []Registro, ow
 		return r, err
 	}
 	data := make(map[string]any, len(n.Data)+len(n.Enlaces))
-	for k, v := range n.Data {
-		data[k] = v
-	}
+	maps.Copy(data, n.Data)
 	for campo, j := range n.Enlaces {
 		if j < 0 || j >= len(antes) {
 			return r, fmt.Errorf("%s: enlace a un registro posterior: %w", campo, domain.ErrDatos)

@@ -312,8 +312,8 @@ func TestTiempoRealPorHTTP(t *testing.T) {
 	corto.seCierra()
 
 	// Tope de flujos por persona: el noveno no entra, y al cerrar uno vuelve a caber.
-	var abiertos []*oyente
-	for i := 0; i < maxFlujosPorPersona; i++ {
+	abiertos := make([]*oyente, 0, maxFlujosPorPersona)
+	for i := range maxFlujosPorPersona {
 		o := escuchar(t, flujo, "ana", "acme")
 		if o.estado != 200 {
 			t.Fatalf("flujo %d: %d", i, o.estado)

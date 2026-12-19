@@ -122,20 +122,16 @@ test('el anuncio del chip vive en un solo nodo aria-live que no se desmonta', as
   ).toHaveLength(1);
 });
 
-/* En un teléfono el chip CEDE ancho, y no solo el botón: también las dos capas del
-   desplegable que lo envuelven, que son las que la cabecera reparte. Sin eso medían
-   «Gespeichert» entero y, con dos personas en el documento, «Teilen» se salía 12 px
-   de un teléfono de 320 (barrido móvil de producción, 2026-11-22 a 24). */
-test('en un teléfono el chip encoge con su desplegable', () => {
+/* En un teléfono (<768 px, modo móvil OnlyOffice) el desplegable del chip de historial se
+   retira de la cabecera (`max-md:hidden`) para no desbordar un ancho de 320 px junto a
+   Deshacer/Rehacer/Vista/Más; el historial vive en la hoja «Más» y el anuncio de estado
+   sigue en el nodo `aria-live`. */
+test('en un teléfono el desplegable del chip se retira para no desbordar 320 px', () => {
   const { chip } = montar('saved');
   const disparador = chip!.parentElement!;
   const desplegable = disparador.parentElement!;
   expect(desplegable.parentElement!.tagName).toBe('HEADER');
-  for (const capa of [chip!, disparador, desplegable]) {
-    const clases = capa.className.split(/\s+/);
-    expect(clases.some((c) => c === 'min-w-0' || c === 'max-md:min-w-0')).toBe(true);
-  }
-  expect(desplegable.className.split(/\s+/)).toContain('max-md:shrink');
+  expect(desplegable.className.split(/\s+/)).toContain('max-md:hidden');
 });
 
 // Un título que no cabe (en el teléfono le quedan ~40vw) acaba en puntos suspensivos

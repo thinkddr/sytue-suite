@@ -38,7 +38,7 @@ func llaveroTemporal(t *testing.T, clave crypto.Signer) (*Llavero, *x509.Certifi
 		t.Fatal(err)
 	}
 	var lista []string
-	for _, l := range strings.Split(string(antes), "\n") {
+	for l := range strings.SplitSeq(string(antes), "\n") {
 		if l = strings.Trim(strings.TrimSpace(l), `"`); l != "" {
 			lista = append(lista, l)
 		}

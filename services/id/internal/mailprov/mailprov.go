@@ -77,8 +77,8 @@ func (e *errHTTP) Error() string {
 
 // permanente indica que repetir la misma petición no puede cambiar el resultado.
 func permanente(err error) bool {
-	var e *errHTTP
-	return errors.As(err, &e) && e.status >= 400 && e.status < 500
+	e, ok := errors.AsType[*errHTTP](err)
+	return ok && e.status >= 400 && e.status < 500
 }
 
 // MintToken emite un access token de Sytue Mail a nombre de un usuario. Lo inyecta

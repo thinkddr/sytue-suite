@@ -25,6 +25,7 @@ package interpretar
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -163,21 +164,11 @@ func instante(s string) *time.Time {
 }
 
 func contiene(xs []domain.Source, x domain.Source) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 func contieneStr(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 // MereceInterpretarse decide si una consulta da para preguntarle al modelo.

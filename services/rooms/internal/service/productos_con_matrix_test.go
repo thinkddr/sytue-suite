@@ -282,7 +282,7 @@ func TestRoomsSigueAbriendoMatrixALasAppsPublicadas(t *testing.T) {
 				continue
 			}
 			var aviso map[string]any
-			for _, texto := range strings.Split(strings.TrimSpace(linea), "\n") {
+			for texto := range strings.SplitSeq(strings.TrimSpace(linea), "\n") {
 				var entrada map[string]any
 				if json.Unmarshal([]byte(texto), &entrada) == nil && entrada["msg"] == "rooms: almacenamiento de Matrix abierto solo por las apps ya publicadas" {
 					aviso = entrada

@@ -93,7 +93,7 @@ func Resolver(ctx context.Context, raiz func(context.Context) (api.Folder, error
 	}
 	var migas []Elemento
 	id := r.ID
-	for _, nombre := range strings.Split(strings.Trim(carpeta, "/"), "/") {
+	for nombre := range strings.SplitSeq(strings.Trim(carpeta, "/"), "/") {
 		if nombre == "" {
 			continue
 		}

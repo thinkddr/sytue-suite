@@ -6,6 +6,7 @@ package model
 import (
 	"bytes"
 	"encoding/xml"
+	"slices"
 	"strings"
 )
 
@@ -119,8 +120,8 @@ func (l odpLook) resolver(name string) odpStyle {
 		name = s.parent
 	}
 	var out odpStyle
-	for i := len(cadena) - 1; i >= 0; i-- {
-		out = out.sobre(cadena[i])
+	for _, c := range slices.Backward(cadena) {
+		out = out.sobre(c)
 	}
 	return out
 }

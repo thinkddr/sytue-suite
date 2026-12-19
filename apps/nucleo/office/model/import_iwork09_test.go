@@ -6,6 +6,7 @@ package model
 import (
 	"bytes"
 	"compress/gzip"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -15,9 +16,7 @@ import (
 func pages09(t *testing.T, indice string, extra map[string][]byte) []byte {
 	t.Helper()
 	e := map[string][]byte{"index.xml": []byte(indice), "buildVersionHistory.plist": []byte("<plist/>")}
-	for k, v := range extra {
-		e[k] = v
-	}
+	maps.Copy(e, extra)
 	return zipDe(t, e)
 }
 

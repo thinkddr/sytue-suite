@@ -20,6 +20,7 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -709,17 +710,13 @@ func (s *Servicio) calcularURLRetorno(
 		u, err := url.Parse(reqReturnURL)
 		if err == nil {
 			if u.Scheme != "" && u.Host == "" {
-				for _, scheme := range site.ExportAppSchemes {
-					if u.Scheme == scheme {
-						return reqReturnURL
-					}
+				if slices.Contains(site.ExportAppSchemes, u.Scheme) {
+					return reqReturnURL
 				}
 			} else if u.Scheme == "https" {
 				origin := fmt.Sprintf("%s://%s", u.Scheme, u.Host)
-				for _, expOrigin := range site.ExportOrigins {
-					if origin == expOrigin {
-						return reqReturnURL
-					}
+				if slices.Contains(site.ExportOrigins, origin) {
+					return reqReturnURL
 				}
 			}
 		}

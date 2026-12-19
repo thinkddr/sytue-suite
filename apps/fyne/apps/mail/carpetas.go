@@ -269,8 +269,7 @@ func (g *gestorCarpetas) crear() {
 		g.creando = false
 		// El alta va por REST: los motivos llegan como 409 y 400.
 		var motivo api.MailboxSetError
-		var e *api.Error
-		if errors.As(err, &e) {
+		if e, ok := errors.AsType[*api.Error](err); ok {
 			switch e.Status {
 			case http.StatusConflict:
 				motivo, err = "alreadyExists", nil

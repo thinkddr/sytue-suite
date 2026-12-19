@@ -87,6 +87,8 @@ import {
   toDatetimeLocal,
   parseIcalDate,
   parseTzid,
+  eventInstant,
+  timeLabel,
   isToday,
   isSameDay,
   dayMonthYearLabel,
@@ -1070,6 +1072,13 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         semana={mode === 'week'}
         finesDeSemana={ajustes.finesDeSemana}
       />
+      <ProximoEventoHoy
+        t={t}
+        locale={locale}
+        events={shownEvents}
+        accentColor={DEFAULT_ACCENT}
+        onOpen={openQuickView}
+      />
       <div class="mb-4">
         <div class="flex items-center justify-between pt-1 pr-1 pb-1.5 pl-2.5">
           <p class="sytue-overline text-sidebar-fg-muted">{t('nav.myCalendars')}</p>
@@ -1364,7 +1373,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 mode === 'month' && 'max-sm:hidden',
               )}
             >
-              <div class="flex items-center gap-1">
+              <div class="border-border-strong divide-border rounded-control inline-flex items-center divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]">
                 {/* El atajo va en el `title`, no en el nombre accesible: un lector de
                   pantalla no navega por teclas de una sola letra y leer «(T)» tras
                   cada botón sería ruido. */}
@@ -1373,7 +1382,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
                   onClick={() => setCursor(new Date())}
                   class={cx(
-                    'border-border-strong text-text rounded-control inline-flex h-8 items-center border px-3 text-sm font-semibold',
+                    'text-text inline-flex h-8 items-center px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
                     'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
                     HEADER_FOCUS,
                   )}
@@ -1385,18 +1394,24 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   aria-label={t('nav.prev')}
                   title={t('header.shortcut', { label: t('nav.prev'), key: 'P' })}
                   onClick={() => navigate(-1)}
-                  class={cx(HEADER_ICON_BTN, HEADER_FOCUS)}
+                  class={cx(
+                    'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
+                    HEADER_FOCUS,
+                  )}
                 >
-                  <Icon name="chevronLeft" />
+                  <Icon name="chevronLeft" size={16} />
                 </button>
                 <button
                   type="button"
                   aria-label={t('nav.next')}
                   title={t('header.shortcut', { label: t('nav.next'), key: 'N' })}
                   onClick={() => navigate(1)}
-                  class={cx(HEADER_ICON_BTN, HEADER_FOCUS)}
+                  class={cx(
+                    'text-text-muted hover:text-text hover:bg-surface-sunken grid h-8 w-8 place-items-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
+                    HEADER_FOCUS,
+                  )}
                 >
-                  <Icon name="chevronRight" />
+                  <Icon name="chevronRight" size={16} />
                 </button>
               </div>
               <h1
@@ -1864,6 +1879,118 @@ export function MiniMonth({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Encuentra el evento con hora en curso o el siguiente de HOY entre los ya cargados,
+ * descartando rechazados y todo-el-día. Sirve al resumen «A continuación» del lateral.
+ */
+export function siguienteEventoHoy(
+  events: readonly GridEvent[],
+  ahora: Date = new Date(),
+): { event: GridEvent; start: Date; end: Date; enCurso: boolean; enMin: number } | null {
+  const ahoraMs = ahora.getTime();
+  let mejor: { event: GridEvent; start: Date; end: Date; enCurso: boolean; enMin: number } | null =
+    null;
+  for (const event of events) {
+    if (event.rechazado || /^\d{8}$/.test(event.start)) continue;
+    const tz = parseTzid(event.ical);
+    const start = eventInstant(event.start, tz);
+    if (!start || !isSameDay(start, ahora)) continue;
+    const rawEnd = event.end ? eventInstant(event.end, tz) : null;
+    const end =
+      rawEnd && rawEnd.getTime() > start.getTime() ? rawEnd : new Date(start.getTime() + 3_600_000);
+    if (end.getTime() <= ahoraMs) continue;
+    const enCurso = start.getTime() <= ahoraMs;
+    const enMin = Math.max(0, Math.round((start.getTime() - ahoraMs) / 60_000));
+    if (!mejor || start.getTime() < mejor.start.getTime()) {
+      mejor = { event, start, end, enCurso, enMin };
+    }
+  }
+  return mejor;
+}
+
+/**
+ * Tarjeta discreta en la barra lateral, bajo el MiniMonth, con el evento en curso
+ * o siguiente de hoy y acceso directo a la videollamada si tiene enlace.
+ */
+function ProximoEventoHoy({
+  t,
+  locale,
+  events,
+  accentColor,
+  onOpen,
+}: {
+  t: T;
+  locale: Locale;
+  events: readonly GridEvent[];
+  accentColor: string;
+  onOpen: (ev: GridEvent, anchor: DOMRect) => void;
+}): JSX.Element | null {
+  const [ahora, setAhora] = useState<Date | null>(null);
+  useEffect(() => {
+    setAhora(new Date());
+    const id = setInterval(() => setAhora(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const proximo = useMemo(
+    () => (ahora ? siguienteEventoHoy(events, ahora) : null),
+    [events, ahora],
+  );
+  if (!proximo) return null;
+  const { event, start, enCurso, enMin } = proximo;
+  const evColor = event.color ?? accentColor;
+  const etiquetaTiempo = enCurso
+    ? t('sidebar.happeningNow')
+    : enMin <= 90
+      ? t('sidebar.inMinutes', { count: Math.max(1, enMin) })
+      : timeLabel(locale, start);
+  return (
+    <div class="border-sidebar-fg-muted/20 bg-sidebar-hover/70 mb-4 rounded-lg border p-2.5">
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <span class="sytue-overline text-sidebar-fg-muted">{t('sidebar.nextUp')}</span>
+        <span
+          class={cx(
+            'text-2xs inline-flex items-center gap-1 rounded-full px-1.5 py-px font-semibold tabular-nums',
+            enCurso ? 'bg-danger text-white' : 'bg-sidebar-hover text-sidebar-fg',
+          )}
+        >
+          {etiquetaTiempo}
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={(e) => onOpen(event, e.currentTarget.getBoundingClientRect())}
+        class="sytue-focus-ring-chrome flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-left transition-opacity duration-150 hover:opacity-90 pointer-coarse:min-h-[max(44px,2.75rem)]"
+      >
+        <span
+          class="h-6 w-[3px] shrink-0 rounded-full"
+          style={{ backgroundColor: evColor }}
+          aria-hidden="true"
+        />
+        <span class="min-w-0 flex-1">
+          <span class="text-sidebar-fg block truncate text-xs font-semibold">
+            {event.summary || t('event.untitled')}
+          </span>
+          <span class="text-sidebar-fg-muted block truncate text-[11px] tabular-nums">
+            {timeLabel(locale, start)}
+            {event.location ? ` · ${event.location}` : ''}
+          </span>
+        </span>
+      </button>
+      {event.conferenceUrl ? (
+        <a
+          href={event.conferenceUrl}
+          target="_blank"
+          rel="noreferrer"
+          class="bg-primary sytue-focus-ring-chrome mt-1.5 inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold text-[var(--sytue-on-primary)] transition-colors duration-150 hover:bg-[var(--sytue-primary-hover)] pointer-coarse:min-h-[max(44px,2.75rem)]"
+        >
+          <Icon name="video" size={13} aria-hidden="true" />
+          {t('popover.join')}
+        </a>
+      ) : null}
     </div>
   );
 }

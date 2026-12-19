@@ -14,7 +14,7 @@ import (
 func TestContactsSourceTransportRejectsMailAndCRUDAndKeepsRoomsProduct(t *testing.T) {
 	identity := fixtureIdentity()
 	identity.Scope.Product = "contacts"
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(webport.Method, []byte) ([]byte, error) { return nil, webport.ErrRejected }}
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(webport.Method, []byte) ([]byte, error) { return nil, webport.ErrRejected }}
 	owner, err := webport.OpenStorage(t.Context(), port, webport.NewSources())
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestContactsSourceTransportRejectsMailAndCRUDAndKeepsRoomsProduct(t *testin
 		}
 	}
 	identity.Scope.Product = "mail"
-	mailOwner, err := webport.OpenStorage(t.Context(), storagePort{sourcePort: sourcePort{id: strings.Repeat("b", 64), identity: identity}, handle: func(webport.Method, []byte) ([]byte, error) { return nil, webport.ErrRejected }}, webport.NewSources())
+	mailOwner, err := webport.OpenStorage(t.Context(), storagePort{id: strings.Repeat("b", 64), identity: identity, handle: func(webport.Method, []byte) ([]byte, error) { return nil, webport.ErrRejected }}, webport.NewSources())
 	if err != nil {
 		t.Fatal(err)
 	}

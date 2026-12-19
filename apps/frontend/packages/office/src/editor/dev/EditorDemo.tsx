@@ -27,6 +27,7 @@ import { EditorLayout } from '../layout/EditorLayout';
 import { EditorHeader } from '../layout/EditorHeader';
 import { StatusBar } from '../layout/StatusBar';
 import { LeftRail } from '../layout/LeftRail';
+import { MobileEditorChrome } from '../mobile/MobileEditorChrome';
 import { SettingsPanel } from '../panels/SettingsPanel';
 import { Ribbon } from '../ribbon/Ribbon';
 import { EDITORES } from '../tipos/todos';
@@ -173,6 +174,9 @@ export function EditorDemo(props: {
     zoom: 100,
     formFill: false,
     track: false,
+    mobileView: true,
+    mobileReadMode: false,
+    mobileSheet: null,
   });
   const [ultimoVisto] = useState(() => Date.now());
   const [fmt, setFmt] = useState<FormatState>(EMPTY_FORMAT);
@@ -254,12 +258,16 @@ export function EditorDemo(props: {
         <EditorCtx.Provider value={ctx}>
           <div class="h-dvh">
             <EditorLayout
+              kind={props.kind}
               header={<EditorHeader ctx={ctx} />}
               ribbon={<Ribbon ctx={ctx} cuerpos={EDITORES[props.kind].cuerpos} />}
               rail={<LeftRail ctx={ctx} />}
               main={canvas}
               settings={<SettingsPanel ctx={ctx} />}
               status={<StatusBar ctx={ctx} />}
+              mobileChrome={
+                <MobileEditorChrome ctx={ctx} panelOpen={ui.panel !== null || ui.settingsOpen} />
+              }
               panelOpen={ui.panel !== null || ui.settingsOpen}
             />
           </div>

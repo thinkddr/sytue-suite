@@ -127,7 +127,7 @@ func Rangos(pajar []rune, aguja string) [][2]int {
 // de «sin esta palabra» y el «or». Es `terminos` de '@sytue/i18n'.
 func Terminos(consulta string) []string {
 	var out []string
-	for _, p := range strings.Fields(consulta) {
+	for p := range strings.FieldsSeq(consulta) {
 		if strings.HasPrefix(p, "-") || strings.EqualFold(p, "or") {
 			continue
 		}
@@ -195,8 +195,8 @@ func Fragmento(texto, consulta string, n int) string {
 }
 
 func lastIndexRune(r []rune, c rune) int {
-	for i := len(r) - 1; i >= 0; i-- {
-		if r[i] == c {
+	for i, v := range slices.Backward(r) {
+		if v == c {
 			return i
 		}
 	}

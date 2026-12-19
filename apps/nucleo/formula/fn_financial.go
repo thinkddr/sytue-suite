@@ -130,7 +130,7 @@ func newton(f func(x float64) float64, guess float64) (float64, bool) {
 	if !esFinito(x) {
 		x = 0.1
 	}
-	for i := 0; i < 80; i++ {
+	for range 80 {
 		fx := f(x)
 		if !esFinito(fx) {
 			return 0, false
@@ -178,7 +178,7 @@ func bisect(f func(x float64) float64) (float64, bool) {
 		fx := f(x)
 		if esFinito(fprev) && esFinito(fx) && fprev*fx < 0 {
 			lo, hi, flo := prev, x, fprev
-			for i := 0; i < 100; i++ {
+			for range 100 {
 				mid := (lo + hi) / 2
 				fm := f(mid)
 				if !esFinito(fm) {

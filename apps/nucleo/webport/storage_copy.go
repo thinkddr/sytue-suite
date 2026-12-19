@@ -22,10 +22,7 @@ func (r *randomFile) ReadAt(out []byte, offset int64) (int, error) {
 	if offset < 0 || offset > r.size {
 		return 0, ErrRejected
 	}
-	wanted := int64(len(out))
-	if wanted > r.size-offset {
-		wanted = r.size - offset
-	}
+	wanted := min(int64(len(out)), r.size-offset)
 	total := 0
 	for int64(total) < wanted {
 		length := int(min(int64(ChunkBytes), wanted-int64(total)))

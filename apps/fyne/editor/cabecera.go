@@ -37,13 +37,17 @@ type Cabecera struct {
 
 	ctx *Contexto
 
-	volver    *BotonCinta
-	marca     *iconos.Dibujo
-	filete    *canvas.Rectangle
-	titulo    *ui.Entrada
-	compartir *ui.Boton
-	descargar *ui.Boton
-	menu      *ui.Menu
+	volver      *BotonCinta
+	marca       *iconos.Dibujo
+	filete      *canvas.Rectangle
+	titulo      *ui.Entrada
+	deshacer    *BotonCinta
+	rehacer     *BotonCinta
+	comentarios *BotonCinta
+	inspector   *BotonCinta
+	compartir   *ui.Boton
+	descargar   *ui.Boton
+	menu        *ui.Menu
 	// chip es el «Guardado hace 2 min»: abre el historial o, en error, reintenta.
 	chip *ChipGuardado
 
@@ -82,6 +86,21 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 		}
 	})
 	c.compartir = ui.NuevoBoton(ctx.Traducir("header.share"), nil).Con(ui.Primario, ui.TallaSM)
+	c.deshacer = NuevoBotonCinta(iconos.EdDeshacer, ctx.Traducir("action.undo"), func() {
+		ctx.Mandar(Deshacer, "")
+	})
+	c.rehacer = NuevoBotonCinta(iconos.EdRehacer, ctx.Traducir("action.redo"), func() {
+		ctx.Mandar(Rehacer, "")
+	})
+	c.comentarios = NuevoBotonCinta(iconos.EdComentarios, ctx.Traducir("rail.comments"), func() {
+		ctx.AbrirPanel(PanelComentarios)
+	})
+	c.inspector = NuevoBotonCinta(iconos.EdPanelDerecho, ctx.Traducir("view.settingsPanel"), func() {
+		ctx.Ajustes = !ctx.Ajustes
+		if ctx.Refrescar != nil {
+			ctx.Refrescar()
+		}
+	})
 	// Fantasma y no Secundario: cuando `secondary` era el MISMO relleno que `primary` con
 	// borde (hasta el 2026-11-24; hoy es de contorno), la cabecera enseñaba dos llamadas a la
 	// acción iguales, una al lado de la otra. Se queda en fantasma: la que importa es
@@ -158,6 +177,15 @@ func (c *Cabecera) Sincronizar() {
 	// lo que pasaba en Diapos (visto en Windows), igual que la cinta (botonCompartir).
 	c.descargar.Inerte = c.ctx.SinRed
 	c.compartir.Inerte = c.ctx.SinRed || c.ctx.Compartir == nil
+	f := c.ctx.formato()
+	c.deshacer.Inerte = c.ctx.SoloLectura || !f.PuedeDeshacer
+	c.rehacer.Inerte = c.ctx.SoloLectura || !f.PuedeRehacer
+	c.comentarios.Activo = c.ctx.Panel == PanelComentarios
+	c.inspector.Activo = c.ctx.Ajustes
+	c.deshacer.Refresh()
+	c.rehacer.Refresh()
+	c.comentarios.Refresh()
+	c.inspector.Refresh()
 	c.compartir.AlPulsar = nil
 	if f := c.ctx.Compartir; f != nil {
 		c.compartir.AlPulsar = func() { f(c.compartir) }
@@ -313,9 +341,10 @@ func (c *Cabecera) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.ponerChip(time.Now())
 	r := &cabeceraRenderer{
-		c:     c,
-		fondo: canvas.NewRectangle(tema.Color("surface", v)),
-		linea: canvas.NewRectangle(tema.Color("border", v)),
+		c:      c,
+		fondo:  canvas.NewRectangle(tema.Color("surface", v)),
+		acento: canvas.NewRectangle(tema.Color(c.ctx.Tipo.TokenAcento(), v)),
+		linea:  canvas.NewRectangle(tema.Color("border", v)),
 	}
 	return r
 }
@@ -327,16 +356,18 @@ var LadoPuntoGuardado = tema.Espacio(1.5)
 var HuecoChip = tema.Espacio(1.5)
 
 type cabeceraRenderer struct {
-	c     *Cabecera
-	fondo *canvas.Rectangle
-	linea *canvas.Rectangle
+	c      *Cabecera
+	fondo  *canvas.Rectangle
+	acento *canvas.Rectangle
+	linea  *canvas.Rectangle
 }
 
 func (r *cabeceraRenderer) MinSize() fyne.Size { return r.c.MinSize() }
 
 func (r *cabeceraRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		r.fondo, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete, r.c.titulo, r.c.chip,
+		r.fondo, r.acento, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete, r.c.titulo, r.c.chip,
+		r.c.deshacer, r.c.rehacer, r.c.comentarios, r.c.inspector,
 		r.c.compartir, r.c.descargar,
 	}
 }
@@ -346,6 +377,9 @@ func (r *cabeceraRenderer) Destroy() {}
 func (r *cabeceraRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
+	// Filete superior de 2 dp en el acento del producto (OnlyOffice Desktop Editors).
+	r.acento.Move(fyne.NewPos(0, 0))
+	r.acento.Resize(fyne.NewSize(t.Width, 2))
 	r.linea.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 
@@ -427,24 +461,50 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 		b.Resize(m)
 		der -= HuecoCabecera
 	}
+
+	// Accesos rápidos de escritorio (Deshacer, Rehacer, Comentarios e Inspector lateral)
+	// cuando hay anchura suficiente sin pisar el chip de guardado.
+	rapidos := []*BotonCinta{r.c.inspector, r.c.comentarios}
+	if r.c.ctx.Tipo != Hoja {
+		rapidos = append(rapidos, r.c.rehacer, r.c.deshacer)
+	} else {
+		r.c.deshacer.Hide()
+		r.c.rehacer.Hide()
+	}
+	finChip := x + chip + HuecoCabecera
+	if !ancha {
+		for _, q := range rapidos {
+			q.Hide()
+		}
+	} else {
+		for _, q := range rapidos {
+			m := q.MinSize()
+			if der-m.Width < finChip {
+				q.Hide()
+				continue
+			}
+			q.Show()
+			der -= m.Width
+			q.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
+			q.Resize(m)
+			der -= tema.Espacio(0.5)
+		}
+	}
 }
 
 func (r *cabeceraRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.c.ponerChip(time.Now())
 	r.fondo.FillColor = tema.Color("surface", v)
+	r.acento.FillColor = tema.Color(r.c.ctx.Tipo.TokenAcento(), v)
 	r.linea.FillColor = tema.Color("border", v)
 	r.c.filete.FillColor = tema.Color("border", v)
-	// La marca y el glifo de «Descargar» son dibujos con la tinta resuelta al montar la
-	// cabecera (el anillo de la tesela y el `primary-text` del fantasma), y el botón no
-	// tiñe un Glifo puesto a mano: se tiñen aquí para seguir a un cambio de tema en
-	// caliente, que solo refresca. TenirCon no repinta si no cambia.
 	r.c.marca.TenirCon(tema.Color("product-tile-ring", v))
 	r.c.descargar.Glifo.Tenir("primary-text", v)
 	if s := r.c.Size(); s.Width > 0 {
 		r.Layout(s) // el chip cambia de texto con el reloj, y en un móvil se recorta
 	}
-	for _, o := range []fyne.CanvasObject{r.fondo, r.linea, r.c.chip, r.c.filete} {
+	for _, o := range []fyne.CanvasObject{r.fondo, r.acento, r.linea, r.c.chip, r.c.filete} {
 		o.Refresh()
 	}
 }

@@ -137,7 +137,7 @@ func TestDesplazaLadoDejaElArrastreDelRatonARaton(t *testing.T) {
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(300, 200))
 
-	lado.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(10, 5)}, Dragged: fyne.NewDelta(-40, 0)})
+	lado.Dragged(&fyne.DragEvent{Position: fyne.NewPos(10, 5), Dragged: fyne.NewDelta(-40, 0)})
 	lado.DragEnd()
 	if lado.X() != 0 || len(raton.en) != 1 || raton.en[0] != fyne.NewPos(40, 55) || !raton.fin {
 		t.Fatalf("con el ratón: X=%g, Raton recibió %v (fin %v)", lado.X(), raton.en, raton.fin)

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 	"time"
 
@@ -166,9 +167,9 @@ func addAuditItem(t *testing.T, f *catalogTransferFixture, kind, id, revision st
 
 func lastAuditItem(t *testing.T, f *catalogTransferFixture, kind, id string) storage.Reference {
 	t.Helper()
-	for i := len(f.versions) - 1; i >= 0; i-- {
-		if f.versions[i].ObjectID == objectID(kind, id) {
-			return f.versions[i].Reference
+	for _, v := range slices.Backward(f.versions) {
+		if v.ObjectID == objectID(kind, id) {
+			return v.Reference
 		}
 	}
 	t.Fatal("missing fixture item")

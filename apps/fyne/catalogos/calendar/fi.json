@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Ei tulevia tapahtumia",
+  "agenda.filterAll": "Kaikki",
+  "agenda.filterGuests": "Vieraita",
+  "agenda.filterVideo": "Videopuhelu",
   "agenda.noMatches": "Ei osumia",
   "agenda.search": "Hae tapahtumia",
   "availability.copied": "Saatavuus kopioitu",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Edellinen jakso",
   "shortcuts.title": "Pikanäppäimet",
   "shortcuts.today": "Siirry tähän päivään",
+  "sidebar.happeningNow": "Käynnissä nyt",
+  "sidebar.inMinutes": "{count} min päästä",
+  "sidebar.nextUp": "Seuraavaksi",
   "subscribe.aria": "Tilaa kalenteri URL-osoitteella",
   "subscribe.byUrl": "Tilaa URL-osoitteella (.ics)",
   "subscribe.defaultName": "Tilattu kalenteri",

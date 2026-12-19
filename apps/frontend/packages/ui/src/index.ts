@@ -1,5 +1,5 @@
 /**
- * @sytue/ui — design system de Sytue One (Preact 10).
+ * @sytue/ui — design system de Sytue One (Preact 11).
  *
  * Componentes canonicos Mattermost-moderno x Sytue, definidos UNA sola vez.
  * Las apps los consumen; no crean variantes ni UI ad-hoc (docs/design.md §11).

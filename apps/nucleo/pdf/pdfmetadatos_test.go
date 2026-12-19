@@ -9,17 +9,13 @@ import (
 	"testing"
 )
 
-// `ptr` a secas ya existe en el paquete (import_xlsx.go, para *int): dos
-// declaraciones con el mismo nombre no compilan ni el test ni el paquete.
-func strPtr(s string) *string { return &s }
-
 // TestEditarMetadatosCambiaSoloLoQueSePide es el check de la pieza: corregir el
 // título no puede borrar el autor ni la fecha de creación, porque entonces
 // arreglar una cosa estropea otra sin avisar.
 func TestEditarMetadatosCambiaSoloLoQueSePide(t *testing.T) {
 	salida, _, err := EditarMetadatosPDF(docDePrueba(t, "informe"), Metadatos{
-		Titulo: strPtr("Informe anual 2026"),
-		Autor:  strPtr("Sytue"),
+		Titulo: new("Informe anual 2026"),
+		Autor:  new("Sytue"),
 	})
 	if err != nil {
 		t.Fatalf("EditarMetadatosPDF: %v", err)
@@ -37,7 +33,7 @@ func TestEditarMetadatosCambiaSoloLoQueSePide(t *testing.T) {
 	}
 
 	// Y ahora SOLO el asunto: el título y el autor tienen que sobrevivir.
-	segunda, _, err := EditarMetadatosPDF(d, Metadatos{Asunto: strPtr("Cuentas")})
+	segunda, _, err := EditarMetadatosPDF(d, Metadatos{Asunto: new("Cuentas")})
 	if err != nil {
 		t.Fatalf("segunda edición: %v", err)
 	}
@@ -58,7 +54,7 @@ func TestEditarMetadatosCambiaSoloLoQueSePide(t *testing.T) {
 // borrar todo lo demás, que es lo que hace SanearMetadatosPDF.
 func TestMetadatoVacioBorra(t *testing.T) {
 	conAutor, _, err := EditarMetadatosPDF(docDePrueba(t, "x"), Metadatos{
-		Titulo: strPtr("Contrato"), Autor: strPtr("Ana Pérez"),
+		Titulo: new("Contrato"), Autor: new("Ana Pérez"),
 	})
 	if err != nil {
 		t.Fatalf("EditarMetadatosPDF: %v", err)
@@ -67,7 +63,7 @@ func TestMetadatoVacioBorra(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LeerPDF: %v", err)
 	}
-	sinAutor, _, err := EditarMetadatosPDF(d, Metadatos{Autor: strPtr("")})
+	sinAutor, _, err := EditarMetadatosPDF(d, Metadatos{Autor: new("")})
 	if err != nil {
 		t.Fatalf("borrar el autor: %v", err)
 	}
@@ -95,7 +91,7 @@ func TestEditarMetadatosNoTocaLoAnterior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LeerPDF: %v", err)
 	}
-	salida, _, err := EditarMetadatosPDF(doc, Metadatos{Titulo: strPtr("Escaneo")})
+	salida, _, err := EditarMetadatosPDF(doc, Metadatos{Titulo: new("Escaneo")})
 	if err != nil {
 		t.Fatalf("EditarMetadatosPDF: %v", err)
 	}

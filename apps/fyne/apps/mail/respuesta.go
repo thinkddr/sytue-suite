@@ -194,7 +194,7 @@ var patronAdjunto = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + strings.Jo
 // antes no es de quien envía ahora.
 func MencionaAdjunto(cuerpo string) bool {
 	var propias []string
-	for _, l := range strings.Split(cuerpo, "\n") {
+	for l := range strings.SplitSeq(cuerpo, "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(l), ">") {
 			propias = append(propias, l)
 		}

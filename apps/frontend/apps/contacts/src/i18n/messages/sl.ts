@@ -247,6 +247,8 @@ export const sl: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Izberite stik s seznama, da vidite njegovo vizitko, ali ustvarite novega.',
   'detail.sendEmail': 'Pošlji e-pošto',
+  'detail.call': 'Pokliči',
+  'detail.copy': 'Kopiraj',
   'detail.meeting': 'Ustvari sestanek',
   'detail.meetingTitle': 'Sestanek z: {name}',
   'detail.copyEmail': 'Kopiraj e-pošto',

@@ -9,7 +9,7 @@
  * group-hover / group-focus-within (accesible por teclado). El contador de no
  * leídos se oculta al revelar las acciones para no solaparse en la barra estrecha.
  */
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, JSX } from 'preact';
 import { cx, Icon } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { MessageMenu, type MenuEntry } from './MessageMenu.js';
@@ -38,7 +38,7 @@ export interface ChannelRowProps {
   draggable?: boolean;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  pointerDrag?: JSX.ButtonHTMLAttributes<HTMLButtonElement> | undefined;
+  pointerDrag?: ButtonHTMLAttributes<HTMLButtonElement> | undefined;
 }
 
 /**
@@ -49,7 +49,7 @@ export interface ChannelRowProps {
  * de WCAG 2.5.8.
  */
 const SIDEBAR_TRIGGER =
-  'flex h-6 min-h-[24px] w-6 min-w-[24px] items-center justify-center rounded text-sidebar-fg-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:outline-none sytue-focus-ring-chrome';
+  'flex h-6 min-h-[24px] w-6 min-w-[24px] items-center justify-center rounded text-sidebar-fg-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] sytue-focus-ring-chrome';
 
 export function ChannelRow({
   leading,
@@ -165,7 +165,7 @@ export function ChannelRow({
           {unread > 0 ? (
             <span
               class={cx(
-                'grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-xs leading-none tabular-nums',
+                'grid h-[18px] min-w-[18px] place-items-center rounded-full px-1.5 text-xs leading-none tabular-nums shadow-[var(--shadow-xs)]',
                 'group-focus-within:hidden group-hover:hidden',
                 // El rol primario con su rótulo, y no `primary-text`: aquel es un token
                 // de TINTA y en oscuro se aclara, con lo que el blanco de encima daba

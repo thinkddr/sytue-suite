@@ -210,12 +210,13 @@ export function enlacesDe(r: BasesRecord, campo: BasesField): string[] {
 }
 
 /** El `type` del editor de un campo: el teclado del móvil y el autocompletado ya saben de ellos. */
-export const TIPO_DE_INPUT: Partial<Record<BasesField['kind'], string>> = {
-  date: 'date',
-  url: 'url',
-  email: 'email',
-  phone: 'tel',
-};
+export const TIPO_DE_INPUT: Partial<Record<BasesField['kind'], 'date' | 'url' | 'email' | 'tel'>> =
+  {
+    date: 'date',
+    url: 'url',
+    email: 'email',
+    phone: 'tel',
+  };
 
 /** El `inputMode` del editor de un campo numérico. */
 export const MODO_DE_ENTRADA: Partial<Record<BasesField['kind'], 'decimal' | 'numeric'>> = {

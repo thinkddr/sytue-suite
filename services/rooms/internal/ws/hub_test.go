@@ -175,7 +175,7 @@ func TestClientEnqueueDoesNotBlock(t *testing.T) {
 	t.Parallel()
 	// Llenamos exactamente el buffer: no debe bloquear ni requerir conn.
 	c := testClient()
-	for i := 0; i < sendBuffer; i++ {
+	for range sendBuffer {
 		c.enqueue(ServerFrame{Type: ServerMessage})
 	}
 	if got := len(drain(c)); got != sendBuffer {

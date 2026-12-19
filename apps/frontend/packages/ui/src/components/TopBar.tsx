@@ -4,7 +4,7 @@
  * notificaciones, presencia, cuenta). El cableado de comportamiento vive en
  * @sytue/shell; este es el contenedor visual canonico. docs/design.md §2.
  */
-import type { ComponentChildren, JSX, Ref } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useRef } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
 import type { DestinosBarra } from './BarraMovil.js';
@@ -148,15 +148,10 @@ export function TopBar({
 }
 
 /** Boton de cromo de la topbar (icon-only, hit area >= 36px). */
-export interface TopBarButtonProps extends Omit<
-  JSX.HTMLAttributes<HTMLButtonElement>,
-  'icon' | 'ref'
-> {
+export interface TopBarButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'icon'> {
   label: string;
   /** Punto/badge superpuesto (p.ej. notificaciones sin leer). */
   indicator?: boolean;
-  /** El botón, para devolverle el foco (`ref` no llega a un componente de función). */
-  botonRef?: Ref<HTMLButtonElement>;
 }
 
 export function TopBarButton({
@@ -164,7 +159,6 @@ export function TopBarButton({
   indicator,
   class: cls,
   children,
-  botonRef,
   ...rest
 }: TopBarButtonProps): JSX.Element {
   // Ayuda visible debajo (la barra está arriba del todo) en vez de `title`, que no se
@@ -172,7 +166,6 @@ export function TopBarButton({
   return (
     <Tooltip label={label} placement="bottom">
       <button
-        {...(botonRef ? { ref: botonRef } : {})}
         type="button"
         aria-label={label}
         class={cx(

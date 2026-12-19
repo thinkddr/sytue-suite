@@ -95,8 +95,7 @@ func ClaveErrorMiembros(err error) string {
 	if CerradoAFuera(err) {
 		return "dm.externalClosed"
 	}
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusForbidden:
 			return "members.errorForbidden"
@@ -562,11 +561,11 @@ func (r *filaMiembroRenderer) Layout(t fyne.Size) {
 		ui.ColocarTexto(f.cola, escalonMeta, der, (t.Height-escalonMeta.Linea)/2)
 		der -= tema.Espacio(3)
 	}
-	for i := len(f.chapas) - 1; i >= 0; i-- {
-		mc := ui.MedidaInsignia(f.chapas[i].Texto)
+	for _, v := range slices.Backward(f.chapas) {
+		mc := ui.MedidaInsignia(v.Texto)
 		der -= mc.Width
-		f.chapas[i].Move(fyne.NewPos(der, (t.Height-mc.Height)/2))
-		f.chapas[i].Resize(mc)
+		v.Move(fyne.NewPos(der, (t.Height-mc.Height)/2))
+		v.Resize(mc)
 		der -= tema.Espacio(3)
 	}
 	y := (t.Height - tema.TextoSM.Linea) / 2

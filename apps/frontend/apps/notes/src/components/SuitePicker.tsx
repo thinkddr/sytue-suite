@@ -69,7 +69,7 @@ export function SuitePicker({ t, origen, onClose, onPick }: Props): JSX.Element 
   const [error, setError] = useState(false);
   // El término se consulta con retardo: escribir «informe» son siete pulsaciones
   // y siete viajes al servicio para seis resultados que nadie llegó a leer.
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const cargar = useCallback(
     async (opts: { path?: string; q?: string; cursor?: string; anadir?: boolean }) => {

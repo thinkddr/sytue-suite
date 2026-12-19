@@ -17,7 +17,7 @@ import (
 )
 
 func publicationAPIFixture(product string) publication.SignedRequest {
-	return publication.SignedRequest{Request: publication.Request{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:" + product, Scope: storage.Scope{Tenant: "acme", Subject: "owner", Product: product}, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "DEVICE"}, TransactionID: "fixed.1", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 2}, Signatures: signatures.NewSingleSignature(id.UserID("@owner:matrix.test"), id.KeyAlgorithmEd25519, "DEVICE", "artificial-public-fixture-signature")}
+	return publication.SignedRequest{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:" + product, Scope: storage.Scope{Tenant: "acme", Subject: "owner", Product: product}, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "DEVICE"}, TransactionID: "fixed.1", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 2, Signatures: signatures.NewSingleSignature(id.UserID("@owner:matrix.test"), id.KeyAlgorithmEd25519, "DEVICE", "artificial-public-fixture-signature")}
 }
 
 func TestPublicationAPIAllProductsKeepsOriginalIntentAndNeverUpgradesSending(t *testing.T) {

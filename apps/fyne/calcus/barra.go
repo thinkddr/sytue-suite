@@ -43,9 +43,12 @@ type Barra struct {
 	ed         *ui.EditorPlano
 	eds        [2]*ui.EditorPlano
 	desplegada bool
-	// boton es el ▾ que despliega y recoge.
-	boton    *editor.BotonCinta
-	enfocado bool
+	// boton es el ▾ que despliega y recoge; cancelar (✕) y confirmar (✓) aparecen al
+	// editar en pantallas táctiles (estilo OnlyOffice Spreadsheets Mobile).
+	boton     *editor.BotonCinta
+	cancelar  *editor.BotonCinta
+	confirmar *editor.BotonCinta
+	enfocado  bool
 	// T traduce los rótulos del ▾; lo pone el lienzo, que es quien tiene el traductor.
 	T func(clave string) string
 	// AlCambiarAlto avisa de que la barra se ha desplegado o recogido: el lienzo coloca
@@ -101,6 +104,10 @@ func NuevaBarra(r *Rejilla) *Barra {
 	b.desplegada = fxDesplegadaRecordada()
 	b.ed = b.eds[b.indice()]
 	b.boton = editor.NuevoBotonCinta(iconos.EdChevronAbajo, "", func() { b.Desplegar(!b.desplegada) })
+	b.cancelar = editor.NuevoBotonCinta(iconos.EdCerrar, "", func() { b.Cancelar() })
+	b.confirmar = editor.NuevoBotonCinta(iconos.EdTic, "", func() { b.Confirmar() })
+	b.cancelar.Hide()
+	b.confirmar.Hide()
 	// La rueda corre el texto: el tinte va con él. Lo que se corre mientras la barra se
 	// coloca o se repinta lo tiñe ella misma, y repintar desde ahí no acabaría nunca.
 	// Solo el tinte: repintar el editor lo devolvería al cursor y la rueda no correría.
@@ -247,18 +254,27 @@ func (b *Barra) Rotulo() string {
 	return Ref(c1, f1) + ":" + Ref(c2, f2)
 }
 
+// Confirmar aplica lo escrito en la barra a la celda activa y baja una fila (Intro / ✓).
+func (b *Barra) Confirmar() {
+	s := b.R.Seleccion()
+	if !b.R.Escribir(b.ed.Texto()) && !b.R.SoloLectura {
+		return
+	}
+	b.R.Seleccionar(s.C, s.F+1, false)
+	b.R.recuperarFoco() // `gridRef.current?.focus()`: la fórmula se da por acabada
+}
+
+// Cancelar descarta lo escrito en la barra y restaura el valor de la celda (Esc / ✕).
+func (b *Barra) Cancelar() {
+	b.Sincronizar()
+	b.R.recuperarFoco()
+}
+
 // tecla: Intro escribe y baja; Escape devuelve el campo a lo que hay en la celda.
 func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 	switch k.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
-		// Lo que una validación estricta rechaza se queda en la barra, sin bajar: es el
-		// `return` de `onFxKeyDown` tras el aviso.
-		s := b.R.Seleccion()
-		if !b.R.Escribir(b.ed.Texto()) && !b.R.SoloLectura {
-			return true
-		}
-		b.R.Seleccionar(s.C, s.F+1, false)
-		b.R.recuperarFoco() // `gridRef.current?.focus()`: la fórmula se da por acabada
+		b.Confirmar()
 		return true
 	case fyne.KeyEscape:
 		b.Sincronizar()
@@ -376,7 +392,7 @@ func (r *barraRenderer) recomponer() {
 	o = append(o, r.refCaja, r.rotulo, r.b.nombre.Objeto(), r.fx)
 	o = append(o, r.aro.Objetos()...)
 	r.recorte.objs = r.tinte.objetos()
-	o = append(o, r.campo, r.recorte, r.b.ed.Objeto(), r.b.boton)
+	o = append(o, r.campo, r.recorte, r.b.ed.Objeto(), r.b.cancelar, r.b.confirmar, r.b.boton)
 	r.objetos = o
 }
 
@@ -434,11 +450,30 @@ func (r *barraRenderer) Layout(t fyne.Size) {
 	ui.ColocarTexto(r.fx, tema.TextoXS, x, yRotulo)
 	x += anchoFx + HuecoBarra
 
-	// El ▾, `BOTON_DE_BARRA`, al final de la fila.
+	// El ▾, `BOTON_DE_BARRA`, al final de la fila; en pantallas táctiles durante la
+	// edición aparecen ✕ (cancelar) y ✓ (confirmar) justo delante.
 	lado := r.b.boton.MinSize().Width
-	r.b.boton.Move(fyne.NewPos(t.Width-MargenBarra-lado, centro(lado)))
+	der := t.Width - MargenBarra - lado
+	r.b.boton.Move(fyne.NewPos(der, centro(lado)))
 	r.b.boton.Resize(fyne.NewSize(lado, lado))
-	anchoCampo := max(t.Width-MargenBarra-lado-HuecoBarra-x, 0)
+
+	mostrarAcc := ui.EsTactil() && r.b.enfocado && !r.b.R.SoloLectura && !r.b.ed.Disabled()
+	if mostrarAcc {
+		r.b.cancelar.Rotulo = r.b.t("action.cancel")
+		r.b.confirmar.Rotulo = r.b.t("mobile.confirm")
+		r.b.confirmar.Show()
+		r.b.cancelar.Show()
+		der -= HuecoBarra + lado
+		r.b.confirmar.Move(fyne.NewPos(der, centro(lado)))
+		r.b.confirmar.Resize(fyne.NewSize(lado, lado))
+		der -= HuecoBarra + lado
+		r.b.cancelar.Move(fyne.NewPos(der, centro(lado)))
+		r.b.cancelar.Resize(fyne.NewSize(lado, lado))
+	} else {
+		r.b.confirmar.Hide()
+		r.b.cancelar.Hide()
+	}
+	anchoCampo := max(der-HuecoBarra-x, 0)
 
 	if r.b.desplegada {
 		// El `<textarea>`: `h-15` bajo su `mt-0.5`, con su `px-1` y su `leading-5`.

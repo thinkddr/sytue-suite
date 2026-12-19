@@ -92,7 +92,7 @@ func conModelo(ctx context.Context, asistir func(context.Context, api.PeticionIA
 // un margen del 5 %: el orden de lectura se conserva y el texto cae sobre la página.
 func lineasEnFranjas(texto string, ancho, alto int) []api.PDFPalabra {
 	var lineas []string
-	for _, l := range strings.Split(texto, "\n") {
+	for l := range strings.SplitSeq(texto, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			lineas = append(lineas, l)
 		}
@@ -101,10 +101,7 @@ func lineasEnFranjas(texto string, ancho, alto int) []api.PDFPalabra {
 		return nil
 	}
 	mx, my := ancho/20, alto/20
-	franja := (alto - 2*my) / len(lineas)
-	if franja < 1 {
-		franja = 1
-	}
+	franja := max((alto-2*my)/len(lineas), 1)
 	out := make([]api.PDFPalabra, 0, len(lineas))
 	for i, l := range lineas {
 		out = append(out, api.PDFPalabra{Texto: l, X: mx, Y: my + i*franja, Ancho: max(1, ancho-2*mx), Alto: max(1, franja*4/5)})

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -222,9 +223,7 @@ func (s *servidorS3Real) manejarCopy(w http.ResponseWriter, _ *http.Request, cop
 		return
 	}
 	cpMeta := make(map[string]string, len(src.meta))
-	for k, v := range src.meta {
-		cpMeta[k] = v
-	}
+	maps.Copy(cpMeta, src.meta)
 	now := time.Now().UTC()
 	s.objetos[dstKey] = objetoS3{
 		datos:       append([]byte(nil), src.datos...),

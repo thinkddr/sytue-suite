@@ -121,7 +121,7 @@ func TestEjecucionesCuotasYAuditoria(t *testing.T) {
 
 	// Cuota por persona: la 61ª se frena y las demás personas siguen pudiendo.
 	var primera int64
-	for i := 0; i < domain.CuotaEjecucionesUsuarioHora; i++ {
+	for i := range domain.CuotaEjecucionesUsuarioHora {
 		id, err := st.ReservarEjecucion(ctx, e, 1000)
 		if err != nil {
 			t.Fatalf("ejecución %d: %v", i, err)
@@ -160,7 +160,7 @@ func TestEjecucionesCuotasYAuditoria(t *testing.T) {
 	t2 := tenantCtx("globex")
 	sc2, v2, _ := st.CrearScript(t2, domain.Script{Name: "T", Kind: domain.KindDocument, Scope: domain.AmbitoPrivado, AuthorSub: "ana"}, "x()", []byte(manifiestoPrueba))
 	e2 := domain.EjecucionScript{ScriptID: sc2.ID, Version: 1, CodeHash: v2.CodeHash, DocumentID: docPrueba, Sub: "ana"}
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		if _, err := st.ReservarEjecucion(t2, e2, domain.TopeMsScript); err != nil {
 			t.Fatalf("tiempo %d: %v", i, err)
 		}

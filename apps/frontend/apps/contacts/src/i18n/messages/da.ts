@@ -205,6 +205,8 @@ export const da: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Vælg en kontakt',
   'detail.emptyDescription': 'Vælg en kontakt på listen for at se kortet, eller opret en ny.',
   'detail.sendEmail': 'Send e-mail',
+  'detail.call': 'Ring op',
+  'detail.copy': 'Kopiér',
   'detail.meeting': 'Opret et møde',
   'detail.meetingTitle': 'Møde med {name}',
   'detail.copyEmail': 'Kopiér e-mailadressen',

@@ -24,8 +24,7 @@ var (
 const privateBasesStateTable = "bases_private_storage_states"
 
 func PrivateStorageError(err error) error {
-	var failure *pgconn.PgError
-	if errors.As(err, &failure) && failure.Code == "PST01" {
+	if failure, ok := errors.AsType[*pgconn.PgError](err); ok && failure.Code == "PST01" {
 		return ErrPrivateStorageFrozen
 	}
 	return err
@@ -58,15 +57,13 @@ func (s *Store) privateBasesTx(ctx context.Context, owner string, fn func(storag
 
 func privateBasesMigrationState(scope storage.Scope, state pg.PrivateStorageState) (storage.AppMigrationState, error) {
 	result := storage.AppMigrationState{
-		Version: 1,
-		LegacyMigrationState: storage.LegacyMigrationState{
-			Scope:     scope,
-			Mode:      state.Mode,
-			Epoch:     state.Epoch,
-			StartedAt: state.StartedAt,
-			Rows:      state.Rows,
-			Blobs:     state.Blobs,
-		},
+		Version:   1,
+		Scope:     scope,
+		Mode:      state.Mode,
+		Epoch:     state.Epoch,
+		StartedAt: state.StartedAt,
+		Rows:      state.Rows,
+		Blobs:     state.Blobs,
 	}
 	return result, result.Validate(scope)
 }

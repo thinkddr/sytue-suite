@@ -613,6 +613,55 @@ async function abrirEnLaSuite(
  * Usa roles -text calibrados a AA; el color acompaña siempre a las letras de la
  * extension, nunca es el unico portador del significado.
  */
+/**
+ * Acento de categoría para la tesela de tipo (variable CSS `--drive-tile-accent`):
+ * refuerza la lectura rápida de PDF, hojas, documentos, multimedia y código sin
+ * depender solo del color —siempre acompaña a las letras de la extensión—.
+ */
+const KIND_ACCENT: Record<string, string> = {
+  pdf: 'var(--sytue-danger)',
+  doc: 'var(--sytue-primary)',
+  docx: 'var(--sytue-primary)',
+  rtf: 'var(--sytue-primary)',
+  odt: 'var(--sytue-primary)',
+  xls: 'var(--sytue-success)',
+  xlsx: 'var(--sytue-success)',
+  csv: 'var(--sytue-success)',
+  ods: 'var(--sytue-success)',
+  ppt: 'var(--sytue-warning)',
+  pptx: 'var(--sytue-warning)',
+  odp: 'var(--sytue-warning)',
+  key: 'var(--sytue-warning)',
+  png: 'var(--sytue-violet)',
+  jpg: 'var(--sytue-violet)',
+  jpeg: 'var(--sytue-violet)',
+  gif: 'var(--sytue-violet)',
+  webp: 'var(--sytue-violet)',
+  svg: 'var(--sytue-violet)',
+  avif: 'var(--sytue-violet)',
+  heic: 'var(--sytue-violet)',
+  mp4: 'var(--sytue-violet)',
+  mov: 'var(--sytue-violet)',
+  webm: 'var(--sytue-violet)',
+  mp3: 'var(--sytue-violet)',
+  wav: 'var(--sytue-violet)',
+  zip: 'var(--sytue-warning)',
+  rar: 'var(--sytue-warning)',
+  '7z': 'var(--sytue-warning)',
+  tar: 'var(--sytue-warning)',
+  gz: 'var(--sytue-warning)',
+  txt: 'var(--sytue-info)',
+  md: 'var(--sytue-info)',
+  json: 'var(--sytue-info)',
+  yaml: 'var(--sytue-info)',
+  yml: 'var(--sytue-info)',
+  js: 'var(--sytue-info)',
+  ts: 'var(--sytue-info)',
+  go: 'var(--sytue-info)',
+  py: 'var(--sytue-info)',
+  sql: 'var(--sytue-info)',
+};
+
 const KIND_TINT: Record<string, string> = {
   pdf: 'text-danger-text',
   doc: 'text-primary-text',
@@ -1966,7 +2015,7 @@ export function FileBrowser() {
               onInput={(e) => setQuery(e.currentTarget.value)}
               placeholder={t('files.search')}
               aria-label={t('files.searchAria')}
-              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56"
+              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56 pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </span>
           {/* «Nuevo» y «Subir» ya no van aquí: son el «+» flotante, abajo a la derecha y
@@ -2098,7 +2147,7 @@ export function FileBrowser() {
           onClear={clearSelection}
           class="px-4 sm:px-6"
         >
-          <div class="ml-auto flex flex-wrap items-center gap-2">
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:w-full sm:gap-2">
             {/* Combinar: solo si TODO lo seleccionado son PDF y hay dos o más.
                 Con una carpeta o un .docx en la selección la acción no tendría
                 sentido, y ofrecerla para fallar después es peor que ocultarla. */}
@@ -2196,15 +2245,11 @@ export function FileBrowser() {
             de la barra de subida). pointer-events-none: el drop llega al contenedor. */}
         {dragging ? (
           <div
-            class="border-primary bg-bg pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+            class="sytue-drive-dropzone border-primary pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
             aria-hidden="true"
           >
-            <div class="text-text flex flex-col items-center gap-2">
-              {/* El icono va SUELTO, sin tesela de fondo, por lo mismo que lo explica
-                  EmptyState: tres rellenos apilados son la firma del estado vacío
-                  genérico. Y sin `backdrop-blur`, que a 1 px no se ve y costaba una
-                  capa de compositor sobre el listado entero mientras se arrastra. */}
-              <span class="text-primary-text grid h-12 w-12 place-items-center">
+            <div class="bg-surface border-primary/40 text-text flex flex-col items-center gap-2 rounded-xl border px-7 py-5 shadow-[var(--shadow-md)]">
+              <span class="bg-selected text-primary-text grid h-12 w-12 place-items-center rounded-lg">
                 <Glyph name="upload" size={24} />
               </span>
               <span class="text-base font-semibold">{t('files.dropHere')}</span>
@@ -2272,14 +2317,25 @@ export function FileBrowser() {
                 description={t('files.empty.body')}
                 spot="emptyDrive"
                 action={
-                  <Button
-                    size="sm"
-                    leadingIcon={<Glyph name="upload" size={16} />}
-                    onClick={onUploadClick}
-                    disabled={offline}
-                  >
-                    {t('files.empty.cta')}
-                  </Button>
+                  <div class="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      leadingIcon={<Glyph name="upload" size={16} />}
+                      onClick={onUploadClick}
+                      disabled={offline}
+                    >
+                      {t('files.empty.cta')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Glyph name="folder" size={16} />}
+                      onClick={() => setNewFolderOpen(true)}
+                      disabled={offline}
+                    >
+                      {t('files.new.folder')}
+                    </Button>
+                  </div>
                 }
               />
             )}
@@ -2706,13 +2762,13 @@ interface RowActions {
 export function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: number }) {
   // Tile cuadrado por tipo (estilo Drive/Dropbox), todo por roles de tema —nunca
   // HEX crudos—: carpeta con tinte de marca; archivo con distintivo de extension
-  // (o glyph de lineas si no tiene) sobre tile neutro. El tamaño escala el glyph.
+  // y tinte suave por categoría. El tamaño escala el glyph.
   const box = { width: `${size}px`, height: `${size}px` };
   if (resource.isDirectory) {
     return (
       <span
-        class="bg-selected text-primary-text grid shrink-0 place-items-center rounded-md"
-        style={box}
+        class="sytue-drive-tile text-primary-text grid shrink-0 place-items-center rounded-md"
+        style={{ ...box, '--drive-tile-accent': 'var(--sytue-primary)' }}
         aria-hidden="true"
       >
         <Glyph name="folder" size={Math.round(size * 0.5)} />
@@ -2720,19 +2776,20 @@ export function FileIcon({ resource, size = 36 }: { resource: DriveResource; siz
     );
   }
   const ext = fileExt(resource.name);
+  const accent = ext ? KIND_ACCENT[ext] : undefined;
   return (
     <span
-      class="bg-bg-subtle grid shrink-0 place-items-center rounded-md"
-      style={box}
+      class="sytue-drive-tile grid shrink-0 place-items-center rounded-md"
+      style={accent ? { ...box, '--drive-tile-accent': accent } : box}
       aria-hidden="true"
     >
       {ext ? (
         <span
           class={cx(
-            'leading-none font-bold tracking-wide uppercase',
+            'font-mono leading-none font-bold tracking-tight uppercase',
             KIND_TINT[ext] ?? 'text-text-muted',
           )}
-          style={{ fontSize: `${Math.max(9, Math.round(size * 0.26))}px` }}
+          style={{ fontSize: `${Math.max(9, Math.round(size * 0.25))}px` }}
         >
           {ext.slice(0, 4)}
         </span>
@@ -2980,7 +3037,7 @@ function ActionsMenu({
             aria-label={t('action.menu', { name: item.name })}
             title={t('action.more')}
             data-menu-trigger=""
-            class="text-text-muted hover:bg-bg-subtle hover:text-text active:bg-surface-sunken sytue-focus-ring rounded-control flex h-8 w-8 items-center justify-center transition-colors duration-150"
+            class="text-text-muted hover:bg-bg-subtle hover:text-text active:bg-surface-sunken sytue-focus-ring rounded-control flex h-8 w-8 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
             {...aria}
           >
             <Glyph name="more" size={16} />
@@ -4818,7 +4875,7 @@ export function FileList({
   loadingMore: boolean;
   onLoadMore: () => void;
   /** El handle de la lista virtual: «Mostrar en su carpeta» lleva la fila a la vista. */
-  listaRef?: RefObject<VirtualListHandle> | undefined;
+  listaRef?: RefObject<VirtualListHandle | null> | undefined;
   allSelected?: boolean | undefined;
   someSelected?: boolean | undefined;
   onToggleAll?: (() => void) | undefined;
@@ -4939,7 +4996,7 @@ export function FileList({
           onOrdenar={onOrdenar}
           t={t}
         />
-        <span aria-hidden="true" class="w-8 shrink-0" />
+        <span aria-hidden="true" class="w-8 shrink-0 pointer-coarse:w-[max(44px,2.75rem)]" />
       </div>
       <VirtualList
         items={filas}
@@ -5056,7 +5113,7 @@ function FileRow({
       onContextMenu={abrirMenuDeFila}
       class={cx(
         'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
-        checked && 'bg-selected hover:bg-selected',
+        checked && 'bg-selected hover:bg-selected sytue-drive-row-selected',
         encima && 'bg-selected ring-primary ring-2 ring-inset',
         movimiento?.destino === item.path && 'bg-selected ring-primary ring-2 ring-inset',
       )}
@@ -5082,8 +5139,18 @@ function FileRow({
       {onMove ? <AsaMoverDrive item={item} /> : null}
       <span class="min-w-0 flex-1">
         {/* La fila entera es el control «Abrir» (mismo patrón que la rejilla); el nombre solo muestra el tooltip. */}
-        <span title={openLabel} class="text-text block max-w-full truncate text-left font-medium">
-          {item.name}
+        <span class="flex min-w-0 items-center gap-1.5">
+          <span title={openLabel} class="text-text block min-w-0 truncate text-left font-medium">
+            {item.name}
+          </span>
+          {item.id && favoriteIds?.has(item.id) ? (
+            <Glyph name="star" size={13} class="text-warning-text shrink-0" />
+          ) : null}
+          {item.label ? (
+            <span class="border-border bg-bg-subtle text-text-muted text-2xs hidden max-w-28 shrink-0 truncate rounded-sm border px-1.5 py-0.5 font-medium sm:inline-block">
+              {item.label.name}
+            </span>
+          ) : null}
         </span>
         {/* En una búsqueda, DÓNDE vive. Los resultados cruzan todo el árbol: sin la
             carpeta, dos ficheros con el mismo nombre son la misma fila. */}
@@ -5109,7 +5176,7 @@ function FileRow({
           así que en el móvil no había forma de descargar, renombrar, compartir ni
           borrar nada, y sobraba una diana fantasma al final de la fila. Mismo
           patrón que la casilla de selección y que DocList de Sytue Docs. */}
-      <span class="w-8 shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+      <span class="flex min-w-8 shrink-0 items-center justify-end opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:opacity-100">
         <ActionsMenu
           item={item}
           onDownload={onDownload}
@@ -5288,7 +5355,7 @@ export function FileGrid({
               class={cx(
                 'group border-border bg-surface hover:border-border-strong sytue-focus-ring relative flex cursor-pointer flex-col overflow-hidden rounded-lg border transition duration-150 hover:shadow-[var(--shadow-sm)]',
                 tono?.class,
-                checked && 'border-primary ring-primary ring-1',
+                checked && 'border-primary ring-primary sytue-drive-card-selected ring-1',
                 encima === item.path && 'border-primary ring-primary ring-2',
                 movimiento?.destino === item.path && 'border-primary ring-primary ring-2',
               )}
@@ -5319,7 +5386,13 @@ export function FileGrid({
                   />
                 </div>
               ) : null}
-              <div class="absolute top-1.5 right-1.5 z-10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+              <div
+                class={cx(
+                  'absolute top-1.5 right-1.5 z-10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',
+                  !franja &&
+                    'bg-surface border-border/80 rounded-control border shadow-[var(--shadow-xs)]',
+                )}
+              >
                 <ActionsMenu
                   item={item}
                   onDownload={onDownload}

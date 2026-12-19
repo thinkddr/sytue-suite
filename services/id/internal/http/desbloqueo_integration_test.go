@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -222,9 +223,7 @@ func TestLaAutorizacionPintaElRelevoSoloSiSeLoPiden(t *testing.T) {
 			"response_type": {"code"}, "scope": {"openid"}, "state": {"st"},
 			"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 		}
-		for k, v := range extra {
-			q[k] = v
-		}
+		maps.Copy(q, extra)
 		req := httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+q.Encode(), http.NoBody)
 		req.AddCookie(sess)
 		rec := httptest.NewRecorder()

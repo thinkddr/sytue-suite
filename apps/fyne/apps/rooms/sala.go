@@ -3422,8 +3422,7 @@ func anadirPersonas(ctx context.Context, anadir anadirMiembro, canal string, per
 // errorDeCrear reparte el fallo de crear: 409, 400 y 403 van junto al nombre; lo
 // demás es el aviso genérico de debajo.
 func errorDeCrear(t *i18n.Translator, err error) (string, bool) {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusConflict:
 			return t.T("createChannel.duplicate", nil), false

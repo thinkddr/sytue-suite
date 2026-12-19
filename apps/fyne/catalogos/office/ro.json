@@ -122,8 +122,8 @@
   "bib.type.web": "Pagină web",
   "bib.update": "Inserați sau actualizați bibliografia",
   "bib.updated": {
-    "one": "Bibliografie actualizată ({count} sursă)",
     "few": "Bibliografie actualizată ({count} surse)",
+    "one": "Bibliografie actualizată ({count} sursă)",
     "other": "Bibliografie actualizată ({count} de surse)"
   },
   "bib.updated.none": "Bibliografie fără surse citate",
@@ -411,8 +411,8 @@
   "data.range": "Zona de date",
   "data.rangeWithHeaders": "Zonă (cu rând de antet)",
   "data.refresh.done": {
-    "one": "Tabel reîmprospătat",
     "few": "{count} tabele reîmprospătate",
+    "one": "Tabel reîmprospătat",
     "other": "{count} de tabele reîmprospătate"
   },
   "data.refresh.error": "Reîmprospătarea nu a reușit.",
@@ -695,8 +695,8 @@
   "extdata.bases.tokenHint": "Începe cu sbc_. Este stocat criptat și nu mai este afișat niciodată.",
   "extdata.bringOutside": "Aduceți date din exterior",
   "extdata.columns": {
-    "one": "{count} coloană",
     "few": "{count} coloane",
+    "one": "{count} coloană",
     "other": "{count} de coloane"
   },
   "extdata.conn.gatewayGeneric": "Aplicație conectată a organizației dvs.",
@@ -804,8 +804,8 @@
   "extdata.param.value.label": "Valoarea parametrului {n}",
   "extdata.param.value.placeholder": "valoare",
   "extdata.paramCount": {
-    "one": "{count} parametru",
     "few": "{count} parametri",
+    "one": "{count} parametru",
     "other": "{count} de parametri"
   },
   "extdata.params": "Parametri",
@@ -850,8 +850,8 @@
   "extdata.review.target": "Celula în care începe tabelul",
   "extdata.review.targetError": "Scrieți o celulă precum A1 sau C7",
   "extdata.rows": {
-    "one": "{count} rând",
     "few": "{count} rânduri",
+    "one": "{count} rând",
     "other": "{count} de rânduri"
   },
   "extdata.savedWithTable": "Salvat cu tabelul",
@@ -1087,8 +1087,8 @@
   "header.peerLeft": "S-a deconectat: {name}",
   "header.peerUnnamed": "Altă persoană",
   "header.peers": {
-    "one": "{count} persoană conectată",
     "few": "{count} persoane conectate",
+    "one": "{count} persoană conectată",
     "other": "{count} de persoane conectate"
   },
   "header.save.agoMinutes": "Salvat acum {minutes} min",
@@ -1223,13 +1223,13 @@
   "list.bullet": "Listă cu marcatori",
   "list.check": "Listă de verificare",
   "list.count": {
-    "one": "{count} document",
     "few": "{count} documente",
+    "one": "{count} document",
     "other": "{count} de documente"
   },
   "list.countMore": {
-    "one": "{count} document sau mai multe",
     "few": "{count} documente sau mai multe",
+    "one": "{count} document sau mai multe",
     "other": "{count} de documente sau mai multe"
   },
   "list.empty.action": "Creați un document",
@@ -1310,13 +1310,13 @@
   "macros.saved.label": "Macrocomenzi salvate",
   "macros.savedToast": "Macrocomandă salvată",
   "macros.savedToast.description": {
-    "one": "„{name}” · {count} pas.",
     "few": "„{name}” · {count} pași.",
+    "one": "„{name}” · {count} pas.",
     "other": "„{name}” · {count} de pași."
   },
   "macros.steps": {
-    "one": "{count} pas",
     "few": "{count} pași",
+    "one": "{count} pas",
     "other": "{count} de pași"
   },
   "macros.stop": "Opriți înregistrarea",
@@ -1339,6 +1339,19 @@
   "merge.source.noColumns": "Nu s-au detectat coloane.",
   "merge.source.save": "Salvați sursa",
   "merge.source.summary": "{fields} câmpuri · {records} înregistrări",
+  "mobile.cell": "Celulă",
+  "mobile.confirm": "Confirmă",
+  "mobile.editMode": "Editează documentul",
+  "mobile.export": "Exportă",
+  "mobile.format": "Format",
+  "mobile.formatBar": "Formatare rapidă",
+  "mobile.more": "Mai multe opțiuni",
+  "mobile.pageLayout": "Aspect pagină",
+  "mobile.panels": "Panouri",
+  "mobile.readMode": "Mod citire",
+  "mobile.text": "Text",
+  "mobile.tools": "Instrumente",
+  "mobile.viewMode": "Vizualizare mobilă",
   "names.comment": "Comentariu",
   "names.deleteNamed": "Ștergeți {name}",
   "names.editNamed": "Editați {name}",
@@ -1455,8 +1468,8 @@
   "pdf.detect.create": "Creați aceste câmpuri",
   "pdf.detect.failed": "Câmpurile nu au putut fi căutate.",
   "pdf.detect.found": {
-    "one": "1 câmp găsit",
     "few": "{count} câmpuri găsite",
+    "one": "1 câmp găsit",
     "other": "{count} de câmpuri găsite"
   },
   "pdf.detect.help": "Acest formular nu are câmpuri completabile. Sytue le poate găsi pe baza liniilor și casetelor desenate pe pagină.",
@@ -1729,8 +1742,8 @@
   "pdf.field.kind.text": "Text",
   "pdf.field.name.ask": "Cum se numește acest câmp? Este ce va vedea persoana care îl completează.",
   "pdf.field.pending": {
-    "one": "1 câmp marcat",
     "few": "{count} câmpuri marcate",
+    "one": "1 câmp marcat",
     "other": "{count} de câmpuri marcate"
   },
   "pdf.field.type": "Tip",
@@ -1877,23 +1890,23 @@
   "pdf.redact.clear": "Goliți marcajele",
   "pdf.redact.confirm": "Anonimizarea șterge din fișier tot ce se află sub acele zone — text, imagini și desene: nu poate fi recuperat, căutat sau copiat. Rezultatul se salvează ca fișier nou, iar originalul rămâne cum este. Continuați?",
   "pdf.redact.pending": {
-    "one": "{count} zonă marcată. Încă nu s-a șters nimic.",
     "few": "{count} zone marcate. Încă nu s-a șters nimic.",
+    "one": "{count} zonă marcată. Încă nu s-a șters nimic.",
     "other": "{count} de zone marcate. Încă nu s-a șters nimic."
   },
   "pdf.redact.unreadable.apply": "Elimină întreaga imagine",
   "pdf.redact.unreadable.confirm": "O imagine din zona de înnegrit nu poate fi citită pixel cu pixel, așa că poate fi eliminată doar în întregime, lăsând un dreptunghi negru în locul ei. Eliminați întreaga imagine?",
   "pdf.replace.apply": {
-    "one": "Înlocuiți 1 loc",
     "few": "Înlocuiți {count} locuri",
+    "one": "Înlocuiți 1 loc",
     "other": "Înlocuiți {count} de locuri"
   },
   "pdf.replace.check": "Vedeți ce s-ar schimba",
   "pdf.replace.checking": "Se verifică…",
   "pdf.replace.done": "Text înlocuit",
   "pdf.replace.found": {
-    "one": "S-ar schimba 1 loc",
     "few": "S-ar schimba {count} locuri",
+    "one": "S-ar schimba 1 loc",
     "other": "S-ar schimba {count} de locuri"
   },
   "pdf.replace.none": "Nimic nu corespunde acelui text.",
@@ -1928,13 +1941,13 @@
   "pdf.saved.ltv.stamped": "Document cu marcă temporală (B-LTA)",
   "pdf.saved.marked": "Starea revizuirii a fost salvată.",
   "pdf.saved.ocr": {
-    "one": "1 pagină recunoscută",
     "few": "{count} pagini recunoscute",
+    "one": "1 pagină recunoscută",
     "other": "{count} de pagini recunoscute"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "1 pagină nu avea imagine de recunoscut",
     "few": "{count} pagini nu aveau imagine de recunoscut",
+    "one": "1 pagină nu avea imagine de recunoscut",
     "other": "{count} de pagini nu aveau imagine de recunoscut"
   },
   "pdf.saved.open": "Deschideți-l",
@@ -1943,8 +1956,8 @@
   "pdf.saved.pdfa.lost": "Documentul nu mai este PDF/A: această modificare nu respectă standardul de arhivare, așa că marcajul a fost eliminat",
   "pdf.saved.replied": "Răspuns adăugat.",
   "pdf.search.count": {
-    "one": "{count} potrivire",
     "few": "{count} potriviri",
+    "one": "{count} potrivire",
     "other": "{count} de potriviri"
   },
   "pdf.search.placeholder": "Căutați în document",
@@ -2270,14 +2283,14 @@
   "query.op.notEmpty": "nu este gol",
   "query.parameters": "Parametri",
   "query.preview.cols": {
-    "one": "1 coloană",
     "few": "{count} coloane",
+    "one": "1 coloană",
     "other": "{count} de coloane"
   },
   "query.preview.firstN": "se afișează primele {n}",
   "query.preview.rows": {
-    "one": "1 rând",
     "few": "{count} rânduri",
+    "one": "1 rând",
     "other": "{count} de rânduri"
   },
   "query.replaceWith": "înlocuiți cu",
@@ -2642,8 +2655,8 @@
   "sheet.msg.cutFailed": "Decuparea nu a reușit",
   "sheet.msg.dataTable": "Tabel de date",
   "sheet.msg.dataTable.detail": {
-    "one": "{count} rezultat completat din {ref}.",
     "few": "{count} rezultate completate din {ref}.",
+    "one": "{count} rezultat completat din {ref}.",
     "other": "{count} de rezultate completate din {ref}."
   },
   "sheet.msg.dataTable.noInput": "Indicați cel puțin o celulă de intrare, pentru rând sau pentru coloană.",
@@ -2651,13 +2664,13 @@
   "sheet.msg.dataTable.tooSmall": "Zona este prea mică: are nevoie de o bandă pentru valori și de alta pentru rezultate.",
   "sheet.msg.dupesRemoved": "Dubluri eliminate",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "{count} rând dublat eliminat.",
     "few": "{count} rânduri dublate eliminate.",
+    "one": "{count} rând dublat eliminat.",
     "other": "{count} de rânduri dublate eliminate."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}”: {count} rând în {range}.",
     "few": "„{name}”: {count} rânduri în {range}.",
+    "one": "„{name}”: {count} rând în {range}.",
     "other": "„{name}”: {count} de rânduri în {range}."
   },
   "sheet.msg.extImported": "Date externe importate",
@@ -2680,8 +2693,8 @@
   "sheet.msg.pickRange.rows": "Alegeți cel puțin două rânduri de grupat.",
   "sheet.msg.pivotCreated": "Tabel Pivot creat",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Rezumatul a {count} rând în {ref}.",
     "few": "Rezumatul a {count} rânduri în {ref}.",
+    "one": "Rezumatul a {count} rând în {ref}.",
     "other": "Rezumatul a {count} de rânduri în {ref}."
   },
   "sheet.msg.pivotFailed": "Tabelul pivot nu a putut fi scris",
@@ -2698,14 +2711,14 @@
   "sheet.msg.scenarioApplied.detail": "Valorile din „{name}” au fost aplicate.",
   "sheet.msg.scenarioCreated": "Scenariu creat",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "„{name}” a salvat {count} celulă.",
     "few": "„{name}” a salvat {count} celule.",
+    "one": "„{name}” a salvat {count} celulă.",
     "other": "„{name}” a salvat {count} de celule."
   },
   "sheet.msg.scenarioReport": "Raport de scenarii",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Rezumatul a {count} scenariu în {ref}.",
     "few": "Rezumatul a {count} scenarii în {ref}.",
+    "one": "Rezumatul a {count} scenariu în {ref}.",
     "other": "Rezumatul a {count} de scenarii în {ref}."
   },
   "sheet.msg.scenarioUpdated": "Scenariu actualizat",
@@ -2715,8 +2728,8 @@
   "sheet.msg.slicerPivotProtected": "Acest slicer filtrează tabelul Pivot după un câmp care nu se află în el, iar eliminarea lui rescrie tabelul. Eliminați protecția foii pentru a-l elimina.",
   "sheet.msg.subtotalsCreated": "Subtotaluri create",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} grup după „{col}”.",
     "few": "{count} grupuri după „{col}”.",
+    "one": "{count} grup după „{col}”.",
     "other": "{count} de grupuri după „{col}”."
   },
   "sheet.msg.tableCreated": "Tabel creat",

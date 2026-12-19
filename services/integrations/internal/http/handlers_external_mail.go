@@ -801,8 +801,7 @@ func failExternalMail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, mailbox.ErrSendUnknown):
 		status, code, message = 502, "mail_send_unknown", "Check the Sent folder before sending again: the server did not confirm the result."
 	default:
-		var apiError *httpx.Error
-		if errors.As(err, &apiError) {
+		if apiError, ok := errors.AsType[*httpx.Error](err); ok {
 			httpx.Fail(w, r, apiError)
 			return
 		}

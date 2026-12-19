@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 //go:build integration
-// +build integration
 
 // Tests de integracion del store del Sytue Integration Gateway contra un
 // PostgreSQL real y efimero (platform/pkg/pgtest). Detras del build-tag

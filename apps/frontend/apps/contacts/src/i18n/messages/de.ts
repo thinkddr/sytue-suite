@@ -233,6 +233,8 @@ export const de: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Wählen Sie einen Kontakt aus der Liste, um seine Karte zu sehen, oder erstellen Sie einen neuen.',
   'detail.sendEmail': 'E-Mail senden',
+  'detail.call': 'Anrufen',
+  'detail.copy': 'Kopieren',
   'detail.meeting': 'Termin erstellen',
   'detail.meetingTitle': 'Termin mit {name}',
   'detail.copyEmail': 'E-Mail kopieren',

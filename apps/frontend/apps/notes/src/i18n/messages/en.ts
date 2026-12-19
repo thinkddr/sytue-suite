@@ -652,4 +652,9 @@ export const en = {
   'shortcuts.deselect': 'Deselect the note',
   'shortcuts.group.notes': 'Notes',
   'shortcuts.group.daily': 'Daily notes',
+  'agenda.createNote': 'Create meeting note',
+  'note.readingTime': '{count} min read',
+  'note.outline': 'Outline',
+  'note.copyCode': 'Copy code',
+  'note.codeCopied': 'Copied',
 };

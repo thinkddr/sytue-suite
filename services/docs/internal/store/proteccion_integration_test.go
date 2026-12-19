@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -36,9 +37,7 @@ func valorHoja(t *testing.T, m modeloT) json.RawMessage {
 
 func hojaH(celdas, extra modeloT) modeloT {
 	h := modeloT{"name": "H", "cells": celdas}
-	for k, v := range extra {
-		h[k] = v
-	}
+	maps.Copy(h, extra)
 	return modeloT{"active": 0, "sheets": []any{h}}
 }
 
@@ -221,7 +220,7 @@ func TestProteccionDeHojaCumplidaEnElServidor(t *testing.T) {
 	if err := b.escribe("editor", protegidaYa, domain.Proteccion{Nuevas: map[string]string{"hoja:H": secretoUnico}}); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		_ = b.escribe("bruto", sinProteger, domain.Proteccion{Clave: "intento"})
 	}
 	if err := b.escribe("bruto", sinProteger, domain.Proteccion{Clave: secretoUnico}); !errors.Is(err, domain.ErrClaveProteccion) {

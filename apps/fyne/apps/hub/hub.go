@@ -74,15 +74,13 @@ func EstadoDe(err error) Estado {
 	if err == nil {
 		return Listo
 	}
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		if e.Status == 403 {
 			return Prohibido
 		}
 		return Fallo
 	}
-	var u *url.Error
-	if errors.As(err, &u) {
+	if _, ok := errors.AsType[*url.Error](err); ok {
 		return SinConexion
 	}
 	return Fallo

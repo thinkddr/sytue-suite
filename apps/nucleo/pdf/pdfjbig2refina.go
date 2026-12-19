@@ -49,11 +49,11 @@ func decodificarRefinamiento(mq *decodificadorMQ, cx []contextoMQ, ancho, alto i
 	}
 	m := nuevoMapaBits(ancho, alto)
 	ltp := false
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		if tpgron && mq.decodificar(&cx[contextoSLTPRefinamiento(plantilla)]) == 1 {
 			ltp = !ltp
 		}
-		for x := 0; x < ancho; x++ {
+		for x := range ancho {
 			if ltp {
 				if v, ok := vecindadUniforme(ref, x-dx, y-dy); ok {
 					m.px[y*ancho+x] = v
@@ -117,8 +117,8 @@ func (est *estadoJBIG2) regionDeRefinamiento(cab cabeceraSegmento, cuerpo []byte
 	if ref == nil {
 		// Sin región intermedia: se refina lo que ya está en la página.
 		ref = nuevoMapaBits(ancho, alto)
-		for y := 0; y < alto; y++ {
-			for x := 0; x < ancho; x++ {
+		for y := range alto {
+			for x := range ancho {
 				ref.px[y*ancho+x] = est.pagina.en(x0+x, y0+y)
 			}
 		}

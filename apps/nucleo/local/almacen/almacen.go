@@ -112,7 +112,7 @@ type fichero struct {
 // linea es una entrada del diario en disco.
 type linea struct {
 	Tipo     string            `json:"t"` // registro | fichero | acuse
-	Ref      storage.Reference `json:"ref,omitempty"`
+	Ref      storage.Reference `json:"ref"`
 	Txn      string            `json:"txn,omitempty"`
 	Registro *storage.Record   `json:"registro,omitempty"`
 	Fichero  *fichero          `json:"fichero,omitempty"`
@@ -837,7 +837,7 @@ func (s *SinOrigen) State(_ context.Context, scope storage.Scope) (records.Snaps
 	defer s.mu.Unlock()
 	raw, err := os.ReadFile(s.ruta)
 	if errors.Is(err, os.ErrNotExist) {
-		return records.SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, nil
+		return records.SnapshotState{Version: 1, Scope: scope, Mode: "legacy"}, nil
 	}
 	if err != nil {
 		return records.SnapshotState{}, err
@@ -863,7 +863,7 @@ func (s *SinOrigen) Begin(_ context.Context, scope storage.Scope, epoca string) 
 		}
 	}
 	ahora := time.Now().UTC()
-	st := records.SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoca, StartedAt: &ahora}}
+	st := records.SnapshotState{Version: 1, Scope: scope, Mode: "frozen", Epoch: epoca, StartedAt: &ahora}
 	raw, err := json.MarshalIndent(st, "", " ")
 	if err != nil {
 		return st, err

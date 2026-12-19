@@ -6,6 +6,7 @@ package conectores
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -152,9 +153,7 @@ func (m Mapeo) Traducir(t Tabla) ([]Fila, []error) {
 
 	for n, cruda := range t.Rows {
 		data := map[string]any{}
-		for clave, valor := range m.Fijos {
-			data[clave] = valor
-		}
+		maps.Copy(data, m.Fijos)
 		fallo := false
 		for col, campo := range m.Campos {
 			i, ok := indice[col]

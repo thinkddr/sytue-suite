@@ -166,9 +166,7 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 	for name, content := range parts {
 		files[name] = []byte(content)
 	}
-	for name, content := range w.media {
-		files[name] = content
-	}
+	maps.Copy(files, w.media)
 	return zipPackageBytes(files)
 }
 

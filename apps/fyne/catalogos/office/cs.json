@@ -122,9 +122,9 @@
   "bib.type.web": "Webová stránka",
   "bib.update": "Vložit nebo aktualizovat bibliografii",
   "bib.updated": {
-    "one": "Bibliografie aktualizována ({count} zdroj)",
     "few": "Bibliografie aktualizována ({count} zdroje)",
     "many": "Bibliografie aktualizována ({count} zdroje)",
+    "one": "Bibliografie aktualizována ({count} zdroj)",
     "other": "Bibliografie aktualizována ({count} zdrojů)"
   },
   "bib.updated.none": "Bibliografie bez citovaných zdrojů",
@@ -412,9 +412,9 @@
   "data.range": "Oblast dat",
   "data.rangeWithHeaders": "Oblast (s řádkem záhlaví)",
   "data.refresh.done": {
-    "one": "Tabulka aktualizována",
     "few": "Aktualizovány {count} tabulky",
     "many": "Aktualizováno {count} tabulky",
+    "one": "Tabulka aktualizována",
     "other": "Aktualizováno {count} tabulek"
   },
   "data.refresh.error": "Nepodařilo se aktualizovat.",
@@ -697,9 +697,9 @@
   "extdata.bases.tokenHint": "Začíná na sbc_. Ukládá se zašifrovaný a už se nikdy nezobrazí.",
   "extdata.bringOutside": "Načíst data zvenčí",
   "extdata.columns": {
-    "one": "{count} sloupec",
     "few": "{count} sloupce",
     "many": "{count} sloupce",
+    "one": "{count} sloupec",
     "other": "{count} sloupců"
   },
   "extdata.conn.gatewayGeneric": "Připojená aplikace vaší organizace",
@@ -807,9 +807,9 @@
   "extdata.param.value.label": "Hodnota parametru {n}",
   "extdata.param.value.placeholder": "hodnota",
   "extdata.paramCount": {
-    "one": "{count} parametr",
     "few": "{count} parametry",
     "many": "{count} parametru",
+    "one": "{count} parametr",
     "other": "{count} parametrů"
   },
   "extdata.params": "Parametry",
@@ -854,9 +854,9 @@
   "extdata.review.target": "Buňka, kde tabulka začíná",
   "extdata.review.targetError": "Zadejte buňku, např. A1 nebo C7",
   "extdata.rows": {
-    "one": "{count} řádek",
     "few": "{count} řádky",
     "many": "{count} řádku",
+    "one": "{count} řádek",
     "other": "{count} řádků"
   },
   "extdata.savedWithTable": "Uloženo s tabulkou",
@@ -1092,9 +1092,9 @@
   "header.peerLeft": "Odpojeno: {name}",
   "header.peerUnnamed": "Jiná osoba",
   "header.peers": {
-    "one": "{count} připojená osoba",
     "few": "{count} připojené osoby",
     "many": "{count} připojené osoby",
+    "one": "{count} připojená osoba",
     "other": "{count} připojených osob"
   },
   "header.save.agoMinutes": "Uloženo před {minutes} min",
@@ -1229,15 +1229,15 @@
   "list.bullet": "Seznam s odrážkami",
   "list.check": "Kontrolní seznam",
   "list.count": {
-    "one": "{count} dokument",
     "few": "{count} dokumenty",
     "many": "{count} dokumentu",
+    "one": "{count} dokument",
     "other": "{count} dokumentů"
   },
   "list.countMore": {
-    "one": "{count} dokument nebo více",
     "few": "{count} dokumenty nebo více",
     "many": "{count} dokumentu nebo více",
+    "one": "{count} dokument nebo více",
     "other": "{count} dokumentů nebo více"
   },
   "list.empty.action": "Vytvořit dokument",
@@ -1318,15 +1318,15 @@
   "macros.saved.label": "Uložená makra",
   "macros.savedToast": "Makro uloženo",
   "macros.savedToast.description": {
-    "one": "„{name}“ · {count} krok.",
     "few": "„{name}“ · {count} kroky.",
     "many": "„{name}“ · {count} kroku.",
+    "one": "„{name}“ · {count} krok.",
     "other": "„{name}“ · {count} kroků."
   },
   "macros.steps": {
-    "one": "{count} krok",
     "few": "{count} kroky",
     "many": "{count} kroku",
+    "one": "{count} krok",
     "other": "{count} kroků"
   },
   "macros.stop": "Zastavit nahrávání",
@@ -1349,6 +1349,19 @@
   "merge.source.noColumns": "Nebyly zjištěny žádné sloupce.",
   "merge.source.save": "Uložit zdroj",
   "merge.source.summary": "Pole: {fields} · záznamy: {records}",
+  "mobile.cell": "Buňka",
+  "mobile.confirm": "Potvrdit",
+  "mobile.editMode": "Upravit dokument",
+  "mobile.export": "Exportovat",
+  "mobile.format": "Formát",
+  "mobile.formatBar": "Rychlé formátování",
+  "mobile.more": "Další možnosti",
+  "mobile.pageLayout": "Rozvržení stránky",
+  "mobile.panels": "Panely",
+  "mobile.readMode": "Režim čtení",
+  "mobile.text": "Text",
+  "mobile.tools": "Nástroje",
+  "mobile.viewMode": "Mobilní zobrazení",
   "names.comment": "Komentář",
   "names.deleteNamed": "Smazat {name}",
   "names.editNamed": "Upravit {name}",
@@ -1465,9 +1478,9 @@
   "pdf.detect.create": "Vytvořit tato pole",
   "pdf.detect.failed": "Pole se nepodařilo vyhledat.",
   "pdf.detect.found": {
-    "one": "Nalezeno 1 pole",
     "few": "Nalezena {count} pole",
     "many": "Nalezeno {count} pole",
+    "one": "Nalezeno 1 pole",
     "other": "Nalezeno {count} polí"
   },
   "pdf.detect.help": "Tento formulář nemá vyplnitelná pole. Sytue je dokáže najít podle čar a rámečků nakreslených na stránce.",
@@ -1740,9 +1753,9 @@
   "pdf.field.kind.text": "Text",
   "pdf.field.name.ask": "Jak se toto pole jmenuje? To uvidí osoba, která ho vyplňuje.",
   "pdf.field.pending": {
-    "one": "Označeno 1 pole",
     "few": "Označena {count} pole",
     "many": "Označeno {count} pole",
+    "one": "Označeno 1 pole",
     "other": "Označeno {count} polí"
   },
   "pdf.field.type": "Typ",
@@ -1889,26 +1902,26 @@
   "pdf.redact.clear": "Vymazat označení",
   "pdf.redact.confirm": "Začernění odstraní ze souboru vše pod těmito oblastmi – text, obrázky i kresby: nelze to obnovit, vyhledat ani zkopírovat. Výsledek se uloží jako nový soubor a originál zůstane beze změny. Pokračovat?",
   "pdf.redact.pending": {
-    "one": "Označena {count} oblast. Zatím se nic neodstranilo.",
     "few": "Označeny {count} oblasti. Zatím se nic neodstranilo.",
     "many": "Označeno {count} oblasti. Zatím se nic neodstranilo.",
+    "one": "Označena {count} oblast. Zatím se nic neodstranilo.",
     "other": "Označeno {count} oblastí. Zatím se nic neodstranilo."
   },
   "pdf.redact.unreadable.apply": "Odstranit celý obrázek",
   "pdf.redact.unreadable.confirm": "Obrázek v začerňované oblasti nelze přečíst pixel po pixelu, takže jej lze odstranit jen celý a na jeho místě zůstane černý obdélník. Odstranit celý obrázek?",
   "pdf.replace.apply": {
-    "one": "Nahradit 1 místo",
     "few": "Nahradit {count} místa",
     "many": "Nahradit {count} místa",
+    "one": "Nahradit 1 místo",
     "other": "Nahradit {count} míst"
   },
   "pdf.replace.check": "Zobrazit, co by se změnilo",
   "pdf.replace.checking": "Kontrola…",
   "pdf.replace.done": "Text nahrazen",
   "pdf.replace.found": {
-    "one": "Změnilo by se 1 místo",
     "few": "Změnila by se {count} místa",
     "many": "Změnilo by se {count} místa",
+    "one": "Změnilo by se 1 místo",
     "other": "Změnilo by se {count} míst"
   },
   "pdf.replace.none": "Tomuto textu nic neodpovídá.",
@@ -1943,15 +1956,15 @@
   "pdf.saved.ltv.stamped": "Dokument opatřen časovým razítkem (B-LTA)",
   "pdf.saved.marked": "Stav revize uložen.",
   "pdf.saved.ocr": {
-    "one": "Rozpoznána 1 stránka",
     "few": "Rozpoznány {count} stránky",
     "many": "Rozpoznáno {count} stránky",
+    "one": "Rozpoznána 1 stránka",
     "other": "Rozpoznáno {count} stránek"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "1 stránka neměla obrázek k rozpoznání",
     "few": "{count} stránky neměly obrázek k rozpoznání",
     "many": "{count} stránky neměly obrázek k rozpoznání",
+    "one": "1 stránka neměla obrázek k rozpoznání",
     "other": "{count} stránek nemělo obrázek k rozpoznání"
   },
   "pdf.saved.open": "Otevřít",
@@ -1960,9 +1973,9 @@
   "pdf.saved.pdfa.lost": "Dokument už není PDF/A: tato změna nesplňuje archivní normu, proto bylo označení odstraněno",
   "pdf.saved.replied": "Odpověď přidána.",
   "pdf.search.count": {
-    "one": "{count} shoda",
     "few": "{count} shody",
     "many": "{count} shody",
+    "one": "{count} shoda",
     "other": "{count} shod"
   },
   "pdf.search.placeholder": "Hledat v dokumentu",
@@ -2288,16 +2301,16 @@
   "query.op.notEmpty": "neprázdné",
   "query.parameters": "Parametry",
   "query.preview.cols": {
-    "one": "1 sloupec",
     "few": "{count} sloupce",
     "many": "{count} sloupce",
+    "one": "1 sloupec",
     "other": "{count} sloupců"
   },
   "query.preview.firstN": "zobrazuje se prvních {n}",
   "query.preview.rows": {
-    "one": "1 řádek",
     "few": "{count} řádky",
     "many": "{count} řádku",
+    "one": "1 řádek",
     "other": "{count} řádků"
   },
   "query.replaceWith": "nahradit čím",
@@ -2662,9 +2675,9 @@
   "sheet.msg.cutFailed": "Nepodařilo se vyjmout",
   "sheet.msg.dataTable": "Tabulka dat",
   "sheet.msg.dataTable.detail": {
-    "one": "Vyplněn {count} výsledek z {ref}.",
     "few": "Vyplněny {count} výsledky z {ref}.",
     "many": "Vyplněno {count} výsledku z {ref}.",
+    "one": "Vyplněn {count} výsledek z {ref}.",
     "other": "Vyplněno {count} výsledků z {ref}."
   },
   "sheet.msg.dataTable.noInput": "Zadejte alespoň jednu vstupní buňku, pro řádek nebo pro sloupec.",
@@ -2672,15 +2685,15 @@
   "sheet.msg.dataTable.tooSmall": "Oblast je příliš malá: potřebuje jeden pruh pro hodnoty a druhý pro výsledky.",
   "sheet.msg.dupesRemoved": "Duplicity odebrány",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Odebrán {count} duplicitní řádek.",
     "few": "Odebrány {count} duplicitní řádky.",
     "many": "Odebráno {count} duplicitního řádku.",
+    "one": "Odebrán {count} duplicitní řádek.",
     "other": "Odebráno {count} duplicitních řádků."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}“: {count} řádek v {range}.",
     "few": "„{name}“: {count} řádky v {range}.",
     "many": "„{name}“: {count} řádku v {range}.",
+    "one": "„{name}“: {count} řádek v {range}.",
     "other": "„{name}“: {count} řádků v {range}."
   },
   "sheet.msg.extImported": "Externí data importována",
@@ -2703,8 +2716,8 @@
   "sheet.msg.pickRange.rows": "Vyberte alespoň dva řádky k seskupení.",
   "sheet.msg.pivotCreated": "Kontingenční tabulka vytvořena",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Souhrn {count} řádku v {ref}.",
     "many": "Souhrn {count} řádku v {ref}.",
+    "one": "Souhrn {count} řádku v {ref}.",
     "other": "Souhrn {count} řádků v {ref}."
   },
   "sheet.msg.pivotFailed": "Kontingenční tabulku se nepodařilo zapsat",
@@ -2721,15 +2734,15 @@
   "sheet.msg.scenarioApplied.detail": "Hodnoty scénáře „{name}“ byly použity.",
   "sheet.msg.scenarioCreated": "Scénář vytvořen",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "Scénář „{name}“ uložil {count} buňku.",
     "few": "Scénář „{name}“ uložil {count} buňky.",
     "many": "Scénář „{name}“ uložil {count} buňky.",
+    "one": "Scénář „{name}“ uložil {count} buňku.",
     "other": "Scénář „{name}“ uložil {count} buněk."
   },
   "sheet.msg.scenarioReport": "Sestava scénářů",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Souhrn {count} scénáře v {ref}.",
     "many": "Souhrn {count} scénáře v {ref}.",
+    "one": "Souhrn {count} scénáře v {ref}.",
     "other": "Souhrn {count} scénářů v {ref}."
   },
   "sheet.msg.scenarioUpdated": "Scénář aktualizován",
@@ -2739,9 +2752,9 @@
   "sheet.msg.slicerPivotProtected": "Tento průřez filtruje kontingenční tabulku podle pole, které v ní není, a jeho odebrání tabulku přepíše. Chcete-li ho odebrat, odemkněte list.",
   "sheet.msg.subtotalsCreated": "Souhrny vytvořeny",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} skupina podle „{col}“.",
     "few": "{count} skupiny podle „{col}“.",
     "many": "{count} skupiny podle „{col}“.",
+    "one": "{count} skupina podle „{col}“.",
     "other": "{count} skupin podle „{col}“."
   },
   "sheet.msg.tableCreated": "Tabulka vytvořena",

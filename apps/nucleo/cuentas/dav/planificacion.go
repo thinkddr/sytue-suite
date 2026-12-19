@@ -212,7 +212,7 @@ func TramosVFREEBUSY(datos string) ([]Tramo, error) {
 			if tipo == "FREE" {
 				continue
 			}
-			for _, periodo := range strings.Split(p.Value, ",") {
+			for periodo := range strings.SplitSeq(p.Value, ",") {
 				ini, fin, ok := leerPeriodo(strings.TrimSpace(periodo))
 				if ok && fin.After(ini) {
 					out = append(out, Tramo{Desde: ini, Hasta: fin, Provisional: tipo == "BUSY-TENTATIVE"})

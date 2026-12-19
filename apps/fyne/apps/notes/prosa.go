@@ -488,7 +488,11 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 	alto := m.lineas(i, b, e, y, ancho, v)
 	switch b.Tipo {
 	case Cita:
-		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoFilo, Bloque: i, X: e.xBase, Y: y, An: filoCita, Al: alto})
+		fondoCita := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.45), tema.Color("surface", v))
+		m.Adornos = append(m.Adornos,
+			Adorno{Tipo: adornoCaja, Bloque: i, X: e.xBase, Y: y, An: max(ancho-e.xBase-e.der, 0), Al: alto, color: fondoCita},
+			Adorno{Tipo: adornoFilo, Bloque: i, X: e.xBase, Y: y, An: filoCita, Al: alto},
+		)
 	case Vineta, Numerada:
 		primera := m.primeraLinea(i)
 		a := Adorno{Tipo: adornoVineta, Bloque: i, X: e.x, Y: primera.Y, Al: primera.Alto, escalon: e.escalon}
@@ -1425,9 +1429,12 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	case adornoRegla:
 		return []fyne.CanvasObject{rect(tema.Color("border", v), a.X, a.Y, a.An, a.Al, 0)}
 	case adornoFilo:
-		return []fyne.CanvasObject{rect(tema.Color("border", v), a.X, a.Y, a.An, a.Al, 0)}
+		acento := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("primary", v), 0.45), tema.Color("surface", v))
+		return []fyne.CanvasObject{rect(acento, a.X, a.Y, a.An, a.Al, 1.5)}
 	case adornoFondo:
-		return []fyne.CanvasObject{rect(tema.Color("bg-subtle", v), a.X, a.Y, a.An, a.Al, tema.RadioMD)}
+		r := rect(tema.Color("bg-subtle", v), a.X, a.Y, a.An, a.Al, tema.RadioLG)
+		r.StrokeColor, r.StrokeWidth = tema.Color("border", v), tema.Borde
+		return []fyne.CanvasObject{r}
 	case adornoVineta:
 		// El `disc` de Chromium: un círculo de 0,4 em, a 0,75 em del texto y centrado
 		// en la altura de la x.

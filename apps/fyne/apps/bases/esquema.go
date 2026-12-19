@@ -17,7 +17,7 @@ import (
 // líneas vacías y sin repetidas (la primera manda). Igual al crear que al editar.
 func listaDeOpciones(s string) []string {
 	var out []string
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if l = strings.TrimSpace(l); l != "" && !slices.Contains(out, l) {
 			out = append(out, l)
 		}

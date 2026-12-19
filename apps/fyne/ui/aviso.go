@@ -680,8 +680,7 @@ func (p *PilaAvisos) colocar(t fyne.Size) {
 	// solo protege la lista; hay que serializar el RECORRIDO entero.
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for i := len(p.avisos) - 1; i >= 0; i-- {
-		a := p.avisos[i]
+	for _, a := range slices.Backward(p.avisos) {
 		tam := MedidaAviso(a, ancho)
 		y -= tam.Height
 		colocarAviso(a, ancho, fyne.NewPos(x, y), v)
@@ -716,10 +715,8 @@ func hayFlotanteEn(o fyne.CanvasObject) bool {
 		if !v.Visible() {
 			return false
 		}
-		for _, h := range v.Objects {
-			if hayFlotanteEn(h) {
-				return true
-			}
+		if slices.ContainsFunc(v.Objects, hayFlotanteEn) {
+			return true
 		}
 	}
 	return false

@@ -504,13 +504,7 @@ func (s *Server) handlePlatformGrantSeats(w http.ResponseWriter, r *http.Request
 	if in.Kind == "" {
 		in.Kind = "goodwill"
 	}
-	kindOK := false
-	for _, k := range store.SeatGrantKinds {
-		if k == in.Kind {
-			kindOK = true
-			break
-		}
-	}
+	kindOK := slices.Contains(store.SeatGrantKinds, in.Kind)
 	if !kindOK {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(
 			"The type must be one of: "+strings.Join(store.SeatGrantKinds, ", ")+".",

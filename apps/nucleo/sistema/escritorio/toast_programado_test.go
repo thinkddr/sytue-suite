@@ -14,7 +14,7 @@ import (
 func TestElToastProgramadoVaEscapado(t *testing.T) {
 	titulo := `Reunión ’$(Remove-Item C:\ -Recurse)' "x" <b>`
 	g := guionToastProgramado("eu.sytue.office.calendar", "sytueoffice-calendar:/abrir?evento=1&x=2", titulo, "l’après", "ab12'; rm", time.Date(2026, 11, 23, 9, 30, 0, 0, time.UTC))
-	for _, linea := range strings.Split(g, "\n") {
+	for linea := range strings.SplitSeq(g, "\n") {
 		// Cada cadena literal de PowerShell va entre comillas rectas, y dentro no queda
 		// ninguna comilla simple que la cierre antes de tiempo.
 		if i := strings.Index(linea, "('"); i >= 0 {

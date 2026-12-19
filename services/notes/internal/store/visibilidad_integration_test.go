@@ -28,8 +28,6 @@ func tenantCtx(slug string) context.Context {
 	return tenancy.Into(context.Background(), tenancy.Tenant{Slug: slug})
 }
 
-func siBool(v bool) *bool { return &v }
-
 func TestMigracionesYRLS(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	// Sin excepciones: TODAS las tablas de Notes llevan datos de organización, así
@@ -119,7 +117,7 @@ func TestNotaNoIndexableNoSaleEnBusqueda(t *testing.T) {
 	if _, err := st.CreateNote(ctx, nb.ID, "ada", dentro); err != nil {
 		t.Fatalf("CreateNote: %v", err)
 	}
-	fuera := domain.NoteInput{Kind: domain.KindText, Title: "berilio", Content: "oculta", Indexable: siBool(false)}
+	fuera := domain.NoteInput{Kind: domain.KindText, Title: "berilio", Content: "oculta", Indexable: new(false)}
 	_ = fuera.Normalize(false)
 	if _, err := st.CreateNote(ctx, nb.ID, "ada", fuera); err != nil {
 		t.Fatalf("CreateNote: %v", err)

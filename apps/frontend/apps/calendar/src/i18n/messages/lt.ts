@@ -601,4 +601,10 @@ export const lt: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Informacija nukopijuota',
   'popover.copyFailed': 'Nepavyko nukopijuoti informacijos.',
   'popover.emailGuests': 'Rašyti pakviestiems asmenims',
+  'agenda.filterAll': 'Visi',
+  'agenda.filterVideo': 'Vaizdo skambutis',
+  'agenda.filterGuests': 'Su pakviestais asmenimis',
+  'sidebar.nextUp': 'Kitas',
+  'sidebar.happeningNow': 'Vyksta dabar',
+  'sidebar.inMinutes': 'Po {count} min.',
 };

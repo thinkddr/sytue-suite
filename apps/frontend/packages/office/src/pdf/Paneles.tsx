@@ -14,8 +14,7 @@
  * tiene vuelta atrás. Censurar destruye contenido, aplanar quita los campos y
  * proteger cambia quién puede abrir el fichero: enterarse después no sirve.
  */
-import { createContext, type ComponentChildren } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createContext, createPortal, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
@@ -1638,10 +1637,22 @@ export function CampoEditable({
           aria-describedby={ayuda}
           class={comun}
         />
+      ) : campo.contrasena ? (
+        <input
+          id={id}
+          type="password"
+          value={valor}
+          // Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
+          disabled={campo.solo_lectura || campo.tipo === 'firma' || campo.calculado}
+          onInput={(e) => onValor((e.target as HTMLInputElement).value)}
+          aria-invalid={problema ? true : undefined}
+          aria-describedby={ayuda}
+          class={comun}
+        />
       ) : (
         <input
           id={id}
-          type={campo.contrasena ? 'password' : 'text'}
+          type="text"
           value={valor}
           // Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
           disabled={campo.solo_lectura || campo.tipo === 'firma' || campo.calculado}

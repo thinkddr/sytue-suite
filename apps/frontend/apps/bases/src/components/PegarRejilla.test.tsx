@@ -85,13 +85,10 @@ function montar(extra: Partial<RejillaProps> = {}): Hechos {
 const celda = (fila: number, col: number) =>
   document.querySelector<HTMLElement>(`[data-fila="${fila}"][data-col="${col}"]`)!;
 
-// Preact escucha `dragover` si el elemento tiene `ondragover`; happy-dom no lo tiene, y
-// entonces el nombre va tal cual («DragOver»). Se manda el que escucha.
-const NOMBRES: Record<string, string> = { dragover: 'DragOver', drop: 'Drop', paste: 'Paste' };
-
+// En Preact 11 los eventos estándar del DOM (`onDragOver`/`onDrop`/`onPaste`) se
+// registran siempre en minúsculas, también en happy-dom sin `ondragover`.
 function evento(tipo: string, campo: 'clipboardData' | 'dataTransfer', valor: object): Event {
-  const nombre = `on${tipo}` in document.body ? tipo : NOMBRES[tipo]!;
-  const e = new Event(nombre, { bubbles: true, cancelable: true });
+  const e = new Event(tipo, { bubbles: true, cancelable: true });
   Object.defineProperty(e, campo, { value: valor });
   return e;
 }

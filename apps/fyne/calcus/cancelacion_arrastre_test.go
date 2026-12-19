@@ -19,8 +19,8 @@ func TestCancelarElRellenoNoEscribeCeldas(t *testing.T) {
 	c.Libro.Escribir(0, 0, "1")
 	r.Seleccionar(0, 0, false)
 	pos, lado := r.asa()
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pos.AddXY(lado/2, lado/2)}})
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(AnchoCabecera+10, AltoCelda*5+5)}}
+	r.MouseDown(&desktop.MouseEvent{Position: pos.AddXY(lado/2, lado/2)})
+	ev := &fyne.DragEvent{Position: fyne.NewPos(AnchoCabecera+10, AltoCelda*5+5)}
 	r.Dragged(ev)
 	if r.destRell == nil {
 		t.Fatal("no se mostró el destino del relleno")
@@ -57,7 +57,7 @@ func TestCancelarTarjetasNoMueveNiRedimensionaObjetos(t *testing.T) {
 			if caso.tamano {
 				pos = fyne.NewPos(399, 299)
 			}
-			ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: pos}, Dragged: fyne.NewDelta(10, 10)}
+			ev := &fyne.DragEvent{Position: pos, Dragged: fyne.NewDelta(10, 10)}
 			antes := c.Serializar()
 			tarjeta.Dragged(ev)
 			if tarjeta.modo == gestoNada {
@@ -79,7 +79,7 @@ func TestCancelarTarjetasNoMueveNiRedimensionaObjetos(t *testing.T) {
 	c := lienzoDePrueba()
 	c.Cargar(libroConGrafico)
 	tarjeta := nuevaTarjetaSegmentacion(c, "s1")
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(20, 10)}, Dragged: fyne.NewDelta(10, 5)}
+	ev := &fyne.DragEvent{Position: fyne.NewPos(20, 10), Dragged: fyne.NewDelta(10, 5)}
 	antes := c.Serializar()
 	tarjeta.Dragged(ev)
 	tarjeta.CancelarArrastre()
@@ -98,7 +98,7 @@ func TestCancelarUnaPestanaConservaElOrden(t *testing.T) {
 	tira := c.Pestanas.tira
 	ph, destino := tira.pestanas[0], tira.pestanas[2]
 	x := destino.Position().X + destino.Size().Width/2 - ph.Position().X
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(x, 10)}, Dragged: fyne.NewDelta(10, 0)}
+	ev := &fyne.DragEvent{Position: fyne.NewPos(x, 10), Dragged: fyne.NewDelta(10, 0)}
 	antes := slices.Clone(c.Libro.Hojas())
 	ph.Dragged(ev)
 	ph.CancelarArrastre()

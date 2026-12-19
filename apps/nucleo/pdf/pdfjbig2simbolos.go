@@ -37,7 +37,7 @@ func (e *enteroMQ) leer(mq *decodificadorMQ) (int, bool) {
 	}
 	n := func(k int) int {
 		v := 0
-		for i := 0; i < k; i++ {
+		for range k {
 			v = v<<1 | bit()
 		}
 		return v
@@ -362,8 +362,8 @@ func (f *fuenteJBIG2) colectivo(simbolos []*mapaBits, anchoTotal, alto int) {
 			f.err = ErrJBIG2NoSoportado
 			return
 		}
-		for y := 0; y < alto; y++ {
-			for x := 0; x < anchoTotal; x++ {
+		for y := range alto {
+			for x := range anchoTotal {
 				todo.px[y*anchoTotal+x] = f.bits.datos[ini+y*porFila+x/8] >> uint(7-x%8) & 1
 			}
 		}
@@ -384,7 +384,7 @@ func (f *fuenteJBIG2) colectivo(simbolos []*mapaBits, anchoTotal, alto int) {
 	f.bits.pos = (ini + n) * 8
 	x0 := 0
 	for _, s := range simbolos {
-		for y := 0; y < alto; y++ {
+		for y := range alto {
 			copy(s.px[y*s.ancho:(y+1)*s.ancho], todo.px[y*anchoTotal+x0:])
 		}
 		x0 += s.ancho

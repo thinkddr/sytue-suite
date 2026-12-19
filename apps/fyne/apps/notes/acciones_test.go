@@ -60,9 +60,9 @@ func (s *servicioFalso) ultima(t *testing.T, clave string) map[string]any {
 	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i := len(s.vistas) - 1; i >= 0; i-- {
-		if s.vistas[i].metodo+" "+s.vistas[i].ruta == clave {
-			return s.vistas[i].cuerpo
+	for _, v := range slices.Backward(s.vistas) {
+		if v.metodo+" "+v.ruta == clave {
+			return v.cuerpo
 		}
 	}
 	t.Fatalf("no ha llegado %s; llegaron %v", clave, s.vistas)
@@ -167,7 +167,7 @@ func TestFijarNoPierdeLoQueLaVistaNoPinta(t *testing.T) {
 	respuesta := strings.Replace(string(crudo), `"pinned":false`, `"pinned":true`, 1)
 	p, falso := pantallaConServicio(t, map[string]string{"PUT /notes/n1": respuesta}, original)
 
-	if err := p.editar("n1", Parche{Fijada: ptr(true)}, true); err != nil {
+	if err := p.editar("n1", Parche{Fijada: new(true)}, true); err != nil {
 		t.Fatal(err)
 	}
 	cuerpo := falso.ultima(t, "PUT /notes/n1")

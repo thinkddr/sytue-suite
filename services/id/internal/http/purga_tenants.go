@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -139,9 +140,7 @@ func (r resumenPurga) error() string { return strings.Join(r.detalles, "; ") }
 // nuevo y si ya no queda nada en ninguna.
 func purgarTenant(ctx context.Context, p store.PurgaDeTenant, abrir abridorDeBases, servicios []string, soltar bool, log *slog.Logger) (map[string]store.ProgresoServicio, bool, resumenPurga) {
 	prog := make(map[string]store.ProgresoServicio, len(servicios))
-	for k, v := range p.Progreso {
-		prog[k] = v
-	}
+	maps.Copy(prog, p.Progreso)
 	var r resumenPurga
 	completa := true
 	for _, svc := range servicios {

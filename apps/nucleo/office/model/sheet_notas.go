@@ -206,11 +206,12 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 		if fila < 0 || col < 0 || fila >= maxFilasHoja || col >= maxColumnasHoja {
 			continue
 		}
-		cuerpo := c.Body
+		var cuerpo strings.Builder
+		cuerpo.WriteString(c.Body)
 		ref := A1Ref(fila+1, col+1)
 		hilo := []notaCelda{{ref: ref, clave: guidXlsx("comentario:" + c.ID), autor: autorDe(c), fecha: fechaNota(c.CreatedAt), cuerpo: c.Body}}
 		for _, r := range respuestas[c.ID] {
-			cuerpo += "\n\n" + conAutor(autorDe(r), r.Body)
+			cuerpo.WriteString("\n\n" + conAutor(autorDe(r), r.Body))
 			hilo = append(hilo, notaCelda{ref: ref, clave: guidXlsx("comentario:" + r.ID), padre: hilo[0].clave, autor: autorDe(r), fecha: fechaNota(r.CreatedAt), cuerpo: r.Body})
 		}
 		pos := [3]int{h, fila, col}
@@ -218,7 +219,7 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 			// Dos hilos en la misma celda: una nota los lleva a los dos, y en Excel (un hilo por
 			// celda) el segundo cuelga del primero como respuestas.
 			nota := &out[h][k]
-			nota.cuerpo += "\n\n" + conAutor(autorDe(c), cuerpo)
+			nota.cuerpo += "\n\n" + conAutor(autorDe(c), cuerpo.String())
 			for _, r := range hilo {
 				r.padre = nota.hilo[0].clave
 				nota.hilo = append(nota.hilo, r)
@@ -226,7 +227,7 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 			continue
 		}
 		ocupadas[pos] = len(out[h])
-		out[h] = append(out[h], notaCelda{ref: ref, autor: autorDe(c), fecha: fechaNota(c.CreatedAt), cuerpo: cuerpo, hilo: hilo})
+		out[h] = append(out[h], notaCelda{ref: ref, autor: autorDe(c), fecha: fechaNota(c.CreatedAt), cuerpo: cuerpo.String(), hilo: hilo})
 	}
 	return out
 }
@@ -727,7 +728,7 @@ func anotacionODS(n notaCelda) string {
 	if n.fecha != "" {
 		b.WriteString(`<dc:date>` + xmlEscape(n.fecha) + `</dc:date>`)
 	}
-	for _, p := range strings.Split(n.cuerpo, "\n") {
+	for p := range strings.SplitSeq(n.cuerpo, "\n") {
 		b.WriteString(`<text:p>` + xmlEscape(p) + `</text:p>`)
 	}
 	b.WriteString(`</office:annotation>`)

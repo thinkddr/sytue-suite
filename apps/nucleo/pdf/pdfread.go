@@ -34,6 +34,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -316,7 +317,7 @@ func (d *PDFDoc) cargarTablaClasica(lx *pdfLexer) (int64, error) {
 		if !ok {
 			return 0, fmt.Errorf("%w: subsección xref sin cantidad", ErrPDFCorrupto)
 		}
-		for k := int64(0); k < cantidad; k++ {
+		for k := range cantidad {
 			lx.saltarEspacios()
 			offset, ok1 := lx.entero()
 			_, ok2 := lx.entero() // generación: no se usa, solo la más reciente
@@ -481,7 +482,7 @@ func (d *PDFDoc) fusionarTrailer(dict pdfDict) {
 
 // resolver sigue las referencias indirectas hasta dar con un objeto directo.
 func (d *PDFDoc) resolver(o pdfObj) pdfObj {
-	for i := 0; i < 32; i++ { // tope: una cadena de referencias circular no cuelga
+	for range 32 { // tope: una cadena de referencias circular no cuelga
 		ref, ok := o.(pdfRef)
 		if !ok {
 			return o
@@ -589,7 +590,7 @@ func (d *PDFDoc) flujoDeObjetos(flujoNum int) (*flujoDeObjetosAbierto, error) {
 	primero, _ := comoEntero(d.resolver(st.Dict["First"]))
 	fl := &flujoDeObjetosAbierto{num: flujoNum, datos: datos, primero: primero, offsets: map[int]int64{}}
 	lx := &pdfLexer{buf: datos}
-	for i := int64(0); i < n; i++ {
+	for range n {
 		objNum, ok1 := lx.entero()
 		off, ok2 := lx.entero()
 		if !ok1 || !ok2 {
@@ -980,10 +981,9 @@ func aplicarPredictor(datos []byte, predictor, columnas, colores, bpc int) []byt
 	if predictor < 10 || len(datos) == 0 {
 		return datos
 	}
-	muestra := (colores*bpc + 7) / 8 // bytes por píxel, mínimo 1
-	if muestra < 1 {
-		muestra = 1
-	}
+	muestra := max(
+		// bytes por píxel, mínimo 1
+		(colores*bpc+7)/8, 1)
 	fila := columnas * colores * bpc / 8
 	if fila < 1 {
 		return datos
@@ -998,10 +998,7 @@ func aplicarPredictor(datos []byte, predictor, columnas, colores, bpc int) []byt
 	anterior := make([]byte, fila)
 	for pos := 0; pos+1 <= len(datos); pos += fila + 1 {
 		tipo := datos[pos]
-		fin := pos + 1 + fila
-		if fin > len(datos) {
-			fin = len(datos)
-		}
+		fin := min(pos+1+fila, len(datos))
 		actual := make([]byte, fin-pos-1)
 		copy(actual, datos[pos+1:fin])
 		for i := range actual {
@@ -1101,7 +1098,7 @@ func decodificarASCII85(datos []byte) []byte {
 	}
 	emitir := func(cuantos int) {
 		v := uint32(0)
-		for i := 0; i < 5; i++ {
+		for i := range 5 {
 			c := grupo[i]
 			if i >= cuantos {
 				c = 84 // relleno con 'u': el máximo, para que el redondeo no reste
@@ -1170,10 +1167,7 @@ func decodificarRunLength(datos []byte) []byte {
 		case n == 128:
 			return out
 		case n < 128:
-			fin := i + n + 1
-			if fin > len(datos) {
-				fin = len(datos)
-			}
+			fin := min(i+n+1, len(datos))
 			out = append(out, datos[i:fin]...)
 			i = fin
 		default:
@@ -1208,7 +1202,7 @@ func descomprimirLZW(datos []byte, temprano bool) []byte {
 	tabla := make([][]byte, primero, maxCodigo)
 	reset := func() {
 		tabla = tabla[:primero]
-		for i := 0; i < 256; i++ {
+		for i := range 256 {
 			tabla[i] = []byte{byte(i)}
 		}
 	}
@@ -1349,7 +1343,7 @@ func (d *PDFDoc) paginasPorBarrido() {
 		}
 		heredado := pdfDict{}
 		padre := nodo
-		for i := 0; i < maxProfArbolPaginas; i++ {
+		for range maxProfArbolPaginas {
 			padre, ok = d.resolver(padre["Parent"]).(pdfDict)
 			if !ok {
 				break
@@ -1383,9 +1377,7 @@ func (d *PDFDoc) recorrerPaginas(nodo, heredado pdfDict, prof, num int, vistos m
 		return
 	}
 	efectivo := pdfDict{}
-	for k, v := range heredado {
-		efectivo[k] = v
-	}
+	maps.Copy(efectivo, heredado)
 	for _, k := range atributosHeredables {
 		if v, ok := nodo[k]; ok {
 			efectivo[k] = v
@@ -1423,17 +1415,13 @@ func (d *PDFDoc) recorrerPaginas(nodo, heredado pdfDict, prof, num int, vistos m
 // página apaisada por /Rotate 90 mide al revés de lo que dice su caja.
 func (d *PDFDoc) construirPagina(nodo, heredado pdfDict) PDFPagina {
 	completo := pdfDict{}
-	for k, v := range heredado {
-		completo[k] = v
-	}
-	for k, v := range nodo {
-		completo[k] = v
-	}
+	maps.Copy(completo, heredado)
+	maps.Copy(completo, nodo)
 
 	p := PDFPagina{Ancho: 612, Alto: 792, Caja: [4]float64{0, 0, 612, 792}, dict: completo} // Letter, por defecto
 	if caja, ok := d.resolver(completo["MediaBox"]).(pdfArray); ok && len(caja) >= 4 {
 		var v [4]float64
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			v[i] = comoReal(d.resolver(caja[i]))
 		}
 		// Las esquinas pueden venir en cualquier orden; el tamaño es la distancia.

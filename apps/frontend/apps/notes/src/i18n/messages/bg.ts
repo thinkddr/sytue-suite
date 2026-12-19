@@ -632,4 +632,9 @@ export const bg: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Премахване на избора',
   'shortcuts.group.notes': 'Бележки',
   'shortcuts.group.daily': 'Дневник',
+  'agenda.createNote': 'Създай бележка за среща',
+  'note.readingTime': '{count} мин четене',
+  'note.outline': 'Съдържание',
+  'note.copyCode': 'Копирай кода',
+  'note.codeCopied': 'Копирано',
 };

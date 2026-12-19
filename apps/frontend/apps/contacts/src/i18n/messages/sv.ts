@@ -201,6 +201,8 @@ export const sv: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Välj en kontakt',
   'detail.emptyDescription': 'Välj en kontakt i listan för att se kortet, eller skapa en ny.',
   'detail.sendEmail': 'Skicka e-post',
+  'detail.call': 'Ring',
+  'detail.copy': 'Kopiera',
   'detail.meeting': 'Skapa ett möte',
   'detail.meetingTitle': 'Möte med {name}',
   'detail.copyEmail': 'Kopiera e-postadressen',

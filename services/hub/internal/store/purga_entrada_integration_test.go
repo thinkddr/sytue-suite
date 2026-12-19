@@ -72,8 +72,7 @@ func filasDeEntrada(t *testing.T, admin *pg.Pool, tenant string) map[string]int 
 }
 
 func codigoSQL(err error) string {
-	var pge *pgconn.PgError
-	if errors.As(err, &pge) {
+	if pge, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pge.Code
 	}
 	return ""

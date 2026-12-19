@@ -252,7 +252,7 @@ func leerFormaVML(t xml.StartElement, grupo docxVML) docxVML {
 }
 
 func estiloFormaVML(style string) (f docxVML) {
-	for _, decl := range strings.Split(style, ";") {
+	for decl := range strings.SplitSeq(style, ";") {
 		k, v, ok := strings.Cut(decl, ":")
 		if !ok {
 			continue

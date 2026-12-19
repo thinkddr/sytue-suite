@@ -20,8 +20,8 @@ func hoyDeEjemplo() indice.Hoy {
 	nueve := time.Date(2026, 11, 24, 9, 0, 0, 0, time.Local)
 	return indice.Hoy{
 		Eventos: []indice.Ocurrencia{
-			{Elemento: indice.Elemento{Producto: "calendar", Clase: indice.Evento, ID: "e1", Titulo: "Cumpleaños de Ana"}, TodoElDia: true},
-			{Elemento: indice.Elemento{Producto: "calendar", Clase: indice.Evento, ID: "e2", Titulo: "Dentista", Detalle: "Calle Mayor 3", Fecha: nueve}, Fin: nueve.Add(time.Hour)},
+			{Producto: "calendar", Clase: indice.Evento, ID: "e1", Titulo: "Cumpleaños de Ana", TodoElDia: true},
+			{Producto: "calendar", Clase: indice.Evento, ID: "e2", Titulo: "Dentista", Detalle: "Calle Mayor 3", Fecha: nueve, Fin: nueve.Add(time.Hour)},
 		},
 		Recordatorios: []indice.Elemento{{Producto: "notes", Clase: indice.Nota, ID: "n1", Titulo: "Comprar pan", Fecha: nueve.Add(8 * time.Hour)}},
 		Tareas: []indice.Elemento{

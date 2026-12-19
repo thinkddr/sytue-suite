@@ -675,4 +675,9 @@ export const sl: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Prekliči izbiro zapiska',
   'shortcuts.group.notes': 'Zapiski',
   'shortcuts.group.daily': 'Dnevnik',
+  'agenda.createNote': 'Ustvari zapisek sestanka',
+  'note.readingTime': '{count} min branja',
+  'note.outline': 'Kazalo',
+  'note.copyCode': 'Kopiraj kodo',
+  'note.codeCopied': 'Kopirano',
 };

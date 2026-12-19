@@ -55,7 +55,7 @@ func TestLoginLockoutNoSeLePuedeAplicarANadieDesdeFuera(t *testing.T) {
 	// agota y el siguiente intento dice «demasiados intentos» aunque cada uno
 	// venga de una IP distinta.
 	var seBloqueo bool
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		rr := postLoginDesde(t, l, "203.0.113."+strconv.Itoa(i+1), "victima@id.test", "no-es-esta")
 		if rr.Code != http.StatusUnauthorized {
 			t.Fatalf("intento %d con contraseña mala: status=%d, quiero 401", i, rr.Code)
@@ -80,7 +80,7 @@ func TestLoginLockoutNoSeLePuedeAplicarANadieDesdeFuera(t *testing.T) {
 	}
 
 	// (c) Y los aciertos no gastan nada: veinte seguidos, ninguno bloqueado.
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		rr := postLoginDesde(t, l, "198.51.100."+strconv.Itoa(i+10), "victima@id.test", clave)
 		if rr.Code != http.StatusFound {
 			t.Fatalf("login correcto %d: status=%d cuerpo=%s", i, rr.Code, rr.Body)

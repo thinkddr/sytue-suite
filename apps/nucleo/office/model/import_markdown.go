@@ -60,7 +60,8 @@ func importMarkdown(src string) string {
 		}
 		indents = nil
 		// Párrafo: acumula líneas contiguas (salto simple = espacio).
-		para := trimmed
+		var para strings.Builder
+		para.WriteString(trimmed)
 		for i+1 < len(lines) {
 			next := strings.TrimSpace(lines[i+1])
 			if next == "" || isHR(next) || isListStart(next) || strings.HasPrefix(next, ">") {
@@ -69,10 +70,10 @@ func importMarkdown(src string) string {
 			if _, _, ok := atxHeading(next); ok {
 				break
 			}
-			para += " " + next
+			para.WriteString(" " + next)
 			i++
 		}
-		blocks = append(blocks, xblock{para: &xpara{runs: parseInline(para)}})
+		blocks = append(blocks, xblock{para: &xpara{runs: parseInline(para.String())}})
 	}
 	if len(blocks) == 0 {
 		return "<p></p>"

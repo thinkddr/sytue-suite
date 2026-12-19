@@ -360,13 +360,18 @@ func TestElLatidoDiceLaCeldaYSeParaAlCerrarLaBase(t *testing.T) {
 	esperar(t, "la rejilla", func() bool { return p.abierta.rejilla != nil && len(p.abierta.rejilla.Registros) == 3 })
 	s.mandar(t, `event: hello`+"\n"+`data: {}`)
 	// Abrir la base no es estar en su primera celda: hasta que el foco llega a la
-	// rejilla, el latido solo dice la tabla.
+	// rejilla, el latido solo dice la tabla (nunca un registro/campo). Bajo carga puede
+	// salir un latido previo sin tabla antes de que termine de cargar `t1`.
+	soloTabla := fmt.Sprintf(`{"conn":%q,"table_id":"t1"}`, p.conn)
 	esperar(t, "un latido sin celda", func() bool {
 		_, _, latidos := s.leer()
-		return len(latidos) > 0
+		return len(latidos) > 0 && latidos[len(latidos)-1] == soloTabla
 	})
-	if _, _, latidos := s.leer(); latidos[0] != fmt.Sprintf(`{"conn":%q,"table_id":"t1"}`, p.conn) {
-		t.Fatalf("primer latido = %s", latidos[0])
+	_, _, latidos := s.leer()
+	for _, l := range latidos {
+		if strings.Contains(l, `"record_id"`) {
+			t.Fatalf("latido con celda antes de enfocar = %s", l)
+		}
 	}
 	fyne.DoAndWait(func() { p.abierta.rejilla.enfocar(celda{2, 1}) })
 	quiero := fmt.Sprintf(`{"conn":%q,"table_id":"t1","record_id":"r003","field_id":"eda"}`, p.conn)

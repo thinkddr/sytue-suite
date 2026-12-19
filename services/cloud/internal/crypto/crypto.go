@@ -66,7 +66,7 @@ func NewSealer(spec string) (*Sealer, error) {
 		aead    cipher.AEAD
 	}
 	var ring []entry
-	for _, part := range strings.Split(spec, ",") {
+	for part := range strings.SplitSeq(spec, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue

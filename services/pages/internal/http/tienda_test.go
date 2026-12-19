@@ -30,10 +30,8 @@ func routerTiendaTest(t *testing.T) (*chi.Mux, *Handlers) {
 	tiendaSvc := tienda.Nuevo(st, kc, "https://web.sytue.localhost", "sites.sytue.localhost", nil, nil)
 
 	h := &Handlers{
-		Deps: Deps{
-			Store:  st,
-			Tienda: tiendaSvc,
-		},
+		Store:  st,
+		Tienda: tiendaSvc,
 	}
 
 	r := chi.NewRouter()

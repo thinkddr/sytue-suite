@@ -266,8 +266,8 @@ func (a *agregado) toma(v float64) {
 
 // recorrer aplica `cumple` a cada posición y acumula el valor numérico correspondiente.
 func recorrer(valores Matrix, filas, cols int, cumple func(r, c int) bool, a *agregado) Error {
-	for r := 0; r < filas; r++ {
-		for c := 0; c < cols; c++ {
+	for r := range filas {
+		for c := range cols {
 			if !cumple(r, c) {
 				continue
 			}

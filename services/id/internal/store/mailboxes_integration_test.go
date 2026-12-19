@@ -14,6 +14,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
@@ -350,12 +351,7 @@ func direcciones(ctx context.Context, t *testing.T, st *store.Store, orgID, user
 }
 
 func contiene(lista []string, quiero string) bool {
-	for _, v := range lista {
-		if v == quiero {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(lista, quiero)
 }
 
 // TestConDominioPropioSigueHabiendoDireccionDeLaSuite: conectar un dominio propio

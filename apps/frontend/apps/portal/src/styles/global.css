@@ -21,6 +21,43 @@
   background: var(--sytue-surface);
   box-shadow: var(--shadow-sm);
 }
+a.hub-product-card {
+  transition:
+    border-color 150ms var(--ease-standard),
+    box-shadow 150ms var(--ease-standard),
+    transform 150ms var(--ease-standard),
+    background-color 150ms var(--ease-standard);
+}
+a.hub-product-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+a.hub-product-card:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-xs);
+}
+[data-theme='dark'] .hub-product-card:not(:focus-visible) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    var(--shadow-sm);
+}
+[data-theme='dark'] a.hub-product-card:hover:not(:focus-visible) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--shadow-md);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .hub-product-card:not(:focus-visible) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      var(--shadow-sm);
+  }
+  :root:not([data-theme]) a.hub-product-card:hover:not(:focus-visible) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      var(--shadow-md);
+  }
+}
 
 /* Contenido a escanear (las clases viven en .astro/.tsx de la app y paquetes). */
 @source './';

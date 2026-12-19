@@ -49,8 +49,8 @@ func ValidarRutaZip(ruta string) error {
 	if !regexRutaZip.MatchString(ruta) {
 		return fmt.Errorf("%w: no cumple el patrón permitido: %q", ErrRutaInvalida, ruta)
 	}
-	segmentos := strings.Split(ruta, "/")
-	for _, seg := range segmentos {
+	segmentos := strings.SplitSeq(ruta, "/")
+	for seg := range segmentos {
 		if seg == "." || seg == ".." {
 			return fmt.Errorf("%w: segmento prohibido %q en %q", ErrRutaInvalida, seg, ruta)
 		}

@@ -6,6 +6,7 @@ package calcus
 import (
 	"encoding/json"
 	"image/color"
+	"maps"
 	"math"
 	"os"
 	"slices"
@@ -148,9 +149,7 @@ func TestLasMedidasSonLasDeLaWeb(t *testing.T) {
 
 func maps2(m map[string]float64) map[string]float64 {
 	out := map[string]float64{}
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 
@@ -276,17 +275,17 @@ func TestArrastrarElBordeCambiaElAncho(t *testing.T) {
 	lz := lienzoEnVentana(t, "")
 	r := lz.Rejilla
 	borde := fyne.NewPos(r.vista().x(2), AltoCelda/2)
-	r.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: borde}})
+	r.MouseMoved(&desktop.MouseEvent{Position: borde})
 	if r.Cursor() != desktop.HResizeCursor {
 		t.Fatalf("sobre el borde de B el cursor es %v", r.Cursor())
 	}
-	r.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: borde.AddXY(0, AltoCelda*3)}})
+	r.MouseMoved(&desktop.MouseEvent{Position: borde.AddXY(0, AltoCelda*3)})
 	if r.Cursor() != desktop.CrosshairCursor {
 		t.Fatal("dentro de las celdas el cursor sigue siendo el de redimensionar")
 	}
 
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: borde}, Button: desktop.MouseButtonPrimary})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: borde.AddXY(50, 3)}, Dragged: fyne.NewDelta(50, 3)})
+	r.MouseDown(&desktop.MouseEvent{Position: borde, Button: desktop.MouseButtonPrimary})
+	r.Dragged(&fyne.DragEvent{Position: borde.AddXY(50, 3), Dragged: fyne.NewDelta(50, 3)})
 	if got := r.vista().ancho(1); got != 146 {
 		t.Errorf("mientras se arrastra, B mide %v y no los 146 de la previa", got)
 	}
@@ -310,8 +309,8 @@ func TestArrastrarElBordeCambiaElAncho(t *testing.T) {
 
 	// Una fila, por su borde de abajo: 24 + 16 = 40.
 	bordeFila := fyne.NewPos(AnchoCabecera/2, r.vista().y(1))
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: bordeFila}, Button: desktop.MouseButtonPrimary})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: bordeFila.AddXY(0, 16)}, Dragged: fyne.NewDelta(0, 16)})
+	r.MouseDown(&desktop.MouseEvent{Position: bordeFila, Button: desktop.MouseButtonPrimary})
+	r.Dragged(&fyne.DragEvent{Position: bordeFila.AddXY(0, 16), Dragged: fyne.NewDelta(0, 16)})
 	r.DragEnd()
 	if _, altos := lz.Libro.Medidas(); altos["0"] != 40 {
 		t.Errorf("arrastrar el borde de la fila 1 deja rowHeights en %v", altos)
@@ -423,8 +422,8 @@ func TestLaPreviaEsDeTodasLasDelGesto(t *testing.T) {
 	r.Seleccionar(1, 0, false)
 	r.ext = &Celda{C: 2, F: r.Fils - 1}
 	borde := fyne.NewPos(r.vista().x(2), AltoCelda/2)
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: borde}, Button: desktop.MouseButtonPrimary})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: borde.AddXY(20, 0)}, Dragged: fyne.NewDelta(20, 0)})
+	r.MouseDown(&desktop.MouseEvent{Position: borde, Button: desktop.MouseButtonPrimary})
+	r.Dragged(&fyne.DragEvent{Position: borde.AddXY(20, 0), Dragged: fyne.NewDelta(20, 0)})
 	if vw := r.vista(); vw.ancho(1) != 116 || vw.ancho(2) != 116 {
 		t.Errorf("la previa deja B en %v y C en %v, no las dos en 116", vw.ancho(1), vw.ancho(2))
 	}

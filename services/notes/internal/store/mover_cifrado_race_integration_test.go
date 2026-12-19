@@ -288,7 +288,7 @@ func TestMoveRejectsLegacyTreeBeyondDepthLimit(t *testing.T) {
 			return err
 		}
 		var parent *uuid.UUID
-		for i := 0; i < 66; i++ {
+		for i := range 66 {
 			id := uuid.New()
 			if i == 0 {
 				id = root

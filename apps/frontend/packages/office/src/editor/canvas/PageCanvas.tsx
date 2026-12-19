@@ -195,6 +195,21 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   useFitInViewport(selectMenuRef, selectMenu !== null, { vertical: true });
   const formFill = ctx.ui.formFill;
   const track = ctx.ui.track;
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (): void => setIsNarrow(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  const mobileReflow = Boolean(ctx.ui.mobileView) && isNarrow;
+  const mobileReadOnly = Boolean(ctx.ui.mobileReadMode) && isNarrow;
   // El contenido solo se monta al cambiar de época. Estas refs dan al efecto los
   // valores más recientes sin convertir cada pulsación en un remontaje del DOM.
   const loadRef = useRef({
@@ -331,6 +346,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    * ahí manda el deslizador de la barra de estado. */
   const autoFit = useRef(false);
   useEffect(() => {
+    if (mobileReflow) return;
     const scroller = scrollRef.current;
     if (autoFit.current || !scroller || scroller.clientWidth === 0) return;
     autoFit.current = true;
@@ -341,7 +357,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // en cada cambio de estado del editor (la guarda ya lo impediría, pero esto
     // evita recorrer el efecto en cada tecla).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageW]);
+  }, [pageW, mobileReflow]);
 
   /* Cursor remoto — ENVÍO: publica el caret/selección local (offsets de texto en
    * el folio) a los peers en cada cambio de selección; el transporte agrupa por
@@ -506,7 +522,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* Autoformato Markdown al escribir (canvas/autoformato.ts) y las casillas de las listas
    * de casillas. Fuera con el control de cambios (lo tecleado lo inserta trackInsert, que
    * no sabe de formato), al rellenar un formulario y en solo lectura. */
-  const editable = !track && !formFill && !ctx.soloLectura;
+  const editable = !track && !formFill && !ctx.soloLectura && !mobileReadOnly;
   useEffect(() => {
     const page = pageRef.current;
     if (!page || !editable) return;
@@ -665,7 +681,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     '--doc-page-margin': `${margenes[3]}px`,
   };
   if (ctx.pageSetup.color) pageStyle.backgroundColor = ctx.pageSetup.color;
-  if (ctx.stats.pages > 1) {
+  if (!mobileReflow && ctx.stats.pages > 1) {
     pageStyle.backgroundImage = `repeating-linear-gradient(to bottom, transparent 0, transparent ${
       pageH - 2
     }px, var(--editor-page-break) ${pageH - 2}px, var(--editor-page-break) ${pageH}px)`;
@@ -674,45 +690,48 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   return (
     <div
       ref={scrollRef}
-      class="h-full min-h-0 w-full flex-1 overflow-auto"
+      class={
+        mobileReflow
+          ? 'h-full min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-2.5 py-2.5'
+          : 'h-full min-h-0 w-full flex-1 overflow-auto'
+      }
       style={{ background: 'var(--editor-canvas-bg)' }}
       onScroll={measure}
     >
       {/* Reserva el ancho VISUAL (escalado) para centrar el folio y alcanzarlo
-          con scroll horizontal a cualquier zoom. */}
-      <div style={{ width: `${pageW * zoom}px`, margin: '0 auto' }}>
-        {/* Zoom por transform scale con origen superior-centro (tarea A2). La regla
-            (Ruler, B6) vive dentro del wrapper para escalar y alinearse con el folio.
-            ponytail: la regla se desplaza con el scroll (sticky no convive con el
-            transform del wrapper); fijarla exigiría sacarla del área escalada.
-            ponytail: el área de scroll vertical se apoya en que los navegadores
-            evergreen incluyen el overflow de cajas transformadas; compensar la
-            altura de maqueta solo si algún navegador soportado recortase. */}
+          con scroll horizontal a cualquier zoom. En vista móvil (reflujo) el
+          papel ocupa el 100 % del ancho del teléfono sin escalado ni paneo lateral. */}
+      <div
+        style={mobileReflow ? { width: '100%' } : { width: `${pageW * zoom}px`, margin: '0 auto' }}
+      >
         <div
           ref={wrapRef}
-          style={{
-            position: 'relative', // sistema de coordenadas de la capa de cursores remotos
-            width: `${pageW}px`,
-            margin: `0 ${centerMargin}px`,
-            // El aire es del LIENZO, no del folio: dentro de esta caja lo escala el
-            // transform, así que al 50 % quedaban 16 px y al 200 %, 64. Se divide por el
-            // zoom para que en pantalla midan siempre los 32 px de §6.5.
-            padding: `${PAGE_GAP / zoom}px 0`,
-            transform: `scale(${zoom})`,
-            transformOrigin: 'top center',
-          }}
+          style={
+            mobileReflow
+              ? { position: 'relative', width: '100%' }
+              : {
+                  position: 'relative', // sistema de coordenadas de la capa de cursores remotos
+                  width: `${pageW}px`,
+                  margin: `0 ${centerMargin}px`,
+                  // El aire es del LIENZO, no del folio: dentro de esta caja lo escala el
+                  // transform, así que al 50 % quedaban 16 px y al 200 %, 64. Se divide por el
+                  // zoom para que en pantalla midan siempre los 32 px de §6.5.
+                  padding: `${PAGE_GAP / zoom}px 0`,
+                  transform: `scale(${zoom})`,
+                  transformOrigin: 'top center',
+                }
+          }
         >
-          <Ruler ctx={ctx} />
+          {!mobileReflow && <Ruler ctx={ctx} />}
           <div
             ref={pageRef}
             class="sytue-page"
+            data-mobile-reflow={mobileReflow ? '' : undefined}
             // El papel: lo que haya dentro es contenido del documento, no cromo (suelo táctil).
             data-sin-tactil
-            // En solo lectura el folio NO es editable. La barrera de verdad está en
-            // `exec` y en `onContentInput`; esto es para que el cursor no parpadee
-            // invitando a escribir donde no se puede.
-            contentEditable={formFill || ctx.soloLectura ? 'false' : 'true'}
-            aria-readonly={ctx.soloLectura ? 'true' : undefined}
+            // En solo lectura o modo lectura móvil el folio NO es editable.
+            contentEditable={formFill || ctx.soloLectura || mobileReadOnly ? 'false' : 'true'}
+            aria-readonly={ctx.soloLectura || mobileReadOnly ? 'true' : undefined}
             role="textbox"
             tabIndex={0}
             aria-multiline="true"

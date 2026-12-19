@@ -36,8 +36,7 @@ func TestAnnotationOperationUsesStrictExistingJSONAndIndexRules(t *testing.T) {
 		t.Fatal("nil document accepted")
 	}
 	_, err = ParseNonNegativeIndices("invalid")
-	var input *InputError
-	if !errors.As(err, &input) {
+	if _, ok := errors.AsType[*InputError](err); !ok {
 		t.Fatal("invalid index lost client failure", err)
 	}
 }

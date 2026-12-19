@@ -25,8 +25,8 @@ func TestLaPapeleraDiceCuadernoYCuandoSeVacia(t *testing.T) {
 	p.Ahora = func() time.Time { return ahora }
 	p.Fase = Exito
 	p.Notas = DeNotasPapelera([]api.TrashedNote{
-		{Note: api.Note{ID: "x1", Title: "Billetes"}, NotebookTitle: "Viaje", DeletedAt: ahora, PurgeAt: &en30},
-		{Note: api.Note{ID: "x2", Title: "Contrato"}, NotebookTitle: "Legal", DeletedAt: ahora},
+		{ID: "x1", Title: "Billetes", NotebookTitle: "Viaje", DeletedAt: ahora, PurgeAt: &en30},
+		{ID: "x2", Title: "Contrato", NotebookTitle: "Legal", DeletedAt: ahora},
 	})
 	var textos string
 	fyne.DoAndWait(func() {

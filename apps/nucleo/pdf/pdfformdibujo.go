@@ -161,9 +161,9 @@ func (d dibujoDeCampo) parrafo(b *strings.Builder, texto string) {
 func (d dibujoDeCampo) partir(texto string, tam float64) []string {
 	disponible := d.ancho - 2*margenCampo
 	var out []string
-	for _, parrafo := range strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
+	for parrafo := range strings.SplitSeq(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
 		linea := ""
-		for _, palabra := range strings.Fields(parrafo) {
+		for palabra := range strings.FieldsSeq(parrafo) {
 			for d.anchoDe(palabra, tam) > disponible && len([]rune(palabra)) > 1 {
 				if linea != "" {
 					out, linea = append(out, linea), ""
@@ -205,7 +205,7 @@ func (d dibujoDeCampo) lista(b *strings.Builder, texto string) {
 	elegida := map[string]bool{}
 	deUna := d.campo
 	deUna.Multiple = false
-	for _, parte := range strings.Split(texto, "\n") {
+	for parte := range strings.SplitSeq(texto, "\n") {
 		for _, v := range deUna.elegidas(parte) {
 			elegida[v] = true
 		}

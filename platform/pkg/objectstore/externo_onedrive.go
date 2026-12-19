@@ -84,10 +84,7 @@ func (o *OneDrive) Put(ctx context.Context, t tenancy.Tenant, key string, r io.R
 		return fmt.Errorf("onedrive: abrir sesión de subida: %s", res.Status)
 	}
 	for desde := int64(0); desde < n; desde += onedriveTrozo {
-		hasta := desde + onedriveTrozo
-		if hasta > n {
-			hasta = n
-		}
+		hasta := min(desde+onedriveTrozo, n)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPut, sesion.UploadURL, io.NewSectionReader(body, desde, hasta-desde))
 		if err != nil {
 			return err

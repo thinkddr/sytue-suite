@@ -538,7 +538,7 @@ func rruleDeGraph(r recurrenciaGraph) string {
 // del DTSTART (vacía, UTC): las fechas de la serie son las de esa zona.
 func recurrenciaDeRRULE(rrule string, inicio time.Time, zona string) (*recurrenciaGraph, error) {
 	campos := map[string]string{}
-	for _, par := range strings.Split(rrule, ";") {
+	for par := range strings.SplitSeq(rrule, ";") {
 		if k, v, ok := strings.Cut(par, "="); ok {
 			campos[strings.ToUpper(k)] = v
 		}
@@ -625,7 +625,7 @@ func finDeRRULE(rg *rangoGraph, campos map[string]string, loc *time.Location) er
 // la semana del mes («last» por «-1FR»). ErrNoSoportado si Graph no lo sabe guardar.
 func diasDeRRULE(campos map[string]string) (dias []string, nombreIndice string, err error) {
 	var indice string
-	for _, d := range strings.Split(campos["BYDAY"], ",") {
+	for d := range strings.SplitSeq(campos["BYDAY"], ",") {
 		if d == "" {
 			continue
 		}
@@ -752,7 +752,7 @@ func (g *GraphCalendario) subir(ctx context.Context, metodo, u, etag string, dat
 func fechasDe(ev ical.Event) []time.Time {
 	var out []time.Time
 	for _, p := range ev.Props.Values(ical.PropExceptionDates) {
-		for _, v := range strings.Split(p.Value, ",") {
+		for v := range strings.SplitSeq(p.Value, ",") {
 			q := p
 			q.Value = strings.TrimSpace(v)
 			if q.ValueType() == ical.ValueDate {

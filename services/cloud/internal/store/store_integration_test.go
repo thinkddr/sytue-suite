@@ -107,7 +107,7 @@ func TestListBuildsKeyset(t *testing.T) {
 
 	const total = 23
 	seeded := map[uuid.UUID]bool{}
-	for i := 0; i < total; i++ {
+	for range total {
 		seeded[seedBuild(ctx, t, st, p.ID).ID] = true
 	}
 	// Fuerza empates: 5 grupos de created_at idéntico (desempate por id).
@@ -167,7 +167,7 @@ func TestListDeploymentsKeyset(t *testing.T) {
 
 	const total = 15
 	seeded := map[uuid.UUID]bool{}
-	for i := 0; i < total; i++ {
+	for i := range total {
 		d, err := st.CreateDeployment(ctx, store.NewDeploymentRecord{
 			ProjectID: p.ID, Target: domain.TargetProduction, GitRef: "main",
 			URL: fmt.Sprintf("https://web-%d.apps.sytue.eu", i),
@@ -247,16 +247,18 @@ func TestPurgeExpired(t *testing.T) {
 	// --- Builds. Proyecto alpha: 6 terminales viejas (purgables), 2 queued
 	// viejas (no terminales: se conservan), 2 terminales recientes (se
 	// conservan y son las 2 últimas del proyecto → keepBuilds=2 las cubre).
-	var oldTerm, oldQueued, recentTerm []uuid.UUID
-	for i := 0; i < 6; i++ {
+	oldTerm := make([]uuid.UUID, 0, 6)
+	oldQueued := make([]uuid.UUID, 0, 2)
+	recentTerm := make([]uuid.UUID, 0, 2)
+	for range 6 {
 		b := seedBuild(ctx, t, st, pa.ID)
 		finishOK(t, st, "acme", b.ID)
 		oldTerm = append(oldTerm, b.ID)
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		oldQueued = append(oldQueued, seedBuild(ctx, t, st, pa.ID).ID)
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		b := seedBuild(ctx, t, st, pa.ID)
 		finishOK(t, st, "acme", b.ID)
 		recentTerm = append(recentTerm, b.ID)
@@ -266,8 +268,8 @@ func TestPurgeExpired(t *testing.T) {
 
 	// Proyecto beta: 5 terminales viejas; keepBuilds=2 conserva las 2 más
 	// recientes aunque estén caducadas (objetivos de rollback).
-	var betaBuilds []uuid.UUID
-	for i := 0; i < 5; i++ {
+	betaBuilds := make([]uuid.UUID, 0, 5)
+	for i := range 5 {
 		b := seedBuild(ctx, t, st, pb.ID)
 		finishOK(t, st, "acme", b.ID)
 		betaBuilds = append(betaBuilds, b.ID)

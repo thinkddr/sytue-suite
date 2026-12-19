@@ -36,7 +36,7 @@ func IndexPages(doc *PDFDoc, hasta int, presupuesto time.Duration) []PageIndex {
 	n := min(doc.NumPaginas(), hasta)
 	out := make([]PageIndex, 0, n)
 	inicio := time.Now()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p, err := doc.Pagina(i)
 		if err != nil {
 			continue

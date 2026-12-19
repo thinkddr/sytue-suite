@@ -8170,3 +8170,47 @@ proof is an HMAC, which the server cannot verify.
 **Rejected alternative.** Trusting the first key presented, without a registry in Sytue ID: fewer
 pieces, but after an emptying nobody could tell the person's key from one put there by whoever
 controls the server.
+
+
+---
+
+<a id="0095"></a>
+### 0095 · Unified shared encryption across web apps, Sytue ID, and native Sytue One
+
+- **Date:** 2026-12-19
+- **Status:** Accepted
+
+**Context.** Opening any non-vault web app (Portal, Calendar, Contacts, Notes, Bases, Pages, Rooms,
+Cast, Meet, ERP, Console, Account) previously loaded `PqVaultGate` in the background, pulling in
+`@sytue/offline/vault` cryptographic Wasm and opening the Sytue ID bridge iframe on every
+navigation. In addition, Drive registered an ML-DSA-65 signing key with Sytue ID even though only
+Mail signs outgoing envelopes, web Office/CertiPDF reopened the consumer Drive vault on repeated
+actions, and native Sytue One (`apps/fyne/conjunto`) reopened the Drive vault independently in each
+section.
+
+**Decision.**
+
+1. **No background vault loading in non-vault web apps.** `MatrixStorageGate` no longer mounts
+   `PqVaultGate` in the background; `source-release-empty.ts` isolates the empty release hook from
+   `@sytue/offline/vault` (0 imports in the 12 non-vault apps), and dead per-app
+   `/api/pq-vault/[...ruta].ts` BFF routes are removed.
+2. **Authorize Mail as a Drive vault reader in Sytue ID.** `VAULT_READERS.drive` in
+   `services/id/internal/http/e2e/bridge.js` includes `"mail"` alongside `photos`, `docus`,
+   `calcus`, `diapos`, and `certipdf` (unwrap only; `wrap` stays exclusive to `drive`).
+3. **Restrict signing-key registration to Mail.** `PqVaultOpenOptions` adds
+   `registerSigningKey?: boolean` (default `true` for compatibility); `PqVaultGate` passes
+   `registerSigningKey: product === 'mail'`, and native `NuevaPuertaBovedaDeSesion` /
+   `AbrirBovedaDeSesion` attach the Sytue ID registry only when `product == "mail"`.
+4. **Shared consumer Drive session in web tabs and single-hop Safari unlock.** `@sytue/offline/vault`
+   exposes `SharedConsumerPrivateDrive` (`openSharedConsumerPrivateDrive` /
+   `closeSharedConsumerPrivateDrives`) keyed by `(actor, tenant, basePath)` with logout cleanup via
+   `registerLogoutCleanup`, and `urlDeDesbloqueo()` passes `clavePuente: bridgeHandoffKey()` for
+   silent Safari handoff.
+5. **In-process shared Drive vault pool in native Sytue One.** `apps/fyne/cifrado/boveda_compartida.go`
+   provides a concurrency-safe reference-counted singleflight pool keyed by
+   `(*auth.Session, auth.IdentitySnapshot, driveURL)` with synchronous key zeroing on sign-out,
+   account switch, or vault reset, shared across `AplicacionDrive` and `secciones/drive`.
+
+**Consequences.** Non-vault web apps avoid Wasm/bridge overhead, Drive skips ML-DSA-65 registration,
+and Office/CertiPDF/native Sytue One sections reuse the unlocked Drive repository with full
+zero-knowledge isolation and backward compatibility with existing vaults and clients.

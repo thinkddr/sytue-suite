@@ -176,6 +176,9 @@ type PestanaCinta struct {
 	activable
 
 	Activa bool
+	// TokenAcento es el token de color del producto para el subrayado de la pestaña activa
+	// (vacío = `indicator`, compatible con llamadas existentes).
+	TokenAcento string
 	// AlMover recibe −1 o +1 con las flechas y 0 o 1 con Inicio y Fin (patrón
 	// `tablist` de la WAI), igual que `ui.Pestana`.
 	AlMover func(delta int, extremo bool)
@@ -233,13 +236,13 @@ func (p *PestanaCinta) CreateRenderer() fyne.WidgetRenderer {
 	r := &pestanaCintaRenderer{
 		p:         p,
 		aro:       ui.NuevoAro(0, ui.SinHueco, v).Abierto(),
+		fondo:     canvas.NewRectangle(color.NRGBA{}),
 		indicador: canvas.NewRectangle(color.NRGBA{}),
 		rotulo:    ui.Texto(p.Rotulo, tema.TextoSM, p.peso(), p.tinta(v)),
 	}
+	r.fondo.CornerRadius = tema.RadioSM
 	r.indicador.CornerRadius = GrosorIndicador / 2 // `rounded-full` sobre 1,75 de alto
-	r.objetos = append(r.aro.Objetos(), r.indicador, r.rotulo)
-	// El indicador nace transparente y solo Refresh lo pinta: la cinta rehace sus
-	// pestañas al cambiar de una a otra, y la nueva activa salía sin subrayado.
+	r.objetos = append(r.aro.Objetos(), r.fondo, r.indicador, r.rotulo)
 	r.Refresh()
 	return r
 }
@@ -264,6 +267,7 @@ func (p *PestanaCinta) tinta(v tema.Variante) color.NRGBA {
 type pestanaCintaRenderer struct {
 	p         *PestanaCinta
 	aro       *ui.Aro
+	fondo     *canvas.Rectangle
 	indicador *canvas.Rectangle
 	rotulo    *canvas.Text
 	objetos   []fyne.CanvasObject
@@ -277,6 +281,8 @@ func (r *pestanaCintaRenderer) Destroy()                     {}
 
 func (r *pestanaCintaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
 	// El rótulo va centrado en los dos ejes: la pestaña es `h-full` y su contenido se
 	// centra, que es lo que la tira hace con `items-end` sobre una caja de altura fija.
 	caja := ui.Medir(r.p.Rotulo, tema.TextoSM, r.p.peso())
@@ -293,10 +299,17 @@ func (r *pestanaCintaRenderer) Refresh() {
 	r.rotulo.Color = r.p.tinta(v)
 	r.rotulo.Refresh()
 	if r.p.Activa {
-		r.indicador.FillColor = tema.Color("indicator", v)
+		token := r.p.TokenAcento
+		if token == "" {
+			token = "indicator"
+		}
+		r.fondo.FillColor = tema.Color("surface", v)
+		r.indicador.FillColor = tema.Color(token, v)
 	} else {
+		r.fondo.FillColor = color.NRGBA{}
 		r.indicador.FillColor = color.NRGBA{}
 	}
+	r.fondo.Refresh()
 	r.indicador.Refresh()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.p.Enfocado())

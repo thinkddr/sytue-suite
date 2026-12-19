@@ -54,7 +54,7 @@ func partirFirma(args string) (nombre string, params []string) {
 	if cierra < abre {
 		cierra = len(args)
 	}
-	for _, p := range strings.Split(args[abre+1:cierra], ";") {
+	for p := range strings.SplitSeq(args[abre+1:cierra], ";") {
 		if p = strings.TrimSpace(p); p != "" {
 			params = append(params, p)
 		}

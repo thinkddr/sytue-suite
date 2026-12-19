@@ -1146,4 +1146,11 @@ export const ga: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Níorbh fhéidir an seoladh a chóipeáil',
   'reader.viewPlain': 'Taispeáin mar ghnáth-théacs',
   'reader.viewFormatted': 'Taispeáin le formáidiú',
+  'list.group.today': 'Inniu',
+  'list.group.yesterday': 'Inné',
+  'list.group.thisWeek': 'An tseachtain seo',
+  'list.group.thisMonth': 'An mhí seo',
+  'list.group.older': 'Níos sine',
+  'reader.quickReplyPlaceholder': 'Freagair {name}…',
+  'reader.quickReplyExpand': 'Oscail an t-eagarthóir iomlán',
 };

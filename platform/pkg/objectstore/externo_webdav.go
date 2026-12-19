@@ -78,7 +78,7 @@ func rutaWebDAVValida(ruta string) bool {
 	if ruta == "" {
 		return true
 	}
-	for _, parte := range strings.Split(ruta, "/") {
+	for parte := range strings.SplitSeq(ruta, "/") {
 		if parte == "" || parte == "." || parte == ".." || strings.ContainsRune(parte, '\\') || strings.ContainsFunc(parte, unicode.IsControl) {
 			return false
 		}
@@ -118,25 +118,26 @@ func (w *WebDAV) hacer(ctx context.Context, metodo, ruta string, body io.Reader,
 // dentro. 405 significa «ya existe» en WebDAV.
 func (w *WebDAV) asegurarCarpetas(ctx context.Context, ruta string) error {
 	partes := strings.Split(strings.TrimPrefix(ruta, w.base.Path), "/")
-	acum := w.base.Path
+	var acum strings.Builder
+	acum.WriteString(w.base.Path)
 	for _, p := range partes[:len(partes)-1] {
-		acum += p + "/"
+		acum.WriteString(p + "/")
 		w.mu.Lock()
-		hecho := w.creado[acum]
+		hecho := w.creado[acum.String()]
 		w.mu.Unlock()
 		if hecho {
 			continue
 		}
-		res, err := w.hacer(ctx, "MKCOL", acum, http.NoBody, 0, nil)
+		res, err := w.hacer(ctx, "MKCOL", acum.String(), http.NoBody, 0, nil)
 		if err != nil {
-			return fmt.Errorf("webdav: MKCOL %s: %w", acum, err)
+			return fmt.Errorf("webdav: MKCOL %s: %w", acum.String(), err)
 		}
 		_ = res.Body.Close()
 		if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusMethodNotAllowed && res.StatusCode != http.StatusOK {
-			return fmt.Errorf("webdav: MKCOL %s: %s", acum, res.Status)
+			return fmt.Errorf("webdav: MKCOL %s: %s", acum.String(), res.Status)
 		}
 		w.mu.Lock()
-		w.creado[acum] = true
+		w.creado[acum.String()] = true
 		w.mu.Unlock()
 	}
 	return nil

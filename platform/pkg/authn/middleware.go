@@ -145,11 +145,9 @@ func (v *Verifier) RequireOrgKind(kinds ...string) func(http.Handler) http.Handl
 			if kind == "" {
 				kind = "org"
 			}
-			for _, want := range kinds {
-				if kind == want {
-					next.ServeHTTP(w, r)
-					return
-				}
+			if slices.Contains(kinds, kind) {
+				next.ServeHTTP(w, r)
+				return
 			}
 			httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Este producto no está disponible para cuentas personales."))
 		})

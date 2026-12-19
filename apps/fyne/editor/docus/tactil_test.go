@@ -72,7 +72,7 @@ func TestElDedoSeleccionaYAgrandaDespuesDeGirar(t *testing.T) {
 			}
 			destino := en(punto{0, 17}, 1)
 			destino.Y += 2 * radioTiradorTexto
-			f.pag.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: destino}, Dragged: fyne.NewDelta(destino.X-fin.X, destino.Y-fin.Y)})
+			f.pag.Dragged(&fyne.DragEvent{Position: destino, Dragged: fyne.NewDelta(destino.X-fin.X, destino.Y-fin.Y)})
 			f.pag.DragEnd()
 			if a, b := f.orden(); a != (punto{0, 5}) || b != (punto{0, 17}) {
 				t.Errorf("el tirador del final llega a «bonito»: %v–%v", a, b)
@@ -81,7 +81,7 @@ func TestElDedoSeleccionaYAgrandaDespuesDeGirar(t *testing.T) {
 				t.Fatal("el tirador de selección desplazó el escenario de la caja")
 			}
 			lejos := fyne.NewPos(ini.X, ini.Y+300)
-			f.pag.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: lejos}, Dragged: fyne.NewDelta(0, 40)})
+			f.pag.Dragged(&fyne.DragEvent{Position: lejos, Dragged: fyne.NewDelta(0, 40)})
 			f.pag.DragEnd()
 			if a, b := f.orden(); a != (punto{0, 5}) || b != (punto{0, 17}) {
 				t.Errorf("arrastrar lejos no toca la selección: %v–%v", a, b)

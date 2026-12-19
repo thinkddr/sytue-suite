@@ -458,7 +458,7 @@ func TestLimites(t *testing.T) {
 	}
 	_, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "T")
 	esperar(t, err, domain.ErrLimite, "tablas por base")
-	for i := 0; i < domain.MaxPermisosPorBase; i++ {
+	for range domain.MaxPermisosPorBase {
 		_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: "user", PrincipalID: "u" + uuid.NewString(), Role: domain.RolLector})
 		e.ok(err)
 	}

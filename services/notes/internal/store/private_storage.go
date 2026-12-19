@@ -64,7 +64,7 @@ func (s *Store) privateNotesTx(ctx context.Context, owner string, fn func(pgx.Tx
 }
 
 func privateNotesState(scope storage.Scope, state pg.PrivateStorageState, shared bool) (storage.AppMigrationState, error) {
-	result := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs}, Shared: shared}
+	result := storage.AppMigrationState{Version: 1, Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs, Shared: shared}
 	return result, result.Validate(scope)
 }
 

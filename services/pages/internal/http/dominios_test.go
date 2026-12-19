@@ -23,23 +23,19 @@ import (
 func routerDominiosTest() (*chi.Mux, *Handlers) {
 	st := store.New(nil)
 	cfg := config.Config{
-		PublicURL: "https://web.sytue.localhost",
-		Sitios: config.Sitios{
-			SitesDomain: "sites.sytue.localhost",
-		},
-		IPApex: "127.0.0.1",
+		PublicURL:   "https://web.sytue.localhost",
+		SitesDomain: "sites.sytue.localhost",
+		IPApex:      "127.0.0.1",
 	}
 
 	domSvc := dominios.Nuevo(st, cfg, nil, nil, nil)
 	verifier := &authn.Verifier{}
 
 	h := &Handlers{
-		Deps: Deps{
-			Store:    st,
-			Cfg:      cfg,
-			Dominios: domSvc,
-			Verifier: verifier,
-		},
+		Store:    st,
+		Cfg:      cfg,
+		Dominios: domSvc,
+		Verifier: verifier,
 	}
 
 	r := chi.NewRouter()

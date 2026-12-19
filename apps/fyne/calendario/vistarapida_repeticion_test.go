@@ -23,7 +23,7 @@ import (
 func TestLaRepeticionSeLlamaComoSuOpcion(t *testing.T) {
 	p := &Pantalla{T: traductor(t), Zona: time.UTC}
 	con := func(regla string) Ocurrencia {
-		return Ocurrencia{Instance: api.Instance{Event: api.Event{RRule: regla}}}
+		return Ocurrencia{Event: api.Event{RRule: regla}}
 	}
 	casos := map[string]string{
 		"":                                   "",

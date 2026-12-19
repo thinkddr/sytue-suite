@@ -220,7 +220,7 @@ func estadoDe(t *testing.T, authorizeURL string) string {
 	if !ok {
 		t.Fatalf("la URL de autorización no lleva parámetros: %s", authorizeURL)
 	}
-	for _, par := range strings.Split(query, "&") {
+	for par := range strings.SplitSeq(query, "&") {
 		if clave, valor, _ := strings.Cut(par, "="); clave == "state" {
 			return valor
 		}

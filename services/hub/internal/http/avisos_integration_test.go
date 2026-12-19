@@ -41,8 +41,7 @@ import (
 //     crean cuando ya han vencido.
 func TestUnAvisoCreadoLlegaAlFlujoYBajaAlLeerlo(t *testing.T) {
 	h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	st := store.New(h.Pool)
 	hub := notify.NewHub(32)
@@ -204,8 +203,7 @@ func sinLeer(t *testing.T, srv *httptest.Server) int {
 // emisor se haría pasar por un aviso.
 func TestUnEventoDeEstadoLlegaAlFlujoYNoSeGuarda(t *testing.T) {
 	h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	st := store.New(h.Pool)
 	hub := notify.NewHub(32)

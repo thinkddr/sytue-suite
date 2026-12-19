@@ -413,8 +413,8 @@ func (img *imagenJPX) decodificarBanda(s *subbandaJPX, cod codificacionJPX) {
 			continue
 		}
 		coef := decodificarCodeBlock(b.datos, ancho, alto, planos, s.tipo)
-		for y := 0; y < alto; y++ {
-			for x := 0; x < ancho; x++ {
+		for y := range alto {
+			for x := range ancho {
 				dx, dy := b.x0-s.x0+x, b.y0-s.y0+y
 				if dx < 0 || dy < 0 || dx >= s.ancho() || dy >= s.alto() {
 					continue
@@ -525,7 +525,7 @@ func (img *imagenJPX) empaquetar(planos [][]int32) ([]byte, int, int, error) {
 	}
 	porMuestra := bits / 8
 	out := make([]byte, pixeles*n*porMuestra)
-	for c := 0; c < n; c++ {
+	for c := range n {
 		// Nivelado DC: las muestras sin signo se guardan centradas en cero, así
 		// que hay que devolverles la mitad del rango. Sin esto, la imagen sale
 		// con el brillo desplazado a la mitad y con la mitad de los píxeles a 0.
@@ -534,7 +534,7 @@ func (img *imagenJPX) empaquetar(planos [][]int32) ([]byte, int, int, error) {
 			desnivel = 1 << uint(img.comps[c].bits-1)
 		}
 		tope := int32(1)<<uint(img.comps[c].bits) - 1
-		for i := 0; i < pixeles; i++ {
+		for i := range pixeles {
 			v := planos[c][i] + desnivel
 			if v < 0 {
 				v = 0

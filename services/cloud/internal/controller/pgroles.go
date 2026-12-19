@@ -195,7 +195,7 @@ func (p *KubeProvisioner) pgRolesJob(name, namespace string, labels map[string]s
 	ttl := int32(86400) // se recoge solo un día después de terminar
 
 	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-pgroles", Namespace: namespace, Labels: labels},
+		Name: name + "-pgroles", Namespace: namespace, Labels: labels,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,
@@ -222,14 +222,14 @@ func (p *KubeProvisioner) pgRolesJob(name, namespace string, labels map[string]s
 							{Name: "PGHOST", Value: name + "-postgres"},
 							{Name: "PGPASSWORD", ValueFrom: &corev1.EnvVarSource{
 								SecretKeyRef: &corev1.SecretKeySelector{
-									LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
-									Key:                  "POSTGRES_PASSWORD",
+									Name: name + "-creds",
+									Key:  "POSTGRES_PASSWORD",
 								},
 							}},
 						},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
+								Name: name + "-creds",
 							},
 						}},
 						SecurityContext: &corev1.SecurityContext{

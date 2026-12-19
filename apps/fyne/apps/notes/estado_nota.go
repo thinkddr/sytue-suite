@@ -43,7 +43,7 @@ func cuentaTexto(s string) (palabras, caracteres int) {
 			caracteres++
 		}
 	}
-	for _, f := range strings.Fields(s) {
+	for f := range strings.FieldsSeq(s) {
 		if strings.IndexFunc(f, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) >= 0 {
 			palabras++
 		}

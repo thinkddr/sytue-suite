@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -185,9 +186,7 @@ func (s *Sytue) call(ctx context.Context, method, rawURL string, body io.Reader,
 	if err != nil {
 		return err
 	}
-	for k, vs := range hdr {
-		req.Header[k] = vs
-	}
+	maps.Copy(req.Header, hdr)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 
@@ -228,18 +227,15 @@ func (e *suiteError) Error() string {
 	return fmt.Sprintf("migrate: %s respondió HTTP %d: %s", e.service, e.status, e.msg)
 }
 
-// asSuiteError es errors.As sobre suiteError (azúcar para los predicados de estado).
-func asSuiteError(err error, dst **suiteError) bool { return errors.As(err, dst) }
-
 // isNotFound / isConflict clasifican el fallo de un servicio interno.
 func isNotFound(err error) bool {
-	var se *suiteError
-	return asSuiteError(err, &se) && se.status == http.StatusNotFound
+	se, ok := errors.AsType[*suiteError](err)
+	return ok && se.status == http.StatusNotFound
 }
 
 func isConflict(err error) bool {
-	var se *suiteError
-	return asSuiteError(err, &se) && se.status == http.StatusConflict
+	se, ok := errors.AsType[*suiteError](err)
+	return ok && se.status == http.StatusConflict
 }
 
 // defaultSuiteClient es el cliente hacia los servicios de la suite. Timeout amplio

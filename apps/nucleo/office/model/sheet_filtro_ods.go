@@ -152,8 +152,8 @@ func leerFiltroODS(dec *xml.Decoder, se xml.StartElement) (filtroODS, bool) {
 	}
 	destino := attrLocal(se, "target-range-address")
 	f.hoja = destino
-	if i := strings.Index(destino, "."); i >= 0 {
-		f.hoja = strings.ReplaceAll(strings.Trim(destino[:i], "'$"), "''", "'")
+	if before, _, ok0 := strings.Cut(destino, "."); ok0 {
+		f.hoja = strings.ReplaceAll(strings.Trim(before, "'$"), "''", "'")
 	}
 	r, ok := refODSRango(destino)
 	f.rango = r

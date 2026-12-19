@@ -18,6 +18,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -117,9 +118,9 @@ func (f *livekitFalso) cuenta(metodo string) int {
 func (f *livekitFalso) ultima(metodo string) map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for i := len(f.llamadas) - 1; i >= 0; i-- {
-		if f.llamadas[i].Metodo == metodo {
-			return f.llamadas[i].Cuerpo
+	for _, v := range slices.Backward(f.llamadas) {
+		if v.Metodo == metodo {
+			return v.Cuerpo
 		}
 	}
 	return nil

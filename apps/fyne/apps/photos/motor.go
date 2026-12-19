@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"math"
+	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -172,9 +173,9 @@ var Deslizadores = [...]string{api.PasoExposicion, api.PasoContraste, api.PasoSa
 
 // valorDe es el valor vigente de un deslizador: el ÚLTIMO paso de su tipo, o 0.
 func valorDe(r api.Receta, tipo string) float64 {
-	for i := len(r.Pasos) - 1; i >= 0; i-- {
-		if r.Pasos[i].Tipo == tipo {
-			return r.Pasos[i].Params["valor"]
+	for _, v := range slices.Backward(r.Pasos) {
+		if v.Tipo == tipo {
+			return v.Params["valor"]
 		}
 	}
 	return 0

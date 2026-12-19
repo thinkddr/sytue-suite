@@ -5,6 +5,7 @@ package docus
 
 import (
 	"image/color"
+	"slices"
 	"time"
 	"unicode"
 
@@ -128,8 +129,7 @@ func (f *Folio) ReemplazarTodo(por, q string, mayus, palabra bool) {
 		return
 	}
 	f.antesDeCambiar(false)
-	for i := len(f.resaltes) - 1; i >= 0; i-- {
-		m := f.resaltes[i]
+	for _, m := range slices.Backward(f.resaltes) {
 		f.bloques[m.b].Editar().Sustituir(m.desde, m.hasta, por)
 	}
 	f.ed = nil

@@ -203,10 +203,7 @@ func (s *Service) fetchAndSync(ctx context.Context, job store.SubJob) store.Subs
 // el servidor pidió un Cache-Control mayor, lo respeta (no re-fetchea antes).
 // Acotado a [Min, Max].
 func nextRefresh(interval, cacheMaxAge time.Duration) time.Time {
-	after := interval
-	if cacheMaxAge > after {
-		after = cacheMaxAge
-	}
+	after := max(cacheMaxAge, interval)
 	return time.Now().Add(domain.ClampRefreshInterval(after))
 }
 

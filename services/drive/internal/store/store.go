@@ -99,8 +99,8 @@ func (s *Store) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 
 // uniqueViolation indica si el error es una violación de unicidad (23505).
 func uniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 // ---------------------------------------------------------------------------
@@ -905,7 +905,7 @@ const maxCopyNodes = 5000
 // candidato con domain.ValidName (longitud/‘/’/control), así que el nombre resultante
 // es seguro. Devuelve ErrInvalidName si «Copia de X» ya no cabe en 255 caracteres.
 func uniqueCopyName(base string, exists func(name string) (bool, error)) (string, error) {
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		cand := base
 		if i > 0 {
 			cand = fmt.Sprintf("%s (%d)", base, i+1)
@@ -3194,7 +3194,7 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 					continue // destino borrado/inaccesible: se omite
 				}
 				out = append(out, SharedEntry{
-					Entry:      Entry{ID: id, Name: m.name, IsDir: true, Path: paths[id], UpdatedAt: m.upd},
+					ID: id, Name: m.name, IsDir: true, Path: paths[id], UpdatedAt: m.upd,
 					Permission: r.perm, SharedBy: r.sharedBy,
 				})
 				continue
@@ -3204,10 +3204,8 @@ func (s *Store) ListSharedWithMe(ctx context.Context, subject string, groups []s
 				continue
 			}
 			out = append(out, SharedEntry{
-				Entry: Entry{
-					ID: id, Name: m.name, IsDir: false, Path: joinFilePath(paths[m.folderID], m.name),
-					SizeBytes: m.size, ContentType: m.ct, UpdatedAt: m.upd, Label: m.label,
-				},
+				ID: id, Name: m.name, IsDir: false, Path: joinFilePath(paths[m.folderID], m.name),
+				SizeBytes: m.size, ContentType: m.ct, UpdatedAt: m.upd, Label: m.label,
 				Permission: r.perm, SharedBy: r.sharedBy,
 			})
 		}

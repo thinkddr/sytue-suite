@@ -87,7 +87,7 @@ func Abrir(datos []byte) (*Fuente, error) {
 		return nil, fmt.Errorf("%w: directorio de tablas", ErrFormato)
 	}
 	f := &Fuente{datos: datos, tablas: make(map[string][]byte, n)}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		r := 12 + 16*i
 		off, ln := u32(datos, r+8), u32(datos, r+12)
 		if off < 0 || ln < 0 || off > len(datos) || ln > len(datos)-off {

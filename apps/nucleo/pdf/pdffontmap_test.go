@@ -259,7 +259,7 @@ func TestActualTextReferenciadoGrandeNoSeDuplicaEnLaPila(t *testing.T) {
 	l := &lienzo{d: &PDFDoc{objs: map[int]pdfObj{7: grande}}}
 	e := ejecucion{l: l}
 	ops := []pdfObj{pdfName("Span"), pdfDict{"ActualText": pdfRef{Num: 7}}}
-	for i := 0; i < 257; i++ {
+	for range 257 {
 		e.aplicar("BDC", ops)
 	}
 	if len(e.marcas) != 256 || e.marcasOmitidas != 1 {

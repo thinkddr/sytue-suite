@@ -184,7 +184,7 @@ func hostValido(h string) bool {
 	if h == "" || len(h) > 253 || !strings.Contains(h, ".") || strings.HasPrefix(h, ".") || strings.HasPrefix(h, "-") {
 		return false
 	}
-	for _, trozo := range strings.Split(h, ".") {
+	for trozo := range strings.SplitSeq(h, ".") {
 		if trozo == "" || len(trozo) > 63 {
 			return false
 		}

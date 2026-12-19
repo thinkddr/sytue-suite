@@ -50,7 +50,7 @@ func binaryReaderFixture(t *testing.T) (*Repository, *binaryReadProbe, storage.O
 func TestBinarySnapshotNeedsExplicitHandlerAndExactBlobCount(t *testing.T) {
 	now := time.Now().UTC()
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "photos"}
-	state := SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &now, Rows: 2, Blobs: 1}}
+	state := SnapshotState{Version: 1, Scope: scope, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &now, Rows: 2, Blobs: 1}
 	r := &Repository{cfg: Config{Scope: scope}}
 	if err := r.validateState(state); !errors.Is(err, ErrSource) {
 		t.Fatal("JSON consumer accepted binary source", err)

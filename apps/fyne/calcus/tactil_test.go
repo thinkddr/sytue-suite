@@ -21,8 +21,8 @@ func conDedo(t *testing.T) {
 // arrastra manda un arrastre de `desde` a `hasta` en dos tramos, como lo trocea Fyne.
 func arrastra(r *Rejilla, desde, hasta fyne.Position) {
 	mitad := fyne.NewPos((desde.X+hasta.X)/2, (desde.Y+hasta.Y)/2)
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: mitad}, Dragged: fyne.NewDelta(mitad.X-desde.X, mitad.Y-desde.Y)})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: hasta}, Dragged: fyne.NewDelta(hasta.X-mitad.X, hasta.Y-mitad.Y)})
+	r.Dragged(&fyne.DragEvent{Position: mitad, Dragged: fyne.NewDelta(mitad.X-desde.X, mitad.Y-desde.Y)})
+	r.Dragged(&fyne.DragEvent{Position: hasta, Dragged: fyne.NewDelta(hasta.X-mitad.X, hasta.Y-mitad.Y)})
 	r.DragEnd()
 }
 

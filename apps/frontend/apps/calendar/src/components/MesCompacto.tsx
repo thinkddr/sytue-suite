@@ -556,15 +556,18 @@ export function MesCompacto({
             ) : filas.length === 0 ? (
               <p class="text-text-muted px-4 py-2 text-sm">{t('day.noEvents')}</p>
             ) : (
-              <ul>
+              <ul class="divide-border-subtle divide-y">
                 {filas.map((f) => (
-                  <li key={`${f.event.href}|${f.event.start}`}>
+                  <li
+                    key={`${f.event.href}|${f.event.start}`}
+                    class="flex min-w-0 items-center gap-1 pr-3"
+                  >
                     <button
                       type="button"
                       onClick={(e) =>
                         onSelectEvent(f.event, e.currentTarget.getBoundingClientRect())
                       }
-                      class="hover:bg-bg-subtle sytue-focus-ring flex min-h-12 w-full items-start gap-3 px-4 py-2 text-left transition-colors duration-150 focus-visible:outline-none"
+                      class="hover:bg-bg-subtle sytue-focus-ring flex min-h-12 min-w-0 flex-1 items-start gap-3 py-2.5 pr-2 pl-4 text-left transition-colors duration-150 focus-visible:outline-none"
                     >
                       <span
                         aria-hidden="true"
@@ -575,13 +578,14 @@ export function MesCompacto({
                         style={{ backgroundColor: f.event.color ?? accent }}
                       />
                       <span class="min-w-0 flex-1">
-                        <span class="text-text-muted block text-sm tabular-nums">
+                        <span class="text-text-muted block truncate text-sm tabular-nums">
                           {cuando(t, locale, f)}
+                          {f.event.location?.trim() ? ` · ${f.event.location.trim()}` : ''}
                         </span>
                         <span
                           class={cx(
-                            'text-md block truncate',
-                            f.event.pasado ? 'text-text-muted' : 'text-text',
+                            'text-md block truncate font-medium',
+                            f.event.pasado ? 'text-text-muted font-normal' : 'text-text',
                             f.event.rechazado && 'line-through',
                           )}
                         >
@@ -592,6 +596,19 @@ export function MesCompacto({
                         </span>
                       </span>
                     </button>
+                    {f.event.conferenceUrl ? (
+                      <a
+                        href={f.event.conferenceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`${t('popover.join')}: ${f.event.summary || t('event.untitled')}`}
+                        class="bg-primary/10 text-primary-text hover:bg-primary/20 sytue-focus-ring inline-flex min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors duration-150"
+                      >
+                        <Icon name="video" size={14} aria-hidden="true" />
+                        <span class="max-[359px]:sr-only">{t('popover.join')}</span>
+                      </a>
+                    ) : null}
                   </li>
                 ))}
               </ul>

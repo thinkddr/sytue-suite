@@ -209,8 +209,8 @@ func TestElAsaRellenaEnMosaico(t *testing.T) {
 	r.Seleccionar(0, 0, false)
 	r.Seleccionar(0, 1, true) // A1:A2
 	pos, lado := r.asa()
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pos.AddXY(lado/2, lado/2)}})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(AnchoCabecera+10, AltoCelda+5*AltoCelda+5)}})
+	r.MouseDown(&desktop.MouseEvent{Position: pos.AddXY(lado/2, lado/2)})
+	r.Dragged(&fyne.DragEvent{Position: fyne.NewPos(AnchoCabecera+10, AltoCelda+5*AltoCelda+5)})
 	if r.destRell == nil || *r.destRell != [4]int{0, 2, 0, 5} {
 		t.Fatalf("arrastrar el asa hasta A6 marca %v", r.destRell)
 	}

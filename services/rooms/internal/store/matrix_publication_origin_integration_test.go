@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -164,9 +165,7 @@ func TestPublicationOriginSendingHoldBlocksFenceBeforePrivilegedIO(t *testing.T)
 	dev := next.Origin.Keys.DeviceKeys[user][deviceID]
 	dev.Signatures = matrixprooftest.Sign(t, old.Self, dev, user, old.Self.PublicKey().String())
 	own := matrixprooftest.Sign(t, next.Device, dev, user, deviceID.String())
-	for name, value := range own[user] {
-		dev.Signatures[user][name] = value
-	}
+	maps.Copy(dev.Signatures[user], own[user])
 	next.Origin.Keys.DeviceKeys[user][deviceID] = dev
 	f.gate.keys = next
 	previous := f.target

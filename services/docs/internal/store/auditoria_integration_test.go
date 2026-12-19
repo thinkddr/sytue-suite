@@ -42,7 +42,7 @@ func TestAuditoriaOps(t *testing.T) {
 	for i, c := range []string{"h", "o", "l"} {
 		escribe(ada, insertOp(nil, "ada", uint64(i+1), c, uint64(i+1)))
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		n := uint64(10 + i)
 		escribe(bob, domain.Op{Kind: domain.OpSet, Dot: domain.Dot{Actor: "bob", Counter: n}, Key: "doc:content", Value: json.RawMessage(`"` + secreto + `"`), Lamport: n})
 	}
@@ -72,7 +72,7 @@ func TestAuditoriaOps(t *testing.T) {
 
 	// Paginada de 2 en 2: recorre las 5 operaciones una vez cada una.
 	vistas, antes := 0, int64(0)
-	for pagina := 0; pagina < 10; pagina++ {
+	for range 10 {
 		p, err := st.AuditoriaOps(ctx, doc.ID, antes, 2)
 		if err != nil {
 			t.Fatal(err)

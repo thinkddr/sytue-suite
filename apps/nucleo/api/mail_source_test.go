@@ -71,7 +71,7 @@ func TestMailSourceClientScopesDescriptorsAndExactBody(t *testing.T) {
 
 func TestPrivateAppMigrationStatePreservesCapabilityFields(t *testing.T) {
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "notes"}
-	state := PrivateAppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}, Shared: true}
+	state := PrivateAppMigrationState{Version: 1, Scope: scope, Mode: "legacy", Shared: true}
 	raw, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestPrivateAppMigrationRequestPreservesVersionAndExplicitCapabilities(t *te
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
 	epoch := "12345678-1234-1234-1234-123456789abc"
 	now := time.Now()
-	state := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1}, MaxBodyBytes: 100 << 20, PrivateIngressReady: true}
+	state := storage.AppMigrationState{Version: 1, Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1, MaxBodyBytes: 100 << 20, PrivateIngressReady: true}
 	posts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {

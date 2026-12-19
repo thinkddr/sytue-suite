@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 )
 
 // Etiquetas de COSE_Key (RFC 9052 §7 / RFC 8152). Las claves EC2/RSA comparten
@@ -231,10 +232,5 @@ func verifySignature(pub crypto.PublicKey, alg int64, signed, sig []byte) error 
 // originInList indica si el origen de clientDataJSON está entre los permitidos
 // (coincidencia exacta, sin comodines).
 func originInList(origin string, allowed []string) bool {
-	for _, a := range allowed {
-		if a == origin {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, origin)
 }

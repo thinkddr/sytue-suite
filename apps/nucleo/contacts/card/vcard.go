@@ -488,7 +488,7 @@ func ensurePrimary(n int, flag func(i int) *bool) {
 	if n == 0 {
 		return
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if *flag(i) {
 			return
 		}
@@ -587,8 +587,8 @@ func photoRef(card vcard.Card) string {
 // firstComponent devuelve el primer componente de un valor estructurado vCard
 // (separado por ";"), p. ej. el nombre de organizacion sin las unidades.
 func firstComponent(v string) string {
-	if i := strings.IndexByte(v, ';'); i >= 0 {
-		return strings.TrimSpace(v[:i])
+	if before, _, ok := strings.Cut(v, ";"); ok {
+		return strings.TrimSpace(before)
 	}
 	return strings.TrimSpace(v)
 }

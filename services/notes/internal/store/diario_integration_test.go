@@ -70,13 +70,13 @@ func TestDiarioTrasladaPendientesSinDuplicarNiAmpliarPrivacidad(t *testing.T) {
 		t.Fatal(err)
 	}
 	privado := entradaCuaderno("Ayer privado", domain.VisPrivate)
-	privado.Indexable = siBool(false)
+	privado.Indexable = new(false)
 	if _, err = st.UpdateNotebook(ctx, old.ID, "ada", privado); err != nil {
 		t.Fatal(err)
 	}
 	crear := func(titulo string, hecha bool) domain.Note {
 		t.Helper()
-		in := domain.NoteInput{Kind: domain.KindTodo, Title: titulo, Checked: siBool(hecha)}
+		in := domain.NoteInput{Kind: domain.KindTodo, Title: titulo, Checked: new(hecha)}
 		if err := in.Normalize(false); err != nil {
 			t.Fatal(err)
 		}
@@ -186,15 +186,15 @@ func TestDiasDelDiarioCuentasNotasYEsteDia(t *testing.T) {
 	lunes, martes := dia("2026-09-28"), dia("2026-09-29")
 	dia("2026-09-30") // vacío: no sale
 	hace1, hace2, otroMes := dia("2025-09-29"), dia("2024-09-29"), dia("2025-10-29")
-	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Pendiente", Checked: siBool(false)})
-	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Hecha", Checked: siBool(true)})
-	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Cancelada", Cancelled: siBool(true)})
+	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Pendiente", Checked: new(false)})
+	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Hecha", Checked: new(true)})
+	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Cancelada", Cancelled: new(true)})
 	nota(lunes, "ada", domain.NoteInput{Kind: domain.KindText, Content: "<p>Idea</p>"})
 	borrada := nota(martes, "ada", domain.NoteInput{Kind: domain.KindText, Content: "<p>Borrada</p>"})
 	if err := st.DeleteNote(ctx, borrada.ID, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	nota(martes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Martes", Checked: siBool(false)})
+	nota(martes, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "Martes", Checked: new(false)})
 	nota(hace1, "ada", domain.NoteInput{Kind: domain.KindText, Content: "<p>Hace un año</p>"})
 	nota(hace2, "ada", domain.NoteInput{Kind: domain.KindText, Content: "<p>Hace dos</p>"})
 	nota(otroMes, "ada", domain.NoteInput{Kind: domain.KindText, Content: "<p>Otro mes</p>"})

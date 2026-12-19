@@ -122,8 +122,8 @@
   "bib.type.web": "Web-stranica",
   "bib.update": "Umetni ili ažuriraj bibliografiju",
   "bib.updated": {
-    "one": "Bibliografija ažurirana ({count} izvor)",
     "few": "Bibliografija ažurirana ({count} izvora)",
+    "one": "Bibliografija ažurirana ({count} izvor)",
     "other": "Bibliografija ažurirana ({count} izvora)"
   },
   "bib.updated.none": "Bibliografija bez citiranih izvora",
@@ -411,8 +411,8 @@
   "data.range": "Raspon podataka",
   "data.rangeWithHeaders": "Raspon (s retkom zaglavlja)",
   "data.refresh.done": {
-    "one": "Osvježena {count} tablica",
     "few": "Osvježene {count} tablice",
+    "one": "Osvježena {count} tablica",
     "other": "Osvježeno {count} tablica"
   },
   "data.refresh.error": "Osvježavanje nije uspjelo.",
@@ -695,8 +695,8 @@
   "extdata.bases.tokenHint": "Počinje sa sbc_. Pohranjen je šifrirano i više se nikada ne prikazuje.",
   "extdata.bringOutside": "Dohvati podatke izvana",
   "extdata.columns": {
-    "one": "{count} stupac",
     "few": "{count} stupca",
+    "one": "{count} stupac",
     "other": "{count} stupaca"
   },
   "extdata.conn.gatewayGeneric": "Povezana aplikacija vaše organizacije",
@@ -804,8 +804,8 @@
   "extdata.param.value.label": "Vrijednost parametra {n}",
   "extdata.param.value.placeholder": "vrijednost",
   "extdata.paramCount": {
-    "one": "{count} parametar",
     "few": "{count} parametra",
+    "one": "{count} parametar",
     "other": "{count} parametara"
   },
   "extdata.params": "Parametri",
@@ -850,8 +850,8 @@
   "extdata.review.target": "Ćelija u kojoj tablica počinje",
   "extdata.review.targetError": "Upišite ćeliju, npr. A1 ili C7",
   "extdata.rows": {
-    "one": "{count} redak",
     "few": "{count} retka",
+    "one": "{count} redak",
     "other": "{count} redaka"
   },
   "extdata.savedWithTable": "Spremljeno s tablicom",
@@ -1087,8 +1087,8 @@
   "header.peerLeft": "Odspojeno: {name}",
   "header.peerUnnamed": "Druga osoba",
   "header.peers": {
-    "one": "{count} povezana osoba",
     "few": "{count} povezane osobe",
+    "one": "{count} povezana osoba",
     "other": "{count} povezanih osoba"
   },
   "header.save.agoMinutes": "Spremljeno prije {minutes} min",
@@ -1223,13 +1223,13 @@
   "list.bullet": "Grafičke oznake",
   "list.check": "Popis za provjeru",
   "list.count": {
-    "one": "{count} dokument",
     "few": "{count} dokumenta",
+    "one": "{count} dokument",
     "other": "{count} dokumenata"
   },
   "list.countMore": {
-    "one": "{count} dokument ili više",
     "few": "{count} dokumenta ili više",
+    "one": "{count} dokument ili više",
     "other": "{count} dokumenata ili više"
   },
   "list.empty.action": "Stvori dokument",
@@ -1310,13 +1310,13 @@
   "macros.saved.label": "Spremljene makronaredbe",
   "macros.savedToast": "Makronaredba spremljena",
   "macros.savedToast.description": {
-    "one": "„{name}” · {count} korak.",
     "few": "„{name}” · {count} koraka.",
+    "one": "„{name}” · {count} korak.",
     "other": "„{name}” · {count} koraka."
   },
   "macros.steps": {
-    "one": "{count} korak",
     "few": "{count} koraka",
+    "one": "{count} korak",
     "other": "{count} koraka"
   },
   "macros.stop": "Zaustavi snimanje",
@@ -1339,6 +1339,19 @@
   "merge.source.noColumns": "Nisu otkriveni stupci.",
   "merge.source.save": "Spremi izvor",
   "merge.source.summary": "Polja: {fields} · zapisi: {records}",
+  "mobile.cell": "Ćelija",
+  "mobile.confirm": "Potvrdi",
+  "mobile.editMode": "Uredi dokument",
+  "mobile.export": "Izvezi",
+  "mobile.format": "Oblikovanje",
+  "mobile.formatBar": "Brzo oblikovanje",
+  "mobile.more": "Više opcija",
+  "mobile.pageLayout": "Izgled stranice",
+  "mobile.panels": "Ploče",
+  "mobile.readMode": "Način čitanja",
+  "mobile.text": "Tekst",
+  "mobile.tools": "Alati",
+  "mobile.viewMode": "Mobilni prikaz",
   "names.comment": "Komentar",
   "names.deleteNamed": "Izbriši {name}",
   "names.editNamed": "Uredi {name}",
@@ -1455,8 +1468,8 @@
   "pdf.detect.create": "Stvori ova polja",
   "pdf.detect.failed": "Polja nije moguće potražiti.",
   "pdf.detect.found": {
-    "one": "Pronađeno {count} polje",
     "few": "Pronađena {count} polja",
+    "one": "Pronađeno {count} polje",
     "other": "Pronađeno {count} polja"
   },
   "pdf.detect.help": "Ovaj obrazac nema polja za ispunjavanje. Sytue ih može pronaći prema crtama i okvirima nacrtanima na stranici.",
@@ -1729,8 +1742,8 @@
   "pdf.field.kind.text": "Tekst",
   "pdf.field.name.ask": "Kako se zove ovo polje? To će vidjeti osoba koja ga ispunjava.",
   "pdf.field.pending": {
-    "one": "Označeno {count} polje",
     "few": "Označena {count} polja",
+    "one": "Označeno {count} polje",
     "other": "Označeno {count} polja"
   },
   "pdf.field.type": "Vrsta",
@@ -1877,23 +1890,23 @@
   "pdf.redact.clear": "Očisti oznake",
   "pdf.redact.confirm": "Zacrnjenje iz datoteke briše sve ispod tih područja – tekst, slike i crteže: to se ne može vratiti, pretražiti ni kopirati. Rezultat se sprema kao nova datoteka, a izvornik ostaje kakav jest. Nastaviti?",
   "pdf.redact.pending": {
-    "one": "Označeno je {count} područje. Još ništa nije izbrisano.",
     "few": "Označena su {count} područja. Još ništa nije izbrisano.",
+    "one": "Označeno je {count} područje. Još ništa nije izbrisano.",
     "other": "Označeno je {count} područja. Još ništa nije izbrisano."
   },
   "pdf.redact.unreadable.apply": "Ukloni cijelu sliku",
   "pdf.redact.unreadable.confirm": "Slika u području za zacrnjivanje ne može se pročitati piksel po piksel, pa se može ukloniti samo cijela, a na njezinu mjestu ostaje crni pravokutnik. Ukloniti cijelu sliku?",
   "pdf.replace.apply": {
-    "one": "Zamijeni {count} mjesto",
     "few": "Zamijeni {count} mjesta",
+    "one": "Zamijeni {count} mjesto",
     "other": "Zamijeni {count} mjesta"
   },
   "pdf.replace.check": "Pogledaj što bi se promijenilo",
   "pdf.replace.checking": "Provjera…",
   "pdf.replace.done": "Tekst zamijenjen",
   "pdf.replace.found": {
-    "one": "Promijenilo bi se {count} mjesto",
     "few": "Promijenila bi se {count} mjesta",
+    "one": "Promijenilo bi se {count} mjesto",
     "other": "Promijenilo bi se {count} mjesta"
   },
   "pdf.replace.none": "Ništa ne odgovara tom tekstu.",
@@ -1928,13 +1941,13 @@
   "pdf.saved.ltv.stamped": "Dokumentu je dodan vremenski žig (B-LTA)",
   "pdf.saved.marked": "Stanje pregleda spremljeno.",
   "pdf.saved.ocr": {
-    "one": "Prepoznata {count} stranica",
     "few": "Prepoznate {count} stranice",
+    "one": "Prepoznata {count} stranica",
     "other": "Prepoznato {count} stranica"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "{count} stranica nije imala sliku za prepoznavanje",
     "few": "{count} stranice nisu imale sliku za prepoznavanje",
+    "one": "{count} stranica nije imala sliku za prepoznavanje",
     "other": "{count} stranica nije imalo sliku za prepoznavanje"
   },
   "pdf.saved.open": "Otvori",
@@ -1943,8 +1956,8 @@
   "pdf.saved.pdfa.lost": "Dokument više nije PDF/A: ova promjena ne zadovoljava arhivsku normu pa je oznaka uklonjena",
   "pdf.saved.replied": "Odgovor dodan.",
   "pdf.search.count": {
-    "one": "{count} podudaranje",
     "few": "{count} podudaranja",
+    "one": "{count} podudaranje",
     "other": "{count} podudaranja"
   },
   "pdf.search.placeholder": "Pretraži dokument",
@@ -2270,14 +2283,14 @@
   "query.op.notEmpty": "nije prazno",
   "query.parameters": "Parametri",
   "query.preview.cols": {
-    "one": "{count} stupac",
     "few": "{count} stupca",
+    "one": "{count} stupac",
     "other": "{count} stupaca"
   },
   "query.preview.firstN": "prikazano je prvih {n}",
   "query.preview.rows": {
-    "one": "{count} redak",
     "few": "{count} retka",
+    "one": "{count} redak",
     "other": "{count} redaka"
   },
   "query.replaceWith": "zamijeni s",
@@ -2642,8 +2655,8 @@
   "sheet.msg.cutFailed": "Izrezivanje nije uspjelo",
   "sheet.msg.dataTable": "Podatkovna tablica",
   "sheet.msg.dataTable.detail": {
-    "one": "{count} rezultat ispunjen iz {ref}.",
     "few": "{count} rezultata ispunjena iz {ref}.",
+    "one": "{count} rezultat ispunjen iz {ref}.",
     "other": "{count} rezultata ispunjeno iz {ref}."
   },
   "sheet.msg.dataTable.noInput": "Navedite barem jednu ulaznu ćeliju, za redak ili za stupac.",
@@ -2651,13 +2664,13 @@
   "sheet.msg.dataTable.tooSmall": "Raspon je premalen: potrebna je jedna traka za vrijednosti i druga za rezultate.",
   "sheet.msg.dupesRemoved": "Duplikati uklonjeni",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Uklonjen je {count} duplicirani redak.",
     "few": "Uklonjena su {count} duplicirana retka.",
+    "one": "Uklonjen je {count} duplicirani redak.",
     "other": "Uklonjeno je {count} dupliciranih redaka."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}”: {count} redak u {range}.",
     "few": "„{name}”: {count} retka u {range}.",
+    "one": "„{name}”: {count} redak u {range}.",
     "other": "„{name}”: {count} redaka u {range}."
   },
   "sheet.msg.extImported": "Vanjski podaci uvezeni",
@@ -2680,8 +2693,8 @@
   "sheet.msg.pickRange.rows": "Odaberite barem dva retka za grupiranje.",
   "sheet.msg.pivotCreated": "Zaokretna tablica stvorena",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Sažetak {count} retka u {ref}.",
     "few": "Sažetak {count} retka u {ref}.",
+    "one": "Sažetak {count} retka u {ref}.",
     "other": "Sažetak {count} redaka u {ref}."
   },
   "sheet.msg.pivotFailed": "Zaokretnu tablicu nije moguće upisati",
@@ -2698,14 +2711,14 @@
   "sheet.msg.scenarioApplied.detail": "Vrijednosti scenarija „{name}” primijenjene su.",
   "sheet.msg.scenarioCreated": "Scenarij stvoren",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "Scenarij „{name}” spremio je {count} ćeliju.",
     "few": "Scenarij „{name}” spremio je {count} ćelije.",
+    "one": "Scenarij „{name}” spremio je {count} ćeliju.",
     "other": "Scenarij „{name}” spremio je {count} ćelija."
   },
   "sheet.msg.scenarioReport": "Izvješće o scenarijima",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Sažetak {count} scenarija u {ref}.",
     "few": "Sažetak {count} scenarija u {ref}.",
+    "one": "Sažetak {count} scenarija u {ref}.",
     "other": "Sažetak {count} scenarija u {ref}."
   },
   "sheet.msg.scenarioUpdated": "Scenarij ažuriran",
@@ -2715,8 +2728,8 @@
   "sheet.msg.slicerPivotProtected": "Ovaj rezač filtrira zaokretnu tablicu prema polju koje nije u njoj, a njegovo uklanjanje prepisuje tablicu. Uklonite zaštitu lista za uklanjanje rezača.",
   "sheet.msg.subtotalsCreated": "Podzbrojevi stvoreni",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} grupa prema „{col}”.",
     "few": "{count} grupe prema „{col}”.",
+    "one": "{count} grupa prema „{col}”.",
     "other": "{count} grupa prema „{col}”."
   },
   "sheet.msg.tableCreated": "Tablica stvorena",

@@ -928,13 +928,11 @@ const maxEnFondo = 8
 
 // enFondo lanza una tarea en segundo plano, con la cota de maxEnFondo.
 func (s *Servicio) enFondo(fn func()) {
-	s.enMarcha.Add(1)
-	go func() {
-		defer s.enMarcha.Done()
+	s.enMarcha.Go(func() {
 		s.fondo <- struct{}{}
 		defer func() { <-s.fondo }()
 		fn()
-	}()
+	})
 }
 
 // Esperar aguarda a que terminen las tareas en segundo plano (al apagar),

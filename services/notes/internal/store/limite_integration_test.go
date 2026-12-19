@@ -37,7 +37,7 @@ func TestElLimitePublicoSeComparteEntreReplicas(t *testing.T) {
 	const ip = "203.0.113.7" // TEST-NET-3: nunca es de nadie
 
 	// La primera réplica agota el presupuesto.
-	for i := 0; i < burst; i++ {
+	for i := range burst {
 		res, err := replicaA.Allow(ctx, ip)
 		if err != nil {
 			t.Fatalf("Allow #%d en la réplica A: %v", i+1, err)
@@ -65,7 +65,7 @@ func TestElLimitePublicoNoMezclaClientes(t *testing.T) {
 	lim := pg.NewRateLimiter(h.Pool, pg.RateLimiterConfig{PerSecond: 0.0001, Burst: 2})
 	ctx := t.Context()
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, err := lim.Allow(ctx, "203.0.113.7"); err != nil {
 			t.Fatalf("Allow: %v", err)
 		}

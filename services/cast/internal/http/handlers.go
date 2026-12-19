@@ -6,6 +6,7 @@ package casthttp
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,8 +108,7 @@ func traducirDominio(err error) error {
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "The file is larger than 8 GiB.").Wrap(err)
 	case errors.Is(err, domain.ErrSinCuota):
 		e := httpx.NewError(http.StatusInsufficientStorage, "quota_exceeded", "Not enough storage left in your plan.").Wrap(err)
-		var sin *domain.SinCuota
-		if errors.As(err, &sin) {
+		if sin, ok := errors.AsType[*domain.SinCuota](err); ok {
 			e = e.WithDetails(map[string]any{"available_bytes": sin.Disponibles})
 		}
 		return e
@@ -409,8 +409,8 @@ func idDeURLDeVideo(u string) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	partes := strings.Split(strings.Trim(u, "/"), "/")
-	for i := len(partes) - 1; i >= 0; i-- {
-		segmento, _, _ := strings.Cut(partes[i], "?")
+	for _, parte := range slices.Backward(partes) {
+		segmento, _, _ := strings.Cut(parte, "?")
 		if id, err := uuid.Parse(segmento); err == nil {
 			return id, true
 		}

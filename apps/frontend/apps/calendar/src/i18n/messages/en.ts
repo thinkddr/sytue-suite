@@ -591,4 +591,10 @@ export const en = {
   'popover.detailsCopied': 'Details copied',
   'popover.copyFailed': 'The details could not be copied.',
   'popover.emailGuests': 'Email the guests',
+  'agenda.filterAll': 'All',
+  'agenda.filterVideo': 'Video call',
+  'agenda.filterGuests': 'With guests',
+  'sidebar.nextUp': 'Up next',
+  'sidebar.happeningNow': 'Happening now',
+  'sidebar.inMinutes': 'In {count} min',
 } satisfies Record<string, MessageEntry>;

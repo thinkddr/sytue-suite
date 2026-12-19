@@ -25,7 +25,7 @@ func (e *entorno) recorrer(vista string, limite int, entreMedias func(pag Pagina
 	e.t.Helper()
 	var ids []string
 	cur := ""
-	for i := 0; i < 1000; i++ {
+	for range 1000 {
 		pag, err := e.s.ListarRegistros(e.ctx, ana, e.tabl.ID, vista, limite, cur)
 		e.ok(err)
 		if len(pag.Records) > limite {
@@ -52,7 +52,7 @@ func TestPaginaPorCursor(t *testing.T) {
 	e := nuevo(t)
 	chk, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Hecho", Kind: domain.TipoCasilla})
 	e.ok(err)
-	for i := 0; i < 37; i++ {
+	for i := range 37 {
 		d := map[string]json.RawMessage{}
 		if i%5 != 0 {
 			d[e.num.ID] = json.RawMessage(fmt.Sprint(i % 7)) // empates y huecos
@@ -105,7 +105,7 @@ func TestPaginaPorCursor(t *testing.T) {
 // pagina con ellos igual que con una vista guardada.
 func TestBusquedaYOrdenAdHoc(t *testing.T) {
 	e := nuevo(t)
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		e.registro(ana, e.tabl.ID, map[string]json.RawMessage{
 			e.txt.ID: json.RawMessage(fmt.Sprintf(`"Fila %d %s"`, i, map[bool]string{true: "AGUJA", false: "paja"}[i%10 == 7])),
 			e.num.ID: json.RawMessage(fmt.Sprint(i)),
@@ -133,7 +133,7 @@ func TestBusquedaYOrdenAdHoc(t *testing.T) {
 // se quedó el cursor no rompe la lectura ni repite (un OFFSET sí se habría corrido).
 func TestCursorEstableAnteCambios(t *testing.T) {
 	e := nuevo(t)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		e.registro(ana, e.tabl.ID, dato(e.num.ID, fmt.Sprint(i)))
 	}
 	todos := e.recorrer("", 500, nil)
@@ -221,7 +221,7 @@ func TestMedirPaginacion(t *testing.T) {
 	medir := func(nombre string, fn func()) {
 		fn() // en caliente
 		var mejor time.Duration
-		for i := 0; i < 5; i++ {
+		for range 5 {
 			t0 := time.Now()
 			fn()
 			if d := time.Since(t0); mejor == 0 || d < mejor {

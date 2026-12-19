@@ -45,7 +45,7 @@ func TestMedirSalidaPNG(t *testing.T) {
 	if paginas == 0 {
 		paginas = 3
 	}
-	for _, f := range strings.Split(lista, ",") {
+	for f := range strings.SplitSeq(lista, ",") {
 		datos, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -204,8 +204,8 @@ func diferencia(a, b image.Image) (float64, float64) {
 	}
 	var suma float64
 	malos := 0
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			r1, g1, b1, _ := a.At(ba.Min.X+x, ba.Min.Y+y).RGBA()
 			r2, g2, b2, _ := b.At(bb.Min.X+x, bb.Min.Y+y).RGBA()
 			dr, dg, db := abs(r1, r2), abs(g1, g2), abs(b1, b2)

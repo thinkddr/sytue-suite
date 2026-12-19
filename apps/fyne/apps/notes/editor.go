@@ -7,6 +7,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -310,9 +311,9 @@ func (e *EditorNota) Documento() *Documento { return e.doc }
 
 // fin es la última posición escribible.
 func (e *EditorNota) fin() Pos {
-	for b := len(e.doc.Bloques) - 1; b >= 0; b-- {
-		if editable(e.doc.Bloques[b]) {
-			return Pos{b, largo(e.doc.Bloques[b])}
+	for b, v := range slices.Backward(e.doc.Bloques) {
+		if editable(v) {
+			return Pos{b, largo(v)}
 		}
 	}
 	return Pos{}

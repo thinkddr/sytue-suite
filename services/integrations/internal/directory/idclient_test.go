@@ -47,10 +47,7 @@ func (m *mockID) handler(t *testing.T) http.HandlerFunc {
 			if c := r.URL.Query().Get("cursor"); c != "" {
 				start, _ = strconv.Atoi(c)
 			}
-			end := start + 2
-			if end > len(m.users) {
-				end = len(m.users)
-			}
+			end := min(start+2, len(m.users))
 			items := make([]map[string]any, 0, 2)
 			for _, u := range m.users[start:end] {
 				items = append(items, map[string]any{"id": u[0], "email": u[0] + "@acme.test", "name": "N " + u[0], "status": u[1]})

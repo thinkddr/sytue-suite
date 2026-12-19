@@ -249,7 +249,7 @@ func (s *Service) postOutgoing(ctx context.Context, w domain.OutgoingWebhook, re
 		return "", err
 	}
 	var lastErr error
-	for attempt := 0; attempt < outgoingAttempts; attempt++ {
+	for attempt := range outgoingAttempts {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():

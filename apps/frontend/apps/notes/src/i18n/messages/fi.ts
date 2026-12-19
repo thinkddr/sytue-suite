@@ -629,4 +629,9 @@ export const fi: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Poista valinta',
   'shortcuts.group.notes': 'Muistiinpanot',
   'shortcuts.group.daily': 'Päiväkirja',
+  'agenda.createNote': 'Luo kokousmuistiinpano',
+  'note.readingTime': '{count} min lukuaika',
+  'note.outline': 'Sisällys',
+  'note.copyCode': 'Kopioi koodi',
+  'note.codeCopied': 'Kopioitu',
 };

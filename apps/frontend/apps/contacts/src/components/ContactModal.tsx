@@ -544,171 +544,187 @@ export function ContactModal({
             la firma, se rellenan los campos y se revisa hacia abajo. */}
         <AsistenteFicha t={t} onPropuesta={aplicarPropuesta} />
 
-        <FieldGroup
-          label={t('form.fullName')}
-          htmlFor="c-name"
-          required
-          {...(nameError ? { error: nameError } : {})}
-        >
-          <Input
-            id="c-name"
-            value={fullName}
-            placeholder={t('form.fullNamePlaceholder')}
-            autocomplete="off"
-            invalid={Boolean(nameError)}
-            aria-describedby={describedBy('c-name', undefined, nameError)}
-            onInput={(e) => {
-              setFullName(e.currentTarget.value);
-              setNameError(undefined);
-            }}
+        {/* Identidad y trabajo: justo bajo la vista previa para reflejar cambios al instante. */}
+        <div class="flex flex-col gap-3">
+          <FieldGroup
+            label={t('form.fullName')}
+            htmlFor="c-name"
+            required
+            {...(nameError ? { error: nameError } : {})}
+          >
+            <Input
+              id="c-name"
+              value={fullName}
+              placeholder={t('form.fullNamePlaceholder')}
+              autocomplete="off"
+              invalid={Boolean(nameError)}
+              aria-describedby={describedBy('c-name', undefined, nameError)}
+              onInput={(e) => {
+                setFullName(e.currentTarget.value);
+                setNameError(undefined);
+              }}
+            />
+          </FieldGroup>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldGroup label={t('field.organization')} htmlFor="c-org">
+              <Input
+                id="c-org"
+                value={organization}
+                placeholder={t('form.organizationPlaceholder')}
+                autocomplete="off"
+                onInput={(e) => setOrganization(e.currentTarget.value)}
+              />
+            </FieldGroup>
+
+            <FieldGroup label={t('field.title')} htmlFor="c-title">
+              <Input
+                id="c-title"
+                value={jobTitle}
+                placeholder={t('form.titlePlaceholder')}
+                autocomplete="off"
+                onInput={(e) => setJobTitle(e.currentTarget.value)}
+              />
+            </FieldGroup>
+          </div>
+
+          <FieldGroup label={t('field.nickname')} htmlFor="c-nickname">
+            <Input
+              id="c-nickname"
+              value={nickname}
+              placeholder={t('form.nicknamePlaceholder')}
+              autocomplete="off"
+              onInput={(e) => setNickname(e.currentTarget.value)}
+            />
+          </FieldGroup>
+        </div>
+
+        {/* Canales de contacto: correo, teléfono, sitio web y direcciones. */}
+        <div class="border-border-subtle flex flex-col gap-4 border-t pt-4">
+          <ValueList
+            t={t}
+            legend={t('field.email')}
+            idPrefix="c-email"
+            rows={emails}
+            setRows={setEmails}
+            primary={primaryEmail}
+            setPrimary={setPrimaryEmail}
+            typeOptions={EMAIL_TYPES}
+            inputType="email"
+            placeholder={t('form.emailPlaceholder')}
+            addLabel={t('form.addEmail')}
+            typeLabelKey="form.emailTypeLabel"
+            valueLabelKey="form.emailLabel"
+            removeLabelKey="form.removeEmail"
+            errorIndex={emailErrorIdx}
+            error={emailErrorIdx !== null ? t('form.emailInvalid') : undefined}
+            onEditRow={() => setEmailErrorIdx(null)}
           />
-        </FieldGroup>
 
-        <ValueList
-          t={t}
-          legend={t('field.email')}
-          idPrefix="c-email"
-          rows={emails}
-          setRows={setEmails}
-          primary={primaryEmail}
-          setPrimary={setPrimaryEmail}
-          typeOptions={EMAIL_TYPES}
-          inputType="email"
-          placeholder={t('form.emailPlaceholder')}
-          addLabel={t('form.addEmail')}
-          typeLabelKey="form.emailTypeLabel"
-          valueLabelKey="form.emailLabel"
-          removeLabelKey="form.removeEmail"
-          errorIndex={emailErrorIdx}
-          error={emailErrorIdx !== null ? t('form.emailInvalid') : undefined}
-          onEditRow={() => setEmailErrorIdx(null)}
-        />
-
-        <ValueList
-          t={t}
-          legend={t('field.phone')}
-          idPrefix="c-phone"
-          rows={phones}
-          setRows={setPhones}
-          primary={primaryPhone}
-          setPrimary={setPrimaryPhone}
-          typeOptions={PHONE_TYPES}
-          inputType="tel"
-          placeholder={t('form.phonePlaceholder')}
-          addLabel={t('form.addPhone')}
-          typeLabelKey="form.phoneTypeLabel"
-          valueLabelKey="form.phoneLabel"
-          removeLabelKey="form.removePhone"
-        />
-
-        <AddressList t={t} addresses={addresses} setAddresses={setAddresses} />
-
-        <ValueList
-          t={t}
-          legend={t('field.website')}
-          idPrefix="c-website"
-          rows={websites}
-          setRows={setWebsites}
-          typeOptions={WEBSITE_TYPES}
-          inputType="url"
-          placeholder={t('form.websitePlaceholder')}
-          addLabel={t('form.addWebsite')}
-          typeLabelKey="form.websiteTypeLabel"
-          valueLabelKey="form.websiteLabel"
-          removeLabelKey="form.removeWebsite"
-          errorIndex={websiteErrorIdx}
-          error={websiteErrorIdx !== null ? t('form.websiteInvalid') : undefined}
-          onEditRow={() => setWebsiteErrorIdx(null)}
-        />
-
-        <FieldGroup
-          label={t('field.birthday')}
-          htmlFor="c-bday"
-          {...(!birthdayManaged ? { help: t('form.birthdayPartial') } : {})}
-        >
-          <Input
-            id="c-bday"
-            type="date"
-            value={birthday}
-            aria-describedby={birthdayManaged ? undefined : 'c-bday-help'}
-            onInput={(e) => {
-              setBirthday(e.currentTarget.value);
-              setBirthdayManaged(true);
-            }}
+          <ValueList
+            t={t}
+            legend={t('field.phone')}
+            idPrefix="c-phone"
+            rows={phones}
+            setRows={setPhones}
+            primary={primaryPhone}
+            setPrimary={setPrimaryPhone}
+            typeOptions={PHONE_TYPES}
+            inputType="tel"
+            placeholder={t('form.phonePlaceholder')}
+            addLabel={t('form.addPhone')}
+            typeLabelKey="form.phoneTypeLabel"
+            valueLabelKey="form.phoneLabel"
+            removeLabelKey="form.removePhone"
           />
-        </FieldGroup>
 
-        <FieldGroup
-          label={t('field.anniversary')}
-          htmlFor="c-anniversary"
-          {...(!anniversaryManaged ? { help: t('form.anniversaryPartial') } : {})}
-        >
-          <Input
-            id="c-anniversary"
-            type="date"
-            value={anniversary}
-            aria-describedby={anniversaryManaged ? undefined : 'c-anniversary-help'}
-            onInput={(e) => {
-              setAnniversary(e.currentTarget.value);
-              setAnniversaryManaged(true);
-            }}
+          <ValueList
+            t={t}
+            legend={t('field.website')}
+            idPrefix="c-website"
+            rows={websites}
+            setRows={setWebsites}
+            typeOptions={WEBSITE_TYPES}
+            inputType="url"
+            placeholder={t('form.websitePlaceholder')}
+            addLabel={t('form.addWebsite')}
+            typeLabelKey="form.websiteTypeLabel"
+            valueLabelKey="form.websiteLabel"
+            removeLabelKey="form.removeWebsite"
+            errorIndex={websiteErrorIdx}
+            error={websiteErrorIdx !== null ? t('form.websiteInvalid') : undefined}
+            onEditRow={() => setWebsiteErrorIdx(null)}
           />
-        </FieldGroup>
 
-        <ValueList
-          t={t}
-          legend={t('field.related')}
-          idPrefix="c-related"
-          rows={related}
-          setRows={setRelated}
-          typeOptions={RELATED_TYPES}
-          inputType="text"
-          placeholder={t('form.relatedPlaceholder')}
-          addLabel={t('form.addRelated')}
-          typeLabelKey="form.relatedTypeLabel"
-          valueLabelKey="form.relatedLabel"
-          removeLabelKey="form.removeRelated"
-        />
+          <AddressList t={t} addresses={addresses} setAddresses={setAddresses} />
+        </div>
 
-        <FieldGroup label={t('field.organization')} htmlFor="c-org">
-          <Input
-            id="c-org"
-            value={organization}
-            placeholder={t('form.organizationPlaceholder')}
-            autocomplete="off"
-            onInput={(e) => setOrganization(e.currentTarget.value)}
+        {/* Fechas señaladas y personas relacionadas. */}
+        <div class="border-border-subtle flex flex-col gap-4 border-t pt-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldGroup
+              label={t('field.birthday')}
+              htmlFor="c-bday"
+              {...(!birthdayManaged ? { help: t('form.birthdayPartial') } : {})}
+            >
+              <Input
+                id="c-bday"
+                type="date"
+                value={birthday}
+                aria-describedby={birthdayManaged ? undefined : 'c-bday-help'}
+                onInput={(e) => {
+                  setBirthday(e.currentTarget.value);
+                  setBirthdayManaged(true);
+                }}
+              />
+            </FieldGroup>
+
+            <FieldGroup
+              label={t('field.anniversary')}
+              htmlFor="c-anniversary"
+              {...(!anniversaryManaged ? { help: t('form.anniversaryPartial') } : {})}
+            >
+              <Input
+                id="c-anniversary"
+                type="date"
+                value={anniversary}
+                aria-describedby={anniversaryManaged ? undefined : 'c-anniversary-help'}
+                onInput={(e) => {
+                  setAnniversary(e.currentTarget.value);
+                  setAnniversaryManaged(true);
+                }}
+              />
+            </FieldGroup>
+          </div>
+
+          <ValueList
+            t={t}
+            legend={t('field.related')}
+            idPrefix="c-related"
+            rows={related}
+            setRows={setRelated}
+            typeOptions={RELATED_TYPES}
+            inputType="text"
+            placeholder={t('form.relatedPlaceholder')}
+            addLabel={t('form.addRelated')}
+            typeLabelKey="form.relatedTypeLabel"
+            valueLabelKey="form.relatedLabel"
+            removeLabelKey="form.removeRelated"
           />
-        </FieldGroup>
+        </div>
 
-        <FieldGroup label={t('field.title')} htmlFor="c-title">
-          <Input
-            id="c-title"
-            value={jobTitle}
-            placeholder={t('form.titlePlaceholder')}
-            autocomplete="off"
-            onInput={(e) => setJobTitle(e.currentTarget.value)}
-          />
-        </FieldGroup>
-
-        <FieldGroup label={t('field.nickname')} htmlFor="c-nickname">
-          <Input
-            id="c-nickname"
-            value={nickname}
-            placeholder={t('form.nicknamePlaceholder')}
-            autocomplete="off"
-            onInput={(e) => setNickname(e.currentTarget.value)}
-          />
-        </FieldGroup>
-
-        <FieldGroup label={t('field.note')} htmlFor="c-note">
-          <Textarea
-            id="c-note"
-            rows={3}
-            value={note}
-            placeholder={t('form.notePlaceholder')}
-            onInput={(e) => setNote(e.currentTarget.value)}
-          />
-        </FieldGroup>
+        {/* Notas adicionales. */}
+        <div class="border-border-subtle border-t pt-4">
+          <FieldGroup label={t('field.note')} htmlFor="c-note">
+            <Textarea
+              id="c-note"
+              rows={3}
+              value={note}
+              placeholder={t('form.notePlaceholder')}
+              onInput={(e) => setNote(e.currentTarget.value)}
+            />
+          </FieldGroup>
+        </div>
       </div>
     </Modal>
   );

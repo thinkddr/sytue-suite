@@ -202,6 +202,8 @@ export const bg: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Изберете контакт от списъка, за да видите картата му, или създайте нов.',
   'detail.sendEmail': 'Изпращане на имейл',
+  'detail.call': 'Обаждане',
+  'detail.copy': 'Копиране',
   'detail.meeting': 'Създаване на среща',
   'detail.meetingTitle': 'Среща с {name}',
   'detail.copyEmail': 'Копиране на имейла',

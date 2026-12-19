@@ -2021,3 +2021,44 @@ test('una fusión al preparar Mail o Drive lo dice sin error, venga del núcleo 
   });
   expect(await fusionAlPreparar('drive', alCongelarElDrive)).toEqual(sinError);
 });
+
+test('PqVaultGate solo pide registrar la clave de firma para Mail y la omite en Drive (ADR 0095)', async () => {
+  const vistos: { product: string; registerSigningKey: boolean | undefined }[] = [];
+  for (const product of ['drive', 'mail'] as const) {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      await act(() => {
+        render(
+          <PqVaultGate
+            autoSignIn={false}
+            actor={actor}
+            tenant="acme"
+            locale="es"
+            product={product}
+            openVault={async (options) => {
+              vistos.push({
+                product: options.product,
+                registerSigningKey: options.registerSigningKey,
+              });
+              return fakeVault({
+                scope: Object.freeze({ tenant: 'acme', subject: actor, product }),
+              } as Partial<PqVault>);
+            }}
+          >
+            {() => <p data-ready="true">{product}</p>}
+          </PqVaultGate>,
+          root,
+        );
+      });
+      await until(() => root.querySelector('[data-ready]') !== null);
+    } finally {
+      await act(() => render(null, root));
+      root.remove();
+    }
+  }
+  expect(vistos).toEqual([
+    { product: 'drive', registerSigningKey: false },
+    { product: 'mail', registerSigningKey: true },
+  ]);
+});

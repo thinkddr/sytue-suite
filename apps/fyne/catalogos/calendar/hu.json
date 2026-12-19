@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Nincsenek közelgő események",
+  "agenda.filterAll": "Összes",
+  "agenda.filterGuests": "Vendégekkel",
+  "agenda.filterVideo": "Videohívás",
   "agenda.noMatches": "Nincs találat",
   "agenda.search": "Események keresése",
   "availability.copied": "Elérhetőség kimásolva",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Előző időszak",
   "shortcuts.title": "Billentyűparancsok",
   "shortcuts.today": "Ugrás a mai napra",
+  "sidebar.happeningNow": "Most zajlik",
+  "sidebar.inMinutes": "{count} perc múlva",
+  "sidebar.nextUp": "Következő",
   "subscribe.aria": "Feliratkozás naptárra URL-lel",
   "subscribe.byUrl": "Feliratkozás URL-lel (.ics)",
   "subscribe.defaultName": "Feliratkozott naptár",

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -70,9 +71,7 @@ func (d *Dropbox) contentHeaders(ctx context.Context, route string, args any, bo
 	headers := map[string]string{
 		"Content-Type": "application/octet-stream", "Dropbox-API-Arg": escaped.String(),
 	}
-	for key, value := range extra {
-		headers[key] = value
-	}
+	maps.Copy(headers, extra)
 	return conProveedor(ctx, d.http, d.tok, http.MethodPost, dropboxContent+route, body, size, headers)
 }
 

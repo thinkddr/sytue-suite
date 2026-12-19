@@ -609,7 +609,13 @@ func subtituloDe(c api.Contact) string {
 	if len(c.Emails) > 0 {
 		return c.Emails[0].Email
 	}
-	return c.Organization
+	if c.Organization != "" {
+		return c.Organization
+	}
+	if len(c.Phones) > 0 {
+		return c.Phones[0].Phone
+	}
+	return ""
 }
 
 // esqueletoLista es `ContactListSkeleton`: seis filas con el ritmo de las de verdad

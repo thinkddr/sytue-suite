@@ -5,6 +5,7 @@ package diapos
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,12 +159,7 @@ func TestInterrogacionAbreLaListaDeTeclas(t *testing.T) {
 }
 
 func contieneObjeto(p *Presentacion, o fyne.CanvasObject) bool {
-	for _, x := range p.r.Objects() {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.r.Objects(), o)
 }
 
 // TestVolverDelModeradorConLaPantallaApagada: en el teléfono el moderador va en la misma

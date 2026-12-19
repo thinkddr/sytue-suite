@@ -12,6 +12,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -52,12 +53,7 @@ func effective(ctx context.Context, t *testing.T, st *store.Store, orgID, userID
 }
 
 func has(perms []string, want string) bool {
-	for _, p := range perms {
-		if p == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(perms, want)
 }
 
 // TestPIMActivationLifecycle cubre elegibilidad→activación sin aprobación, la expiración

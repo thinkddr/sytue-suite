@@ -1060,4 +1060,11 @@ export const bg: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Адресът не можа да бъде копиран',
   'reader.viewPlain': 'Показване като обикновен текст',
   'reader.viewFormatted': 'Показване с форматиране',
+  'list.group.today': 'Днес',
+  'list.group.yesterday': 'Вчера',
+  'list.group.thisWeek': 'Тази седмица',
+  'list.group.thisMonth': 'Този месец',
+  'list.group.older': 'По-стари',
+  'reader.quickReplyPlaceholder': 'Отговор до {name}…',
+  'reader.quickReplyExpand': 'Отвори пълния редактор',
 };

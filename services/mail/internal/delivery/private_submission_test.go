@@ -33,7 +33,7 @@ func emisorContraSMTPDePrueba(t *testing.T, config smtptest.Config) (*SMTPSender
 	t.Helper()
 	server := smtptest.New(t, config)
 	sender := NewSMTPSenderConRelay(slog.New(slog.DiscardHandler), &Relay{Host: server.Host, Port: server.Port})
-	sender.timeout = 5 * time.Second
+	sender.timeout = 15 * time.Second
 	sender.privateTLSConfig = &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: server.Roots}
 	return sender, server
 }

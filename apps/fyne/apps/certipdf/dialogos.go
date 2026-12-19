@@ -371,7 +371,7 @@ func (o *dialogoOrganizar) rutasEscritas() []string {
 		return nil
 	}
 	var r []string
-	for _, l := range strings.Split(o.otros.Texto(), "\n") {
+	for l := range strings.SplitSeq(o.otros.Texto(), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			r = append(r, l)
 		}

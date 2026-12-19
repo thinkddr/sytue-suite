@@ -64,8 +64,9 @@ func TestAssist_EndToEnd(t *testing.T) {
 	cfg := config.Config{
 		Provider: "scaleway", Model: "mistral-small-3.2-24b-instruct-2506", Timeout: 5 * time.Second,
 		MaxInstructionBytes: 8 * 1024, MaxContextBytes: 256 * 1024,
+
+		Version: "test",
 	}
-	cfg.Version = "test"
 	router := NewRouter(Deps{
 		Cfg: cfg, Verifier: verifier, Provider: prov,
 		Limiter: httpx.NewTokenBucket(10, 5),

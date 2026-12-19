@@ -11,3 +11,29 @@
 :root {
   --rooms-rhs-width: 22rem;
 }
+
+/* Compositor enfocado: una sola respuesta táctil en el borde y elevación de la caja
+   (sin doble anillo alrededor del área de texto). */
+.sytue-rooms-composer:focus-within {
+  border-color: color-mix(in srgb, var(--sytue-primary) 55%, var(--sytue-border-strong));
+  box-shadow: var(--shadow-md);
+}
+
+/* Fila tocada en móvil: acento lateral discreto para identificar el mensaje cuya
+   barra de acciones en línea está abierta. */
+.sytue-rooms-msg-tocado {
+  box-shadow: inset 3px 0 0 var(--sytue-primary);
+}
+
+/* Zona de soltar ficheros en el compositor: tinte del primario sin backdrop-filter. */
+.sytue-rooms-dropzone {
+  background: color-mix(in srgb, var(--sytue-primary) 10%, var(--sytue-surface));
+}
+[data-theme='dark'] .sytue-rooms-dropzone {
+  background: color-mix(in srgb, var(--sytue-primary) 18%, var(--sytue-surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-rooms-dropzone {
+    background: color-mix(in srgb, var(--sytue-primary) 18%, var(--sytue-surface));
+  }
+}

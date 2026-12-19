@@ -398,19 +398,29 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 		return nil
 	}
-	// La bóveda directa (ADR 0086): la misma que usa la web. Se desbloquea con la
-	// clave de Sytue ID del dispositivo (PuertaBoveda), sin Matrix ni contraseña
-	// nueva, y su diario es el suyo (sesion.DiarioBoveda), nunca el de Matrix.
+	// La bóveda directa (ADR 0086, ADR 0095): la misma que usa la web, compartida entre
+	// todas las secciones del proceso en Sytue One (`cifrado.TomarDriveCompartido` /
+	// `cifrado.AbrirDriveCompartido`). Si otra sección (CertiPDF, Photos, Mail, la
+	// ofimática) ya la abrió, Drive la reutiliza al instante sin volver a pasar por la
+	// puerta ni descifrar el espejo.
 	var iniciarBoveda func(context.Context, func(context.Context, repositorioPrivado, func(context.Context) error)) error
 	iniciarBoveda = func(ctx context.Context, ready func(context.Context, repositorioPrivado, func(context.Context) error)) error {
 		fabrica, err := cifrado.NuevaFabricaBoveda(s, "drive")
 		if err != nil {
 			return err
 		}
+		owner := s.Sesion.SnapshotIdentity()
+		driveURL := s.URL("drive")
+		scope := privateStorage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"}
 		failed := func(err error) {
 			if ctx.Err() == nil {
 				notify(err)
 			}
+		}
+		//nolint:contextcheck // Callback del botón «Vaciar» en la interfaz: reabre en su propio ciclo.
+		vaciar := func() {
+			cifrado.InvalidarDriveCompartido(s.Sesion, s.Sesion.SnapshotIdentity(), s.URL("drive"))
+			control.vaciarBoveda()
 		}
 		// Con la bóveda ya entregada, que su Drive no cargue porque lo guardado no cuadra
 		// (la importación no cuadra, la fuente volvió a `legacy` con la bóveda llena…)
@@ -426,14 +436,37 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				return
 			}
 			if vacio := pintarFallo(err); vacio != nil {
-				cifrado.ConVaciarTrasFallo(vacio, err, cryptoT, enseñar, cifrado.SalidasTrasFallo{Vaciar: control.vaciarBoveda, Reintentar: control.reabrir})
+				cifrado.ConVaciarTrasFallo(vacio, err, cryptoT, enseñar, cifrado.SalidasTrasFallo{Vaciar: vaciar, Reintentar: control.reabrir})
 			}
 		}
 		control.avisarAbierta = avisarAbierta
+		// Tras confirmar «Vaciar», se invalida antes la sesión compartida del proceso y la
+		// puerta de ESA cuenta arranca vaciando; la de otra, nunca (tomarVaciado mira el
+		// ámbito de la cuenta).
+		vaciando := control.tomarVaciado(scope)
+		if vaciando {
+			cifrado.InvalidarDriveCompartido(s.Sesion, owner, driveURL)
+		} else if ctx.Err() == nil {
+			if prestamo, ok := cifrado.TomarDriveCompartido(s, owner, driveURL); ok { //nolint:contextcheck // Comprueba la vida compartida del pool.
+				control.panel = nil
+				control.reintentar = control.reabrir
+				control.mostrar = control.reabrir
+				control.cerrarPaneles = func(drain func()) {
+					go func() {
+						if drain != nil {
+							drain()
+						}
+						prestamo.Close()
+					}()
+				}
+				ready(prestamo.Context(), prestamo, prestamo.Check) //nolint:contextcheck // El repositorio compartido vive lo que la cuenta en el pool.
+				return nil
+			}
+		}
 		// abierta y fallida solo se tocan en el hilo de la interfaz. fallida: la
 		// puerta ya entregó su bóveda y abrir los recursos falló; reintentar
 		// empieza con una puerta nueva.
-		var abierta *cifrado.RecursosBoveda
+		var abierta *cifrado.PrestamoDriveCompartido
 		fallida := false
 		//nolint:contextcheck // La puerta vive lo que la cuenta (Iniciar(ctx)); sus botones no reciben contexto.
 		puerta, err := cifrado.PuertaDriveDeSesion(s, cryptoT, func(entrega context.Context, vault *pqvault.Vault) {
@@ -445,7 +478,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			// cargando en vez de la vista vacía de la puerta ya entregada.
 			enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(cryptoT("state.loading"), "")))
 			go func() {
-				recursos, repository, err := cifrado.AbrirDriveBoveda(entrega, fabrica, s.URL("drive"), vault)
+				prestamo, err := cifrado.AbrirDriveCompartido(entrega, s, owner, driveURL, fabrica, vault)
 				fyne.Do(func() {
 					if err != nil {
 						fallida = true
@@ -453,11 +486,11 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 						return
 					}
 					if ctx.Err() != nil || abierta != nil {
-						go func() { repository.Close(); recursos.Close() }()
+						go prestamo.Close()
 						return
 					}
-					abierta = recursos
-					ready(recursos.Context(), repository, recursos.Check) //nolint:contextcheck // El repositorio vive lo que la app sobre esa cuenta (testigo persistente), como Resources.Context en Matrix.
+					abierta = prestamo
+					ready(prestamo.Context(), prestamo, prestamo.Check) //nolint:contextcheck // El repositorio compartido vive lo que la cuenta en el pool.
 				})
 			}()
 		})
@@ -488,18 +521,16 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		control.mostrar = enseñarPuerta
 		control.cerrarPaneles = func(drain func()) {
 			puerta.Cerrar()
-			recursos := abierta
+			prestamo := abierta
 			go func() {
 				if drain != nil {
 					drain()
 				}
-				recursos.Close()
+				prestamo.Close()
 			}()
 		}
 		enseñarPuerta()
-		// Tras confirmar «Vaciar», la puerta de ESA cuenta arranca vaciando; la de otra,
-		// nunca (tomarVaciado mira la cuenta de la puerta, no la de la sesión).
-		if control.tomarVaciado(puerta.Scope()) {
+		if vaciando && puerta.Scope() == scope {
 			puerta.IniciarVaciando(ctx)
 		} else {
 			puerta.Iniciar(ctx)

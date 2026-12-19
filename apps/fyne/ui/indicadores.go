@@ -112,13 +112,17 @@ func (i *Insignia) radio() float32 {
 	return tema.RadioSM
 }
 
+func (i *Insignia) borde(relleno, tinta color.NRGBA) color.NRGBA {
+	return tokens.SobreSRGB(tokens.ConAlfa(tinta, 0.18), relleno)
+}
+
 // CreateRenderer compone la insignia.
 func (i *Insignia) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	relleno, tinta := i.colores(v)
 	r := &insigniaRenderer{
 		i:     i,
-		caja:  NuevaCaja(relleno, color.NRGBA{}, i.radio()),
+		caja:  NuevaCaja(relleno, i.borde(relleno, tinta), i.radio()),
 		texto: Texto(i.Texto, escalonInsignia, pesoInsignia, tinta),
 	}
 	r.objetos = append(r.caja.Objetos(), r.texto)
@@ -161,7 +165,7 @@ func (r *insigniaRenderer) Layout(t fyne.Size) {
 func (r *insigniaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	relleno, tinta := r.i.colores(v)
-	r.caja.Pintar(relleno, color.NRGBA{})
+	r.caja.Pintar(relleno, r.i.borde(relleno, tinta))
 	r.texto.Color = tinta
 	r.texto.Text = r.i.Texto
 	if t := r.i.Size(); t.Width > 0 {
@@ -764,12 +768,7 @@ type vacioRenderer struct {
 func (r *vacioRenderer) rehacerPiezas() bool {
 	v := r.v
 	tiene := func(o fyne.CanvasObject) bool {
-		for _, x := range r.objetos {
-			if x == o {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(r.objetos, o)
 	}
 	cambia := false
 	piezas := append([]fyne.CanvasObject{v.ilustracion()}, v.acciones()...)
@@ -802,7 +801,7 @@ func (r *vacioRenderer) rehacerPiezas() bool {
 func (r *vacioRenderer) MinSize() fyne.Size {
 	ancho := float32(0)
 	v := r.v
-	for _, p := range strings.Fields(v.Titulo) {
+	for p := range strings.FieldsSeq(v.Titulo) {
 		ancho = max(ancho, Medir(p, v.escalonTitulo(), v.pesoTitulo()).Width)
 	}
 	ancho += 2 * v.margenX()

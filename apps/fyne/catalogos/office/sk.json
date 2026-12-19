@@ -122,9 +122,9 @@
   "bib.type.web": "Webová stránka",
   "bib.update": "Vložiť alebo aktualizovať bibliografiu",
   "bib.updated": {
-    "one": "Bibliografia aktualizovaná ({count} zdroj)",
     "few": "Bibliografia aktualizovaná ({count} zdroje)",
     "many": "Bibliografia aktualizovaná ({count} zdroja)",
+    "one": "Bibliografia aktualizovaná ({count} zdroj)",
     "other": "Bibliografia aktualizovaná ({count} zdrojov)"
   },
   "bib.updated.none": "Bibliografia bez citovaných zdrojov",
@@ -412,9 +412,9 @@
   "data.range": "Rozsah údajov",
   "data.rangeWithHeaders": "Rozsah (s riadkom hlavičky)",
   "data.refresh.done": {
-    "one": "Tabuľka obnovená",
     "few": "Obnovené {count} tabuľky",
     "many": "Obnovených {count} tabuľky",
+    "one": "Tabuľka obnovená",
     "other": "Obnovených {count} tabuliek"
   },
   "data.refresh.error": "Nepodarilo sa obnoviť.",
@@ -697,9 +697,9 @@
   "extdata.bases.tokenHint": "Začína na sbc_. Ukladá sa zašifrovaný a už sa nikdy nezobrazí.",
   "extdata.bringOutside": "Načítať údaje zvonka",
   "extdata.columns": {
-    "one": "{count} stĺpec",
     "few": "{count} stĺpce",
     "many": "{count} stĺpca",
+    "one": "{count} stĺpec",
     "other": "{count} stĺpcov"
   },
   "extdata.conn.gatewayGeneric": "Pripojená aplikácia vašej organizácie",
@@ -807,9 +807,9 @@
   "extdata.param.value.label": "Hodnota parametra {n}",
   "extdata.param.value.placeholder": "hodnota",
   "extdata.paramCount": {
-    "one": "{count} parameter",
     "few": "{count} parametre",
     "many": "{count} parametra",
+    "one": "{count} parameter",
     "other": "{count} parametrov"
   },
   "extdata.params": "Parametre",
@@ -854,9 +854,9 @@
   "extdata.review.target": "Bunka, kde sa tabuľka začína",
   "extdata.review.targetError": "Zadajte bunku, napr. A1 alebo C7",
   "extdata.rows": {
-    "one": "{count} riadok",
     "few": "{count} riadky",
     "many": "{count} riadka",
+    "one": "{count} riadok",
     "other": "{count} riadkov"
   },
   "extdata.savedWithTable": "Uložené s tabuľkou",
@@ -1092,9 +1092,9 @@
   "header.peerLeft": "Odpojené: {name}",
   "header.peerUnnamed": "Iná osoba",
   "header.peers": {
-    "one": "{count} pripojená osoba",
     "few": "{count} pripojené osoby",
     "many": "{count} pripojenej osoby",
+    "one": "{count} pripojená osoba",
     "other": "{count} pripojených osôb"
   },
   "header.save.agoMinutes": "Uložené pred {minutes} min",
@@ -1229,15 +1229,15 @@
   "list.bullet": "Zoznam s odrážkami",
   "list.check": "Kontrolný zoznam",
   "list.count": {
-    "one": "{count} dokument",
     "few": "{count} dokumenty",
     "many": "{count} dokumentu",
+    "one": "{count} dokument",
     "other": "{count} dokumentov"
   },
   "list.countMore": {
-    "one": "{count} dokument alebo viac",
     "few": "{count} dokumenty alebo viac",
     "many": "{count} dokumentu alebo viac",
+    "one": "{count} dokument alebo viac",
     "other": "{count} dokumentov alebo viac"
   },
   "list.empty.action": "Vytvoriť dokument",
@@ -1318,15 +1318,15 @@
   "macros.saved.label": "Uložené makrá",
   "macros.savedToast": "Makro uložené",
   "macros.savedToast.description": {
-    "one": "„{name}“ · {count} krok.",
     "few": "„{name}“ · {count} kroky.",
     "many": "„{name}“ · {count} kroku.",
+    "one": "„{name}“ · {count} krok.",
     "other": "„{name}“ · {count} krokov."
   },
   "macros.steps": {
-    "one": "{count} krok",
     "few": "{count} kroky",
     "many": "{count} kroku",
+    "one": "{count} krok",
     "other": "{count} krokov"
   },
   "macros.stop": "Zastaviť nahrávanie",
@@ -1349,6 +1349,19 @@
   "merge.source.noColumns": "Nezistili sa žiadne stĺpce.",
   "merge.source.save": "Uložiť zdroj",
   "merge.source.summary": "Polia: {fields} · záznamy: {records}",
+  "mobile.cell": "Bunka",
+  "mobile.confirm": "Potvrdiť",
+  "mobile.editMode": "Upraviť dokument",
+  "mobile.export": "Exportovať",
+  "mobile.format": "Formát",
+  "mobile.formatBar": "Rýchle formátovanie",
+  "mobile.more": "Ďalšie možnosti",
+  "mobile.pageLayout": "Rozloženie strany",
+  "mobile.panels": "Panely",
+  "mobile.readMode": "Režim čítania",
+  "mobile.text": "Text",
+  "mobile.tools": "Nástroje",
+  "mobile.viewMode": "Mobilné zobrazenie",
   "names.comment": "Komentár",
   "names.deleteNamed": "Odstrániť {name}",
   "names.editNamed": "Upraviť {name}",
@@ -1465,9 +1478,9 @@
   "pdf.detect.create": "Vytvoriť tieto polia",
   "pdf.detect.failed": "Polia sa nepodarilo vyhľadať.",
   "pdf.detect.found": {
-    "one": "Nájdené 1 pole",
     "few": "Nájdené {count} polia",
     "many": "Nájdených {count} poľa",
+    "one": "Nájdené 1 pole",
     "other": "Nájdených {count} polí"
   },
   "pdf.detect.help": "Tento formulár nemá vyplniteľné polia. Sytue ich dokáže nájsť podľa čiar a rámčekov nakreslených na strane.",
@@ -1740,9 +1753,9 @@
   "pdf.field.kind.text": "Text",
   "pdf.field.name.ask": "Ako sa toto pole volá? To uvidí osoba, ktorá ho vypĺňa.",
   "pdf.field.pending": {
-    "one": "Označené 1 pole",
     "few": "Označené {count} polia",
     "many": "Označených {count} poľa",
+    "one": "Označené 1 pole",
     "other": "Označených {count} polí"
   },
   "pdf.field.type": "Typ",
@@ -1889,26 +1902,26 @@
   "pdf.redact.clear": "Vymazať označenia",
   "pdf.redact.confirm": "Začiernenie odstráni zo súboru všetko pod týmito oblasťami – text, obrázky aj kresby: nedá sa to obnoviť, vyhľadať ani skopírovať. Výsledok sa uloží ako nový súbor a originál zostane bez zmeny. Pokračovať?",
   "pdf.redact.pending": {
-    "one": "Označená {count} oblasť. Zatiaľ sa nič neodstránilo.",
     "few": "Označené {count} oblasti. Zatiaľ sa nič neodstránilo.",
     "many": "Označených {count} oblasti. Zatiaľ sa nič neodstránilo.",
+    "one": "Označená {count} oblasť. Zatiaľ sa nič neodstránilo.",
     "other": "Označených {count} oblastí. Zatiaľ sa nič neodstránilo."
   },
   "pdf.redact.unreadable.apply": "Odstrániť celý obrázok",
   "pdf.redact.unreadable.confirm": "Obrázok v začierňovanej oblasti nemožno prečítať pixel po pixeli, preto ho možno odstrániť iba celý a na jeho mieste zostane čierny obdĺžnik. Odstrániť celý obrázok?",
   "pdf.replace.apply": {
-    "one": "Nahradiť 1 miesto",
     "few": "Nahradiť {count} miesta",
     "many": "Nahradiť {count} miesta",
+    "one": "Nahradiť 1 miesto",
     "other": "Nahradiť {count} miest"
   },
   "pdf.replace.check": "Zobraziť, čo by sa zmenilo",
   "pdf.replace.checking": "Kontroluje sa…",
   "pdf.replace.done": "Text nahradený",
   "pdf.replace.found": {
-    "one": "Zmenilo by sa 1 miesto",
     "few": "Zmenili by sa {count} miesta",
     "many": "Zmenilo by sa {count} miesta",
+    "one": "Zmenilo by sa 1 miesto",
     "other": "Zmenilo by sa {count} miest"
   },
   "pdf.replace.none": "Tomuto textu nič nezodpovedá.",
@@ -1943,15 +1956,15 @@
   "pdf.saved.ltv.stamped": "Dokument opatrený časovou pečiatkou (B-LTA)",
   "pdf.saved.marked": "Stav revízie uložený.",
   "pdf.saved.ocr": {
-    "one": "Rozpoznaná 1 strana",
     "few": "Rozpoznané {count} strany",
     "many": "Rozpoznaných {count} strany",
+    "one": "Rozpoznaná 1 strana",
     "other": "Rozpoznaných {count} strán"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "1 strana nemala obrázok na rozpoznanie",
     "few": "{count} strany nemali obrázok na rozpoznanie",
     "many": "{count} strany nemalo obrázok na rozpoznanie",
+    "one": "1 strana nemala obrázok na rozpoznanie",
     "other": "{count} strán nemalo obrázok na rozpoznanie"
   },
   "pdf.saved.open": "Otvoriť",
@@ -1960,9 +1973,9 @@
   "pdf.saved.pdfa.lost": "Dokument už nie je PDF/A: táto zmena nespĺňa archívnu normu, preto bolo označenie odstránené",
   "pdf.saved.replied": "Odpoveď pridaná.",
   "pdf.search.count": {
-    "one": "{count} zhoda",
     "few": "{count} zhody",
     "many": "{count} zhody",
+    "one": "{count} zhoda",
     "other": "{count} zhôd"
   },
   "pdf.search.placeholder": "Hľadať v dokumente",
@@ -2288,16 +2301,16 @@
   "query.op.notEmpty": "neprázdne",
   "query.parameters": "Parametre",
   "query.preview.cols": {
-    "one": "1 stĺpec",
     "few": "{count} stĺpce",
     "many": "{count} stĺpca",
+    "one": "1 stĺpec",
     "other": "{count} stĺpcov"
   },
   "query.preview.firstN": "zobrazuje sa prvých {n}",
   "query.preview.rows": {
-    "one": "1 riadok",
     "few": "{count} riadky",
     "many": "{count} riadka",
+    "one": "1 riadok",
     "other": "{count} riadkov"
   },
   "query.replaceWith": "nahradiť čím",
@@ -2662,9 +2675,9 @@
   "sheet.msg.cutFailed": "Nepodarilo sa vystrihnúť",
   "sheet.msg.dataTable": "Tabuľka údajov",
   "sheet.msg.dataTable.detail": {
-    "one": "Vyplnený {count} výsledok z {ref}.",
     "few": "Vyplnené {count} výsledky z {ref}.",
     "many": "Vyplnených {count} výsledku z {ref}.",
+    "one": "Vyplnený {count} výsledok z {ref}.",
     "other": "Vyplnených {count} výsledkov z {ref}."
   },
   "sheet.msg.dataTable.noInput": "Zadajte aspoň jednu vstupnú bunku, pre riadok alebo pre stĺpec.",
@@ -2672,15 +2685,15 @@
   "sheet.msg.dataTable.tooSmall": "Rozsah je príliš malý: potrebuje jeden pás pre hodnoty a druhý pre výsledky.",
   "sheet.msg.dupesRemoved": "Duplicity odstránené",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Odstránený {count} duplicitný riadok.",
     "few": "Odstránené {count} duplicitné riadky.",
     "many": "Odstránených {count} duplicitného riadka.",
+    "one": "Odstránený {count} duplicitný riadok.",
     "other": "Odstránených {count} duplicitných riadkov."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}“: {count} riadok v {range}.",
     "few": "„{name}“: {count} riadky v {range}.",
     "many": "„{name}“: {count} riadka v {range}.",
+    "one": "„{name}“: {count} riadok v {range}.",
     "other": "„{name}“: {count} riadkov v {range}."
   },
   "sheet.msg.extImported": "Externé údaje importované",
@@ -2703,8 +2716,8 @@
   "sheet.msg.pickRange.rows": "Vyberte aspoň dva riadky na zoskupenie.",
   "sheet.msg.pivotCreated": "Kontingenčná tabuľka vytvorená",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Súhrn {count} riadka v {ref}.",
     "many": "Súhrn {count} riadka v {ref}.",
+    "one": "Súhrn {count} riadka v {ref}.",
     "other": "Súhrn {count} riadkov v {ref}."
   },
   "sheet.msg.pivotFailed": "Kontingenčnú tabuľku sa nepodarilo zapísať",
@@ -2721,15 +2734,15 @@
   "sheet.msg.scenarioApplied.detail": "Hodnoty scenára „{name}“ boli použité.",
   "sheet.msg.scenarioCreated": "Scenár vytvorený",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "Scenár „{name}“ uložil {count} bunku.",
     "few": "Scenár „{name}“ uložil {count} bunky.",
     "many": "Scenár „{name}“ uložil {count} bunky.",
+    "one": "Scenár „{name}“ uložil {count} bunku.",
     "other": "Scenár „{name}“ uložil {count} buniek."
   },
   "sheet.msg.scenarioReport": "Zostava scenárov",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Súhrn {count} scenára v {ref}.",
     "many": "Súhrn {count} scenára v {ref}.",
+    "one": "Súhrn {count} scenára v {ref}.",
     "other": "Súhrn {count} scenárov v {ref}."
   },
   "sheet.msg.scenarioUpdated": "Scenár aktualizovaný",
@@ -2739,9 +2752,9 @@
   "sheet.msg.slicerPivotProtected": "Tento rýchly filter filtruje kontingenčnú tabuľku podľa poľa, ktoré v nej nie je, a jeho odstránenie tabuľku prepíše. Ak ho chcete odstrániť, odomknite hárok.",
   "sheet.msg.subtotalsCreated": "Medzisúčty vytvorené",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} skupina podľa „{col}“.",
     "few": "{count} skupiny podľa „{col}“.",
     "many": "{count} skupiny podľa „{col}“.",
+    "one": "{count} skupina podľa „{col}“.",
     "other": "{count} skupín podľa „{col}“."
   },
   "sheet.msg.tableCreated": "Tabuľka vytvorená",

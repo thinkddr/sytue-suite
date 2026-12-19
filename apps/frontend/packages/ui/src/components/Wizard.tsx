@@ -25,8 +25,7 @@
  * llama a la API y luego mueve el paso). Un paso `done` es terminal: sin barra de
  * acciones y sin vuelta atrás (la acción ya no es reversible desde aquí).
  */
-import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, type ComponentChildren, type JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';

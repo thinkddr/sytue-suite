@@ -54,7 +54,7 @@ type StubLogStreamer struct{}
 func (StubLogStreamer) StreamDeploymentLogs(ctx context.Context, dep domain.Deployment, _ string, w io.Writer) error {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

@@ -74,7 +74,7 @@ func stripHeader(head []byte, nameLower string) []byte {
 func splitKeepLines(b []byte) [][]byte {
 	var lines [][]byte
 	start := 0
-	for i := 0; i < len(b); i++ {
+	for i := range b {
 		if b[i] == '\n' {
 			lines = append(lines, b[start:i+1])
 			start = i + 1

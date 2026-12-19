@@ -5273,8 +5273,54 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setFxEdit({ surface: 'bar', text: el.value, caret: el.selectionStart ?? el.value.length });
   };
 
+  const [fxFocused, setFxFocused] = useState(false);
+
   const onFxBlur = (): void => {
+    setFxFocused(false);
     if (fxEditRef.current?.surface === 'bar') endFx();
+  };
+
+  const commitFxBar = (): void => {
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    if (!s) return;
+    const ref = refOf(cur.sel);
+    if (!canEditAt(cur.sel)) {
+      notifyProtected(ref);
+      return;
+    }
+    const dv = validationOf(s, cur.sel.c, cur.sel.r);
+    if (dv?.strict && !validateValue(dv, fx, () => dvFormulaOk(dv, cur.sel.c, cur.sel.r, fx))) {
+      notify({
+        tone: 'warning',
+        title: t('sheet.msg.badValue'),
+        description: validationMessage(dv, ref),
+      });
+      return;
+    }
+    // Texto escapado (§7.1) conservando negrita/cursiva/alineación de la celda.
+    const p = parseCell(s.cells[ref] ?? '');
+    p.inner = escapeHtml(fx);
+    const html = renderCellHtml(p);
+    const cells = { ...s.cells };
+    if (html === '') delete cells[ref];
+    else cells[ref] = html;
+    applyCells(cells);
+    endFx();
+    setFxFocused(false);
+    move(0, 1, false);
+    gridRef.current?.focus();
+  };
+
+  const cancelFxBar = (): void => {
+    const cur = stateRef.current;
+    const s = cur.model.sheets[cur.model.active];
+    const ref = refOf(cur.sel);
+    setFx(s ? rawText(s.cells[ref] ?? '') : '');
+    endFx();
+    setFxFocused(false);
+    fxInputRef.current?.blur();
+    gridRef.current?.focus();
   };
 
   const onFxKeyDown = (e: KeyboardEvent): void => {
@@ -5305,36 +5351,14 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         return;
       }
     }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelFxBar();
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const cur = stateRef.current;
-    const s = cur.model.sheets[cur.model.active];
-    if (!s) return;
-    const ref = refOf(cur.sel);
-    if (!canEditAt(cur.sel)) {
-      notifyProtected(ref);
-      return;
-    }
-    const dv = validationOf(s, cur.sel.c, cur.sel.r);
-    if (dv?.strict && !validateValue(dv, fx, () => dvFormulaOk(dv, cur.sel.c, cur.sel.r, fx))) {
-      notify({
-        tone: 'warning',
-        title: t('sheet.msg.badValue'),
-        description: validationMessage(dv, ref),
-      });
-      return;
-    }
-    // Texto escapado (§7.1) conservando negrita/cursiva/alineación de la celda.
-    const p = parseCell(s.cells[ref] ?? '');
-    p.inner = escapeHtml(fx);
-    const html = renderCellHtml(p);
-    const cells = { ...s.cells };
-    if (html === '') delete cells[ref];
-    else cells[ref] = html;
-    applyCells(cells);
-    endFx();
-    move(0, 1, false);
-    gridRef.current?.focus();
+    commitFxBar();
   };
 
   /* ----- eventos delegados de la rejilla (2600 celdas sin closures por celda) ----- */
@@ -7357,7 +7381,10 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     onKeyDown: onFxKeyDown,
     onKeyUp: onFxCaret,
     onClick: onFxCaret,
-    onFocus: onFxCaret,
+    onFocus: (e: TargetedEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setFxFocused(true);
+      onFxCaret(e);
+    },
     onBlur: onFxBlur,
     onScroll: syncBackdropScroll,
   };
@@ -7372,7 +7399,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         class={
           fxDesplegada
             ? 'border-border bg-surface flex shrink-0 items-start gap-2 border-b px-2 py-1'
-            : 'border-border bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-2 pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]'
+            : 'border-border bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:min-h-[max(44px,2.75rem)] pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]'
         }
       >
         <CuadroNombres
@@ -7418,7 +7445,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           {fxDesplegada ? (
             <textarea
               id={FX_CAMPO_ID}
-              ref={fxInputRef as RefObject<HTMLTextAreaElement>}
+              ref={fxInputRef as RefObject<HTMLTextAreaElement | null>}
               rows={3}
               class={`text-text relative z-[1] block h-15 w-full min-w-0 resize-none [scrollbar-gutter:stable] overflow-y-auto rounded-sm bg-transparent px-1 text-sm leading-5 break-all ${FOCUS_RING}`}
               {...campoFx}
@@ -7426,7 +7453,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           ) : (
             <input
               id={FX_CAMPO_ID}
-              ref={fxInputRef as RefObject<HTMLInputElement>}
+              ref={fxInputRef as RefObject<HTMLInputElement | null>}
               class={`text-text relative z-[1] h-5 w-full min-w-0 rounded-sm bg-transparent px-1 text-sm ${FOCUS_RING}`}
               {...campoFx}
             />
@@ -7437,6 +7464,30 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             </div>
           ) : null}
         </div>
+        {(fxFocused || fxEdit?.surface === 'bar') && canEditSel ? (
+          <div class="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              class={`${BOTON_DE_BARRA} text-text-muted hover:text-danger shrink-0`}
+              aria-label={t('action.cancel')}
+              title={t('action.cancel')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={cancelFxBar}
+            >
+              <EditorIcon name="close" />
+            </button>
+            <button
+              type="button"
+              class={`${BOTON_DE_BARRA} text-primary-text hover:bg-selected shrink-0`}
+              aria-label={t('mobile.confirm')}
+              title={t('mobile.confirm')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={commitFxBar}
+            >
+              <EditorIcon name="check" />
+            </button>
+          </div>
+        ) : null}
         {/* El botón de la cinta (`BOTON_DE_BARRA`, 28×28), pero con `aria-expanded` y no
          *  `aria-pressed`: lo que hace es enseñar más del campo al que apunta. */}
         <button
@@ -7647,7 +7698,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
       {/* Pestañas de hoja (§7.1): activa con subrayado del acento del producto;
        * doble clic renombra y el asa compartida reordena con dedo, ratón o teclado. */}
-      <div class="border-border bg-surface flex h-8 shrink-0 items-center gap-1 border-t px-2 text-xs pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]">
+      <div class="border-border bg-bg-subtle flex h-8 shrink-0 items-center gap-1 border-t px-2 text-xs pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]">
         {/* La tira de pestañas se DESPLAZA: acotar el ancho de cada nombre retrasaba
             el problema, pero con seis hojas —o con una pantalla de móvil— las
             últimas pestañas seguían saliéndose de la barra sin forma de llegar a
@@ -7685,7 +7736,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 // Se acota el ancho para que un nombre largo no se coma la tira entera;
                 // el nombre completo sigue en el `title`.
                 class={`relative h-full max-w-[12rem] shrink-0 truncate px-2 ${FOCUS_RING} ${
-                  i === model.active ? 'text-text font-medium' : 'text-text-muted hover:text-text'
+                  i === model.active
+                    ? 'bg-surface text-text font-medium'
+                    : 'text-text-muted hover:bg-surface/60 hover:text-text'
                 }`}
                 aria-pressed={i === model.active}
                 title={
@@ -7722,7 +7775,8 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 {i === model.active && (
                   <span
                     aria-hidden="true"
-                    class="bg-indicator absolute inset-x-1 bottom-0 h-0.5 rounded-full"
+                    class="absolute inset-x-0 top-0 h-0.5"
+                    style={{ background: 'var(--editor-app-accent)' }}
                   />
                 )}
               </button>
@@ -7748,24 +7802,26 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           disabled={protectedWorkbook}
           onAction={addSheet}
         />
-        <RibbonButton
-          icon="copy"
-          label={t('sheet.duplicate')}
-          disabled={protectedWorkbook}
-          onAction={duplicateSheet}
-        />
-        <RibbonButton
-          icon="trash"
-          label={t('sheet.delete')}
-          disabled={protectedWorkbook || model.sheets.length <= 1}
-          onAction={() => void deleteSheet()}
-        />
-        <RibbonButton
-          icon="keyboard"
-          label={t('sheet.shortcuts.title')}
-          keys="Ctrl+/"
-          onAction={() => ctx.setUi({ atajos: true })}
-        />
+        <span class="hidden md:contents">
+          <RibbonButton
+            icon="copy"
+            label={t('sheet.duplicate')}
+            disabled={protectedWorkbook}
+            onAction={duplicateSheet}
+          />
+          <RibbonButton
+            icon="trash"
+            label={t('sheet.delete')}
+            disabled={protectedWorkbook || model.sheets.length <= 1}
+            onAction={() => void deleteSheet()}
+          />
+          <RibbonButton
+            icon="keyboard"
+            label={t('sheet.shortcuts.title')}
+            keys="Ctrl+/"
+            onAction={() => ctx.setUi({ atajos: true })}
+          />
+        </span>
         {selStats && (
           <ResumenSeleccion
             stats={selStats}

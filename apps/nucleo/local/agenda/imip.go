@@ -487,7 +487,7 @@ func leerFirma(s string) firma {
 		return firma{}
 	}
 	f := firma{contenido: contenido, invitados: map[string]string{}}
-	for _, p := range strings.Split(resto, ",") {
+	for p := range strings.SplitSeq(resto, ",") {
 		if k, v, ok := strings.Cut(p, "="); ok && k != "" {
 			f.invitados[k] = v
 		}

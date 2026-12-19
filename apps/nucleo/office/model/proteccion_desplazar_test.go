@@ -5,6 +5,7 @@ package model
 
 import (
 	"errors"
+	"maps"
 	"testing"
 )
 
@@ -65,9 +66,7 @@ func rangosT(ana, conta string) []any {
 // hojaConRangosT es la hoja «H» con sus celdas y la protección con los permisos dados.
 func hojaConRangosT(celdas, perms mj, rangos []any, estilos mj) mj {
 	prot := mj{"hasPassword": true, "ranges": rangos}
-	for k, v := range perms {
-		prot[k] = v
-	}
+	maps.Copy(prot, perms)
 	extra := mj{"protect": prot}
 	if estilos != nil {
 		extra["styles"] = estilos
@@ -156,9 +155,7 @@ func TestRangosDesplazadosSiguenConcediendoSoloLoSuyo(t *testing.T) {
 	}
 	escribe := func(ref string) error {
 		c := mj{}
-		for k, v := range celdas {
-			c[k] = v
-		}
+		maps.Copy(c, celdas)
 		c[ref] = "nuevo"
 		return s.clonar(t).escribir(hojaConRangosT(c, mj{"insertRows": true}, rangosT("B3:B4", "A2:A3"), nil), false, Proteccion{Quien: ana})
 	}

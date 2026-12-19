@@ -53,7 +53,7 @@ func (p *PrivateSource) ownerTx(ctx context.Context, scope storage.Scope, fn fun
 }
 
 func officeState(scope storage.Scope, state pg.PrivateStorageState, shared bool) storage.AppMigrationState {
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs}, Shared: shared}
+	return storage.AppMigrationState{Version: 1, Scope: scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs, Shared: shared}
 }
 
 func (p *PrivateSource) State(ctx context.Context, scope storage.Scope) (storage.AppMigrationState, error) {

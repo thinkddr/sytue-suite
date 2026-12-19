@@ -79,7 +79,7 @@ export function VideoCard({
           : `${t('card.watch', { title: video.title })}. ${t('card.watched', { percent: pct })}`
       }
     >
-      <div class="bg-surface-sunken rounded-card relative aspect-video overflow-hidden">
+      <div class="sytue-cast-poster bg-surface-sunken rounded-card relative aspect-video overflow-hidden">
         {poster ? (
           <img
             src={poster}
@@ -94,30 +94,30 @@ export function VideoCard({
           </div>
         )}
         {enDirecto ? (
-          <span class="bg-danger absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-semibold text-white">
+          <span class="bg-danger absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-semibold text-white shadow-[var(--shadow-xs)] ring-1 ring-white/20">
             <span class="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
             {t('live.badge')}
           </span>
         ) : null}
         {!enDirecto && video.status === 'ready' && video.duration_ms ? (
-          <span class="absolute right-2 bottom-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
+          <span class="absolute right-2 bottom-2 rounded-sm bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums ring-1 ring-white/15">
             {duracion(video.duration_ms)}
           </span>
         ) : null}
         {enDirecto && video.live ? (
-          <span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-sm bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
+          <span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-sm bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums ring-1 ring-white/15">
             <Icon name="ojo" size={12} />
             {t('live.viewers', { count: video.live.viewers_now })}
           </span>
         ) : null}
         {progreso === null ? null : (
-          <div class="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden="true">
+          <div class="absolute inset-x-0 bottom-0 h-1 bg-black/45" aria-hidden="true">
             <div class="bg-primary h-full" data-visto style={{ width: `${Math.max(pct, 2)}%` }} />
           </div>
         )}
       </div>
       <div class="flex min-w-0 flex-col gap-1">
-        <h3 class="text-text line-clamp-2 text-[length:calc(var(--text-sm)*var(--sytue-title-scale))] leading-snug font-[number:var(--sytue-subtitle-weight)] break-words group-hover:underline">
+        <h3 class="text-text group-hover:text-primary-text line-clamp-2 text-[length:calc(var(--text-sm)*var(--sytue-title-scale))] leading-snug font-[number:var(--sytue-subtitle-weight)] break-words transition-colors duration-150 group-hover:underline motion-reduce:transition-none">
           {video.title}
         </h3>
         {sinAutor ? null : (

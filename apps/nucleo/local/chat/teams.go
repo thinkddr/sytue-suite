@@ -390,8 +390,7 @@ func (t *Teams) aMensajeBloqueado(remoto string, m cchat.MensajeGraph) api.Rooms
 		out.ParentID = &p
 	}
 	vistos := map[string]bool{}
-	for i := len(m.Replies) - 1; i >= 0; i-- {
-		r := m.Replies[i]
+	for _, r := range slices.Backward(m.Replies) {
 		if r.Borrado() {
 			continue
 		}
@@ -469,9 +468,9 @@ func (t *Teams) Mensajes(ctx context.Context, canal string, antes time.Time, lim
 	out := make([]api.RoomsMessage, 0, len(ms))
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for i := len(ms) - 1; i >= 0; i-- { // Graph da el más nuevo primero
-		if visible(ms[i]) {
-			out = append(out, t.aMensajeBloqueado(canal, ms[i]))
+	for _, m := range slices.Backward(ms) { // Graph da el más nuevo primero
+		if visible(m) {
+			out = append(out, t.aMensajeBloqueado(canal, m))
 		}
 	}
 	t.abiertos[canal] = true

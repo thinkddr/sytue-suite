@@ -48,10 +48,8 @@ func (p PoliticaContactoExterno) Admite(otra string) bool {
 // AdmiteAlguna dice si la política deja el contacto con alguien que está en alguna de
 // `orgs` (una persona puede estar en varias; basta con que una sea de confianza).
 func (p PoliticaContactoExterno) AdmiteAlguna(orgs []string) bool {
-	for _, o := range orgs {
-		if p.Admite(o) {
-			return true
-		}
+	if slices.ContainsFunc(orgs, p.Admite) {
+		return true
 	}
 	return p.Modo == "" || p.Modo == ContactoAbierto
 }

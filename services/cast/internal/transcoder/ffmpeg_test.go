@@ -206,16 +206,16 @@ func TestInstantePoster(t *testing.T) {
 	if got := instantePoster(d, nil); got != 2*time.Second {
 		t.Errorf("sin petición, el 10 %%: %v", got)
 	}
-	if got := instantePoster(d, ptr(7*time.Second)); got != 7*time.Second {
+	if got := instantePoster(d, new(7*time.Second)); got != 7*time.Second {
 		t.Errorf("lo pedido: %v", got)
 	}
-	if got := instantePoster(d, ptr(time.Hour)); got != d-100*time.Millisecond {
+	if got := instantePoster(d, new(time.Hour)); got != d-100*time.Millisecond {
 		t.Errorf("acotado dentro del vídeo: %v", got)
 	}
 	if got := instantePoster(0, nil); got != 0 {
 		t.Errorf("sin duración conocida, el principio: %v", got)
 	}
-	if got := instantePoster(0, ptr(3*time.Second)); got != 3*time.Second {
+	if got := instantePoster(0, new(3*time.Second)); got != 3*time.Second {
 		t.Errorf("sin duración pero con petición, la petición: %v", got)
 	}
 	if got := instantePoster(50*time.Millisecond, nil); got != 0 {

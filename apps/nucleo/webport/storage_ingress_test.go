@@ -34,7 +34,7 @@ func TestIngressDeviceUsesSharedHybridKeyringForFullSizeAuthorizedBody(t *testin
 			clear(raw)
 		}
 	})
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 		switch method {
 		case StoragePrepare, StorageBindings:
 			return json.Marshal(binding)
@@ -116,7 +116,7 @@ func TestIngressDeviceUsesSharedHybridKeyringForFullSizeAuthorizedBody(t *testin
 func TestIngressDeviceRejectsLegacyBeforeSecretOrKeyIO(t *testing.T) {
 	identity := fixtureIdentity()
 	calls := 0
-	port := storagePort{sourcePort: sourcePort{id: "port", identity: identity}, handle: func(Method, []byte) ([]byte, error) { calls++; return nil, ErrRejected }}
+	port := storagePort{id: "port", identity: identity, handle: func(Method, []byte) ([]byte, error) { calls++; return nil, ErrRejected }}
 	device, err := OpenStorage(context.Background(), port, NewSources())
 	if err != nil {
 		t.Fatal(err)

@@ -560,8 +560,9 @@ func TestLeerPDFSinCabecera(t *testing.T) {
 // cortaba el árbol y el documento «no declaraba ninguna página».
 func TestLeerPDFArbolDePaginasHondo(t *testing.T) {
 	const niveles = 150
-	objs := []string{`<< /Type /Catalog /Pages 2 0 R >>`}
-	for i := 0; i < niveles; i++ {
+	objs := make([]string, 0, niveles+2)
+	objs = append(objs, `<< /Type /Catalog /Pages 2 0 R >>`)
+	for i := range niveles {
 		objs = append(objs, fmt.Sprintf(`<< /Type /Pages /Kids [%d 0 R] /Count 1 >>`, i+3))
 	}
 	objs = append(objs, `<< /Type /Page /MediaBox [0 0 100 100] >>`)

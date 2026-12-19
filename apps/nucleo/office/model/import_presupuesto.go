@@ -17,6 +17,7 @@ import (
 	"io"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -196,7 +197,7 @@ func caberEnElDocumento(content string) (string, error) {
 	calidad := calidadInicial
 	escala := 1.0
 	ultimo := content
-	for paso := 0; paso < maxPasosImagen; paso++ {
+	for range maxPasosImagen {
 		candidato, ok := reescribirImagenes(content, imgs, escala, calidad)
 		if ok {
 			ultimo = candidato
@@ -591,8 +592,8 @@ func esMetadatoDePaginaHTML(tag string, raw []byte) bool {
 }
 
 func cerrarEtiquetaHTML(abiertos []string, tag string) []string {
-	for i := len(abiertos) - 1; i >= 0; i-- {
-		if abiertos[i] == tag {
+	for i, abierto := range slices.Backward(abiertos) {
+		if abierto == tag {
 			return abiertos[:i]
 		}
 	}
@@ -607,8 +608,8 @@ func admiteCorteHTML(tag string, abiertos []string) bool {
 
 func cierresHTML(abiertos []string) string {
 	var b strings.Builder
-	for i := len(abiertos) - 1; i >= 0; i-- {
-		b.WriteString("</" + abiertos[i] + ">")
+	for _, abierto := range slices.Backward(abiertos) {
+		b.WriteString("</" + abierto + ">")
 	}
 	return b.String()
 }

@@ -115,7 +115,7 @@ func (r *Rejilla) arrastrarTactil(e *fyne.DragEvent) *fyne.DragEvent {
 	if r.tirador == tiradorFin {
 		ajuste = r.agarre.SubtractXY(1, 1)
 	}
-	out := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: e.Position.Add(ajuste)}, Dragged: e.Dragged}
+	out := &fyne.DragEvent{Position: e.Position.Add(ajuste), Dragged: e.Dragged}
 	if !e.AbsolutePosition.IsZero() {
 		out.AbsolutePosition = e.AbsolutePosition.Add(ajuste)
 	}

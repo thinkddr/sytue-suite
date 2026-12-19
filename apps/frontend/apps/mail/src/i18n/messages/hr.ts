@@ -1070,4 +1070,11 @@ export const hr: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adresu nije moguće kopirati',
   'reader.viewPlain': 'Prikaži kao običan tekst',
   'reader.viewFormatted': 'Prikaži s oblikovanjem',
+  'list.group.today': 'Danas',
+  'list.group.yesterday': 'Jučer',
+  'list.group.thisWeek': 'Ovaj tjedan',
+  'list.group.thisMonth': 'Ovaj mjesec',
+  'list.group.older': 'Starije',
+  'reader.quickReplyPlaceholder': 'Odgovori {name}…',
+  'reader.quickReplyExpand': 'Otvori puni uređivač',
 };

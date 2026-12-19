@@ -20,12 +20,12 @@
  * aspecto: `cx` no fusiona utilidades y dos esquinas o dos altos pelearían por orden de
  * hoja. Un tercer aspecto se añade aquí como tono, no en el sitio que lo necesita.
  */
-import type { JSX } from 'preact';
+import type { HTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 
 export type KbdTone = 'surface' | 'chrome';
 
-export interface KbdProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'aria-hidden'> {
+export interface KbdProps extends Omit<HTMLAttributes<HTMLElement>, 'aria-hidden'> {
   /** El fondo en el que se posa: el papel (por defecto) o el cromo. */
   tone?: KbdTone;
 }
@@ -37,7 +37,7 @@ export interface KbdProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'aria-hi
  * tabulares para que «F1»…«F12» o «Ctrl+1» no bailen de ancho.
  */
 const BASE =
-  'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1.5 font-sans text-xs leading-none font-normal whitespace-nowrap tabular-nums';
+  'sytue-kbd-bevel inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1.5 font-sans text-xs leading-none font-medium whitespace-nowrap tabular-nums';
 
 /*
  * En el cromo no hay fondo propio: deja ver la barra o el carril (o el botón con pinta

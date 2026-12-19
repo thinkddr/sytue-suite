@@ -5,6 +5,7 @@ package rooms
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -468,11 +469,11 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 		c.filete.Resize(fyne.NewSize(tema.Borde, AltoFileteCabecera))
 		der -= tema.Espacio(1)
 	}
-	for i := len(c.acciones) - 1; i >= 0; i-- {
-		m := c.acciones[i].MinSize()
+	for _, v := range slices.Backward(c.acciones) {
+		m := v.MinSize()
 		der -= m.Width
-		c.acciones[i].Move(fyne.NewPos(der, (t.Height-m.Height)/2))
-		c.acciones[i].Resize(m)
+		v.Move(fyne.NewPos(der, (t.Height-m.Height)/2))
+		v.Resize(m)
 		der -= HuecoAcciones
 	}
 

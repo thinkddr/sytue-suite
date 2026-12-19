@@ -42,8 +42,8 @@ const HERRAMIENTAS = '[role="menu"], [role="dialog"], [role="listbox"]';
  * `campo` (o en un menú de su barra).
  */
 export function useBarraEnTeclado(
-  campo: RefObject<HTMLElement>,
-  raiz: RefObject<HTMLElement>,
+  campo: RefObject<HTMLElement | null>,
+  raiz: RefObject<HTMLElement | null>,
 ): number | null {
   const [abajo, setAbajo] = useState<number | null>(null);
   useEffect(() => {

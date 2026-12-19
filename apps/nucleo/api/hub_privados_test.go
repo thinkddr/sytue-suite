@@ -217,8 +217,8 @@ func TestLosLectoresTienenLaFormaDelHub(t *testing.T) {
 		t.Errorf("erp = %+v", erp)
 	}
 	drive, _ := RecientesDeDrive(driveRecienteFalso{items: Compartidos{
-		{IsDir: true, File: File{ID: "c", Name: "Carpeta"}},
-		{File: File{ID: "f1", Name: "Informe.pdf", Path: "/Informes/Informe.pdf", SizeBytes: 42, UpdatedAt: *cuando(3)}},
+		{IsDir: true, ID: "c", Name: "Carpeta"},
+		{ID: "f1", Name: "Informe.pdf", Path: "/Informes/Informe.pdf", SizeBytes: 42, UpdatedAt: *cuando(3)},
 	}}, "sytue.eu")(ctx, 8)
 	if len(drive) != 1 || drive[0].URL != "https://drive.sytue.eu/drive/?preview=%2FInformes%2FInforme.pdf" ||
 		drive[0].SizeBytes == nil || *drive[0].SizeBytes != 42 {

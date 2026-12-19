@@ -14,9 +14,8 @@
  * Lo que cambia aquí es el DOM del bloque (un atributo, una celda): no entra en la pila de
  * deshacer del navegador, como no entraban las acciones de tabla de siempre.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import { createPortal, type ComponentChildren, type JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import {
   BOTON_DE_BARRA,
   Dropdown,

@@ -220,7 +220,7 @@ func splitRecurrence(lines []string) (rrule string, rdate, exdate []time.Time) {
 // parseICalDates lee una lista de fechas iCalendar separadas por comas.
 func parseICalDates(value string) []time.Time {
 	out := make([]time.Time, 0, 2)
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		part = strings.TrimSpace(part)
 		for _, layout := range []string{"20060102T150405Z", "20060102T150405", "20060102"} {
 			if ts, err := time.Parse(layout, part); err == nil {

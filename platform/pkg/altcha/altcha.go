@@ -285,11 +285,11 @@ func (v *Verifier) comprobar(ctx context.Context, ambito string, minimo int64, r
 
 // parametrosDeSal lee la query string que la sal lleva tras el «?».
 func parametrosDeSal(salt string) (url.Values, error) {
-	idx := strings.IndexByte(salt, '?')
-	if idx < 0 {
+	_, after, ok := strings.Cut(salt, "?")
+	if !ok {
 		return nil, errors.New("salt sin parámetros de expiración")
 	}
-	return url.ParseQuery(salt[idx+1:])
+	return url.ParseQuery(after)
 }
 
 func constantTimeCompare(a, b string) bool {

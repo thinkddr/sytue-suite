@@ -1513,7 +1513,7 @@ func (p *pagina) Dragged(e *fyne.DragEvent) {
 	f.autoArrastre.Actualizar(f.scroll, pos, func(dx, dy float32) {
 		f.scroll.ScrollToOffset(fyne.NewPos(f.scroll.Offset.X+dx, f.scroll.Offset.Y+dy))
 		inicio := fyne.CurrentApp().Driver().AbsolutePositionForObject(p)
-		p.arrastrar(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: pos.Subtract(inicio), AbsolutePosition: pos}})
+		p.arrastrar(&fyne.DragEvent{Position: pos.Subtract(inicio), AbsolutePosition: pos})
 	})
 }
 

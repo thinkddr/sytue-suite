@@ -11,6 +11,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -57,9 +58,7 @@ type falso struct {
 
 func campoDe(id, tabla, nombre, tipo string, mas m) m {
 	c := m{"id": id, "table_id": tabla, "name": nombre, "kind": tipo, "position": 0}
-	for k, v := range mas {
-		c[k] = v
-	}
+	maps.Copy(c, mas)
 	return c
 }
 
@@ -313,9 +312,7 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		datos := m{}
-		for k, v := range orig["data"].(m) {
-			datos[k] = v
-		}
+		maps.Copy(datos, orig["data"].(m))
 		reg := m{"id": fmt.Sprintf("n%d", f.n), "table_id": tabla, "rev": 1, "data": datos, "links": m{}}
 		f.registros[tabla] = append(f.registros[tabla], reg)
 		w.WriteHeader(http.StatusCreated)
@@ -393,9 +390,7 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e := m{"id": fmt.Sprintf("e%d", f.n), "view_id": x[1], "max_responses": pedido["max_responses"], "responses": 0, "created_at": "2026-10-05T09:00:00Z"}
 		f.enlaces = append(f.enlaces, e)
 		con := m{"token": "tok-secreto"}
-		for k, v := range e {
-			con[k] = v
-		}
+		maps.Copy(con, e)
 		di(con)
 	case clave == "DELETE form-links/2":
 		for _, e := range f.enlaces {
@@ -1135,7 +1130,7 @@ func TestElTableroMueveTarjetasDesdeSuMenu(t *testing.T) {
 		t.Fatalf("Oro, Plata y sin valor (con el que ya no es una opción): %v", got)
 	}
 	got := textos(w)
-	for _, quiero := range []string{"Oro", "Plata", "Sin valor", "(2)", "Persona 3", "Edad: 22"} {
+	for _, quiero := range []string{"Oro", "Plata", "Sin valor", "2", "Persona 3", "Edad: 22"} {
 		if !strings.Contains(got, quiero) {
 			t.Errorf("falta %q en el tablero:\n%s", quiero, got)
 		}

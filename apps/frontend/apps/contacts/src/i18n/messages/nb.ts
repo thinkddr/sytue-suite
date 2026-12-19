@@ -201,6 +201,8 @@ export const nb: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Velg en kontakt',
   'detail.emptyDescription': 'Velg en kontakt fra listen for å se kortet, eller opprett en ny.',
   'detail.sendEmail': 'Send e-post',
+  'detail.call': 'Ring',
+  'detail.copy': 'Kopier',
   'detail.meeting': 'Opprett et møte',
   'detail.meetingTitle': 'Møte med {name}',
   'detail.copyEmail': 'Kopier e-postadressen',

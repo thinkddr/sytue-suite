@@ -101,10 +101,7 @@ func (c *Cache) Token(ctx context.Context, rt connector.Runtime, req Request) (s
 	if err != nil {
 		return "", err
 	}
-	margin := refreshMargin
-	if margin > ttl/2 {
-		margin = ttl / 2
-	}
+	margin := min(refreshMargin, ttl/2)
 	c.mu.Lock()
 	c.tokens[req.Key] = entry{value: tok, expires: time.Now().Add(ttl - margin)}
 	c.mu.Unlock()

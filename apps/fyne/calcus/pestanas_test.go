@@ -25,11 +25,11 @@ import (
 func TestLaBarraDeHojasSaleDeSheetCanvas(t *testing.T) {
 	fuente := webref.Read(t, lienzoWeb)
 	for _, c := range []struct{ trozo, porQue string }{
-		{"border-border bg-surface flex h-8 shrink-0 items-center gap-1 border-t px-2 text-xs", "la barra: `h-8`, `gap-1`, `px-2`, `border-t` y `text-xs`"},
+		{"border-border bg-bg-subtle flex h-8 shrink-0 items-center gap-1 border-t px-2 text-xs", "la barra: `bg-bg-subtle`, `h-8`, `gap-1`, `px-2`, `border-t` y `text-xs`"},
 		{"flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto", "la tira: se desplaza y se lleva lo que sobra"},
 		{"relative h-full max-w-[12rem] shrink-0 truncate px-2", "la pestaña: `px-2` y el tope de 12rem"},
-		{"'text-text font-medium' : 'text-text-muted hover:text-text'", "la activa en `font-medium`, las demás apagadas"},
-		{"bg-indicator absolute inset-x-1 bottom-0 h-0.5 rounded-full", "el subrayado de la activa"},
+		{"'bg-surface text-text font-medium'", "la activa elevada en `bg-surface` y `font-medium`"},
+		{"absolute inset-x-0 top-0 h-0.5", "el acento superior de la pestaña activa"},
 		{`icon="plus"`, "el botón de añadir hoja"},
 		{`icon="copy"`, "el de duplicar"},
 		{`icon="trash"`, "el de eliminar"},
@@ -98,17 +98,17 @@ func TestLaBarraDeHojasPintaDondeLaWeb(t *testing.T) {
 		t.Errorf("el `border-t` pinta %v y el token es %v", got, tema.Color("border", v))
 	}
 	activa := MedidaPestanaHoja("Hoja 1", true)
-	// El subrayado ocupa los 2 px de abajo de la pestaña, con 4 px de sangría.
-	yInd := AltoPestanas - GrosorIndicador/2
-	if got := px(img, MargenPestanas+activa.Width/2, yInd); !cerca(got, tema.Color("indicator", v)) {
-		t.Errorf("el subrayado de la activa pinta %v y `bg-indicator` es %v", got, tema.Color("indicator", v))
+	// El acento de producto ocupa los 2 px superiores de la pestaña activa elevada en `surface`.
+	yInd := tema.Borde + GrosorIndicador/2
+	if got := px(img, MargenPestanas+activa.Width/2, yInd); !cerca(got, tema.Color("product-sheets", v)) {
+		t.Errorf("el acento superior de la activa pinta %v y `product-sheets` es %v", got, tema.Color("product-sheets", v))
 	}
-	if got := px(img, MargenPestanas+SangriaIndicador/2, yInd); !cerca(got, tema.Color("surface", v)) {
-		t.Errorf("la sangría del subrayado pinta %v: `inset-x-1` no se respeta", got)
+	if got := px(img, MargenPestanas+activa.Width/2, AltoPestanas-2); !cerca(got, tema.Color("surface", v)) {
+		t.Errorf("el cuerpo de la pestaña activa pinta %v y `surface` es %v", got, tema.Color("surface", v))
 	}
 	otra := MargenPestanas + activa.Width + AnchoChevronPestana + HuecoPestanas + MedidaPestanaHoja("Ventas", false).Width/2
-	if got := px(img, otra, yInd); !cerca(got, tema.Color("surface", v)) {
-		t.Errorf("la pestaña que no está activa lleva subrayado: %v", got)
+	if got := px(img, otra, yInd); !cerca(got, tema.Color("bg-subtle", v)) {
+		t.Errorf("la pestaña que no está activa lleva acento o fondo distinto a bg-subtle: %v", got)
 	}
 
 	// Los botones: el de la hoja de atajos, el último, acaba a `px-2` del borde; cada uno
@@ -323,11 +323,11 @@ func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	if r.pulgar.FillColor != reposo {
 		t.Errorf("en reposo el pulgar es %v", r.pulgar.FillColor)
 	}
-	tira.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: medio}})
+	tira.MouseMoved(&desktop.MouseEvent{Position: medio})
 	if r.pulgar.FillColor != reposo {
 		t.Errorf("con el puntero encima el pulgar es %v y en Chromium %v", r.pulgar.FillColor, reposo)
 	}
-	tira.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: medio.AddXY(10, 0)}, Dragged: fyne.Delta{DX: 10}})
+	tira.Dragged(&fyne.DragEvent{Position: medio.AddXY(10, 0), Dragged: fyne.Delta{DX: 10}})
 	if quiero := (color.NRGBA{R: 81, G: 91, B: 93, A: 255}); r.pulgar.FillColor != quiero {
 		t.Errorf("arrastrando el pulgar es %v y en Chromium %v", r.pulgar.FillColor, quiero)
 	}
@@ -341,7 +341,7 @@ func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	}
 	tira.desX = 0
 	tira.Refresh()
-	tira.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(ancho-20, alto-3)}, Dragged: fyne.Delta{DX: 10}})
+	tira.Dragged(&fyne.DragEvent{Position: fyne.NewPos(ancho-20, alto-3), Dragged: fyne.Delta{DX: 10}})
 	if tira.desX != 0 {
 		t.Error("un arrastre que no empieza en el pulgar corre la tira")
 	}

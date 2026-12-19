@@ -68,7 +68,7 @@ func borrowingResources(t *testing.T, port *borrowingResourcePort) *Resources {
 }
 
 func TestWebResourcesBorrowTheStableOriginalHostLeaseAndDrainBeforeRelease(t *testing.T) {
-	port := &borrowingResourcePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: fixtureIdentity()}}
+	port := &borrowingResourcePort{id: strings.Repeat("a", 64), identity: fixtureIdentity()}
 	resources := borrowingResources(t, port)
 	outer := offline.NewWorkGateWithLease(resources.Context(), resources.WorkLease())
 	defer outer.Close()

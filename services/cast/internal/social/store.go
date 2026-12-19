@@ -299,8 +299,7 @@ func (s *store) borrarChat(ctx context.Context, v Video, id uuid.UUID, sub strin
 // servicio: un cuerpo que se cuela por encima del tope o un vídeo que dejó de
 // existir entre resolver el acceso y escribir.
 func traducirPG(err error, contexto string) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case "23514": // check_violation
 			return fmt.Errorf("%w: %s", ErrEntradaInvalida, pgErr.ConstraintName)

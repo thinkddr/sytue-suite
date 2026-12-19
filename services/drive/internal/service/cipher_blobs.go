@@ -86,7 +86,7 @@ func (s *Service) PutCipherBlob(ctx context.Context, product, id string, size in
 		s.soltarBlob(ctx, t, key)
 		return domain.CipherBlob{}, ErrUploadSizeMismatch
 	}
-	blob := domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: id, Product: product, SizeBytes: actual, SHA256: digest}, StorageKey: key, OwnerSub: store.OwnerFrom(ctx)}
+	blob := domain.CipherBlob{ID: id, Product: product, SizeBytes: actual, SHA256: digest, StorageKey: key, OwnerSub: store.OwnerFrom(ctx)}
 	return s.commitCipherBlob(ctx, t, blob)
 }
 

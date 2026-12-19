@@ -6,6 +6,7 @@ package model
 import (
 	"math"
 	"strconv"
+	"strings"
 )
 
 // Conectores de diapositiva en DrawingML (`p:cxnSp`), de ida y de vuelta.
@@ -143,14 +144,14 @@ func (pb *pptxBuild) connectorsXML(sl slideT, spids []int, next int) string {
 		}
 		return connEnd{pt: cpt{x / 100 * w, y / 100 * h}}
 	}
-	out := ""
+	var out strings.Builder
 	for _, c := range sl.Connectors {
 		from, to := resolve(c.From), resolve(c.To)
 		a, b := from.at(to.target()), to.at(from.target())
-		out += pptxConnector(next, c, from, to, a, b)
+		out.WriteString(pptxConnector(next, c, from, to, a, b))
 		next++
 	}
-	return out
+	return out.String()
 }
 
 func pptxConnector(id int, c slideConnector, from, to connEnd, a, b cpt) string {

@@ -321,7 +321,7 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 			{
 				notaFuncion := cambiar
 				notaArgumento0 := x
-				notaArgumento1 := Parche{Cancelada: ptr(!n.Cancelada)}
+				notaArgumento1 := Parche{Cancelada: new(!n.Cancelada)}
 				p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
 			}
 		}))
@@ -329,7 +329,7 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 		m.Rotulo = t("common.more", nil)
 		p.abrirMenu(mas, m)
 	}))
-	mas.Lado, mas.TamIcono = ui.LadoIconoSM, GlifoAccion
+	mas.Lado, mas.TamIcono = ui.SueloTactil(ui.LadoIconoSM), GlifoAccion
 	piezas = append(piezas, mas)
 	// `flex items-start gap-2 px-2 py-1.5`: el título es el que crece.
 	// ponytail: en la web «Mañana» y «…» solo se ven al pasar por encima; aquí van

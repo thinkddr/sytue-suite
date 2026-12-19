@@ -23,7 +23,7 @@ func TestCancelarElCalendarioNoCreaNiMueveEventos(t *testing.T) {
 		guardados := 0
 		p.AlCrearRango = func(time.Time, time.Time) { guardados++ }
 		p.AlMoverEvento = func(Ocurrencia, time.Time, time.Time) { guardados++ }
-		ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: hasta}, Dragged: fyne.NewDelta(hasta.X-desde.X, hasta.Y-desde.Y)}
+		ev := &fyne.DragEvent{Position: hasta, Dragged: fyne.NewDelta(hasta.X-desde.X, hasta.Y-desde.Y)}
 		c.Dragged(ev)
 		if c.arr == nil {
 			t.Fatal("no comenzó el gesto")

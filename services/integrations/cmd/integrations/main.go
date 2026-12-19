@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -617,9 +618,7 @@ func provisionSyncHandler(st *store.Store, reg *connector.Registry, limiter http
 		if len(capCfg) > 0 && inst.Config == nil {
 			inst.Config = make(map[string]string, len(capCfg))
 		}
-		for k, v := range capCfg {
-			inst.Config[k] = v
-		}
+		maps.Copy(inst.Config, capCfg)
 		rt := policy.BuildRuntime(policy.RuntimeParams{
 			OrgID:        inst.OrgID,
 			InstanceID:   inst.ID,

@@ -234,7 +234,7 @@ func parseAcceptEncoding(header []string) (map[string]float64, float64) {
 	quality := map[string]float64{}
 	wildcard := -1.0
 	for _, line := range header {
-		for _, part := range strings.Split(line, ",") {
+		for part := range strings.SplitSeq(line, ",") {
 			coding, params, _ := strings.Cut(part, ";")
 			coding = strings.ToLower(strings.TrimSpace(coding))
 			if coding == "" {
@@ -253,7 +253,7 @@ func parseAcceptEncoding(header []string) (map[string]float64, float64) {
 
 func acceptQuality(params string) float64 {
 	q := 1.0
-	for _, param := range strings.Split(params, ";") {
+	for param := range strings.SplitSeq(params, ";") {
 		key, value, found := strings.Cut(strings.TrimSpace(param), "=")
 		if !found || !strings.EqualFold(strings.TrimSpace(key), "q") {
 			continue

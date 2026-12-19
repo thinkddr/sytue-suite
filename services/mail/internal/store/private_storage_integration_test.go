@@ -255,7 +255,7 @@ func TestPrivateMailSourceHashesBodiesAcrossItsBoundedPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 51; i++ {
+	for range 51 {
 		seedMessage(ctx, t, st, acc, inbox.ID, "retained source", "a@example.test", nil)
 	}
 	opens := 0

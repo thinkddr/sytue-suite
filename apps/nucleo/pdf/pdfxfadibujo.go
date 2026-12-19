@@ -49,8 +49,8 @@ func medidaXFA(s string, porDefecto float64) (float64, bool) {
 	}
 	factor := porDefecto
 	for _, u := range unidadesXFA {
-		if strings.HasSuffix(s, u.sufijo) {
-			factor, s = u.puntos, strings.TrimSpace(strings.TrimSuffix(s, u.sufijo))
+		if before, ok := strings.CutSuffix(s, u.sufijo); ok {
+			factor, s = u.puntos, strings.TrimSpace(before)
 			break
 		}
 	}
@@ -571,7 +571,7 @@ func (r *lectorRico) cerrar() {
 
 // estiloCSS aplica lo que se entiende de un `style` de XHTML.
 func estiloCSS(style string, le *letraXFA, alinea *byte) {
-	for _, decl := range strings.Split(style, ";") {
+	for decl := range strings.SplitSeq(style, ";") {
 		clave, valor, ok := strings.Cut(decl, ":")
 		if !ok {
 			continue

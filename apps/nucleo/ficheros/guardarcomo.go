@@ -63,8 +63,7 @@ func elegirDondeGuardar(titulo, nombre string, extensiones []string) (string, er
 	}
 	// Sin plazo: la persona puede tardar lo que quiera en elegir.
 	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema; título y nombre no pasan por un intérprete (en PowerShell van en Base64)
-	var salidaMala *exec.ExitError
-	if errors.As(err, &salidaMala) {
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		return "", nil // los tres selectores salen con código distinto de cero al cancelar
 	}
 	if err != nil {

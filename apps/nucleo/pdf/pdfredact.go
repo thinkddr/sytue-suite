@@ -365,7 +365,7 @@ func (d *PDFDoc) origenDeCaja(p PDFPagina) (float64, float64) {
 		return 0, 0
 	}
 	var v [4]float64
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = comoReal(d.resolver(caja[i]))
 	}
 	return math.Min(v[0], v[2]), math.Min(v[1], v[3])
@@ -394,7 +394,7 @@ func (d *PDFDoc) annotsFueraDeZonas(p PDFPagina, zonas []AreaRedaccion) pdfArray
 			continue // sin /Rect no se sabe dónde está; se descarta por seguridad
 		}
 		var v [4]float64
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			v[i] = comoReal(d.resolver(r[i]))
 		}
 		c := cajaPDF{

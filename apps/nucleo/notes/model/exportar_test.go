@@ -76,7 +76,7 @@ func TestExportarIncluyeEtiquetasYEnlaces(t *testing.T) {
 func TestExportarNoDejaHuecosSinNombre(t *testing.T) {
 	md := NotebookAMarkdown(Notebook{}, []Note{{}})
 	// Un «## » suelto rompe el índice de cualquier lector de Markdown.
-	for _, l := range strings.Split(md, "\n") {
+	for l := range strings.SplitSeq(md, "\n") {
 		if strings.TrimRight(l, " ") == "#" || strings.TrimRight(l, " ") == "##" {
 			t.Fatalf("encabezado sin texto:\n%s", md)
 		}

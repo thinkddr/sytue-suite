@@ -341,10 +341,7 @@ func (c *Client) attestStorageSessions(ctx context.Context, sessions []*mxcrypto
 		return err
 	}
 	defer clear(raw)
-	nextRev := currentRev + 1
-	if nextRev < 1 {
-		nextRev = 1
-	}
+	nextRev := max(currentRev+1, 1)
 	if err := c.putSecretUnlocked(ctx, scope, secretID, raw, nextRev); err != nil {
 		return err
 	}

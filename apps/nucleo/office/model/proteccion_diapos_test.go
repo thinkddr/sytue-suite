@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -35,9 +36,7 @@ func (s *simD) clonar(t *testing.T) *simD {
 		},
 		lam: s.lam,
 	}
-	for k, v := range s.est.Claves {
-		c.est.Claves[k] = v
-	}
+	maps.Copy(c.est.Claves, s.est.Claves)
 	return c
 }
 

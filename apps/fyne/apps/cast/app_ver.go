@@ -35,7 +35,7 @@ func (a *App) AbrirVideo(id string) {
 	a.ruta = RutaVer
 	a.nuevaPantalla()
 	a.scroll.Offset = fyne.NewPos(0, 0)
-	a.ver = estadoVer{id: id, estadoCarga: estadoCarga{cargando: true}}
+	a.ver = estadoVer{id: id, cargando: true}
 	a.visor = NuevoVisor(a.v)
 	a.visor.AlAmpliar = a.pantallaCompleta
 	a.visor.AlSilencio = a.alternarSilencio

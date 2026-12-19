@@ -98,8 +98,7 @@ func (e *ErrProveedor) Error() string {
 
 // Estado es el código HTTP de un [ErrProveedor] (0 si err no lo es).
 func Estado(err error) int {
-	var e *ErrProveedor
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*ErrProveedor](err); ok {
 		return e.Estado
 	}
 	return 0
@@ -107,8 +106,7 @@ func Estado(err error) int {
 
 // Espera es el Retry-After de un [ErrProveedor] (0 si no lo hay).
 func Espera(err error) time.Duration {
-	var e *ErrProveedor
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*ErrProveedor](err); ok {
 		return e.Reintentar
 	}
 	return 0

@@ -75,8 +75,7 @@ func (h *handlers) reconocer(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCuerpo)
 	//nolint:gosec // G120: el cuerpo ya está acotado por http.MaxBytesReader
 	if err := r.ParseMultipartForm(maxCuerpo); err != nil {
-		var grande *http.MaxBytesError
-		if errors.As(err, &grande) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge,
 				"image_too_large", "The image is too large."))
 			return

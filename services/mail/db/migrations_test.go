@@ -13,7 +13,7 @@ import (
 // sentencias quita los comentarios de línea y cuenta las sentencias SQL no vacías.
 func sentencias(sql string) []string {
 	var limpio strings.Builder
-	for _, l := range strings.Split(sql, "\n") {
+	for l := range strings.SplitSeq(sql, "\n") {
 		if i := strings.Index(l, "--"); i >= 0 {
 			l = l[:i]
 		}
@@ -21,7 +21,7 @@ func sentencias(sql string) []string {
 		limpio.WriteByte('\n')
 	}
 	var out []string
-	for _, s := range strings.Split(limpio.String(), ";") {
+	for s := range strings.SplitSeq(limpio.String(), ";") {
 		if s = strings.TrimSpace(s); s != "" {
 			out = append(out, s)
 		}

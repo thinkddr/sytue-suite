@@ -470,7 +470,7 @@ func writeMessage(w io.Writer, m graphMessage, isReply bool) error {
 		b.WriteString(prefix + "**" + s + "**\n")
 	}
 	b.WriteString(prefix + "**" + m.author() + "** · " + when + "\n")
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		b.WriteString(prefix + line + "\n")
 	}
 	for _, a := range m.Attachments {

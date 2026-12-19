@@ -452,7 +452,7 @@ func TestPulsarUnaCajaVaALaRegion(t *testing.T) {
 		t.Errorf("pulsar en blanco movió la parada a %d", d.v.parada)
 	}
 	paradas := paradasDe(d.v.res.Paginas)
-	for i := 0; i < len(paradas); i++ {
+	for range paradas {
 		d.v.parada = moverParada(d.v.parada, len(paradas), 1)
 	}
 	if d.v.parada != 1 {

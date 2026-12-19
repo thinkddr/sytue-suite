@@ -81,7 +81,7 @@ func TestMessagesAroundWindow(t *testing.T) {
 
 	// 7 mensajes con created_at distintos (sleep breve garantiza el orden por keyset).
 	ids := make([]domain.Message, 0, 7)
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		m, err := st.CreateMessage(ctx, store.NewMessageRecord{
 			ChannelID: ch.ID, AuthorSub: "alice", AuthorName: "Alice", Body: "m",
 		})

@@ -122,10 +122,10 @@
   "bib.type.web": "Leathanach gréasáin",
   "bib.update": "Ionsáigh nó nuashonraigh an leabharliosta",
   "bib.updated": {
-    "two": "Nuashonraíodh an leabharliosta ({count} fhoinse)",
     "few": "Nuashonraíodh an leabharliosta ({count} fhoinse)",
     "many": "Nuashonraíodh an leabharliosta ({count} bhfoinse)",
-    "other": "Nuashonraíodh an leabharliosta ({count} foinse)"
+    "other": "Nuashonraíodh an leabharliosta ({count} foinse)",
+    "two": "Nuashonraíodh an leabharliosta ({count} fhoinse)"
   },
   "bib.updated.none": "Leabharliosta gan foinsí luaite",
   "blocks.chart": "Cairt",
@@ -412,11 +412,11 @@
   "data.range": "Raon sonraí",
   "data.rangeWithHeaders": "Raon (le ró ceannteidil)",
   "data.refresh.done": {
-    "one": "Athnuadh an tábla",
-    "two": "Athnuadh {count} thábla",
     "few": "Athnuadh {count} thábla",
     "many": "Athnuadh {count} dtábla",
-    "other": "Athnuadh {count} tábla"
+    "one": "Athnuadh an tábla",
+    "other": "Athnuadh {count} tábla",
+    "two": "Athnuadh {count} thábla"
   },
   "data.refresh.error": "Níorbh fhéidir athnuachan.",
   "data.refresh.failed": "Níorbh fhéidir athnuachan",
@@ -698,10 +698,10 @@
   "extdata.bases.tokenHint": "Tosaíonn sé le sbc_. Stóráiltear criptithe é agus ní thaispeánfar arís é.",
   "extdata.bringOutside": "Tabhair sonraí isteach ón taobh amuigh",
   "extdata.columns": {
-    "two": "{count} cholún",
     "few": "{count} cholún",
     "many": "{count} gcolún",
-    "other": "{count} colún"
+    "other": "{count} colún",
+    "two": "{count} cholún"
   },
   "extdata.conn.gatewayGeneric": "Feidhmchlár ceangailte de chuid d’eagraíochta",
   "extdata.conn.restGeneric": "REST API",
@@ -808,10 +808,10 @@
   "extdata.param.value.label": "Paraiméadar {n}: luach",
   "extdata.param.value.placeholder": "luach",
   "extdata.paramCount": {
-    "two": "{count} pharaiméadar",
     "few": "{count} pharaiméadar",
     "many": "{count} bparaiméadar",
-    "other": "{count} paraiméadar"
+    "other": "{count} paraiméadar",
+    "two": "{count} pharaiméadar"
   },
   "extdata.params": "Paraiméadair",
   "extdata.params.hint": "Na scagairí a bhfuil an API ag súil leo san URL: mar shampla from = 2026-01-01.",
@@ -1090,10 +1090,10 @@
   "header.peerLeft": "D'imigh: {name}",
   "header.peerUnnamed": "Comhoibrí",
   "header.peers": {
-    "two": "{count} chomhoibrí ceangailte",
     "few": "{count} chomhoibrí ceangailte",
     "many": "{count} gcomhoibrí ceangailte",
-    "other": "{count} comhoibrí ceangailte"
+    "other": "{count} comhoibrí ceangailte",
+    "two": "{count} chomhoibrí ceangailte"
   },
   "header.save.agoMinutes": "Sábháilte {minutes} nóim. ó shin",
   "header.save.agoSeconds": "Sábháilte {seconds} s ó shin",
@@ -1227,16 +1227,16 @@
   "list.bullet": "Liosta urchar",
   "list.check": "Seicliosta",
   "list.count": {
-    "two": "{count} dhoiciméad",
     "few": "{count} dhoiciméad",
     "many": "{count} ndoiciméad",
-    "other": "{count} doiciméad"
+    "other": "{count} doiciméad",
+    "two": "{count} dhoiciméad"
   },
   "list.countMore": {
-    "two": "{count} dhoiciméad nó níos mó",
     "few": "{count} dhoiciméad nó níos mó",
     "many": "{count} ndoiciméad nó níos mó",
-    "other": "{count} doiciméad nó níos mó"
+    "other": "{count} doiciméad nó níos mó",
+    "two": "{count} dhoiciméad nó níos mó"
   },
   "list.empty.action": "Cruthaigh doiciméad",
   "list.empty.description": "Cruthaigh do chéad doiciméad, scarbhileog nó cur i láthair agus beidh sé le feiceáil anseo.",
@@ -1316,16 +1316,16 @@
   "macros.saved.label": "Macraí sábháilte",
   "macros.savedToast": "Sábháladh an macra",
   "macros.savedToast.description": {
-    "two": "“{name}” · {count} chéim.",
     "few": "“{name}” · {count} chéim.",
     "many": "“{name}” · {count} gcéim.",
-    "other": "“{name}” · {count} céim."
+    "other": "“{name}” · {count} céim.",
+    "two": "“{name}” · {count} chéim."
   },
   "macros.steps": {
-    "two": "{count} chéim",
     "few": "{count} chéim",
     "many": "{count} gcéim",
-    "other": "{count} céim"
+    "other": "{count} céim",
+    "two": "{count} chéim"
   },
   "macros.stop": "Stop an taifeadadh",
   "mail.finishMerge": "Críochnaigh agus cumaisc",
@@ -1347,6 +1347,19 @@
   "merge.source.noColumns": "Níor aimsíodh aon cholún.",
   "merge.source.save": "Sábháil an fhoinse",
   "merge.source.summary": "Réimsí: {fields} · Taifid: {records}",
+  "mobile.cell": "Cill",
+  "mobile.confirm": "Deimhnigh",
+  "mobile.editMode": "Cuir cáipéis in eagar",
+  "mobile.export": "Easpórtáil",
+  "mobile.format": "Formáid",
+  "mobile.formatBar": "Formáidiú tapa",
+  "mobile.more": "Tuilleadh roghanna",
+  "mobile.pageLayout": "Leagan amach leathanaigh",
+  "mobile.panels": "Painéil",
+  "mobile.readMode": "Mód léitheoireachta",
+  "mobile.text": "Téacs",
+  "mobile.tools": "Uirlisí",
+  "mobile.viewMode": "Amharc soghluaiste",
   "names.comment": "Trácht",
   "names.deleteNamed": "Scrios {name}",
   "names.editNamed": "Cuir {name} in eagar",
@@ -1938,9 +1951,9 @@
   "pdf.saved.pdfa.lost": "Ní PDF/A an doiciméad a thuilleadh: ní chomhlíonann an t-athrú seo an caighdeán cartlainne, mar sin baineadh an marc",
   "pdf.saved.replied": "Cuireadh an freagra leis.",
   "pdf.search.count": {
-    "two": "{count} mheaitseáil",
     "few": "{count} mheaitseáil",
-    "other": "{count} meaitseáil"
+    "other": "{count} meaitseáil",
+    "two": "{count} mheaitseáil"
   },
   "pdf.search.placeholder": "Cuardaigh sa doiciméad",
   "pdf.search.scanned": "Is scanadh an doiciméad seo: íomhánna atá ann, ní téacs, mar sin níl aon rud le cuardach ann fós.",
@@ -2265,10 +2278,10 @@
   "query.op.notEmpty": "nach folamh",
   "query.parameters": "Paraiméadair",
   "query.preview.cols": {
-    "two": "{count} cholún",
     "few": "{count} cholún",
     "many": "{count} gcolún",
-    "other": "{count} colún"
+    "other": "{count} colún",
+    "two": "{count} cholún"
   },
   "query.preview.firstN": "taispeántar an chéad {n}",
   "query.preview.rows": {
@@ -2636,10 +2649,10 @@
   "sheet.msg.cutFailed": "Níorbh fhéidir gearradh",
   "sheet.msg.dataTable": "Tábla sonraí",
   "sheet.msg.dataTable.detail": {
-    "two": "Líonadh {count} thoradh ó {ref}.",
     "few": "Líonadh {count} thoradh ó {ref}.",
     "many": "Líonadh {count} dtoradh ó {ref}.",
-    "other": "Líonadh {count} toradh ó {ref}."
+    "other": "Líonadh {count} toradh ó {ref}.",
+    "two": "Líonadh {count} thoradh ó {ref}."
   },
   "sheet.msg.dataTable.noInput": "Tabhair cill ionchuir amháin ar a laghad, don ró nó don cholún.",
   "sheet.msg.dataTable.tooMany": "Téann an tábla sonraí thar uasmhéid na gceall.",
@@ -2687,17 +2700,17 @@
   "sheet.msg.scenarioApplied.detail": "Cuireadh luachanna “{name}” i bhfeidhm.",
   "sheet.msg.scenarioCreated": "Cruthaíodh an cás",
   "sheet.msg.scenarioCreated.detail": {
-    "two": "Shábháil “{name}” {count} chill.",
     "few": "Shábháil “{name}” {count} chill.",
     "many": "Shábháil “{name}” {count} gcill.",
-    "other": "Shábháil “{name}” {count} cill."
+    "other": "Shábháil “{name}” {count} cill.",
+    "two": "Shábháil “{name}” {count} chill."
   },
   "sheet.msg.scenarioReport": "Tuarascáil cásanna",
   "sheet.msg.scenarioReport.detail": {
-    "two": "Achoimre ar {count} chás ag {ref}.",
     "few": "Achoimre ar {count} chás ag {ref}.",
     "many": "Achoimre ar {count} gcás ag {ref}.",
-    "other": "Achoimre ar {count} cás ag {ref}."
+    "other": "Achoimre ar {count} cás ag {ref}.",
+    "two": "Achoimre ar {count} chás ag {ref}."
   },
   "sheet.msg.scenarioUpdated": "Nuashonraíodh an cás",
   "sheet.msg.scenarioUpdated.detail": "Ghlac “{name}” na luachanna reatha.",
@@ -2706,10 +2719,10 @@
   "sheet.msg.slicerPivotProtected": "Scagann an slisneoir seo an tábla maighdeogach de réir réimse nach bhfuil ann, agus athscríobhann a bhaint an tábla. Bain cosaint na bileoige chun é a bhaint.",
   "sheet.msg.subtotalsCreated": "Cruthaíodh na fo-iomláin",
   "sheet.msg.subtotalsCreated.detail": {
-    "two": "{count} ghrúpa de réir “{col}”.",
     "few": "{count} ghrúpa de réir “{col}”.",
     "many": "{count} ngrúpa de réir “{col}”.",
-    "other": "{count} grúpa de réir “{col}”."
+    "other": "{count} grúpa de réir “{col}”.",
+    "two": "{count} ghrúpa de réir “{col}”."
   },
   "sheet.msg.tableCreated": "Cruthaíodh an tábla",
   "sheet.msg.tableCreated.detail": "“{name}” i {range}.",

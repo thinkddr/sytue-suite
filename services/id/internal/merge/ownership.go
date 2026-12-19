@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,8 +91,7 @@ func (o *Ownership) Close(ctx context.Context) error {
 		return nil
 	}
 	var failures []error
-	for i := len(o.order) - 1; i >= 0; i-- {
-		service := o.order[i]
+	for _, service := range slices.Backward(o.order) {
 		db := o.databases[service]
 		if err := db.session.Close(ctx); err != nil {
 			failures = append(failures, fmt.Errorf("merge: close owned %s: %w", service, err))

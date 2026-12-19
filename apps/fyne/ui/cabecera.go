@@ -6,6 +6,8 @@ package ui
 // paridad-web: apps/frontend/packages/ui/src/components/SectionHeader.tsx
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
@@ -423,11 +425,11 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 			y2 += f.alto + huecoAcc
 		}
 	default:
-		for i := len(c.Acciones) - 1; i >= 0; i-- {
-			m := c.Acciones[i].MinSize()
+		for _, v := range slices.Backward(c.Acciones) {
+			m := v.MinSize()
 			der -= m.Width
-			c.Acciones[i].Move(fyne.NewPos(der, y1+(rep.linea1-m.Height)/2))
-			c.Acciones[i].Resize(m)
+			v.Move(fyne.NewPos(der, y1+(rep.linea1-m.Height)/2))
+			v.Resize(m)
 			der -= huecoAcc
 		}
 		if len(c.Acciones) > 0 {

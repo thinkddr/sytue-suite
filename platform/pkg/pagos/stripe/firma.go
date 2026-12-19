@@ -34,7 +34,7 @@ func VerificarFirma(cuerpo []byte, cabecera, secreto string, ahora time.Time) er
 	}
 	var marca string
 	var firmas []string
-	for _, parte := range strings.Split(cabecera, ",") {
+	for parte := range strings.SplitSeq(cabecera, ",") {
 		clave, valor, ok := strings.Cut(strings.TrimSpace(parte), "=")
 		if !ok {
 			continue

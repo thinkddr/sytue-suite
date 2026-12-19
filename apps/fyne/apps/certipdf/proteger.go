@@ -196,12 +196,7 @@ func (d *dialogoProteger) loQueLlevaEncima(ancho float32) fyne.CanvasObject {
 }
 
 func (d *dialogoProteger) permite(p string) bool {
-	for _, x := range d.permitidos {
-		if x == p {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(d.permitidos, p)
 }
 
 // alternar es el `onChange` de una casilla: al marcar, el permiso va al FINAL de la

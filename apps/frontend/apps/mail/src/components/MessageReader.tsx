@@ -20,19 +20,22 @@ import {
 } from 'preact/hooks';
 import {
   Avatar,
-  Badge,
   Button,
   Card,
   Dropdown,
   EmptyState,
   Icon,
+  Kbd,
   MenuItem,
   Skeleton,
+  Textarea,
+  Toolbar,
   useToast,
   InlineHelp,
   cx,
   useTheme,
   Tag,
+  atajoDelSistema,
 } from '@sytue/ui';
 import { detalleRemitente, resumenRemitente } from '../lib/autenticacionRemitente.js';
 import type {
@@ -65,6 +68,7 @@ import { useT, type T } from '../i18n/index.js';
 import {
   addressToField,
   displayName,
+  extensionAdjunto,
   joinAddresses,
   fullDate,
   fechaLargaConHace,
@@ -159,8 +163,18 @@ interface Props {
    */
   threadMessages?: EmailSummary[] | null;
   /** Abre el compositor prerelleno para Responder / Responder a todos / Reenviar.
-   *  `bodyText` es el cuerpo completo si el lector ya lo cargó (cita íntegra). */
-  onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string) => void;
+   *  `bodyText` es el cuerpo completo si el lector ya lo cargó (cita íntegra);
+   *  `prefix` es el texto ya tecleado en la respuesta rápida al expandir al redactor. */
+  onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string, prefix?: string) => void;
+  /** Envía directamente desde la respuesta rápida incrustada al pie del hilo. */
+  onQuickReply?:
+    | ((
+        email: EmailSummary,
+        mode: 'reply' | 'replyAll',
+        replyText: string,
+        bodyText?: string,
+      ) => Promise<boolean>)
+    | undefined;
   /** Abre la redaccion (CTA del estado vacio del lector). */
   onCompose: () => void;
   /**
@@ -251,6 +265,7 @@ export function MessageReader({
   conversation,
   threadMessages = null,
   onReply,
+  onQuickReply,
   onCompose,
   onWriteTo,
   onToggleFlag,
@@ -287,6 +302,8 @@ export function MessageReader({
   // cada una al cambiar) y la última orden, que las tarjetas obedecen al llegar.
   const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(() => new Set());
   const [orden, setOrden] = useState<OrdenDelHilo | null>(null);
+  const [abrirRapidaVez, setAbrirRapidaVez] = useState(0);
+  const rapidaRef = useRef<HTMLDivElement>(null);
   const alExpandir = useCallback((id: string, abierto: boolean) => {
     setAbiertos((antes) => {
       if (antes.has(id) === abierto) return antes;
@@ -461,23 +478,43 @@ export function MessageReader({
   }
 
   if (!conversation || !latest) {
+    const atajos: readonly [string, string][] = [
+      ['C', t('shortcuts.compose')],
+      ['/', t('shortcuts.search')],
+      ['J / K', t('shortcuts.next')],
+      ['R', t('shortcuts.reply')],
+      ['E', t('shortcuts.archive')],
+      ['?', t('shortcuts.help')],
+    ];
     return (
-      <EmptyState
-        class="h-full"
-        title={t('reader.emptyTitle')}
-        description={t('reader.emptyDescription')}
-        spot="emptyMail"
-        action={
-          <Button
-            variant="primary"
-            size="sm"
-            leadingIcon={<Icon name="plus" />}
-            onClick={onCompose}
-          >
-            {t('nav.compose')}
-          </Button>
-        }
-      />
+      <div class="flex h-full flex-col items-center justify-center gap-6 bg-[var(--sytue-sheet-bg)] p-6">
+        <EmptyState
+          title={t('reader.emptyTitle')}
+          description={t('reader.emptyDescription')}
+          spot="emptyMail"
+          action={
+            <Button
+              variant="primary"
+              size="sm"
+              leadingIcon={<Icon name="plus" />}
+              onClick={onCompose}
+            >
+              {t('nav.compose')}
+            </Button>
+          }
+        />
+        <div
+          class="border-border-subtle bg-surface/80 hidden max-w-md flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-xs sm:flex"
+          aria-label={t('shortcuts.title')}
+        >
+          {atajos.map(([tecla, rotulo]) => (
+            <span key={tecla} class="text-text-muted inline-flex items-center gap-1.5">
+              <Kbd>{tecla}</Kbd>
+              <span>{rotulo}</span>
+            </span>
+          ))}
+        </div>
+      </div>
     );
   }
 
@@ -608,26 +645,17 @@ export function MessageReader({
 
   return (
     <div class="flex h-full flex-col">
-      {/* `bg-surface`: el mismo fondo que la cabecera de la carpeta (SectionHeader de
-          MessageList). Sin ella heredaba el papel del fondo de página, y la cabecera
-          del asunto se leía como una franja distinta de la de arriba, aunque las dos
-          son la cabecera de la misma vista. */}
-      {/* En el teléfono (<640) el canalón es el `px-4` de la lista y no `px-6`: con 24
-          por lado a la barra no le cabían sus botones y se partía en cuatro filas —medio
-          teléfono— antes de ver el mensaje. */}
-      <header class="bg-surface border-border shrink-0 border-b px-4 py-4 sm:px-6 sm:py-5">
-        {/* Rejilla y no flex: en el teléfono la cuenta de mensajes baja BAJO el asunto
-            (misma columna), y el asunto se queda con todo el ancho que dejan las flechas.
-            En línea con él, lo partía en tres renglones de dos palabras. Desde `sm:`,
-            los tres en una fila, como estaban. */}
+      {/* Cabecera editorial sobria: en móvil (<768 px) cede el triaje y la respuesta a la
+          barra inferior de pulgar para que el mensaje empiece casi 160 px más arriba. */}
+      <header class="bg-surface border-border-subtle shrink-0 border-b px-4 py-3 sm:px-6 sm:py-4">
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           {/* h2: el h1 de la pagina es la carpeta (SectionHeader de MessageList). */}
-          <h2 class="sytue-h3 text-text col-start-1 row-start-1 min-w-0 [overflow-wrap:anywhere]">
+          <h2 class="sytue-h3 text-text col-start-1 row-start-1 min-w-0 text-[1.25rem]! leading-[1.25]! font-semibold tracking-[-0.02em]! [overflow-wrap:anywhere] sm:text-[1.375rem]!">
             {latest.subject || t('common.noSubject')}
           </h2>
           {count > 1 ? (
-            <span class="text-text-subtle col-start-1 row-start-2 text-sm tabular-nums sm:col-start-2 sm:row-start-1">
-              {t('reader.messageCount', { count })}
+            <span class="text-text-subtle col-start-1 row-start-2 inline-flex w-fit items-center text-xs font-medium tabular-nums sm:col-start-2 sm:row-start-1">
+              · {t('reader.messageCount', { count })}
             </span>
           ) : null}
           {/* En la fila del asunto y no en la barra de acciones: la barra ya está al
@@ -664,13 +692,13 @@ export function MessageReader({
             </span>
           ) : null}
         </div>
-        {/* En <768px solo «Responder» conserva el rótulo; el resto queda en icono
-            con su nombre accesible (`max-md:sr-only`). Con todos los rótulos, la
-            barra ocupaba cuatro filas en un iPhone antes de ver el mensaje. */}
-        <div class="mt-4 flex flex-wrap gap-2">
+        {/* En escritorio: una sola barra serena sin competir con el botón primario de
+            «Enviar» de la respuesta rápida. En <768 px el triaje y responder bajan al
+            muelle inferior de pulgar (`sytue-mail-mobile-dock`). */}
+        <div class="mt-3 flex flex-wrap gap-1.5 max-md:hidden">
           <Button
             size="sm"
-            variant="primary"
+            variant="secondary"
             onClick={() => onReply(latest, 'reply', latestBody?.text)}
             title={`${t('reader.reply')} (R)`}
             leadingIcon={<Glyph name="reply" />}
@@ -679,7 +707,7 @@ export function MessageReader({
           </Button>
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             onClick={() => onReply(latest, 'replyAll', latestBody?.text)}
             title={`${t('reader.replyAll')} (A)`}
             leadingIcon={<Glyph name="replyAll" />}
@@ -688,7 +716,7 @@ export function MessageReader({
           </Button>
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             onClick={() => onReply(latest, 'forward', latestBody?.text)}
             title={`${t('reader.forward')} (F)`}
             leadingIcon={<Glyph name="forward" />}
@@ -1078,24 +1106,12 @@ export function MessageReader({
         ) : null}
       </header>
 
-      {/* El hilo crece CON el panel, no con un tope fijo. Antes la columna se
-          quedaba en 48rem (768px) centrada: en una pantalla de 27" el correo
-          ocupaba un tercio del lector y el resto era margen. Ahora el ancho es
-          el 92% del panel (unidad de contenedor, no de ventana: la lista y el
-          menú lateral ya se han llevado lo suyo), con un suelo de 44rem para que
-          en portátiles no se estreche y un techo de 88rem para que en ultra
-          panorámicas la línea de texto siga siendo legible. `min(100%, …)`
-          evita el desbordamiento cuando el panel es más estrecho que el suelo.
-          El fondo es el de la hoja: sobre papel, `bg-bg` es el gris del lienzo. */}
-      {/* `sytue-reserva-flotante`: en escritorio el «+» de Redactar flota sobre el lector,
-          y sin el hueco el final del último mensaje se quedaba debajo. */}
-      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-4 py-4 sm:px-6 sm:py-6 xl:px-8 2xl:px-10">
-        <div class="mx-auto flex w-full max-w-[min(100%,clamp(44rem,92cqw,88rem))] flex-col gap-3">
-          {/* En un hilo largo, abrir uno a uno los plegados para leerlo entero eran N
-              clics; plegarlos todos, otros tantos. Arriba a la derecha del hilo, como
-              «Ver como texto sin formato» en el cuerpo. */}
+      {/* Medida editorial dual: lienzo de hasta 56 rem (896 px) y prosa de texto plano a
+          68 ch; en móvil (<640 px) hoja de borde a borde sin márgenes perdidos. */}
+      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8">
+        <div class="mx-auto flex w-full max-w-4xl flex-col gap-0 sm:gap-2">
           {count > 1 ? (
-            <div class="flex justify-end">
+            <div class="flex justify-end px-4 pb-1 sm:px-0">
               <Button
                 variant="ghost"
                 size="sm"
@@ -1108,26 +1124,296 @@ export function MessageReader({
             </div>
           ) : null}
           <ConfianzaImagenes.Provider value={confianza ?? SIN_CONFIANZA}>
-            {ordered.map((msg) => (
-              <ThreadMessage
-                key={msg.id}
-                t={t}
-                locale={locale}
-                email={msg}
-                defaultExpanded={msg.id === latest.id}
-                orden={orden}
-                alExpandir={alExpandir}
-                prefetchedBody={msg.id === latest.id ? latestBody : null}
-                onReply={onReply}
-                onWriteTo={onWriteTo}
-                cuerpoExterno={cuerpoExterno}
-                enSpam={enSpam}
-              />
+            {ordered.map((msg, idx) => (
+              <div key={msg.id} class="flex flex-col">
+                {idx > 0 ? (
+                  <div aria-hidden="true" class="bg-border-subtle ms-8 hidden h-3 w-0.5 sm:block" />
+                ) : null}
+                <ThreadMessage
+                  t={t}
+                  locale={locale}
+                  email={msg}
+                  defaultExpanded={msg.id === latest.id}
+                  isLatest={msg.id === latest.id && !readOnly}
+                  orden={orden}
+                  alExpandir={alExpandir}
+                  prefetchedBody={msg.id === latest.id ? latestBody : null}
+                  onReply={onReply}
+                  onWriteTo={onWriteTo}
+                  cuerpoExterno={cuerpoExterno}
+                  enSpam={enSpam}
+                />
+              </div>
             ))}
           </ConfianzaImagenes.Provider>
+          {!readOnly ? (
+            <div ref={rapidaRef} class="mt-3 px-3 sm:px-0">
+              <QuickReplyBox
+                key={latest.id}
+                t={t}
+                email={latest}
+                bodyText={latestBody?.text}
+                abrirVez={abrirRapidaVez}
+                onReply={onReply}
+                onQuickReply={onQuickReply}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
+      {/* Muelle de pulgar exclusivo de móvil (<768 px): triaje y respuesta rápida al
+          alcance del dedo, sin backdrop-filter y respetando el área segura inferior. */}
+      {!readOnly ? (
+        <Toolbar
+          class="sytue-mail-mobile-dock flex shrink-0 items-center gap-1 px-3 pt-2 md:hidden"
+          aria-label={t('reader.triageGroup')}
+        >
+          {onArchive ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              class="min-h-11 min-w-11"
+              aria-label={t('action.archive')}
+              leadingIcon={<Glyph name="archive" size={18} />}
+              onClick={() => onArchive(conversation)}
+            />
+          ) : null}
+          {onSnooze ? (
+            <PosponerMenu
+              locale={locale}
+              {...(snoozedUntil ? { rotulo: t('snooze.change') } : {})}
+              onPosponer={(fecha) => onSnooze(conversation, fecha)}
+            />
+          ) : null}
+          {onTrash ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              class="min-h-11 min-w-11"
+              aria-label={t('action.trash')}
+              leadingIcon={<Glyph name="trash" size={18} />}
+              onClick={() => onTrash(conversation)}
+            />
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            class={cx('min-h-11 min-w-11', conversation.flagged && 'text-warning-text')}
+            aria-pressed={conversation.flagged}
+            aria-label={conversation.flagged ? t('action.unstar') : t('action.star')}
+            leadingIcon={<Glyph name="star" filled={conversation.flagged} size={18} />}
+            onClick={() => onToggleFlag(conversation)}
+          />
+          <Button
+            size="sm"
+            variant="primary"
+            class="ms-auto min-h-11 px-4"
+            leadingIcon={<Glyph name="reply" size={16} />}
+            onClick={() => {
+              setAbrirRapidaVez((n) => n + 1);
+              rapidaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }}
+          >
+            {t('reader.reply')}
+          </Button>
+        </Toolbar>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * Respuesta rápida al pie del hilo: empieza como una barra de una línea que invita
+ * a contestar sin tapar la conversación, y al pulsar se despliega en sitio con
+ * envío directo (Ctrl/Cmd+Intro) o salto al redactor completo conservando lo escrito.
+ */
+function QuickReplyBox({
+  t,
+  email,
+  bodyText,
+  abrirVez = 0,
+  onReply,
+  onQuickReply,
+}: {
+  t: T;
+  email: EmailSummary;
+  bodyText?: string | undefined;
+  abrirVez?: number;
+  onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string, prefix?: string) => void;
+  onQuickReply?:
+    | ((
+        email: EmailSummary,
+        mode: 'reply' | 'replyAll',
+        replyText: string,
+        bodyText?: string,
+      ) => Promise<boolean>)
+    | undefined;
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'reply' | 'replyAll'>('reply');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (abrirVez > 0) setOpen(true);
+  }, [abrirVez]);
+  const nombre = displayName(t, email.from);
+  const tieneTodos = email.to.length + email.cc.length > 1;
+  const enviarAtajo = atajoDelSistema('Enter');
+
+  async function enviar(): Promise<void> {
+    const limpio = text.trim();
+    if (!limpio || sending) return;
+    if (!onQuickReply) {
+      onReply(email, mode, bodyText, limpio);
+      setOpen(false);
+      setText('');
+      return;
+    }
+    setSending(true);
+    try {
+      const ok = await onQuickReply(email, mode, limpio, bodyText);
+      if (ok) {
+        setText('');
+        setOpen(false);
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <div class="border-border bg-surface hover:border-border-strong flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-[var(--shadow-xs)] transition-colors duration-150">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          class="text-text-subtle hover:text-text sytue-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md text-left text-sm transition-colors duration-150"
+        >
+          <Glyph name="reply" size={16} class="shrink-0" />
+          <span class="truncate">{t('reader.quickReplyPlaceholder', { name: nombre })}</span>
+        </button>
+        <Button
+          size="xs"
+          variant="ghost"
+          iconOnly
+          aria-label={t('reader.quickReplyExpand')}
+          title={t('reader.quickReplyExpand')}
+          leadingIcon={<Icon name="maximizar" size={14} />}
+          onClick={() => onReply(email, 'reply', bodyText)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <Card
+      raised={false}
+      class="sytue-mail-quickreply-card border-border bg-surface overflow-hidden p-0 shadow-[var(--shadow-sm)]"
+    >
+      <div class="border-border-subtle flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="border-border-subtle bg-surface-sunken rounded-control inline-flex border p-0.5">
+            <button
+              type="button"
+              aria-pressed={mode === 'reply'}
+              onClick={() => setMode('reply')}
+              class={cx(
+                'sytue-focus-ring rounded-[3px] px-2 py-1 text-xs font-medium transition-colors duration-150',
+                mode === 'reply'
+                  ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
+                  : 'text-text-muted hover:text-text',
+              )}
+            >
+              {t('reader.reply')}
+            </button>
+            {tieneTodos ? (
+              <button
+                type="button"
+                aria-pressed={mode === 'replyAll'}
+                onClick={() => setMode('replyAll')}
+                class={cx(
+                  'sytue-focus-ring rounded-[3px] px-2 py-1 text-xs font-medium transition-colors duration-150',
+                  mode === 'replyAll'
+                    ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
+                {t('reader.replyAll')}
+              </button>
+            ) : null}
+          </span>
+          <span class="text-text-muted truncate text-xs" title={nombre}>
+            {t('reader.to', { addresses: nombre })}
+          </span>
+        </div>
+        <Button
+          size="xs"
+          variant="ghost"
+          leadingIcon={<Icon name="maximizar" size={14} />}
+          onClick={() => {
+            const borrador = text.trim();
+            setOpen(false);
+            setText('');
+            onReply(email, mode, bodyText, borrador || undefined);
+          }}
+        >
+          {t('reader.quickReplyExpand')}
+        </Button>
+      </div>
+      <div class="px-4 pt-2.5 pb-3.5">
+        <Textarea
+          rows={3}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- el usuario acaba de abrir la respuesta rápida
+          autoFocus
+          class="border-0! bg-transparent! px-0! shadow-none!"
+          value={text}
+          placeholder={t('reader.quickReplyPlaceholder', { name: nombre })}
+          aria-label={t('reader.quickReplyPlaceholder', { name: nombre })}
+          onInput={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              e.preventDefault();
+              void enviar();
+            } else if (e.key === 'Escape' && !text.trim()) {
+              e.preventDefault();
+              setOpen(false);
+            }
+          }}
+        />
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-text-subtle hidden items-center gap-1.5 text-xs sm:inline-flex">
+            <Kbd>{enviarAtajo}</Kbd>
+            <span>{t('compose.send')}</span>
+          </span>
+          <div class="ms-auto flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sending}
+              onClick={() => {
+                setText('');
+                setOpen(false);
+              }}
+            >
+              {t('compose.discard')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!text.trim() || sending}
+              loading={sending}
+              leadingIcon={<Glyph name="reply" size={14} />}
+              onClick={() => void enviar()}
+            >
+              {t('compose.send')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -1147,6 +1433,7 @@ function ThreadMessage({
   locale,
   email,
   defaultExpanded,
+  isLatest = false,
   orden,
   alExpandir,
   prefetchedBody,
@@ -1160,6 +1447,7 @@ function ThreadMessage({
   locale: Locale;
   email: EmailSummary;
   defaultExpanded: boolean;
+  isLatest?: boolean;
   /** La última orden de «Expandir todo / Plegar todo» del lector. */
   orden: OrdenDelHilo | null;
   /** Dice al lector si esta tarjeta está desplegada, para el rótulo de esa orden. */
@@ -1177,6 +1465,7 @@ function ThreadMessage({
   });
   const api = usePrivateMailApi();
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [detallesSobre, setDetallesSobre] = useState(false);
   // Cada orden NUEVA de «Expandir todo / Plegar todo» manda sobre lo que se plegara a
   // mano; la que ya estaba al montar la tarjeta (otro hilo, o un mensaje que acaba de
   // llegar) no.
@@ -1337,11 +1626,19 @@ function ThreadMessage({
   return (
     <Card
       raised={false}
-      class={cx('overflow-hidden p-0', resolved === 'light' && 'sytue-correo-tarjeta-clara')}
+      class={cx(
+        'overflow-hidden p-0 transition-shadow duration-150 max-sm:rounded-none max-sm:border-x-0',
+        expanded
+          ? cx('shadow-[var(--shadow-xs)]', resolved === 'light' && 'sytue-correo-tarjeta-clara')
+          : 'sytue-mail-thread-collapsed border-border-subtle',
+      )}
     >
       <button
         type="button"
-        class="hover:bg-bg-subtle sytue-focus-ring flex w-full items-start gap-3 px-5 py-4 text-left transition-colors duration-150"
+        class={cx(
+          'hover:bg-bg-subtle sytue-focus-ring flex w-full items-start gap-3 px-4 text-left transition-colors duration-150 sm:px-5',
+          expanded ? 'pt-4 pb-2.5' : 'py-3',
+        )}
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
       >
@@ -1349,28 +1646,33 @@ function ThreadMessage({
           name={displayName(t, email.from)}
           src={enSpam ? undefined : senderLogoUrl(email.from[0]?.email)}
           logo
-          size={expanded ? 'lg' : 'md'}
+          size="md"
         />
         <span class="min-w-0 flex-1">
-          <span class="flex items-baseline gap-3">
-            {/* 400 y no 500 para el leído: contra el 600 del no leído, un escalón de
-                100 no se distingue, y dentro de un hilo largo saber qué mensaje sigue
-                sin abrir es justo lo que se busca. Mismo salto que en la lista. */}
+          <span class="flex items-baseline gap-2.5">
             <span
-              class={`min-w-0 flex-1 truncate ${unread ? 'text-text font-bold' : 'text-text font-normal'}`}
+              class={`min-w-0 flex-1 truncate text-[15px] ${unread ? 'text-text font-bold' : 'text-text font-medium'}`}
               title={displayName(t, email.from)}
             >
               {displayName(t, email.from)}
             </span>
+            {!expanded && email.hasAttachment ? (
+              <span
+                class="text-text-subtle shrink-0"
+                title={t('list.attachment')}
+                role="img"
+                aria-label={t('list.attachment')}
+              >
+                <Glyph name="paperclip" size={14} />
+              </span>
+            ) : null}
             <time
-              class={`shrink-0 text-sm whitespace-nowrap tabular-nums ${unread ? 'text-text font-semibold' : 'text-text-subtle font-normal'}`}
+              class={`shrink-0 text-xs whitespace-nowrap tabular-nums sm:text-sm ${unread ? 'text-text font-semibold' : 'text-text-subtle font-normal'}`}
               dateTime={email.receivedAt}
               title={fullDate(locale, email.receivedAt)}
             >
               {expanded ? (
                 <>
-                  {/* La fecha larga solo cabe en escritorio: en el móvil aplastaba el
-                      nombre del remitente hasta dejarlo en «D…». */}
                   <span class="max-md:hidden">{fechaLargaConHace(locale, email.receivedAt)}</span>
                   <span class="md:hidden">{shortDate(locale, email.receivedAt)}</span>
                 </>
@@ -1381,23 +1683,20 @@ function ThreadMessage({
           </span>
           {expanded ? (
             <>
-              <span class="flex min-w-0 items-center gap-2">
-                <span class="text-text-muted truncate text-sm" title={email.from[0]?.email}>
+              <span class="mt-0.5 flex min-w-0 items-center gap-2 text-xs">
+                <span class="text-text-subtle truncate" title={email.from[0]?.email}>
                   {email.from[0]?.email}
                 </span>
                 {resumen === 'verificado' && email.senderAuth ? (
-                  <Badge
-                    tone="success"
-                    class="shrink-0 gap-1"
+                  <span
+                    class="text-success-text inline-flex shrink-0 items-center gap-1 font-medium"
                     title={detalleRemitente(email.senderAuth)}
                   >
-                    <Icon name="shield" size={12} aria-hidden="true" />
-                    {t('reader.senderVerified')}
-                  </Badge>
+                    <Icon name="shield" size={13} aria-hidden="true" />
+                    <span class="max-sm:sr-only">{t('reader.senderVerified')}</span>
+                  </span>
                 ) : null}
               </span>
-              {/* Para, Cc y —en lo propio que la traiga— Cco: sin el Cc no se sabía a
-                  quién iba a llegar «Responder a todos». Una lista vacía no deja hueco. */}
               {(
                 [
                   ['reader.to', email.to],
@@ -1408,7 +1707,7 @@ function ThreadMessage({
                 lista?.length ? (
                   <span
                     key={clave}
-                    class="text-text-subtle block truncate text-sm"
+                    class="text-text-subtle block truncate text-xs"
                     title={t(clave, { addresses: joinAddresses(lista) })}
                   >
                     {t(clave, { addresses: joinAddresses(lista) })}
@@ -1430,7 +1729,31 @@ function ThreadMessage({
       </button>
 
       {expanded ? (
-        <div class="px-5 pt-1 pb-5">
+        <div class="px-4 pt-1 pb-5 sm:px-5">
+          {/* Detalle desplegable de verificación SPF/DKIM/DMARC y fecha completa,
+              accesible por teclado y en pantalla táctil en vez de depender de `title`. */}
+          {resumen === 'verificado' && email.senderAuth ? (
+            <div class="mb-3">
+              <button
+                type="button"
+                aria-expanded={detallesSobre}
+                onClick={() => setDetallesSobre((v) => !v)}
+                class="text-text-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1.5 text-xs transition-colors"
+              >
+                <Icon name="shield" size={12} aria-hidden="true" class="text-success-text" />
+                <span>{t('reader.senderVerified')}</span>
+                <Icon name={detallesSobre ? 'chevronUp' : 'chevronDown'} size={12} />
+              </button>
+              {detallesSobre ? (
+                <div class="border-border-subtle bg-bg-subtle/60 mt-2 flex flex-col gap-1 rounded-md border px-3 py-2 text-xs">
+                  <p class="text-text-subtle tabular-nums">{fullDate(locale, email.receivedAt)}</p>
+                  <p class="text-success-text font-mono text-[11px]">
+                    {detalleRemitente(email.senderAuth)}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {resumen === 'aviso' ? (
             // Antes del cuerpo y no en un tooltip: es lo que hay que leer ANTES de
             // pulsar un enlace del mensaje.
@@ -1462,78 +1785,98 @@ function ThreadMessage({
             onWriteTo={onWriteTo}
           />
           {externo && body?.adjuntos?.length ? (
-            <div class="border-border mt-6 border-t pt-4">
-              <p class="sytue-overline text-text-subtle mb-2">
+            <div class="border-border-subtle mt-6 border-t pt-4">
+              <p class="sytue-overline text-text-subtle mb-2.5">
                 {t('reader.attachmentCount', { count: body.adjuntos.length })}
               </p>
-              <ul class="flex flex-col gap-2">
-                {body.adjuntos.map((a, i) => (
-                  <li key={a.id ?? i} class="flex min-w-0 items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={!a.content_base64}
-                      title={t('reader.download', { name: a.name })}
-                      trailingIcon={<Glyph name="download" size={16} />}
-                      onClick={() => guardarAdjuntoExterno(a)}
+              <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {body.adjuntos.map((a, i) => {
+                  const tipo = extensionAdjunto(a.name, a.type);
+                  return (
+                    <li
+                      key={a.id ?? i}
+                      class="border-border bg-surface-sunken/50 hover:border-border-strong flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors duration-150"
                     >
-                      <span class="truncate">{a.name}</span>
-                      {a.size ? (
-                        <span class="text-text-subtle shrink-0 tabular-nums">
-                          {formatBytes(locale, a.size)}
-                        </span>
-                      ) : null}
-                    </Button>
-                  </li>
-                ))}
+                      <AttachmentExtBadge ext={tipo.ext} tone={tipo.tone} />
+                      <div class="min-w-0 flex-1">
+                        <p class="text-text truncate text-sm font-medium" title={a.name}>
+                          {a.name}
+                        </p>
+                        {a.size ? (
+                          <p class="text-text-subtle text-xs tabular-nums">
+                            {formatBytes(locale, a.size)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        disabled={!a.content_base64}
+                        aria-label={t('reader.download', { name: a.name })}
+                        title={t('reader.download', { name: a.name })}
+                        leadingIcon={<Glyph name="download" size={16} />}
+                        onClick={() => guardarAdjuntoExterno(a)}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : null}
           {!externo && email.hasAttachment && !soloFirmas ? (
-            <div class="border-border mt-6 border-t pt-4">
-              <p class="sytue-overline text-text-subtle mb-2">
+            <div class="border-border-subtle mt-6 border-t pt-4">
+              <p class="sytue-overline text-text-subtle mb-2.5">
                 {visibles.length
                   ? t('reader.attachmentCount', { count: visibles.length })
                   : t('reader.attachments')}
               </p>
               {visibles.length ? (
-                <ul class="flex flex-col gap-2">
-                  {visibles.map(([a, i]) => (
-                    // `flex-wrap`: si el nombre y «Guardar en Drive» no caben en un
-                    // renglón, el botón baja y el nombre se queda con el ancho entero. En
-                    // línea, en el teléfono el nombre se quedaba en seis letras.
-                    <li key={i} class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <EnlaceDeDescarga
-                        href={attachmentDownloadUrl(email.id, i)}
-                        download={a.name}
-                        bajar={
-                          bajarAdjunto
-                            ? () => guardar(() => bajarAdjunto(email.id, i, a.name, a.type), a.name)
-                            : undefined
-                        }
-                        title={t('reader.download', { name: a.name })}
-                        class="border-border bg-bg-subtle text-text hover:border-border-strong hover:bg-bg sytue-focus-ring inline-flex max-w-full min-w-0 items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors duration-150"
+                <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {visibles.map(([a, i]) => {
+                    const tipo = extensionAdjunto(a.name, a.type);
+                    return (
+                      <li
+                        key={i}
+                        class="border-border bg-surface-sunken/50 hover:border-border-strong flex min-w-0 flex-wrap items-center gap-2 rounded-lg border p-2.5 transition-colors duration-150"
                       >
-                        <span class="truncate">{a.name}</span>
-                        <span class="text-text-subtle shrink-0 tabular-nums">
-                          {formatBytes(locale, a.size)}
-                        </span>
-                        <Glyph name="download" size={16} class="text-text-subtle shrink-0" />
-                      </EnlaceDeDescarga>
-                      {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
-                          mano: el correo y el disco están en la misma suite. */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={savingTo === i}
-                        loading={savingTo === i}
-                        onClick={() => void guardarEnDrive(i, a)}
-                        title={t('reader.saveToDrive')}
-                      >
-                        {t('reader.saveToDrive')}
-                      </Button>
-                    </li>
-                  ))}
+                        <EnlaceDeDescarga
+                          href={attachmentDownloadUrl(email.id, i)}
+                          download={a.name}
+                          bajar={
+                            bajarAdjunto
+                              ? () =>
+                                  guardar(() => bajarAdjunto(email.id, i, a.name, a.type), a.name)
+                              : undefined
+                          }
+                          title={t('reader.download', { name: a.name })}
+                          class="text-text sytue-focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left"
+                        >
+                          <AttachmentExtBadge ext={tipo.ext} tone={tipo.tone} />
+                          <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-medium">{a.name}</span>
+                            <span class="text-text-subtle block text-xs tabular-nums">
+                              {formatBytes(locale, a.size)}
+                            </span>
+                          </span>
+                          <Glyph name="download" size={16} class="text-text-subtle shrink-0" />
+                        </EnlaceDeDescarga>
+                        {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
+                            mano: el correo y el disco están en la misma suite. */}
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          class="border-border-subtle ms-1 shrink-0 border-l pl-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
+                          disabled={savingTo === i}
+                          loading={savingTo === i}
+                          onClick={() => void guardarEnDrive(i, a)}
+                          title={t('reader.saveToDrive')}
+                        >
+                          {t('reader.saveToDrive')}
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
@@ -1543,28 +1886,29 @@ function ThreadMessage({
               )}
             </div>
           ) : null}
-          <div class="mt-4 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              leadingIcon={<Glyph name="reply" />}
-              onClick={() => onReply(email, 'reply', body?.text)}
-            >
-              {t('reader.reply')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              leadingIcon={<Glyph name="forward" />}
-              onClick={() => onReply(email, 'forward', body?.text)}
-            >
-              {t('reader.forward')}
-            </Button>
+          <div class="border-border-subtle/70 mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
+            {!isLatest ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  leadingIcon={<Glyph name="reply" />}
+                  onClick={() => onReply(email, 'reply', body?.text)}
+                >
+                  {t('reader.reply')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  leadingIcon={<Glyph name="forward" />}
+                  onClick={() => onReply(email, 'forward', body?.text)}
+                >
+                  {t('reader.forward')}
+                </Button>
+              </>
+            ) : null}
             {/* El mensaje ENTERO tal como llegó (.eml): cabeceras, firmas y
-                adjuntos incluidos. Sirve para guardarlo como prueba, abrirlo en
-                otro cliente o mandárselo a quien lo pida. Es un enlace y no un
-                botón porque la descarga la lleva el navegador: sin estado que
-                mantener aquí, y funciona con «guardar enlace como». */}
+                adjuntos incluidos. */}
             {!externo ? (
               <EnlaceDeDescarga
                 href={rawDownloadUrl(email.id, email.subject)}
@@ -1578,10 +1922,10 @@ function ThreadMessage({
                         )
                     : undefined
                 }
-                class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-2 px-3 py-1.5 text-sm transition-colors duration-150"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1.5 px-2.5 py-1 text-xs transition-colors duration-150"
                 title={t('reader.downloadOriginalHint')}
               >
-                <Glyph name="download" size={16} />
+                <Glyph name="download" size={14} />
                 {t('reader.downloadOriginal')}
               </EnlaceDeDescarga>
             ) : null}
@@ -1714,6 +2058,34 @@ async function mensajeParaImprimir({
       ? { titulo: t('reader.attachmentCount', { count: nombres.length }), nombres }
       : null,
   };
+}
+
+/** Insignia compacta de tipo de fichero sobre pares de tokens AA auditados. */
+function AttachmentExtBadge({
+  ext,
+  tone,
+}: {
+  ext: string;
+  tone: 'danger' | 'success' | 'info' | 'warning' | 'neutral';
+}): JSX.Element {
+  const clases: Record<typeof tone, string> = {
+    danger: 'bg-danger-bg text-danger-text border-danger-text/20',
+    success: 'bg-success-bg text-success-text border-success-text/20',
+    info: 'bg-info-bg text-info-text border-info-text/20',
+    warning: 'bg-warning-bg text-warning-text border-warning-text/20',
+    neutral: 'bg-surface-sunken text-text-muted border-border',
+  };
+  return (
+    <span
+      aria-hidden="true"
+      class={cx(
+        'rounded-control grid h-9 w-9 shrink-0 place-items-center border text-[11px] font-semibold tracking-tight',
+        clases[tone],
+      )}
+    >
+      {ext}
+    </span>
+  );
 }
 
 /**

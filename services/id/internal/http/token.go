@@ -449,7 +449,7 @@ func (s *Server) grantClientCredentials(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	scope := strings.TrimSpace(r.Form.Get("scope"))
-	for _, sc := range strings.Fields(scope) {
+	for sc := range strings.FieldsSeq(scope) {
 		if !client.AllowsScope(sc) {
 			tokenError(w, r, http.StatusBadRequest, "invalid_scope", "scope no permitido: "+sc)
 			return
@@ -649,7 +649,7 @@ func writeTokens(w http.ResponseWriter, r *http.Request, resp *tokenResponse) {
 }
 
 func containsScope(scope, want string) bool {
-	for _, s := range strings.Fields(scope) {
+	for s := range strings.FieldsSeq(scope) {
 		if s == want {
 			return true
 		}

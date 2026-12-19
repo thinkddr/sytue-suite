@@ -29,7 +29,7 @@ func conjunto(t *testing.T, fichero, nombre string) []string {
 		t.Fatalf("%s ya no declara %s: la tabla de apertura hay que rehacerla a mano", fichero, nombre)
 	}
 	var out []string
-	for _, crudo := range strings.Split(m[1], ",") {
+	for crudo := range strings.SplitSeq(m[1], ",") {
 		if v := strings.Trim(strings.TrimSpace(crudo), "'\""); v != "" {
 			out = append(out, v)
 		}
@@ -105,7 +105,7 @@ func TestLasRutasDeAperturaSonLasDeLaWeb(t *testing.T) {
 			t.Errorf("RutaDeApertura(%q) = %q, quiero %q", producto, got, quiero)
 		}
 		// El nombre de la página, tal cual está escrito en la web.
-		pagina := strings.SplitN(strings.TrimPrefix(quiero, "/"), "?", 2)[0]
+		pagina, _, _ := strings.Cut(strings.TrimPrefix(quiero, "/"), "?")
 		if !strings.Contains(fuente, "`"+pagina+"?") {
 			t.Errorf("abrir-con.ts ya no abre por %q", pagina)
 		}

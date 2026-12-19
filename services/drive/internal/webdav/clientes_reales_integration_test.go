@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -78,9 +79,7 @@ func nuevoS3EnMemoria(t *testing.T, bucket string) *s3EnMemoria {
 					return
 				}
 				cpMeta := make(map[string]string, len(obj.meta))
-				for k, v := range obj.meta {
-					cpMeta[k] = v
-				}
+				maps.Copy(cpMeta, obj.meta)
 				s.objetos[key] = objS3Mem{datos: append([]byte(nil), obj.datos...), meta: cpMeta}
 				s.mu.Unlock()
 				sum := sha256.Sum256(obj.datos)

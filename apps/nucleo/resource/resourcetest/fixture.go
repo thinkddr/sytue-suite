@@ -115,7 +115,7 @@ func newWithSDKRecipient(t testing.TB, privateRules bool, origin matrixproof.Ori
 	target := storage.PublicationTarget{RoomID: room, DeviceID: actor.DeviceID}
 	key := resolveFixtureLeaf(t, leaf)
 	keyID, _ := pqc.RecipientID(key.Recipient())
-	recipient := resource.SignedRecipient{RecipientEnrollment: resource.RecipientEnrollment{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}}
+	recipient := resource.SignedRecipient{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}
 	recipient.Signatures = sign(recipient)
 	enrolled, err := resource.VerifyRecipient(t.Context(), recipient, device, target)
 	if err != nil {
@@ -132,7 +132,7 @@ func newWithSDKRecipient(t testing.TB, privateRules bool, origin matrixproof.Ori
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedEpoch := resource.SignedEpoch{Epoch: resource.Epoch{Version: 1, Domain: "org.sytue.resource.epoch.v1", Resource: r, RoomID: target.RoomID, ID: "epoch1", Generation: "1", Recipient: epochKey.Recipient().String(), MembershipSHA256: roster.SHA256(), History: resource.HistoryFull, Cutover: baseline, Validation: resource.ValidationPolicy{PrivateRules: privateRules, RulesVersion: strings.Repeat("2", 64)}, Issuer: actor}}
+	signedEpoch := resource.SignedEpoch{Version: 1, Domain: "org.sytue.resource.epoch.v1", Resource: r, RoomID: target.RoomID, ID: "epoch1", Generation: "1", Recipient: epochKey.Recipient().String(), MembershipSHA256: roster.SHA256(), History: resource.HistoryFull, Cutover: baseline, Validation: resource.ValidationPolicy{PrivateRules: privateRules, RulesVersion: strings.Repeat("2", 64)}, Issuer: actor}
 	baselineContext, err := resource.NewBootstrapContext(resource.BootstrapBaseline, r, target.RoomID, "epoch1", epochKey.Recipient().String(), resource.Position{Seq: baseline.Seq}, scope, actor)
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func newWithSDKRecipient(t testing.TB, privateRules bool, origin matrixproof.Ori
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedCap := resource.SignedCapability{Capability: resource.Capability{Version: 1, Domain: "org.sytue.resource.capability.v1", Resource: r, RoomID: target.RoomID, Epoch: "epoch1", Generation: "1", MembershipSHA256: roster.SHA256(), PolicySHA256: epoch.SHA256(), Subject: scope.Subject, UserID: actor.UserID, ProductKeyID: keyID, Role: "owner", Actions: actions, From: baseline, Issuer: actor}}
+	signedCap := resource.SignedCapability{Version: 1, Domain: "org.sytue.resource.capability.v1", Resource: r, RoomID: target.RoomID, Epoch: "epoch1", Generation: "1", MembershipSHA256: roster.SHA256(), PolicySHA256: epoch.SHA256(), Subject: scope.Subject, UserID: actor.UserID, ProductKeyID: keyID, Role: "owner", Actions: actions, From: baseline, Issuer: actor}
 	signedCap.Signatures = sign(signedCap)
 	verifiedCap, err := resource.VerifyCapability(t.Context(), signedCap, epoch, device)
 	if err != nil {
@@ -185,7 +185,7 @@ func newWithSDKRecipient(t testing.TB, privateRules bool, origin matrixproof.Ori
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof := resource.SignedPublication{CipherPublication: resource.CipherPublication{Publication: resource.Publication{TransactionID: "00000000-0000-4000-8000-000000000001", Version: 1, Domain: "org.sytue.resource.publication.v1", Resource: r, RoomID: target.RoomID, Epoch: "epoch1", Generation: "1", MembershipSHA256: roster.SHA256(), PolicySHA256: epoch.SHA256(), CapabilitySHA256: verifiedCap.SHA256(), Actor: actor, OpID: "op1", Action: resource.Publish, ExpectedBase: baseline, OpCount: "2"}, SessionCertificateID: encoded.ID, InnerCipherSHA256: strings.Repeat("3", 64), OuterCipherSHA256: outer}}
+	proof := resource.SignedPublication{TransactionID: "00000000-0000-4000-8000-000000000001", Version: 1, Domain: "org.sytue.resource.publication.v1", Resource: r, RoomID: target.RoomID, Epoch: "epoch1", Generation: "1", MembershipSHA256: roster.SHA256(), PolicySHA256: epoch.SHA256(), CapabilitySHA256: verifiedCap.SHA256(), Actor: actor, OpID: "op1", Action: resource.Publish, ExpectedBase: baseline, OpCount: "2", SessionCertificateID: encoded.ID, InnerCipherSHA256: strings.Repeat("3", 64), OuterCipherSHA256: outer}
 	proof.Signatures = sign(proof)
 	candidate := resource.Candidate{Proof: proof, EncryptedEvent: encrypted, SessionCertificate: certificate}
 	mustCheckCandidate(t, candidate)

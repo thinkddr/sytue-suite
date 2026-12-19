@@ -26,8 +26,7 @@
  *   44 de alto con el dedo.
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { Fragment } from 'preact';
-import { createPortal } from 'preact/compat';
+import { Fragment, createPortal } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';

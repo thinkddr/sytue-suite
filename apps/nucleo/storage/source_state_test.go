@@ -8,7 +8,7 @@ import (
 
 func TestAppMigrationCapabilitiesRoundtripAndValidate(t *testing.T) {
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
-	want := AppMigrationState{Version: 1, LegacyMigrationState: LegacyMigrationState{Scope: scope, Mode: "legacy"}, MaxBodyBytes: 100 << 20, PrivateIngressReady: true}
+	want := AppMigrationState{Version: 1, Scope: scope, Mode: "legacy", MaxBodyBytes: 100 << 20, PrivateIngressReady: true}
 	raw, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)

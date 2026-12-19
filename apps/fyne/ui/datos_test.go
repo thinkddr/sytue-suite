@@ -99,10 +99,10 @@ func TestLaCabeceraDeTablaPintaLoQueDeclara(t *testing.T) {
 	if got, quiero := px(img, int(200*escala), ultima), tema.Color("border", tema.Claro); !cerca(got, quiero) {
 		t.Errorf("la última fila de la cabecera pinta %v y el token border sobre blanco es %v", got, quiero)
 	}
-	// Y la de justo antes es la superficie, no el borde: un borde de 2 px sería el
+	// Y la de justo antes es el fondo de cabecera (`header-bg`), no el borde: un borde de 2 px sería el
 	// síntoma de haberlo pintado por fuera.
-	if got, quiero := px(img, int(200*escala), ultima-2), tema.Color("surface", tema.Claro); !cerca(got, quiero) {
-		t.Errorf("la fila anterior al borde pinta %v y la superficie es %v", got, quiero)
+	if got, quiero := px(img, int(200*escala), ultima-2), tema.Color("header-bg", tema.Claro); !cerca(got, quiero) {
+		t.Errorf("la fila anterior al borde pinta %v y el fondo de cabecera es %v", got, quiero)
 	}
 }
 

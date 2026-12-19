@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -245,9 +246,9 @@ func (a *Almacen) contactoPorNIF(ctx context.Context, nif string) (api.ERPRegist
 	if err != nil {
 		return api.ERPRegistro{}, false, err
 	}
-	for i := len(regs) - 1; i >= 0; i-- {
-		if n, _ := regs[i].Data["nif"].(string); n != "" && dominio.MismoNIF(n, nif) {
-			return regs[i], true, nil
+	for _, reg := range slices.Backward(regs) {
+		if n, _ := reg.Data["nif"].(string); n != "" && dominio.MismoNIF(n, nif) {
+			return reg, true, nil
 		}
 	}
 	return api.ERPRegistro{}, false, nil

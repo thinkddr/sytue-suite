@@ -68,7 +68,7 @@ export function mascaraScrollX(antes: boolean, queda: boolean): string | false {
 export function useScrollRestante<T extends HTMLElement>(
   depende?: unknown,
 ): {
-  ref: RefObject<T>;
+  ref: RefObject<T | null>;
   queda: boolean;
   antes: boolean;
 } {

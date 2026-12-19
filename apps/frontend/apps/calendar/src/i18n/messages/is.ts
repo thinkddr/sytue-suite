@@ -518,4 +518,10 @@ export const is: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Upplýsingar afritaðar',
   'popover.copyFailed': 'Ekki tókst að afrita upplýsingarnar.',
   'popover.emailGuests': 'Skrifa boðnu fólki',
+  'agenda.filterAll': 'Allt',
+  'agenda.filterVideo': 'Myndsímtal',
+  'agenda.filterGuests': 'Með gestum',
+  'sidebar.nextUp': 'Næst á dagskrá',
+  'sidebar.happeningNow': 'Í gangi núna',
+  'sidebar.inMinutes': 'Eftir {count} mín.',
 };

@@ -298,7 +298,7 @@ func (a *App) ampliarBusqueda() {
 			a.gen++
 			a.g = estadoGaleria{
 				texto: a.g.texto, tambien: terminos, seleccion: a.g.seleccion,
-				estadoCarga: estadoCarga{aviso: a.v.T.T("gallery.searchWiderWith", i18n.Vars{"terms": strings.Join(terminos, ", ")})},
+				aviso: a.v.T.T("gallery.searchWiderWith", i18n.Vars{"terms": strings.Join(terminos, ", ")}),
 			}
 			a.pintar()
 			a.cargarMas()

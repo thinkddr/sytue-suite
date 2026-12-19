@@ -34,17 +34,13 @@ func TestPublicarHTTP_Validaciones(t *testing.T) {
 	st := store.New(nil)
 	cfg := config.Config{
 		PublicadorSecret: "secreto-publicador",
-		Sitios: config.Sitios{
-			SitesDomain: "sites.example.test",
-			CastOrigin:  "https://cast.example.test",
-		},
+		SitesDomain:      "sites.example.test",
+		CastOrigin:       "https://cast.example.test",
 	}
 	h := &Handlers{
-		Deps: Deps{
-			Cfg:      cfg,
-			Store:    st,
-			Publicar: publicar.Nuevo(),
-		},
+		Cfg:      cfg,
+		Store:    st,
+		Publicar: publicar.Nuevo(),
 	}
 
 	pubGate := httpx.SecretoEnCabecera("X-Sytue-Publicador", cfg.PublicadorSecret)

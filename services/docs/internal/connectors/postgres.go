@@ -109,10 +109,7 @@ func buildConnConfig(cfg PostgresConfig, password string, timeout time.Duration)
 	if cfg.SSLMode == "" {
 		cfg.SSLMode = "prefer"
 	}
-	connectSecs := int(timeout / time.Second)
-	if connectSecs < 1 {
-		connectSecs = 1
-	}
+	connectSecs := max(int(timeout/time.Second), 1)
 	u := url.URL{
 		Scheme: "postgres",
 		User:   url.UserPassword(cfg.User, password),
@@ -131,10 +128,7 @@ func buildConnConfig(cfg PostgresConfig, password string, timeout time.Duration)
 	// Barrera 2 SSRF: el dialer re-resuelve y valida la IP en el connect.
 	connCfg.DialFunc = ssrfhttp.SafeDialContext
 
-	stmtMs := int(timeout / time.Millisecond)
-	if stmtMs < 1000 {
-		stmtMs = 1000
-	}
+	stmtMs := max(int(timeout/time.Millisecond), 1000)
 	if connCfg.RuntimeParams == nil {
 		connCfg.RuntimeParams = map[string]string{}
 	}

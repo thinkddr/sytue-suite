@@ -467,7 +467,7 @@ func enlaceExterno(texto, direccion string, e tema.Escalon, p ui.Peso, tinta str
 // nombreDeRuta es el nombre del fichero a partir de su ruta, con «.pdf».
 func nombreDeRuta(ruta string) string {
 	n := "documento.pdf"
-	for _, t := range strings.Split(ruta, "/") {
+	for t := range strings.SplitSeq(ruta, "/") {
 		if t != "" {
 			n = t
 		}

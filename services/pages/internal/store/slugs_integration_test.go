@@ -64,7 +64,7 @@ func TestLosSlugsDeLasWebsNoSeAcaparan(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for i := 0; i < 20; i++ {
+		for i := range 20 {
 			if i > 0 && i%5 == 0 {
 				if _, err := crear("c", fmt.Sprintf("c-hoy-%d", i)); !errors.Is(err, domain.ErrLimiteSitios) {
 					t.Fatalf("la sexta web del día: %v; quiero ErrLimiteSitios", err)

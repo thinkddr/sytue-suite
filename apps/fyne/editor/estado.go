@@ -51,9 +51,9 @@ type LienzoConIdioma interface {
 type BarraEstado struct {
 	widget.BaseWidget
 
-	ctx        *Contexto
-	menos, mas *BotonCinta
-	deslizador *ui.Deslizador
+	ctx                 *Contexto
+	ajustar, menos, mas *BotonCinta
+	deslizador          *ui.Deslizador
 	// porciento es el «100 %» de la barra, que se pulsa para volver al 100 (el
 	// `<button>` de StatusBar.tsx; Ctrl/Cmd+0 hace lo mismo).
 	porciento *ui.Enlace
@@ -71,6 +71,12 @@ var _ fyne.Widget = (*BarraEstado)(nil)
 func NuevaBarraEstado(ctx *Contexto) *BarraEstado {
 	b := &BarraEstado{ctx: ctx}
 	b.ExtendBaseWidget(b)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	b.ajustar = NuevoBotonCinta(iconos.EdZoom, ctx.Traducir("view.fitWidth"), func() {
+		ctx.PonerZoom(100)
+	})
+	b.ajustar.Glifo = iconos.Trazo(iconos.AjustarAncho, 14, "text-muted", v)
+	b.ajustar.LadoGlifo = 14
 	b.menos = NuevoBotonCinta(iconos.EdMenos, ctx.Traducir("status.zoom.out"), func() {
 		ctx.AjustarZoom(-ZoomPaso)
 	})
@@ -212,7 +218,7 @@ func (r *estadoRenderer) MinSize() fyne.Size { return r.b.MinSize() }
 func (r *estadoRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
 		r.fondo, r.linea, r.posicion, r.b.palabras, r.b.idioma,
-		r.b.menos, r.b.deslizador, r.b.porciento, r.b.mas,
+		r.b.ajustar, r.b.menos, r.b.deslizador, r.b.porciento, r.b.mas,
 	}
 }
 
@@ -295,12 +301,19 @@ func (r *estadoRenderer) Layout(t fyne.Size) {
 	der -= HuecoCarril
 	coloca(r.b.deslizador, AnchoDeslizador, AltoDeslizador)
 	coloca(r.b.menos, LadoBotonEstado, LadoBotonEstado)
+	if r.b.ctx.Tipo == Documento && t.Width >= ui.CorteSM {
+		r.b.ajustar.Show()
+		coloca(r.b.ajustar, LadoBotonEstado, LadoBotonEstado)
+	} else {
+		r.b.ajustar.Hide()
+	}
 }
 
 func (r *estadoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = tema.Color("surface", v)
 	r.linea.FillColor = tema.Color("border", v)
+	r.b.ajustar.Glifo.Tenir("text-muted", v)
 	r.poner(v)
 	r.b.menos.Inerte = r.b.ctx.Zoom <= ZoomMin
 	r.b.mas.Inerte = r.b.ctx.Zoom >= ZoomMax

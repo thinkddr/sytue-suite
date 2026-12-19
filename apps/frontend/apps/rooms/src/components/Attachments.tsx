@@ -9,8 +9,7 @@
  * el token de Drive), con X-Content-Type-Options: nosniff y CSP sandbox en lo que
  * va inline — un SVG con <script> no ejecuta ni en <img> ni en navegación directa.
  */
-import type { JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, type JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cx, formatBytes, Icon, IconButton, useMobileBack, useToast } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';

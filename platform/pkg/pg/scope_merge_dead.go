@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -259,10 +260,8 @@ func cargarReglasDeMuertas(ctx context.Context, q Querier, inventory *TenantMerg
 }
 
 func appendMissing(missing []string, table string) []string {
-	for _, m := range missing {
-		if m == table {
-			return missing
-		}
+	if slices.Contains(missing, table) {
+		return missing
 	}
 	return append(missing, table)
 }

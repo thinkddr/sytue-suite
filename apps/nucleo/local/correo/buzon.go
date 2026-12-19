@@ -345,7 +345,7 @@ func direcciones(h mail.Header, clave string) []string {
 // idsMensaje son los Message-ID de una cabecera, sin ángulos.
 func idsMensaje(v string) []string {
 	var out []string
-	for _, f := range strings.Fields(v) {
+	for f := range strings.FieldsSeq(v) {
 		if f = strings.Trim(f, "<>,"); f != "" {
 			out = append(out, f)
 		}

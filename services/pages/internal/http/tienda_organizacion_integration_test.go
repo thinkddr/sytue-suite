@@ -61,11 +61,11 @@ func TestLaTiendaDeOtraOrganizacionNoExistePorLaAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := store.New(super)
-	hd := &Handlers{Deps: Deps{
+	hd := &Handlers{
 		Store:  st,
 		Tienda: tienda.Nuevo(st, kc, "https://web.example.test", "sites.example.test", nil, nil),
 		IA:     ia.Nuevo(config.Config{}, st, nil, kc, nil, nil, nil, slog.Default()),
-	}}
+	}
 	r := chi.NewRouter()
 	g := grupos{api: r}
 	montarTienda(g, hd)

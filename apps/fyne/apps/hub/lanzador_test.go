@@ -711,7 +711,7 @@ func TestLasAccionesDelDiaSonPildorasConMas(t *testing.T) {
 	for _, trozo := range []string{
 		`const ACCIONES_DEL_DIA = ['quick.compose', 'quick.newDoc', 'quick.upload', 'quick.newEvent'];`,
 		`const ACCIONES_EN_MAS = ['quick.download', 'quick.devices', 'quick.data'];`,
-		`'rounded-control border-border bg-surface text-text hover:border-border-strong sytue-focus-ring inline-flex h-8 items-center gap-1 border px-3.5 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';`,
+		`'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';`,
 		`class="carril:hidden mt-4 flex flex-wrap gap-2"`,
 		`<Button key={qa.clave} href={qa.href} size="sm" leadingIcon={qa.icon()}>`,
 		`label={t('launcher.more')}`,

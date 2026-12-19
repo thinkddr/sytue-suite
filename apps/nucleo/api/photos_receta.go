@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -94,9 +95,7 @@ func (r Receta) Clonar() Receta {
 		c.Pasos[i] = PasoReceta{Tipo: p.Tipo, Eje: p.Eje}
 		if p.Params != nil {
 			c.Pasos[i].Params = make(map[string]float64, len(p.Params))
-			for k, v := range p.Params {
-				c.Pasos[i].Params[k] = v
-			}
+			maps.Copy(c.Pasos[i].Params, p.Params)
 		}
 	}
 	return c

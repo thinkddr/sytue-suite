@@ -51,7 +51,7 @@ func nuevaTablaHuffman(lineas []lineaHuffman) *tablaHuffman {
 // leerN lee n bits (n ≤ 32) como entero sin signo.
 func leerN(r *lectorBits, n int) (int, error) {
 	v := 0
-	for i := 0; i < n; i++ {
+	for range n {
 		b := r.bit()
 		if b < 0 {
 			return 0, errJBIG2Huffman

@@ -38,6 +38,7 @@ import {
 } from './multiDayLayout.js';
 import { TimeGrid } from './TimeGrid.js';
 import { celdaEnPunto, desplazarDias, eventoDesplazado } from './arrastreMes.js';
+import { parseGuests } from '../lib/ical.js';
 import { plegar } from '@sytue/i18n';
 import { pinturaBarra } from '../lib/apagados.js';
 
@@ -521,7 +522,7 @@ export function CalendarGrid({
           {/* Cada celda es `@container`: en una columna estrecha —un mes en un móvil mide
               46 px por día— va la inicial en vez de la abreviatura recortada. */}
           {weekdayLabels(locale).map((w, i) => (
-            <div key={w} class="@container min-w-0">
+            <div key={w} class={cx('@container min-w-0', i >= 5 && 'sytue-cal-weekend-col')}>
               <div class="text-text-subtle sytue-overline truncate px-2.5 py-2">
                 <DiaDeSemana locale={locale} dia={i} />
               </div>
@@ -557,6 +558,8 @@ export function CalendarGrid({
                   );
                   const more = hiddenByCol[c]! + (dayChips.length - shown.length);
                   const esDestino = destino !== null && destino.start <= gi && gi <= destino.end;
+                  const esHoy = isToday(day);
+                  const esFinde = c >= 5;
                   return (
                     // La celda NO es un botón: dentro lleva el número del día, las
                     // píldoras y el «+N más», que son controles propios, y un control
@@ -569,7 +572,11 @@ export function CalendarGrid({
                       key={day.toISOString()}
                       class={cx(
                         'border-border relative flex min-h-0 flex-col overflow-hidden border-r border-b p-[6px]',
-                        !inMonth && 'bg-bg-subtle/40',
+                        esHoy
+                          ? 'sytue-cal-today-col border-t-primary border-t-2 pt-[5px]'
+                          : !inMonth
+                            ? 'bg-bg-subtle/40'
+                            : esFinde && 'sytue-cal-weekend-col',
                       )}
                       {...(esDestino ? { 'data-destino-arrastre': '' } : {})}
                     >
@@ -895,14 +902,21 @@ function AgendaView({
 }): JSX.Element {
   const t = useT(locale);
   const [query, setQuery] = useState('');
+  const [filtroAgenda, setFiltroAgenda] = useState<'all' | 'video' | 'guests'>('all');
   const q = normalizeText(query.trim());
-  const matched = q
+  const byQuery = q
     ? items.filter((p) =>
         normalizeText(
           `${p.event.summary} ${p.event.location ?? ''} ${p.event.description ?? ''}`,
         ).includes(q),
       )
     : items;
+  const matched =
+    filtroAgenda === 'all'
+      ? byQuery
+      : filtroAgenda === 'video'
+        ? byQuery.filter((p) => Boolean(p.event.conferenceUrl?.trim()))
+        : byQuery.filter((p) => (p.event.ical ? parseGuests(p.event.ical).length > 0 : false));
 
   // Agrupa por día (asc). Un evento en curso desde antes de la ventana se ancla
   // al primer día (cursor) para no encabezar con una fecha pasada.
@@ -926,27 +940,51 @@ function AgendaView({
 
   return (
     <div class="bg-surface flex h-full flex-col">
-      <div class="border-border border-b p-2">
-        {/* El `Input` de la casa con su lupa, como el buscador de Mail y de Contactos.
-            Era un `<input>` escrito a mano: sin lupa, en `text-sm` y con el borde
-            decorativo (`border-border`), que no llega al 3:1 que pide el contorno de
-            un control (WCAG 1.4.11). */}
-        <Input
-          type="search"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-          placeholder={t('search.events')}
-          aria-label={t('search.events')}
-          leadingIcon={<Icon name="search" size={16} />}
-        />
+      <div class="border-border flex flex-wrap items-center gap-2 border-b p-2.5">
+        <div class="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[12rem]">
+          {/* El `Input` de la casa con su lupa, como el buscador de Mail y de Contactos. */}
+          <Input
+            type="search"
+            value={query}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            placeholder={t('search.events')}
+            aria-label={t('search.events')}
+            leadingIcon={<Icon name="search" size={16} />}
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-1" role="group" aria-label={t('search.events')}>
+          {(
+            [
+              ['all', 'agenda.filterAll'],
+              ['video', 'agenda.filterVideo'],
+              ['guests', 'agenda.filterGuests'],
+            ] as const
+          ).map(([id, key]) => {
+            const on = filtroAgenda === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFiltroAgenda(id)}
+                class={cx(
+                  'sytue-focus-ring inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
+                  on
+                    ? 'bg-selected text-primary-text border-primary/30 font-semibold shadow-[var(--shadow-xs)]'
+                    : 'border-border-subtle bg-surface text-text-muted hover:bg-surface-sunken hover:text-text font-medium',
+                )}
+              >
+                {id === 'video' ? <Icon name="video" size={12} aria-hidden="true" /> : null}
+                {id === 'guests' ? <Icon name="users" size={12} aria-hidden="true" /> : null}
+                {t(key)}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {days.length === 0 ? (
-        // El vacío de la casa (`EmptyState`) y no un renglón gris suelto: con su
-        // ilustración y el título en su jerarquía, como el de las demás apps. Un vacío
-        // que solo dice «no hay nada» deja al usuario sin salida: sin búsqueda en curso,
-        // la agenda vacía ofrece la acción que la llena.
         <div class="flex flex-1 flex-col items-center justify-center">
-          {q ? (
+          {q || filtroAgenda !== 'all' ? (
             <EmptyState spot="emptySearch" title={t('agenda.noMatches')} />
           ) : (
             <EmptyState
@@ -971,23 +1009,34 @@ function AgendaView({
           {days.map((evs) => {
             const first = evs[0]!.date;
             const day = first.getTime() < windowStart.getTime() ? windowStart : first;
+            const hoyDia = isToday(day);
             return (
-              <li key={dayKey(day)} class="flex gap-3 px-3 py-2.5">
-                <div class="w-14 shrink-0 pt-0.5 text-center">
-                  <div class="text-text-subtle sytue-overline">
+              <li
+                key={dayKey(day)}
+                class={cx(
+                  'flex gap-2.5 px-3 py-3 sm:gap-3.5 sm:px-4',
+                  hoyDia && 'sytue-cal-today-col',
+                )}
+              >
+                <div class="flex w-14 shrink-0 flex-col items-center pt-0.5 text-center">
+                  <div
+                    class={cx('sytue-overline', hoyDia ? 'text-primary-text' : 'text-text-subtle')}
+                  >
                     {weekdayLabels(locale)[(day.getDay() + 6) % 7]}
                   </div>
                   <div
                     class={cx(
-                      'text-lg font-semibold tabular-nums',
-                      isToday(day) ? 'text-primary-text' : 'text-text',
+                      'mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold tabular-nums',
+                      hoyDia
+                        ? 'bg-primary text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]'
+                        : 'text-text',
                     )}
                   >
                     {day.getDate()}
                   </div>
-                  <div class="sytue-meta">{monthShortLabel(locale, day)}</div>
+                  <div class="sytue-meta mt-0.5">{monthShortLabel(locale, day)}</div>
                 </div>
-                <ul class="flex min-w-0 flex-1 flex-col gap-1">
+                <ul class="flex min-w-0 flex-1 flex-col gap-1.5">
                   {evs.map((p) => (
                     <li key={p.event.href} class="min-w-0">
                       <AgendaRow
@@ -1028,49 +1077,74 @@ function AgendaRow({
 }): JSX.Element {
   const t = useT(locale);
   const allDay = /^\d{8}$/.test(event.start);
+  const evColor = event.color ?? color;
+  const endDate = !allDay && event.end ? eventInstant(event.end, parseTzid(event.ical)) : null;
+  const horaTexto = allDay
+    ? t('event.allDay')
+    : endDate && endDate.getTime() > date.getTime()
+      ? `${timeLabel(locale, date)} – ${timeLabel(locale, endDate)}`
+      : timeLabel(locale, date);
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick(event, e.currentTarget.getBoundingClientRect());
-      }}
+    <div
       class={cx(
-        'flex w-full min-w-0 items-center gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-left',
-        'hover:border-border hover:bg-bg-subtle cursor-pointer transition-colors duration-150',
-        'sytue-focus-ring',
+        'hover:border-border hover:bg-bg-subtle/70 flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent pr-1.5 transition-colors duration-150',
       )}
-      title={event.summary}
     >
-      <span
-        class={cx('h-2 w-2 shrink-0 rounded-full', event.pasado && 'opacity-50')}
-        style={{ backgroundColor: event.color ?? color }}
-        aria-hidden="true"
-      />
-      <span
-        class={cx(
-          'text-text-muted shrink-0 text-xs font-medium tabular-nums',
-          horaCorta ? 'w-11' : 'w-20',
-        )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick(event, e.currentTarget.getBoundingClientRect());
+        }}
+        class="sytue-focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
+        title={event.summary}
       >
-        {allDay ? t('event.allDay') : timeLabel(locale, date)}
-      </span>
-      <span
-        class={cx(
-          'min-w-0 flex-1 truncate text-sm',
-          event.pasado ? 'text-text-muted' : 'text-text',
-          event.rechazado && 'line-through',
-        )}
-      >
-        {event.summary || t('event.untitled')}
-        {event.rechazado ? (
-          <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+        <span
+          class={cx('h-6 w-[3px] shrink-0 rounded-full', event.pasado && 'opacity-50')}
+          style={{ backgroundColor: evColor }}
+          aria-hidden="true"
+        />
+        <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2.5">
+          <span
+            class={cx(
+              'text-text-muted shrink-0 text-xs font-medium tabular-nums',
+              horaCorta && !endDate ? 'sm:w-11' : 'sm:w-24',
+            )}
+          >
+            {horaTexto}
+          </span>
+          <span
+            class={cx(
+              'min-w-0 flex-1 truncate text-sm font-medium',
+              event.pasado ? 'text-text-muted font-normal' : 'text-text',
+              event.rechazado && 'line-through',
+            )}
+          >
+            {event.summary || t('event.untitled')}
+            {event.rechazado ? (
+              <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+            ) : null}
+          </span>
+        </span>
+        {event.location ? (
+          <span class="sytue-meta hidden max-w-[30%] shrink truncate sm:block">
+            {event.location}
+          </span>
         ) : null}
-      </span>
-      {event.location ? (
-        <span class="sytue-meta hidden max-w-[38%] shrink truncate sm:block">{event.location}</span>
+      </button>
+      {event.conferenceUrl ? (
+        <a
+          href={event.conferenceUrl}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          class="bg-primary/10 text-primary-text hover:bg-primary/20 sytue-focus-ring inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+        >
+          <Icon name="video" size={12} aria-hidden="true" />
+          <span class="max-sm:sr-only">{t('popover.join')}</span>
+        </a>
       ) : null}
-    </button>
+    </div>
   );
 }
 
@@ -1116,17 +1190,16 @@ export function EventChip({
         onClick(event, e.currentTarget.getBoundingClientRect());
       }}
       class={cx(
-        // Pildora sobre superficie con borde: el color del calendario va en el
-        // punto (portador de color con texto AA garantizado sobre el borde).
-        'border-border bg-bg-subtle text-text flex min-w-0 gap-1.5 rounded-sm border px-1.5 text-left text-xs',
+        // Pildora tintada suavemente con el color del calendario de origen (contraste AA).
+        'sytue-cal-chip text-text flex min-w-0 gap-1.5 rounded-sm border px-1.5 text-left text-xs',
         dosLineas ? 'items-start' : 'items-center',
         // En la celda del mes el contenido no recibe el puntero (cae al botón de
         // crear de fondo); la píldora sí.
         'pointer-events-auto',
         onPointerDown ? 'cursor-grab select-none active:cursor-grabbing' : 'cursor-pointer',
-        'transition-[color,background-color,border-color,opacity] duration-150',
+        'transition-[color,background-color,border-color,opacity,box-shadow] duration-150',
         atenuado && 'opacity-50',
-        'hover:border-border-strong hover:bg-surface hover:shadow-[var(--shadow-xs)]',
+        'hover:shadow-[var(--shadow-xs)]',
         'sytue-focus-ring',
         expanded ? 'py-1' : 'py-0.5',
         // Objetivo de 24 px (WCAG 2.5.8): con `text-xs`, `py-0.5` y el borde medía 22.
@@ -1134,6 +1207,7 @@ export function EventChip({
         // se quedarían en 21.
         'min-h-[max(24px,1.5rem)]',
       )}
+      style={{ '--cal-ev': event.color ?? color }}
       title={event.summary}
     >
       <span

@@ -42,7 +42,7 @@ func TestSessionOwnershipCannotBorrowReplacementAfterBackendDeath(t *testing.T) 
 	if err := owner.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if err := owner.InMergeTx(ctx, func(tx pgx.Tx) error {
 			var actual int32
 			if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&actual); err != nil {

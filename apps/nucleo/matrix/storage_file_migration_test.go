@@ -140,7 +140,7 @@ func TestStorageFileReaderAtUsesOneBlockAndClearsItOnCancelAndClose(t *testing.T
 	r := &storageFileReaderAt{ctx: ctx, source: source, reference: ref, request: request, part: -1}
 	defer r.Close()
 	before := gateway.gets
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		out, want := make([]byte, 13), make([]byte, 13)
 		if _, err := r.ReadAt(out, int64(i)); err != nil {
 			t.Fatal(err)

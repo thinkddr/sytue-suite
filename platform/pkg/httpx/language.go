@@ -43,7 +43,7 @@ func NegotiateLanguage(header string) string {
 		q    float64
 	}
 	var candidates []candidate
-	for _, part := range strings.Split(header, ",") {
+	for part := range strings.SplitSeq(header, ",") {
 		lang, q, ok := parseLanguageRange(part)
 		if !ok {
 			continue

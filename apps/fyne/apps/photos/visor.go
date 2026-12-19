@@ -721,6 +721,7 @@ type AsaFicha struct {
 	arrastrando, cancelado bool
 	alMover                func(float32, bool)
 	fondo                  *canvas.Rectangle
+	tirador                *canvas.Rectangle
 	// mayus es Mayúsculas pulsada: las flechas mueven 48 y no 16, como `e.shiftKey`.
 	mayus bool
 }
@@ -831,9 +832,11 @@ func (a *AsaFicha) Cursor() desktop.Cursor {
 	return desktop.HResizeCursor
 }
 
-// CreateRenderer: `bg-border/40 hover:bg-primary/40`.
+// CreateRenderer: `bg-border/40 hover:bg-primary/40` más un tirador táctil centrado.
 func (a *AsaFicha) CreateRenderer() fyne.WidgetRenderer {
 	a.fondo = canvas.NewRectangle(color.NRGBA{})
+	a.tirador = canvas.NewRectangle(color.NRGBA{})
+	a.tirador.CornerRadius = tema.RadioPill
 	r := &asaRenderer{a: a}
 	r.Refresh()
 	return r
@@ -847,17 +850,38 @@ func (r *asaRenderer) MinSize() fyne.Size {
 	}
 	return fyne.NewSize(AnchoAsaFicha, 0)
 }
-func (r *asaRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.a.fondo} }
-func (r *asaRenderer) Destroy()                     {}
-func (r *asaRenderer) Layout(t fyne.Size)           { r.a.fondo.Resize(t) }
+
+func (r *asaRenderer) Objects() []fyne.CanvasObject {
+	return []fyne.CanvasObject{r.a.fondo, r.a.tirador}
+}
+
+func (r *asaRenderer) Destroy() {}
+
+func (r *asaRenderer) Layout(t fyne.Size) {
+	r.a.fondo.Resize(t)
+	if r.a.Vertical {
+		w, h := min(float32(36), t.Width), min(float32(3), max(t.Height-2, 2))
+		r.a.tirador.Move(fyne.NewPos((t.Width-w)/2, (t.Height-h)/2))
+		r.a.tirador.Resize(fyne.NewSize(w, h))
+		return
+	}
+	w, h := min(float32(3), max(t.Width-2, 2)), min(float32(32), t.Height)
+	r.a.tirador.Move(fyne.NewPos((t.Width-w)/2, (t.Height-h)/2))
+	r.a.tirador.Resize(fyne.NewSize(w, h))
+}
+
 func (r *asaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c := conAlfa(tema.Color("border", v), 0.4)
+	p := tema.Color("border-strong", v)
 	if r.a.Encima() || r.a.Enfocado() {
 		c = conAlfa(tema.Color("primary", v), 0.4)
+		p = tema.Color("primary", v)
 	}
 	r.a.fondo.FillColor = c
+	r.a.tirador.FillColor = p
 	r.a.fondo.Refresh()
+	r.a.tirador.Refresh()
 }
 
 // ---- La ficha ----

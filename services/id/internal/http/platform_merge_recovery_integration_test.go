@@ -295,7 +295,7 @@ func TestGlobalOperationOwnershipBoundsDistinctJobsAndSurvivesIdentitySessionLos
 		t.Fatal("operation did not own exactly one global session per database", count)
 	}
 	jobs := make([]string, 0, 32)
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		source, target, job := uuid.NewString(), uuid.NewString(), uuid.NewString()
 		jobs = append(jobs, job)
 		if _, err := fixture.identity.Pool.Exec(ctx, `INSERT INTO organizations(id,slug) VALUES($1,$3),($2,$4)`, source, target, fmt.Sprintf("source-%d", i), fmt.Sprintf("target-%d", i)); err != nil {
@@ -307,8 +307,7 @@ func TestGlobalOperationOwnershipBoundsDistinctJobsAndSurvivesIdentitySessionLos
 	}
 	var calls sync.WaitGroup
 	for range 32 {
-		calls.Add(1)
-		go func() { defer calls.Done(); fixture.server.wakeMergeRunner() }()
+		calls.Go(func() { ; fixture.server.wakeMergeRunner() })
 	}
 	calls.Wait()
 	if queued := len(fixture.server.mergeRunner.wake); queued != 1 {

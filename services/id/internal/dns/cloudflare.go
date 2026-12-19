@@ -160,8 +160,7 @@ func (e *APIError) Exists() bool {
 
 // asAPIError extrae el *APIError de un error (o nil si es de transporte).
 func asAPIError(err error) *APIError {
-	var e *APIError
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*APIError](err); ok {
 		return e
 	}
 	return nil

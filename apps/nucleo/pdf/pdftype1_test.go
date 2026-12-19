@@ -26,7 +26,7 @@ func csType1(t *testing.T, fuente string) []byte {
 		"setcurrentpoint": {12, 33},
 	}
 	var out []byte
-	for _, tok := range strings.Fields(fuente) {
+	for tok := range strings.FieldsSeq(fuente) {
 		if op, ok := ops[tok]; ok {
 			out = append(out, op...)
 			continue

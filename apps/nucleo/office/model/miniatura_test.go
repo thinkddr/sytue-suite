@@ -216,9 +216,7 @@ func TestMiniaturasALaVezNoSePisanLaLetra(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 16)
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			k, st := KindSpreadsheet, hoja
 			if i%2 == 1 {
 				k, st = KindPresentation, diapo
@@ -233,7 +231,7 @@ func TestMiniaturasALaVezNoSePisanLaLetra(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)

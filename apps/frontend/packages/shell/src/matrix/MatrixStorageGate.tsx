@@ -3,18 +3,20 @@ import type { ComponentChildren, JSX } from 'preact';
 import type { MatrixStorageProduct } from '@sytue/config/matrix';
 import { prefijoDeApp } from '@sytue/config/tokens';
 import type { Locale } from '@sytue/i18n';
-import { PqVaultGate } from './PqVaultGate.js';
 import { SourceReleaseNotice } from './SourceReleaseNotice.js';
 
 /**
- * Puerta compartida de almacenamiento cifrado para los productos de la suite.
+ * Puerta compartida de almacenamiento para las doce apps sin bóveda propia
+ * (Hub/Portal, Calendar, Notes, CertiPDF, Docus, Calcus, Diapos, Contacts, Photos,
+ * Bases, Cast, ERP).
  *
- * ADR 0086: las pantallas de producto usan la bóveda post-cuántica directa
- * (`PqVaultGate`, `age-MLKEM768-X25519-v1`) sin Synapse/Matrix. Desde el ADR 0091
- * ninguna app de la bóveda abre Matrix: esta puerta no tiene rama de Matrix, ni
- * diferida. La tenía para un llamador que pidiera `(client: SuiteMatrix)`, y ninguno lo
- * hacía; aun así cada app llevaba en su dist el trozo de matrix-js-sdk. Mail, que sigue
- * en Matrix hasta su prueba (ADR 0087), usa `MatrixSourceGate`; Rooms, su propia puerta.
+ * ADR 0091 y ADR 0095: ninguna de estas apps abre Matrix ni abre una bóveda
+ * post-cuántica por su cuenta al cargar. Solo comprueba por REST si una cuenta
+ * heredada dejó su fuente del servidor congelada (`SourceReleaseNotice`) para
+ * ofrecer soltarla, sin cargar `PqVaultGate`, `pqc-wasm`, `matrix-js-sdk` ni el
+ * iframe del puente de Sytue ID. Solo Drive y Mail montan `PqVaultGate`, y las
+ * consumidoras (Photos, la ofimática y Mail) abren bajo demanda la bóveda
+ * compartida de Drive.
  */
 export function MatrixStorageGate({
   actor,
@@ -31,8 +33,6 @@ export function MatrixStorageGate({
   basePath?: string | undefined;
   children: ComponentChildren;
 }): JSX.Element {
-  // La salida de «soltar la fuente» va fuera de la puerta: se ve aunque la
-  // bóveda no abra, que es justo cuando hace falta.
   return (
     <>
       <SourceReleaseNotice
@@ -42,18 +42,7 @@ export function MatrixStorageGate({
         product={product}
         basePath={basePath ?? prefijoDeApp(product === 'hub' ? 'one' : product) ?? '/'}
       />
-      {/* Sus hijos nunca reciben la bóveda: la app se pinta ya y la bóveda se abre
-          en segundo plano (ADR 0086, «La puerta no bloquea la app»). */}
-      <PqVaultGate
-        actor={actor}
-        tenant={tenant}
-        locale={locale}
-        product={product}
-        basePath={basePath}
-        background
-      >
-        {children}
-      </PqVaultGate>
+      {children}
     </>
   );
 }

@@ -47,7 +47,7 @@ func googleContact(raw json.RawMessage) Contact {
 	name := first(p, "names")
 	org := first(p, "organizations")
 	bio := first(p, "biographies")
-	contact := Contact{Resource: Resource{ID: field(p, "resourceName"), ETag: field(p, "etag"), Raw: raw}, CollectionID: "contacts", Name: field(name, "displayName"), GivenName: field(name, "givenName"), FamilyName: field(name, "familyName"), Organization: field(org, "name"), Title: field(org, "title"), Note: plainContent(field(bio, "value"), field(bio, "contentType"))}
+	contact := Contact{ID: field(p, "resourceName"), ETag: field(p, "etag"), Raw: raw, CollectionID: "contacts", Name: field(name, "displayName"), GivenName: field(name, "givenName"), FamilyName: field(name, "familyName"), Organization: field(org, "name"), Title: field(org, "title"), Note: plainContent(field(bio, "value"), field(bio, "contentType"))}
 	for _, v := range array(p, "emailAddresses") {
 		if item, ok := v.(map[string]any); ok {
 			contact.Emails = append(contact.Emails, field(item, "value"))
@@ -75,7 +75,7 @@ func googleContact(raw json.RawMessage) Contact {
 
 func graphContact(raw json.RawMessage, collection string) Contact {
 	p := object(raw)
-	contact := Contact{Resource: Resource{ID: field(p, "id"), ETag: field(p, "@odata.etag"), Raw: raw}, CollectionID: collection, Name: field(p, "displayName"), GivenName: field(p, "givenName"), FamilyName: field(p, "surname"), Organization: field(p, "companyName"), Title: field(p, "jobTitle"), Note: field(p, "personalNotes")}
+	contact := Contact{ID: field(p, "id"), ETag: field(p, "@odata.etag"), Raw: raw, CollectionID: collection, Name: field(p, "displayName"), GivenName: field(p, "givenName"), FamilyName: field(p, "surname"), Organization: field(p, "companyName"), Title: field(p, "jobTitle"), Note: field(p, "personalNotes")}
 	for _, v := range array(p, "emailAddresses") {
 		if item, ok := v.(map[string]any); ok {
 			contact.Emails = append(contact.Emails, field(item, "address"))
@@ -205,7 +205,7 @@ func (c *Client) SaveContact(ctx context.Context, collection, id, etag string, p
 	if c.provider == "yahoo" {
 		return c.davSaveContact(ctx, collection, id, etag, patch)
 	}
-	current := Contact{Resource: Resource{Raw: json.RawMessage(`{}`)}}
+	current := Contact{Raw: json.RawMessage(`{}`)}
 	var headers http.Header
 	if id != "" {
 		var err error

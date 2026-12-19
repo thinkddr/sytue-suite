@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -625,12 +626,7 @@ func TestCambiarCuerpoYPieVuelveAMedirElDialogoAbierto(t *testing.T) {
 }
 
 func contiene(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
-	for _, x := range objs {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(objs, o)
 }
 
 // Modal.tsx reserva el aspa con shrink-0: el título parte sin comerse el cierre.

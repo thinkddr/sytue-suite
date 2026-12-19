@@ -596,4 +596,10 @@ export const sk: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Podrobnosti skopírované',
   'popover.copyFailed': 'Podrobnosti sa nepodarilo skopírovať.',
   'popover.emailGuests': 'Napísať pozvaným osobám',
+  'agenda.filterAll': 'Všetky',
+  'agenda.filterVideo': 'Videohovor',
+  'agenda.filterGuests': 'S hosťami',
+  'sidebar.nextUp': 'Nasleduje',
+  'sidebar.happeningNow': 'Práve prebieha',
+  'sidebar.inMinutes': 'O {count} min',
 };

@@ -122,10 +122,10 @@
   "bib.type.web": "Spletna stran",
   "bib.update": "Vstavi ali posodobi bibliografijo",
   "bib.updated": {
-    "one": "Bibliografija posodobljena ({count} vir)",
-    "two": "Bibliografija posodobljena ({count} vira)",
     "few": "Bibliografija posodobljena ({count} viri)",
-    "other": "Bibliografija posodobljena ({count} virov)"
+    "one": "Bibliografija posodobljena ({count} vir)",
+    "other": "Bibliografija posodobljena ({count} virov)",
+    "two": "Bibliografija posodobljena ({count} vira)"
   },
   "bib.updated.none": "Bibliografija brez citiranih virov",
   "blocks.chart": "Grafikon",
@@ -412,10 +412,10 @@
   "data.range": "Obseg podatkov",
   "data.rangeWithHeaders": "Obseg (z vrstico glave)",
   "data.refresh.done": {
-    "one": "Osvežena {count} tabela",
-    "two": "Osveženi {count} tabeli",
     "few": "Osvežene {count} tabele",
-    "other": "Osveženih {count} tabel"
+    "one": "Osvežena {count} tabela",
+    "other": "Osveženih {count} tabel",
+    "two": "Osveženi {count} tabeli"
   },
   "data.refresh.error": "Osveževanje ni uspelo.",
   "data.refresh.failed": "Osveževanje ni uspelo",
@@ -697,10 +697,10 @@
   "extdata.bases.tokenHint": "Se začne s sbc_. Shranjen je šifrirano in se ne prikaže več.",
   "extdata.bringOutside": "Pridobi podatke od zunaj",
   "extdata.columns": {
-    "one": "{count} stolpec",
-    "two": "{count} stolpca",
     "few": "{count} stolpci",
-    "other": "{count} stolpcev"
+    "one": "{count} stolpec",
+    "other": "{count} stolpcev",
+    "two": "{count} stolpca"
   },
   "extdata.conn.gatewayGeneric": "Povezana aplikacija vaše organizacije",
   "extdata.conn.restGeneric": "REST API",
@@ -807,10 +807,10 @@
   "extdata.param.value.label": "Vrednost parametra {n}",
   "extdata.param.value.placeholder": "vrednost",
   "extdata.paramCount": {
-    "one": "{count} parameter",
-    "two": "{count} parametra",
     "few": "{count} parametri",
-    "other": "{count} parametrov"
+    "one": "{count} parameter",
+    "other": "{count} parametrov",
+    "two": "{count} parametra"
   },
   "extdata.params": "Parametri",
   "extdata.params.hint": "Filtri, ki jih API pričakuje v URL-ju: npr. from = 2026-01-01.",
@@ -854,10 +854,10 @@
   "extdata.review.target": "Celica, kjer se tabela začne",
   "extdata.review.targetError": "Vpišite celico, npr. A1 ali C7",
   "extdata.rows": {
-    "one": "{count} vrstica",
-    "two": "{count} vrstici",
     "few": "{count} vrstice",
-    "other": "{count} vrstic"
+    "one": "{count} vrstica",
+    "other": "{count} vrstic",
+    "two": "{count} vrstici"
   },
   "extdata.savedWithTable": "Shranjeno s tabelo",
   "extdata.secret.apiKey": "Ključ API",
@@ -1092,10 +1092,10 @@
   "header.peerLeft": "Odhod: {name}",
   "header.peerUnnamed": "Druga oseba",
   "header.peers": {
-    "one": "{count} povezana oseba",
-    "two": "{count} povezani osebi",
     "few": "{count} povezane osebe",
-    "other": "{count} povezanih oseb"
+    "one": "{count} povezana oseba",
+    "other": "{count} povezanih oseb",
+    "two": "{count} povezani osebi"
   },
   "header.save.agoMinutes": "Shranjeno pred {minutes} min",
   "header.save.agoSeconds": "Shranjeno pred {seconds} s",
@@ -1229,16 +1229,16 @@
   "list.bullet": "Označeni seznam",
   "list.check": "Kontrolni seznam",
   "list.count": {
-    "one": "{count} dokument",
-    "two": "{count} dokumenta",
     "few": "{count} dokumenti",
-    "other": "{count} dokumentov"
+    "one": "{count} dokument",
+    "other": "{count} dokumentov",
+    "two": "{count} dokumenta"
   },
   "list.countMore": {
-    "one": "{count} dokument ali več",
-    "two": "{count} dokumenta ali več",
     "few": "{count} dokumenti ali več",
-    "other": "{count} dokumentov ali več"
+    "one": "{count} dokument ali več",
+    "other": "{count} dokumentov ali več",
+    "two": "{count} dokumenta ali več"
   },
   "list.empty.action": "Ustvari dokument",
   "list.empty.description": "Ustvarite prvi dokument, preglednico ali predstavitev in prikazal se bo tukaj.",
@@ -1318,16 +1318,16 @@
   "macros.saved.label": "Shranjeni makri",
   "macros.savedToast": "Makro shranjen",
   "macros.savedToast.description": {
-    "one": "»{name}« · {count} korak.",
-    "two": "»{name}« · {count} koraka.",
     "few": "»{name}« · {count} koraki.",
-    "other": "»{name}« · {count} korakov."
+    "one": "»{name}« · {count} korak.",
+    "other": "»{name}« · {count} korakov.",
+    "two": "»{name}« · {count} koraka."
   },
   "macros.steps": {
-    "one": "{count} korak",
-    "two": "{count} koraka",
     "few": "{count} koraki",
-    "other": "{count} korakov"
+    "one": "{count} korak",
+    "other": "{count} korakov",
+    "two": "{count} koraka"
   },
   "macros.stop": "Ustavi snemanje",
   "mail.finishMerge": "Dokončaj in spoji",
@@ -1349,6 +1349,19 @@
   "merge.source.noColumns": "Ni zaznanih stolpcev.",
   "merge.source.save": "Shrani vir",
   "merge.source.summary": "Polja: {fields} · zapisi: {records}",
+  "mobile.cell": "Celica",
+  "mobile.confirm": "Potrdi",
+  "mobile.editMode": "Uredi dokument",
+  "mobile.export": "Izvozi",
+  "mobile.format": "Oblikovanje",
+  "mobile.formatBar": "Hitro oblikovanje",
+  "mobile.more": "Več možnosti",
+  "mobile.pageLayout": "Postavitev strani",
+  "mobile.panels": "Plošče",
+  "mobile.readMode": "Način branja",
+  "mobile.text": "Besedilo",
+  "mobile.tools": "Orodja",
+  "mobile.viewMode": "Mobilni pogled",
   "names.comment": "Komentar",
   "names.deleteNamed": "Izbriši {name}",
   "names.editNamed": "Uredi {name}",
@@ -1465,10 +1478,10 @@
   "pdf.detect.create": "Ustvari ta polja",
   "pdf.detect.failed": "Polj ni bilo mogoče poiskati.",
   "pdf.detect.found": {
-    "one": "Najdeno {count} polje",
-    "two": "Najdeni {count} polji",
     "few": "Najdena {count} polja",
-    "other": "Najdenih {count} polj"
+    "one": "Najdeno {count} polje",
+    "other": "Najdenih {count} polj",
+    "two": "Najdeni {count} polji"
   },
   "pdf.detect.help": "Ta obrazec nima polj za izpolnjevanje. Sytue jih lahko najde po črtah in okvirjih, narisanih na strani.",
   "pdf.detect.none": "Nič na tej strani ni videti kot polje. Narišite jih z orodno vrstico.",
@@ -1740,10 +1753,10 @@
   "pdf.field.kind.text": "Besedilo",
   "pdf.field.name.ask": "Kako se imenuje to polje? To se prikaže osebi, ki ga izpolnjuje.",
   "pdf.field.pending": {
-    "one": "Označeno {count} polje",
-    "two": "Označeni {count} polji",
     "few": "Označena {count} polja",
-    "other": "Označenih {count} polj"
+    "one": "Označeno {count} polje",
+    "other": "Označenih {count} polj",
+    "two": "Označeni {count} polji"
   },
   "pdf.field.type": "Vrsta",
   "pdf.fields.checked": "Označeno",
@@ -1889,27 +1902,27 @@
   "pdf.redact.clear": "Počisti oznake",
   "pdf.redact.confirm": "Zakritje iz datoteke izbriše vse pod temi območji – besedilo, slike in risbe: tega ni mogoče obnoviti, poiskati ali kopirati. Rezultat se shrani kot nova datoteka, izvirnik pa ostane nespremenjen. Želite nadaljevati?",
   "pdf.redact.pending": {
-    "one": "Označeno {count} območje. Nič še ni izbrisano.",
-    "two": "Označeni {count} območji. Nič še ni izbrisano.",
     "few": "Označena {count} območja. Nič še ni izbrisano.",
-    "other": "Označenih {count} območij. Nič še ni izbrisano."
+    "one": "Označeno {count} območje. Nič še ni izbrisano.",
+    "other": "Označenih {count} območij. Nič še ni izbrisano.",
+    "two": "Označeni {count} območji. Nič še ni izbrisano."
   },
   "pdf.redact.unreadable.apply": "Odstrani celotno sliko",
   "pdf.redact.unreadable.confirm": "Slike v območju za prekrivanje ni mogoče prebrati slikovno piko za piko, zato jo je mogoče odstraniti samo v celoti, na njenem mestu pa ostane črn pravokotnik. Želite odstraniti celotno sliko?",
   "pdf.replace.apply": {
-    "one": "Zamenjaj {count} mesto",
-    "two": "Zamenjaj {count} mesti",
     "few": "Zamenjaj {count} mesta",
-    "other": "Zamenjaj {count} mest"
+    "one": "Zamenjaj {count} mesto",
+    "other": "Zamenjaj {count} mest",
+    "two": "Zamenjaj {count} mesti"
   },
   "pdf.replace.check": "Poglej, kaj bi se spremenilo",
   "pdf.replace.checking": "Preverjanje …",
   "pdf.replace.done": "Besedilo zamenjano",
   "pdf.replace.found": {
-    "one": "Spremenilo bi se {count} mesto",
-    "two": "Spremenili bi se {count} mesti",
     "few": "Spremenila bi se {count} mesta",
-    "other": "Spremenilo bi se {count} mest"
+    "one": "Spremenilo bi se {count} mesto",
+    "other": "Spremenilo bi se {count} mest",
+    "two": "Spremenili bi se {count} mesti"
   },
   "pdf.replace.none": "Nič se ne ujema s tem besedilom.",
   "pdf.replace.placeholder": "Zamenjaj z …",
@@ -1943,16 +1956,16 @@
   "pdf.saved.ltv.stamped": "Dokumentu je dodan časovni žig (B-LTA)",
   "pdf.saved.marked": "Stanje pregleda shranjeno.",
   "pdf.saved.ocr": {
-    "one": "Prepoznana {count} stran",
-    "two": "Prepoznani {count} strani",
     "few": "Prepoznane {count} strani",
-    "other": "Prepoznanih {count} strani"
+    "one": "Prepoznana {count} stran",
+    "other": "Prepoznanih {count} strani",
+    "two": "Prepoznani {count} strani"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "{count} stran ni imela slike za prepoznavanje",
-    "two": "{count} strani nista imeli slike za prepoznavanje",
     "few": "{count} strani niso imele slike za prepoznavanje",
-    "other": "{count} strani ni imelo slike za prepoznavanje"
+    "one": "{count} stran ni imela slike za prepoznavanje",
+    "other": "{count} strani ni imelo slike za prepoznavanje",
+    "two": "{count} strani nista imeli slike za prepoznavanje"
   },
   "pdf.saved.open": "Odpri",
   "pdf.saved.outline": "Kazalo shranjeno.",
@@ -1960,10 +1973,10 @@
   "pdf.saved.pdfa.lost": "Dokument ni več PDF/A: ta sprememba ne ustreza arhivskemu standardu, zato je bila oznaka odstranjena",
   "pdf.saved.replied": "Odgovor dodan.",
   "pdf.search.count": {
-    "one": "{count} zadetek",
-    "two": "{count} zadetka",
     "few": "{count} zadetki",
-    "other": "{count} zadetkov"
+    "one": "{count} zadetek",
+    "other": "{count} zadetkov",
+    "two": "{count} zadetka"
   },
   "pdf.search.placeholder": "Iskanje v dokumentu",
   "pdf.search.scanned": "Ta dokument je optično branje: vsebuje slike, ne besedila, zato v njem še ni česa iskati.",
@@ -2288,17 +2301,17 @@
   "query.op.notEmpty": "ni prazno",
   "query.parameters": "Parametri",
   "query.preview.cols": {
-    "one": "{count} stolpec",
-    "two": "{count} stolpca",
     "few": "{count} stolpci",
-    "other": "{count} stolpcev"
+    "one": "{count} stolpec",
+    "other": "{count} stolpcev",
+    "two": "{count} stolpca"
   },
   "query.preview.firstN": "prikazanih je prvih {n}",
   "query.preview.rows": {
-    "one": "{count} vrstica",
-    "two": "{count} vrstici",
     "few": "{count} vrstice",
-    "other": "{count} vrstic"
+    "one": "{count} vrstica",
+    "other": "{count} vrstic",
+    "two": "{count} vrstici"
   },
   "query.replaceWith": "zamenjaj z",
   "query.rows.first": "Prvi",
@@ -2662,26 +2675,26 @@
   "sheet.msg.cutFailed": "Izrezovanje ni uspelo",
   "sheet.msg.dataTable": "Podatkovna tabela",
   "sheet.msg.dataTable.detail": {
-    "one": "{count} rezultat zapolnjen iz {ref}.",
-    "two": "{count} rezultata zapolnjena iz {ref}.",
     "few": "{count} rezultati zapolnjeni iz {ref}.",
-    "other": "{count} rezultatov zapolnjenih iz {ref}."
+    "one": "{count} rezultat zapolnjen iz {ref}.",
+    "other": "{count} rezultatov zapolnjenih iz {ref}.",
+    "two": "{count} rezultata zapolnjena iz {ref}."
   },
   "sheet.msg.dataTable.noInput": "Navedite vsaj eno vhodno celico, za vrstico ali za stolpec.",
   "sheet.msg.dataTable.tooMany": "Podatkovna tabela presega največje število celic.",
   "sheet.msg.dataTable.tooSmall": "Obseg je premajhen: potreben je en pas za vrednosti in drug za rezultate.",
   "sheet.msg.dupesRemoved": "Dvojniki odstranjeni",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Odstranjena {count} podvojena vrstica.",
-    "two": "Odstranjeni {count} podvojeni vrstici.",
     "few": "Odstranjene {count} podvojene vrstice.",
-    "other": "Odstranjenih {count} podvojenih vrstic."
+    "one": "Odstranjena {count} podvojena vrstica.",
+    "other": "Odstranjenih {count} podvojenih vrstic.",
+    "two": "Odstranjeni {count} podvojeni vrstici."
   },
   "sheet.msg.extDetail": {
-    "one": "»{name}«: {count} vrstica v {range}.",
-    "two": "»{name}«: {count} vrstici v {range}.",
     "few": "»{name}«: {count} vrstice v {range}.",
-    "other": "»{name}«: {count} vrstic v {range}."
+    "one": "»{name}«: {count} vrstica v {range}.",
+    "other": "»{name}«: {count} vrstic v {range}.",
+    "two": "»{name}«: {count} vrstici v {range}."
   },
   "sheet.msg.extImported": "Zunanji podatki uvoženi",
   "sheet.msg.extRefreshed": "Zunanji podatki osveženi",
@@ -2720,10 +2733,10 @@
   "sheet.msg.scenarioApplied.detail": "Vrednosti scenarija »{name}« so bile uporabljene.",
   "sheet.msg.scenarioCreated": "Scenarij ustvarjen",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "Scenarij »{name}« je shranil {count} celico.",
-    "two": "Scenarij »{name}« je shranil {count} celici.",
     "few": "Scenarij »{name}« je shranil {count} celice.",
-    "other": "Scenarij »{name}« je shranil {count} celic."
+    "one": "Scenarij »{name}« je shranil {count} celico.",
+    "other": "Scenarij »{name}« je shranil {count} celic.",
+    "two": "Scenarij »{name}« je shranil {count} celici."
   },
   "sheet.msg.scenarioReport": "Poročilo o scenarijih",
   "sheet.msg.scenarioReport.detail": {
@@ -2737,10 +2750,10 @@
   "sheet.msg.slicerPivotProtected": "Ta razčlenjevalnik filtrira vrtilno tabelo po polju, ki ga v njej ni, njegova odstranitev pa tabelo prepiše. Za odstranitev odstranite zaščito lista.",
   "sheet.msg.subtotalsCreated": "Delne vsote ustvarjene",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} skupina po »{col}«.",
-    "two": "{count} skupini po »{col}«.",
     "few": "{count} skupine po »{col}«.",
-    "other": "{count} skupin po »{col}«."
+    "one": "{count} skupina po »{col}«.",
+    "other": "{count} skupin po »{col}«.",
+    "two": "{count} skupini po »{col}«."
   },
   "sheet.msg.tableCreated": "Tabela ustvarjena",
   "sheet.msg.tableCreated.detail": "»{name}« v {range}.",

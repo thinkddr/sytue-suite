@@ -17,7 +17,7 @@ func TestCancelarElRecorteRecuperaElMarcoAnterior(t *testing.T) {
 		if conMarco {
 			l.Marco = &anterior
 		}
-		ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(300, 200)}, Dragged: fyne.NewDelta(100, 100)}
+		ev := &fyne.DragEvent{Position: fyne.NewPos(300, 200), Dragged: fyne.NewDelta(100, 100)}
 		l.Dragged(ev)
 		l.CancelarArrastre()
 		l.Dragged(ev)

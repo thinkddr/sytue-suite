@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/platform/pkg/dominio"
@@ -59,12 +60,7 @@ func ValidOnboardingMode(m OnboardingMode) bool {
 // que el navegador guarde un paso inventado (o el de otro recorrido) y deje al
 // usuario atascado al retomar.
 func ValidOnboardingStep(m OnboardingMode, step string) bool {
-	for _, s := range OnboardingSteps(m) {
-		if s == step {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(OnboardingSteps(m), step)
 }
 
 // SlugReserved indica si el identificador está reservado por la plataforma. La lista

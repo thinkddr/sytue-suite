@@ -490,17 +490,28 @@ func (r *miniaturaRenderer) Refresh() {
 	r.aro.Pintar(v)
 	// El círculo marcado va en `primary`; sin marcar, negro al 50 %. El corazón, el
 	// mismo negro al 60 % marcada o no (`SOBRE_FOTO`).
-	if r.m.Seleccionada {
+	switch {
+	case r.m.Seleccionada:
 		r.marca.Pintar(tema.Color("primary", v), blanco)
-	} else {
+	case r.m.encima && r.m.Seleccionando:
+		r.marca.Pintar(negro60, tema.Color("primary", v))
+	default:
 		r.marca.Pintar(negro50, blanco)
 	}
-	r.fondoCoraz.Pintar(negro60, color.NRGBA{})
+	if r.m.encima && r.m.corazonVisible() {
+		r.fondoCoraz.Pintar(negro75, color.NRGBA{})
+	} else {
+		r.fondoCoraz.Pintar(negro60, color.NRGBA{})
+	}
 	r.fondoAprox.Pintar(tema.Color(fondoAprox, v), color.NRGBA{})
 	r.fondoVideo.Pintar(negro60, color.NRGBA{})
 	r.fondoFalta.Pintar(negro60, color.NRGBA{})
 	r.fondoCandado.Pintar(negro60, color.NRGBA{})
-	r.filete.StrokeColor = tokens.Crudo("border-subtle", v)
+	if r.m.encima && !r.m.SinMarcas {
+		r.filete.StrokeColor = tema.Color("border-strong", v)
+	} else {
+		r.filete.StrokeColor = tokens.Crudo("border-subtle", v)
+	}
 	// `opacity-70`: la foto marcada deja ver el `bg-bg-subtle` de debajo, igual que
 	// las de la papelera. Es la mitad de cómo se ve de un vistazo qué va en el lote.
 	r.foto.Translucency = 0

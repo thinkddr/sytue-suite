@@ -122,7 +122,7 @@ func patronDeLaRegla(ev *ical.Component) string {
 		return ""
 	}
 	var partes []string
-	for _, p := range strings.Split(reglaSemantica(ev), ";") {
+	for p := range strings.SplitSeq(reglaSemantica(ev), ";") {
 		if !strings.HasPrefix(p, "COUNT=") && !strings.HasPrefix(p, "UNTIL=") {
 			partes = append(partes, p)
 		}

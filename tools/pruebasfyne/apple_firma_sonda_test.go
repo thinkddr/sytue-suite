@@ -4,6 +4,7 @@
 package pruebasfyne
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -297,10 +298,5 @@ R["ok"] = s.sondear(LLAVERO, NOMBRE, h)["production_ok"]
 
 func appleContiene(lista, v any) bool {
 	l, _ := lista.([]any)
-	for _, x := range l {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(l, v)
 }

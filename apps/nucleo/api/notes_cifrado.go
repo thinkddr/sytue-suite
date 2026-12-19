@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"unicode/utf8"
@@ -248,9 +249,7 @@ func DesempaquetarNota(clave []byte, criptograma string) (NotaEnClaro, error) {
 		if data == nil {
 			data = map[string]json.RawMessage{}
 		}
-		for k, v := range stored.Patch {
-			data[k] = v
-		}
+		maps.Copy(data, stored.Patch)
 		for _, k := range stored.Removed {
 			delete(data, k)
 		}

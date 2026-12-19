@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,8 +122,8 @@ func (s *SytueRooms) AddMember(ctx context.Context, teamID, channelID, subject, 
 // isAlreadyThere reconoce el «ya estaba» de Rooms (409). Volver a añadir a alguien
 // que ya es miembro es el resultado esperado de una segunda pasada, no un fallo.
 func isAlreadyThere(err error) bool {
-	var se *suiteError
-	return asSuiteError(err, &se) && se.status == http.StatusConflict
+	se, ok := errors.AsType[*suiteError](err)
+	return ok && se.status == http.StatusConflict
 }
 
 // call emite una petición autenticada a Rooms y decodifica la respuesta.

@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -183,11 +184,12 @@ func ComprobarAros(medidas []MedidaAro, muestras []MuestraAro) []string {
 
 // TablaAros es la tabla de las medidas, para la terminal y para el informe.
 func TablaAros(medidas []MedidaAro) string {
-	s := fmt.Sprintf("%-18s %7s %9s %7s %10s\n", "muestra", "grosor", "opacidad", "centro", "contraste")
+	var s strings.Builder
+	fmt.Fprintf(&s, "%-18s %7s %9s %7s %10s\n", "muestra", "grosor", "opacidad", "centro", "contraste")
 	for _, m := range medidas {
-		s += fmt.Sprintf("%-18s %7.2f %8.0f%% %7.2f %9.2f:1\n", m.Nombre, m.Grosor, 100*m.Opacidad, m.Centro, m.Contraste)
+		fmt.Fprintf(&s, "%-18s %7.2f %8.0f%% %7.2f %9.2f:1\n", m.Nombre, m.Grosor, 100*m.Opacidad, m.Centro, m.Contraste)
 	}
-	return s
+	return s.String()
 }
 
 // cobertura es cuánto del anillo hay en un píxel: su proyección en el camino que va del

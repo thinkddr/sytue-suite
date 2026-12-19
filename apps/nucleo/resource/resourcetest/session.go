@@ -53,7 +53,7 @@ func EnrolledSession(t testing.TB, chain *matrixprooftest.Fixture, key *pqc.Iden
 	scope := chain.Origin.Scope
 	actor := resource.Actor{UserID: chain.Origin.UserID.String(), DeviceID: chain.Origin.DeviceID.String(), RootKey: chain.Master.PublicKey().String()}
 	keyID, _ := pqc.RecipientID(key.Recipient())
-	recipient := resource.SignedRecipient{RecipientEnrollment: resource.RecipientEnrollment{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}}
+	recipient := resource.SignedRecipient{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}
 	recipient.Signatures = matrixprooftest.Sign(t, chain.Device, recipient, chain.Origin.UserID, actor.DeviceID)
 	device, err := matrixproof.VerifyUser(t.Context(), chain.Origin, chain.Origin.UserID, chain.Master.PublicKey())
 	if err != nil {

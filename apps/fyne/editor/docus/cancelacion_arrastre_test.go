@@ -28,7 +28,7 @@ func TestCancelarElTiradorRestauraLaImagenSinGuardar(t *testing.T) {
 	if !f.pulsarImagen(esq) || f.arrastre == nil {
 		t.Fatal("el tirador no empezó la edición de imagen")
 	}
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: esq.AddXY(60, 0)}}
+	ev := &fyne.DragEvent{Position: esq.AddXY(60, 0)}
 	f.pag.Dragged(ev)
 	if f.Serializar() == antes {
 		t.Fatal("el tirador no cambió la previa")

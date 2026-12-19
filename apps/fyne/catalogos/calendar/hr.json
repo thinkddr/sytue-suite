@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Nema nadolazećih događaja",
+  "agenda.filterAll": "Sve",
+  "agenda.filterGuests": "S gostima",
+  "agenda.filterVideo": "Videopoziv",
   "agenda.noMatches": "Nema rezultata",
   "agenda.search": "Traži događaje",
   "availability.copied": "Dostupnost kopirana",
@@ -484,6 +487,9 @@
   "shortcuts.prev": "Prethodno razdoblje",
   "shortcuts.title": "Tipkovnički prečaci",
   "shortcuts.today": "Idi na danas",
+  "sidebar.happeningNow": "U tijeku",
+  "sidebar.inMinutes": "Za {count} min",
+  "sidebar.nextUp": "Sljedeće",
   "subscribe.aria": "Pretplati se na kalendar putem URL-a",
   "subscribe.byUrl": "Pretplata putem URL-a (.ics)",
   "subscribe.defaultName": "Pretplaćeni kalendar",

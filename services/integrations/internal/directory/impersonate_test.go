@@ -11,6 +11,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,12 +85,7 @@ func impToken(subject string, n int) string {
 }
 
 func contains(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, v)
 }
 
 func oauthError(w http.ResponseWriter, code, desc string) {
@@ -178,7 +174,7 @@ func TestTokenSeRenuevaAlCaducar(t *testing.T) {
 		t.Fatalf("primer canje: %v", err)
 	}
 	// Mientras el token vale, NO se vuelve a canjear (ni se martillea el audit_log).
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		c.add(time.Minute)
 		got, err := d.Token(ctx)
 		if err != nil {

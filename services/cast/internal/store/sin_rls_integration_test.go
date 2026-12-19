@@ -87,7 +87,7 @@ func TestSinRLSOtraOrganizacionNoExiste(t *testing.T) {
 	}
 
 	// Escrituras.
-	_, err = s.Actualizar(ctx, "globex", v.ID, domain.Cambios{Title: ptr("Robado")})
+	_, err = s.Actualizar(ctx, "globex", v.ID, domain.Cambios{Title: new("Robado")})
 	noExiste("Actualizar", err)
 	_, err = s.CambiarEstado(ctx, "globex", subiendo.ID, store.Estado{A: domain.StatusFailed})
 	noExiste("CambiarEstado", err)

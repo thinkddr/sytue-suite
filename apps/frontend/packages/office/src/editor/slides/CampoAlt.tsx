@@ -83,8 +83,8 @@ export function CampoAlt(props: {
         setBorrador(texto);
         onAltRef.current(editandoRef.current, texto, false);
       }}
-      // Se confirma en `blur` y no en `onChange`: con preact/compat, `onChange` de un campo
-      // de texto es `input` y guardaría en cada tecla.
+      // Se confirma en `blur` (al salir del campo o pulsar Intro) y no en `onInput`,
+      // para no llenar el historial con una entrada por tecla (incluso si otra capa carga preact/compat).
       onBlur={(e) => {
         if (editandoRef.current === null) return;
         const texto = e.currentTarget.value;

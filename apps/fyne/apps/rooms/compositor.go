@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // La caja de escribir.
@@ -191,6 +192,7 @@ type Compositor struct {
 	enviar    *ui.Boton
 	objetos   []fyne.CanvasObject
 	hayTexto  bool
+	enfocado  bool
 	// objFichas son las fichas de las opciones activas; emergente, el panel abierto del
 	// «!» o del reloj.
 	objFichas []fyne.CanvasObject
@@ -676,7 +678,10 @@ func (c *Compositor) CreateRenderer() fyne.WidgetRenderer {
 	c.pelo = canvas.NewRectangle(tema.Color("border", v))
 	c.pelo.SetMinSize(fyne.NewSize(tema.Borde, AltoSeparadorBarra))
 
-	c.area = ui.NuevoEditorPlano(escalonCompositor, func(bool) { c.Refresh() })
+	c.area = ui.NuevoEditorPlano(escalonCompositor, func(si bool) {
+		c.enfocado = si
+		c.Refresh()
+	})
 	c.area.MultiLine = true
 	c.area.Wrapping = fyne.TextWrapWord
 	c.area.Scroll = fyne.ScrollVerticalOnly
@@ -973,6 +978,9 @@ func (r *compositorRenderer) Refresh() {
 	c := r.c
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	relleno, borde := tema.Color("surface", v), tema.Color("border", v)
+	if c.enfocado && !c.Inerte {
+		borde = tokens.Aplanar(tema.Color("primary", v), 0.55, tema.Color("border-strong", v))
+	}
 	if c.Inerte {
 		// `opacity-60` de la web sobre la caja entera.
 		relleno.A = uint8(float32(relleno.A) * 0.6)

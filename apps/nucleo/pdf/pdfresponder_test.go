@@ -90,7 +90,7 @@ func TestUnaRespuestaSeLeeComoRespuestaDeSuComentario(t *testing.T) {
 		t.Errorf("contesta al comentario %d, quería al 1 («Otro comentario»)", *r.RespuestaA)
 	}
 	// Los dos originales siguen sin ser respuesta de nadie.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if got[i].RespuestaA != nil {
 			t.Errorf("el comentario %d dice responder a %d, y no responde a nadie", i, *got[i].RespuestaA)
 		}

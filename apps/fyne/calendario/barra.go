@@ -96,7 +96,7 @@ func nuevaBarraMes(m *Mes, t Tramo[Ocurrencia], rotulo, nombre string) (*barraEv
 		b := nuevaBarraEvento(t, rotulo, nombre, m.AlAbrir)
 		return b, b
 	}
-	a := &barraArrastrable{barraEvento: barraEvento{t: t, rotulo: rotulo, nombre: nombre, alPulsar: m.AlAbrir}, m: m}
+	a := &barraArrastrable{t: t, rotulo: rotulo, nombre: nombre, alPulsar: m.AlAbrir, m: m}
 	a.ancla = a
 	a.ExtendBaseWidget(a)
 	return &a.barraEvento, a

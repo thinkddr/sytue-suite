@@ -810,7 +810,7 @@ func (r *Rejilla) Dragged(e *fyne.DragEvent) {
 	r.autoArrastre.Actualizar(r, pos, func(dx, dy float32) {
 		r.Desplazar(dx, dy)
 		inicio := fyne.CurrentApp().Driver().AbsolutePositionForObject(r)
-		r.arrastrarRango(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: pos.Subtract(inicio), AbsolutePosition: pos}})
+		r.arrastrarRango(&fyne.DragEvent{Position: pos.Subtract(inicio), AbsolutePosition: pos})
 	})
 }
 

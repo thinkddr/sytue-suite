@@ -59,12 +59,12 @@ func ParseCellKey(key string) (sheet string, row, col int, ok bool) {
 	}
 	sheet = rest[:bang]
 	rc := rest[bang+1:]
-	colon := strings.IndexByte(rc, ':')
-	if colon < 0 {
+	before, after, ok := strings.Cut(rc, ":")
+	if !ok {
 		return "", 0, 0, false
 	}
-	row, err1 := strconv.Atoi(rc[:colon])
-	col, err2 := strconv.Atoi(rc[colon+1:])
+	row, err1 := strconv.Atoi(before)
+	col, err2 := strconv.Atoi(after)
 	if err1 != nil || err2 != nil || row < 1 || col < 1 || sheet == "" {
 		return "", 0, 0, false
 	}

@@ -8,6 +8,6 @@ import (
 )
 
 func privateOfficeWriteBlocked(err error) bool {
-	var failure *pgconn.PgError
-	return errors.As(err, &failure) && failure.Code == "PST01"
+	failure, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && failure.Code == "PST01"
 }

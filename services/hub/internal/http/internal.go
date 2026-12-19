@@ -126,18 +126,16 @@ func (h *Handlers) CreateInternalHistoricNotification(w http.ResponseWriter, r *
 		return
 	}
 	resultado, err := h.notify.CreateHistorico(tenancy.Into(r.Context(), t), domain.NewHistorico{
-		NewNotification: domain.NewNotification{
-			Subject: req.Subject,
-			Source:  domain.Source(req.Source),
-			Type:    req.Type,
-			Level:   domain.NotificationLevel(req.Level),
-			Title:   req.Title,
-			Body:    req.Body,
-			URL:     req.URL,
-			Params:  req.Params,
-		},
-		Clave: req.Key,
-		Fecha: req.CreatedAt,
+		Subject: req.Subject,
+		Source:  domain.Source(req.Source),
+		Type:    req.Type,
+		Level:   domain.NotificationLevel(req.Level),
+		Title:   req.Title,
+		Body:    req.Body,
+		URL:     req.URL,
+		Params:  req.Params,
+		Clave:   req.Key,
+		Fecha:   req.CreatedAt,
 	})
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))

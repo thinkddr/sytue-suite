@@ -6,6 +6,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strconv"
 	"time"
 
@@ -388,9 +389,7 @@ func injectServiceCreds(secrets map[string]string, kind string, raw []byte) {
 		secrets["SYTUE_"+normalizeKey(kind)+"_CREDENTIALS"] = string(raw)
 		return
 	}
-	for k, v := range m {
-		secrets[k] = v
-	}
+	maps.Copy(secrets, m)
 }
 
 func normalizeKey(s string) string {

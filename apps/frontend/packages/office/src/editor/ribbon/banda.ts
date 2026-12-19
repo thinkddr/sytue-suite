@@ -20,7 +20,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
  * «Más» (que solo se pinta si algo no cabe) se desmontaba al plegar con Escape y se llevaba
  * el foco con él, que caía al `<body>`, hasta la medición siguiente.
  */
-export function useDesborda(ref: RefObject<HTMLElement>, dep?: unknown, pausado = false): boolean {
+export function useDesborda(
+  ref: RefObject<HTMLElement | null>,
+  dep?: unknown,
+  pausado = false,
+): boolean {
   const [desborda, setDesborda] = useState(false);
   // Un ref y no una dependencia del efecto: plegar no debe recrear los observadores, solo
   // dejar que el siguiente aviso del navegador (que llega al cambiar el tamaño) mida.
@@ -82,7 +86,7 @@ export function enfocarLienzo(): boolean {
  * siguiente zona» de las aplicaciones de escritorio; sin ella, llegar de un lienzo a la
  * cinta cuesta tantas tabulaciones como controles haya en medio.
  */
-export function useSaltoF6(cinta: RefObject<HTMLElement>, alCinta: () => void): void {
+export function useSaltoF6(cinta: RefObject<HTMLElement | null>, alCinta: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'F6' || e.ctrlKey || e.metaKey || e.altKey) return;

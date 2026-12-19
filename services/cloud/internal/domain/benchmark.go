@@ -234,12 +234,6 @@ func percentileInt(vals []int, p int) int {
 	s := append([]int(nil), vals...)
 	sort.Ints(s)
 	// Redondeo hacia arriba de p/100 * n, con enteros.
-	idx := (p*len(s) + 99) / 100
-	if idx < 1 {
-		idx = 1
-	}
-	if idx > len(s) {
-		idx = len(s)
-	}
+	idx := min(max((p*len(s)+99)/100, 1), len(s))
 	return s[idx-1]
 }

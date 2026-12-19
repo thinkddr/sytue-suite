@@ -146,9 +146,7 @@ func fanOutSearch(ctx context.Context, jobs []searchJob, query string, limit int
 		wg sync.WaitGroup
 	)
 	for _, j := range jobs {
-		wg.Add(1)
-		go func(j searchJob) {
-			defer wg.Done()
+		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
@@ -161,7 +159,7 @@ func fanOutSearch(ctx context.Context, jobs []searchJob, query string, limit int
 			mu.Lock()
 			all = append(all, hits...)
 			mu.Unlock()
-		}(j)
+		})
 	}
 	wg.Wait()
 
@@ -192,7 +190,7 @@ func connectionSet(raw string) map[string]bool {
 		return nil
 	}
 	out := make(map[string]bool)
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		if p := strings.TrimSpace(part); p != "" {
 			out[p] = true
 		}

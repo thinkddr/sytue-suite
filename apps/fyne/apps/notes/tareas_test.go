@@ -35,7 +35,7 @@ func TestLasCapturasDeTareas(t *testing.T) {
 	pendientes := []api.Tarea{
 		{Note: notasDia[0], Notebook: "Día", DailyDate: dia},
 		{Note: notasDia[1], Notebook: "Día", DailyDate: dia},
-		{Note: api.Note{ID: "t5", NotebookID: "c2", Kind: "todo", Title: "Preparar la demo del jueves"}, Notebook: "Trabajo"},
+		{ID: "t5", NotebookID: "c2", Kind: "todo", Title: "Preparar la demo del jueves", Notebook: "Trabajo"},
 	}
 	for _, variante := range []string{"claro", "oscuro"} {
 		for _, c := range []struct {

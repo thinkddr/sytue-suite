@@ -41,7 +41,7 @@ func TestArchivoSacaDeLaBusquedaYVuelveIntegro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nota := domain.NoteInput{Kind: domain.KindText, Title: "berilio", Content: "x", Pinned: siBool(true)}
+	nota := domain.NoteInput{Kind: domain.KindText, Title: "berilio", Content: "x", Pinned: new(true)}
 	_ = nota.Normalize(false)
 	if _, err := st.CreateNote(ctx, hermano.ID, "ada", nota); err != nil {
 		t.Fatal(err)

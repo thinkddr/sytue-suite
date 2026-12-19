@@ -131,7 +131,7 @@ func leerMiniaturizador(ruta string) (miniaturizador, bool) {
 		case "Exec":
 			m.exec = partirExec(strings.TrimSpace(v))
 		case "MimeType":
-			for _, t := range strings.Split(v, ";") {
+			for t := range strings.SplitSeq(v, ";") {
 				if t = strings.TrimSpace(t); t != "" {
 					m.tipos = append(m.tipos, t)
 				}

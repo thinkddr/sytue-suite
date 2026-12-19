@@ -71,7 +71,7 @@ func TestSearchRuntimeLogsKeyset(t *testing.T) {
 	base := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 	const total = 15
 	texts := make([]string, 0, total)
-	for i := 0; i < total; i++ {
+	for i := range total {
 		// Mismo segundo cada 3 líneas: fuerza EMPATES de ts, que es justo lo que
 		// tiene que desempatar el id del cursor.
 		texts = append(texts, fmt.Sprintf("línea %02d", i))

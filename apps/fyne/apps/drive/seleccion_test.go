@@ -56,7 +56,7 @@ func TestLaTarjetaLlevaCasillaYMenuEnSusEsquinas(t *testing.T) {
 	if r.casilla.Visible() || r.mas.Objeto().Visible() {
 		t.Error("las esquinas se ven sin pasar por encima")
 	}
-	tj.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 100)}})
+	tj.MouseIn(&desktop.MouseEvent{Position: fyne.NewPos(100, 100)})
 	if !r.casilla.Visible() || !r.mas.Objeto().Visible() {
 		t.Error("al pasar por encima no aparecen la casilla y el «⋯»")
 	}
@@ -206,15 +206,15 @@ func TestLaTarjetaSeArrastraAUnaCarpeta(t *testing.T) {
 		return fyne.NewPos(p.X+o.Size().Width/2, p.Y+o.Size().Height/2)
 	}
 	carpeta := e.tarjetas[0]
-	fichero.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: centro(carpeta.objeto)}})
+	fichero.Dragged(&fyne.DragEvent{AbsolutePosition: centro(carpeta.objeto)})
 	if e.destino != "c1" || !carpeta.t.Destino || carpeta.t.grosorHalo() != 2 {
 		t.Fatalf("sobre la carpeta el destino es %q y su resalte %v", e.destino, carpeta.t.Destino)
 	}
-	fichero.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: fyne.NewPos(1, 590)}})
+	fichero.Dragged(&fyne.DragEvent{AbsolutePosition: fyne.NewPos(1, 590)})
 	if e.destino != "" || carpeta.t.Destino {
 		t.Error("fuera de las tarjetas sigue habiendo destino")
 	}
-	fichero.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: centro(carpeta.objeto)}})
+	fichero.Dragged(&fyne.DragEvent{AbsolutePosition: centro(carpeta.objeto)})
 	fichero.DragEnd()
 	if !slices.Equal(movidos, []string{"f1"}) || a.ID != "c1" || carpeta.t.Destino {
 		t.Errorf("al soltar se mueve %q a %q", movidos, a.ID)

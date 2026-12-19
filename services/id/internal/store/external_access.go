@@ -142,7 +142,7 @@ func (s *Store) revocarCuenta(ctx context.Context, q pg.Querier, subject string,
 		return nil
 	}
 	return s.applyExternalRevocation(ctx, q, revocacionMandada{
-		MatrixAccessChange: MatrixAccessChange{Subject: subject, Status: "suspended", Sincrona: sincrona},
+		Subject: subject, Status: "suspended", Sincrona: sincrona,
 	})
 }
 
@@ -201,7 +201,7 @@ func (s *Store) removeExternalOrgAccess(ctx context.Context, q pg.Querier, orgID
 	// eliminar una organización cuya retirada ya se confirmó
 	// (encolarRetiradaDeOrganizacion), que no pasa por aquí.
 	return s.applyExternalRevocation(ctx, q, revocacionMandada{
-		MatrixAccessChange: MatrixAccessChange{Subject: subject, Tenant: slug, Status: "removed", Sincrona: true}, orgID: orgID,
+		Subject: subject, Tenant: slug, Status: "removed", Sincrona: true, orgID: orgID,
 	})
 }
 
@@ -221,7 +221,7 @@ func (s *Store) suspendExternalOrg(ctx context.Context, q pg.Querier, orgID stri
 	}
 	for _, subject := range subjects {
 		if err := s.applyExternalRevocation(ctx, q, revocacionMandada{
-			MatrixAccessChange: MatrixAccessChange{Subject: subject, Tenant: slug, Status: "removed", Sincrona: true}, orgID: orgID,
+			Subject: subject, Tenant: slug, Status: "removed", Sincrona: true, orgID: orgID,
 		}); err != nil {
 			return err
 		}
@@ -335,7 +335,7 @@ func (s *Store) revocarCuentaSinEsperar(ctx context.Context, q pg.Querier, subje
 	if err != nil {
 		return errf("revocarCuentaSinEsperar.lock", err)
 	}
-	r := revocacionMandada{MatrixAccessChange: MatrixAccessChange{Subject: subject, Status: "suspended"}}
+	r := revocacionMandada{Subject: subject, Status: "suspended"}
 	if err := s.pedirVersionRevocacion(ctx, q, &r); err != nil {
 		return err
 	}

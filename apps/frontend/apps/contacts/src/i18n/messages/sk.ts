@@ -248,6 +248,8 @@ export const sk: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Vyberte kontakt zo zoznamu, aby ste videli jeho vizitku, alebo vytvorte nový.',
   'detail.sendEmail': 'Poslať e-mail',
+  'detail.call': 'Zavolať',
+  'detail.copy': 'Kopírovať',
   'detail.meeting': 'Vytvoriť stretnutie',
   'detail.meetingTitle': 'Stretnutie s {name}',
   'detail.copyEmail': 'Kopírovať e-mail',

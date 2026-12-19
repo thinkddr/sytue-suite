@@ -42,6 +42,7 @@ import { EditorLayout } from './layout/EditorLayout';
 import { EditorHeader } from './layout/EditorHeader';
 import { StatusBar } from './layout/StatusBar';
 import { LeftRail } from './layout/LeftRail';
+import { MobileEditorChrome } from './mobile/MobileEditorChrome';
 import { SettingsPanel } from './panels/SettingsPanel';
 import { Ribbon } from './ribbon/Ribbon';
 import { useEditorDe } from './tipos';
@@ -143,6 +144,9 @@ function EditorShell({
     zoom: 100,
     formFill: false,
     track: false,
+    mobileView: true,
+    mobileReadMode: false,
+    mobileSheet: null,
   });
   const [pageSetup, setPageSetupState] = useState<PageSetup>({ margin: 96, landscape: false });
   const [fmt, setFmt] = useState<FormatState>(EMPTY_FORMAT);
@@ -377,6 +381,7 @@ function EditorShell({
     <EditorI18nCtx.Provider value={t}>
       <EditorCtx.Provider value={ctx}>
         <EditorLayout
+          kind={ctx.kind}
           aviso={
             data.status === 'ready' && data.doc ? (
               <>
@@ -399,6 +404,9 @@ function EditorShell({
           main={<Lienzo ctx={ctx} />}
           settings={<SettingsPanel ctx={ctx} />}
           status={<StatusBar ctx={ctx} />}
+          mobileChrome={
+            <MobileEditorChrome ctx={ctx} panelOpen={ui.panel !== null || ui.settingsOpen} />
+          }
           panelOpen={ui.panel !== null || ui.settingsOpen}
         />
         {/* La hoja de atajos (Ctrl+/ y Vista): sale del registro, así que se arma solo

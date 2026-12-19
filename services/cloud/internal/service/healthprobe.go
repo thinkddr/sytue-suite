@@ -81,13 +81,11 @@ func (s *Service) ProbeHealthPaths(ctx context.Context, projectID uuid.UUID) (He
 	sem := make(chan struct{}, healthProbeConcurrency)
 	var wg sync.WaitGroup
 	for i, path := range domain.HealthPathCandidates {
-		wg.Add(1)
-		go func(i int, path string) {
-			defer wg.Done()
+		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			report.Results[i] = probeOne(ctx, client, base+path, path)
-		}(i, path)
+		})
 	}
 	wg.Wait()
 

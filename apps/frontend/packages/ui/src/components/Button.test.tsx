@@ -324,7 +324,7 @@ test('el peligro sin relleno es una variante y no una clase encima del fantasma'
   expect(clases).toContain('text-danger-text');
   expect(clases).toContain('bg-transparent');
   expect(clases).toContain('hover:bg-danger-bg');
-  expect(clases).toContain('active:bg-danger-bg');
+  expect(clases).toContain('active:bg-danger-bg-active');
   // Una sola tinta en el elemento: ni la del fantasma ni el blanco del relleno.
   expect(clases).not.toContain('text-primary-text');
   expect(clases).not.toContain('text-white');

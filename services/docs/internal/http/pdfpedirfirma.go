@@ -604,7 +604,7 @@ func rutaDePDF(ruta string) bool {
 		strings.ContainsAny(ruta, "\x00\r\n") {
 		return false
 	}
-	for _, t := range strings.Split(ruta[1:], "/") {
+	for t := range strings.SplitSeq(ruta[1:], "/") {
 		if t == "" || t == "." || t == ".." {
 			return false
 		}

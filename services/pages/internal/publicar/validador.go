@@ -424,8 +424,8 @@ func validarURL(p *Permitido, tag, attr, val string, iframeOrigenes []string) er
 }
 
 func validarSrcset(val string) error {
-	candidatos := strings.Split(val, ",")
-	for _, cand := range candidatos {
+	candidatos := strings.SplitSeq(val, ",")
+	for cand := range candidatos {
 		partes := strings.Fields(strings.TrimSpace(cand))
 		if len(partes) == 0 {
 			continue

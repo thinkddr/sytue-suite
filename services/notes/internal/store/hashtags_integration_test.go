@@ -44,7 +44,7 @@ func TestHashtagsCuentanLoQueLaBusquedaEnsena(t *testing.T) {
 	crea("ada", domain.NoteInput{Content: `<p>reunion a secas, #reuniones y <a href="https://sytue.eu/#reunion">enlace</a></p>`})
 	// Lo que Ada no puede leer o se sacó del índice no cuenta.
 	crea("bob", domain.NoteInput{Content: "<p>#reunion #secreto</p>", Visibility: domain.VisPrivate})
-	crea("ada", domain.NoteInput{Content: "<p>#reunion #fuera</p>", Indexable: siBool(false)})
+	crea("ada", domain.NoteInput{Content: "<p>#reunion #fuera</p>", Indexable: new(false)})
 
 	tags, err := st.Hashtags(ctx, "ada")
 	if err != nil {

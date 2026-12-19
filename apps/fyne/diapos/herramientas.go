@@ -5,6 +5,7 @@ package diapos
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -144,10 +145,8 @@ func LeerAvance(a Almacen) int {
 	if err != nil {
 		return 0
 	}
-	for _, s := range SegundosAvance {
-		if s == n {
-			return n
-		}
+	if slices.Contains(SegundosAvance, n) {
+		return n
 	}
 	return 0
 }

@@ -110,7 +110,7 @@ func directorio(t *testing.T, d []byte) map[string][]byte {
 	t.Helper()
 	n := int(binary.BigEndian.Uint16(d[4:]))
 	out := map[string][]byte{}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		r := 12 + 16*i
 		off, ln := int(binary.BigEndian.Uint32(d[r+8:])), int(binary.BigEndian.Uint32(d[r+12:]))
 		tag := string(d[r : r+4])

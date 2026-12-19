@@ -15,6 +15,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 // Los módulos de la app, DESPUÉS de registrar happy-dom (ver PrivateFileBrowser.test).
@@ -25,7 +26,7 @@ const tick = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 let host: HTMLElement | null = null;
 afterEach(() => {
-  if (host) render(null, host);
+  if (host) act(() => render(null, host!));
   host?.remove();
   host = null;
 });
@@ -63,8 +64,8 @@ test('ir a «Compartido» y volver no cierra la bóveda', async () => {
     pintar(false);
     await tick();
     expect(host.querySelector('[data-explorador]')).not.toBeNull();
-    // Y al salir de verdad, se cierra una vez.
-    render(null, host);
+    // Y al salir de verdad, se cierra una vez (Preact 11 difiere el cleanup de useEffect tras pintar).
+    act(() => render(null, host!));
     expect(cerrar).toHaveBeenCalledTimes(1);
     vida.abort();
   } finally {

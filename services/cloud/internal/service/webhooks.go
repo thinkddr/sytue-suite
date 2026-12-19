@@ -474,8 +474,8 @@ func eventKind(ev domain.GitEvent) string {
 // branchName extrae el nombre de rama de un ref (refs/heads/main -> main).
 func branchName(ref string) string {
 	const prefix = "refs/heads/"
-	if strings.HasPrefix(ref, prefix) {
-		return strings.TrimPrefix(ref, prefix)
+	if after, ok := strings.CutPrefix(ref, prefix); ok {
+		return after
 	}
 	return ref
 }

@@ -36,7 +36,7 @@ func TestOfficeResourceOriginSourceReadsOriginalHoldAndRequiresCurrentProvider(t
 	f := resourcetest.New(t, true)
 	current, registry := resourcetest.EnrolledSession(t, f.Chain, f.RecipientIdentity)
 	ctx := tenantCtx(f.Scope.Tenant)
-	gate := &officeOriginGate{officeResourceGate: officeResourceGate{f: f}, current: current}
+	gate := &officeOriginGate{f: f, current: current}
 	relay, err := store.NewResourceRelay(st, gate, f.Scope.Subject)
 	if err != nil {
 		t.Fatal(err)

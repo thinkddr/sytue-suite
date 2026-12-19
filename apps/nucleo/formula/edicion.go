@@ -278,9 +278,9 @@ func ArgHintAt(texto string, cursor int) (ArgHint, bool) {
 		default: // el resto no abre, no cierra y no separa
 		}
 	}
-	for i := len(pila) - 1; i >= 0; i-- {
-		if pila[i].Nombre != "" {
-			return pila[i], true
+	for _, p := range slices.Backward(pila) {
+		if p.Nombre != "" {
+			return p, true
 		}
 	}
 	return ArgHint{}, false

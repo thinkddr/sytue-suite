@@ -409,13 +409,13 @@ func escalar(src image.Image, caja image.Rectangle) *image.NRGBA {
 	sw, sh := caja.Dx(), caja.Dy()
 	dw, dh := destino(sw, sh)
 	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
-	for dy := 0; dy < dh; dy++ {
+	for dy := range dh {
 		sy0 := caja.Min.Y + dy*sh/dh
 		sy1 := caja.Min.Y + (dy+1)*sh/dh
 		if sy1 <= sy0 {
 			sy1 = sy0 + 1
 		}
-		for dx := 0; dx < dw; dx++ {
+		for dx := range dw {
 			sx0 := caja.Min.X + dx*sw/dw
 			sx1 := caja.Min.X + (dx+1)*sw/dw
 			if sx1 <= sx0 {

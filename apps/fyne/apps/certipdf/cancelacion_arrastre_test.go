@@ -21,7 +21,7 @@ func TestCancelarLaHerramientaNoEntregaUnaAnotacionFinal(t *testing.T) {
 		}
 	}
 	tapa := nuevaTapa(h)
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 100)}, Dragged: fyne.NewDelta(10, 10)}
+	ev := &fyne.DragEvent{Position: fyne.NewPos(100, 100), Dragged: fyne.NewDelta(10, 10)}
 	tapa.Dragged(ev)
 	tapa.CancelarArrastre()
 	tapa.Dragged(ev)
@@ -41,7 +41,7 @@ func TestCancelarLaFirmaEliminaSoloElTrazoActual(t *testing.T) {
 	cambios := 0
 	l := nuevoLienzoFirma(func() { cambios++ })
 	l.Resize(fyne.NewSize(480, 148))
-	ev := &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 70)}, Dragged: fyne.NewDelta(20, 0)}
+	ev := &fyne.DragEvent{Position: fyne.NewPos(100, 70), Dragged: fyne.NewDelta(20, 0)}
 	l.Dragged(ev)
 	l.DragEnd()
 	l.Dragged(ev)

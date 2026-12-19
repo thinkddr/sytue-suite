@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 //go:build integration
-// +build integration
 
 // Tests de integracion del store de SCIM saliente contra un PostgreSQL real y
 // efimero (platform/pkg/pgtest), detras del build-tag `integration`. Verifican que

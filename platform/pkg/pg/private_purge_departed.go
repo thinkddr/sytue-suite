@@ -111,8 +111,8 @@ func PurgeDepartedDeadPrivateStorage(ctx context.Context, tx pgx.Tx, r DepartedP
 // mapDepartedPurgeError traduce los dos PST03 propios de esta purga: la fuente que
 // sigue retenida y la retención legal. Los demás errores, como vienen.
 func mapDepartedPurgeError(err error) error {
-	var failure *pgconn.PgError
-	if !errors.As(err, &failure) || failure.Code != "PST03" {
+	failure, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || failure.Code != "PST03" {
 		return err
 	}
 	switch failure.Message {

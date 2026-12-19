@@ -23,12 +23,10 @@ func (e *OperationFailure) Error() string { return e.Message }
 
 // DescribeOperationError retains the explicit confirmation required to invalidate signatures.
 func DescribeOperationError(err error) OperationFailure {
-	var known *OperationFailure
-	if errors.As(err, &known) {
+	if known, ok := errors.AsType[*OperationFailure](err); ok {
 		return *known
 	}
-	var rechazo *CampoRechazado
-	if errors.As(err, &rechazo) {
+	if rechazo, ok := errors.AsType[*CampoRechazado](err); ok {
 		return campoRechazado(rechazo)
 	}
 	failure := OperationFailure{Status: 400, Code: "bad_request", Message: err.Error()}

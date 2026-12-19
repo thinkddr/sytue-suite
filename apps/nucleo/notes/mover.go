@@ -6,6 +6,7 @@ package notes
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -99,9 +100,7 @@ func (r *Repository) moverRama(ctx context.Context, raiz, destino string, posici
 		cambios := map[string]any{"notebook_id": destino, "group_id": nil, "updated_at": ahora}
 		if i == 0 {
 			cambios["col"], cambios["position"] = 0, posicion
-			for k, v := range extra {
-				cambios[k] = v
-			}
+			maps.Copy(cambios, extra)
 		}
 		if err := r.reescribir(ctx, "move-note", "note", n.ID, cambios, false); err != nil {
 			return err

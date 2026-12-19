@@ -641,4 +641,9 @@ export const it: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Deseleziona la nota',
   'shortcuts.group.notes': 'Note',
   'shortcuts.group.daily': 'Diario',
+  'agenda.createNote': 'Crea nota riunione',
+  'note.readingTime': '{count} min di lettura',
+  'note.outline': 'Indice',
+  'note.copyCode': 'Copia codice',
+  'note.codeCopied': 'Copiato',
 };

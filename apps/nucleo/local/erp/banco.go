@@ -63,9 +63,9 @@ func (a *Almacen) buscarPor(ctx context.Context, q consultor, modelo, campo, val
 	if err != nil {
 		return api.ERPRegistro{}, false, err
 	}
-	for i := len(regs) - 1; i >= 0; i-- {
-		if s, _ := regs[i].Data[campo].(string); s == valor {
-			return regs[i], true, nil
+	for _, reg := range slices.Backward(regs) {
+		if s, _ := reg.Data[campo].(string); s == valor {
+			return reg, true, nil
 		}
 	}
 	return api.ERPRegistro{}, false, nil

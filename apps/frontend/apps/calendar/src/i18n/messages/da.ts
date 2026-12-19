@@ -520,4 +520,10 @@ export const da: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Detaljer kopieret',
   'popover.copyFailed': 'Detaljerne kunne ikke kopieres.',
   'popover.emailGuests': 'Skriv til gæsterne',
+  'agenda.filterAll': 'Alle',
+  'agenda.filterVideo': 'Videoopkald',
+  'agenda.filterGuests': 'Med gæster',
+  'sidebar.nextUp': 'Næste',
+  'sidebar.happeningNow': 'I gang nu',
+  'sidebar.inMinutes': 'Om {count} min',
 };

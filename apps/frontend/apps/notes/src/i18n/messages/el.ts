@@ -635,4 +635,9 @@ export const el: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Αποεπιλογή της σημείωσης',
   'shortcuts.group.notes': 'Σημειώσεις',
   'shortcuts.group.daily': 'Ημερολόγιο',
+  'agenda.createNote': 'Δημιουργία σημείωσης σύσκεψης',
+  'note.readingTime': '{count} λεπτά ανάγνωσης',
+  'note.outline': 'Περίγραμμα',
+  'note.copyCode': 'Αντιγραφή κώδικα',
+  'note.codeCopied': 'Αντιγράφηκε',
 };

@@ -24,8 +24,8 @@ import (
 
 // destinoRel resuelve el destino de una relación respecto de la parte que la declara.
 func destinoRel(parte, destino string) string {
-	if strings.HasPrefix(destino, "/") {
-		return path.Clean(strings.TrimPrefix(destino, "/"))
+	if after, ok := strings.CutPrefix(destino, "/"); ok {
+		return path.Clean(after)
 	}
 	return path.Clean(path.Join(path.Dir(parte), destino))
 }

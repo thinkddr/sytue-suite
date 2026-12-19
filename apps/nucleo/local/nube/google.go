@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -194,9 +195,7 @@ func (g *GoogleDrive) metadatos(ctx context.Context, metodo, destino string, cue
 
 func (g *GoogleDrive) fichero(id string, extra url.Values) string {
 	q := url.Values{"fields": {"id,name,mimeType,version"}}
-	for k, v := range extra {
-		q[k] = v
-	}
+	maps.Copy(q, extra)
 	return cmp.Or(g.API, apiGoogle) + "/files/" + url.PathEscape(id) + "?" + q.Encode()
 }
 

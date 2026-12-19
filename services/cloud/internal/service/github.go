@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,13 +107,7 @@ func (s *Service) ConnectGitHubAppWithOwnership(ctx context.Context, projectID u
 
 	// 3) PROPIEDAD: la instalación DEBE estar entre las del usuario. Si no, rechaza
 	// sin persistir (cierra el ligado de un installation_id ajeno).
-	owned := false
-	for _, id := range installs {
-		if id == installationID {
-			owned = true
-			break
-		}
-	}
+	owned := slices.Contains(installs, installationID)
 	if !owned {
 		return fmt.Errorf("%w: la instalación %d no pertenece al usuario que conecta", domain.ErrPermission, installationID)
 	}

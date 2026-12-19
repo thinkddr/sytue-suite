@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Keine anstehenden Termine",
+  "agenda.filterAll": "Alle",
+  "agenda.filterGuests": "Mit Gästen",
+  "agenda.filterVideo": "Videoanruf",
   "agenda.noMatches": "Keine Treffer",
   "agenda.search": "Termine suchen",
   "availability.copied": "Verfügbarkeit kopiert",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Vorheriger Zeitraum",
   "shortcuts.title": "Tastenkürzel",
   "shortcuts.today": "Zu heute springen",
+  "sidebar.happeningNow": "Läuft gerade",
+  "sidebar.inMinutes": "In {count} Min.",
+  "sidebar.nextUp": "Als Nächstes",
   "subscribe.aria": "Kalender per URL abonnieren",
   "subscribe.byUrl": "Per URL abonnieren (.ics)",
   "subscribe.defaultName": "Abonnierter Kalender",

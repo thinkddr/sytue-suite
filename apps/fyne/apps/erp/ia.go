@@ -590,8 +590,7 @@ var noFichero = regexp.MustCompile(`[\\/:*?"<>|]+`)
 
 // estadoDe es el código HTTP de un error del servicio; 0, otro error (sin red…).
 func estadoDe(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0

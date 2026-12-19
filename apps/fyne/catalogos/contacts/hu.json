@@ -67,6 +67,8 @@
   "detail.addLabel": "Címke hozzáadása",
   "detail.addressCopied": "Cím kimásolva",
   "detail.allLabelsAssigned": "Ezen a névjegyen már minden címke rajta van.",
+  "detail.call": "Hívás",
+  "detail.copy": "Másolás",
   "detail.copyEmail": "E-mail-cím másolása",
   "detail.copyFailed": "Nem sikerült másolni",
   "detail.copyValue": "{value} másolása",

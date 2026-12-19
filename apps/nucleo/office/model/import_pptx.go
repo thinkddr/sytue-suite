@@ -8,8 +8,10 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/xml"
+	"maps"
 	"math"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -213,9 +215,7 @@ func leerPatronPptx(masterPath string, files map[string][]byte) *patronPptx {
 	if len(mapped) == 0 { // sin clrMap: el de por defecto
 		mapped["bg1"], mapped["tx1"], mapped["bg2"], mapped["tx2"] = pa.scheme["lt1"], pa.scheme["dk1"], pa.scheme["lt2"], pa.scheme["dk2"]
 	}
-	for k, v := range mapped {
-		pa.scheme[k] = v
-	}
+	maps.Copy(pa.scheme, mapped)
 	return pa
 }
 
@@ -531,11 +531,11 @@ func imagenDeFondo(id, src string) slideBox {
 // mapaDeColores es el `a:overrideClrMapping` de una diapositiva o de un diseño (bg1="dk1"…);
 // nil si sigue el del patrón.
 func mapaDeColores(raw []byte) map[string]string {
-	i := bytes.Index(raw, []byte("overrideClrMapping"))
-	if i < 0 {
+	before, _, ok0 := bytes.Cut(raw, []byte("overrideClrMapping"))
+	if !ok0 {
 		return nil
 	}
-	j := bytes.LastIndexByte(raw[:i], '<')
+	j := bytes.LastIndexByte(before, '<')
 	if j < 0 {
 		return nil
 	}
@@ -1215,8 +1215,8 @@ func (g grupoDML) punto(c cpt) cpt {
 
 // enGrupos lleva un punto (EMU) del espacio del grupo más interior al de la diapositiva.
 func enGrupos(grupos []*grupoDML, c cpt) cpt {
-	for i := len(grupos) - 1; i >= 0; i-- {
-		c = grupos[i].punto(c)
+	for _, grupo := range slices.Backward(grupos) {
+		c = grupo.punto(c)
 	}
 	return c
 }

@@ -323,10 +323,7 @@ func Cascada(src image.Image, lados []int) map[int]*image.NRGBA {
 	anchoActual := src.Bounds().Dx()
 	altoActual := src.Bounds().Dy()
 	for _, lado := range ordenados {
-		mayor := anchoActual
-		if altoActual > mayor {
-			mayor = altoActual
-		}
+		mayor := max(altoActual, anchoActual)
 		// Umbral 2×: por debajo de esa proporción el bilineal ya mira suficiente
 		// vecindario. Por encima, empieza a saltarse píxeles y aparece el
 		// aliasing que CatmullRom evita.

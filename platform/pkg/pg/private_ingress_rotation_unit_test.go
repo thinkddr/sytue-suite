@@ -17,10 +17,8 @@ func TestRotacionDeLaClaveDeEntradaSoloConUnaBovedaPosterior(t *testing.T) {
 	}
 	matrix := boveda(6)
 	matrix.UserID = storage.IsolatedMatrixUserPrefix(scope) + "matrix.test"
-	str := func(s string) *string { return &s }
-	num := func(n int64) *int64 { return &n }
-	deMatrix := keyPlanAuthority{generation: 1, user: str(matrix.UserID), authority: num(5)}
-	deBoveda := keyPlanAuthority{generation: 2, user: str(vaultproof.UserID(scope)), authority: num(6)}
+	deMatrix := keyPlanAuthority{generation: 1, user: new(matrix.UserID), authority: new(int64(5))}
+	deBoveda := keyPlanAuthority{generation: 2, user: new(vaultproof.UserID(scope)), authority: new(int64(6))}
 	antigua := keyPlanAuthority{generation: 1}
 	for nombre, c := range map[string]struct {
 		actual    keyPlanAuthority

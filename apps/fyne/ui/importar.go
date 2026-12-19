@@ -269,8 +269,7 @@ func (d *ImportarDatos) lanzarImportaciones(ls []lanzamiento) {
 			ts, err := d.svc.Importar(ctx, l.origen, l.dominios)
 			if err != nil {
 				code := ""
-				var apiErr *api.Error
-				if errors.As(err, &apiErr) {
+				if apiErr, ok := errors.AsType[*api.Error](err); ok {
 					code = apiErr.Code()
 				}
 				fallo = &falloAlLanzar{code: code, source: l.origen.Source}

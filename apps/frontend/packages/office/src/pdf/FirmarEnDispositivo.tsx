@@ -43,7 +43,7 @@ import {
 import { formatDate, type Locale } from '@sytue/i18n';
 import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
 import type { DocsKey, docsT } from '../i18n';
-import { abrirRepositorioCifrado } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado, urlDeDesbloqueo } from '../editor/state/driveCifrado';
 import { r } from '../lib/rutas';
 import { leerPkcs12 } from './dispositivo/pkcs12';
 import {
@@ -86,19 +86,28 @@ type T = ReturnType<typeof docsT>;
 export interface AvisoDeFirma {
   readonly texto: string;
   readonly fusion: boolean;
+  /** Etiqueta de «Iniciar sesión en Sytue ID» cuando falta la clave (`signin`). */
+  readonly entrar?: string | undefined;
 }
 
 export function avisoDeFirma(t: T, error: unknown): AvisoDeFirma {
   const motivo = motivoFirmaLocal(error);
-  return { texto: t(MENSAJE_FIRMA_LOCAL[motivo]), fusion: motivo === 'fusion' };
+  return {
+    texto: t(MENSAJE_FIRMA_LOCAL[motivo]),
+    fusion: motivo === 'fusion',
+    ...(motivo === 'entrar' ? { entrar: t('matrix.signIn') } : {}),
+  };
 }
 
 export function FalloDeFirma({
   aviso,
   class: cls = '',
+  navegar = (url: string) => window.location.assign(url),
 }: {
   aviso: AvisoDeFirma | null;
   class?: string;
+  /** Sustituible en pruebas para comprobar la URL de vuelta con `clavePuente`. */
+  navegar?: (url: string) => void;
 }): JSX.Element | null {
   if (!aviso) return null;
   return aviso.fusion ? (
@@ -107,7 +116,14 @@ export function FalloDeFirma({
     </FieldHint>
   ) : (
     <FieldHint tone="danger" class={cls}>
-      <span role="alert">{aviso.texto}</span>
+      <span class="flex flex-wrap items-center gap-2">
+        <span role="alert">{aviso.texto}</span>
+        {aviso.entrar && (
+          <Button size="sm" variant="secondary" onClick={() => navegar(urlDeDesbloqueo())}>
+            {aviso.entrar}
+          </Button>
+        )}
+      </span>
     </FieldHint>
   );
 }

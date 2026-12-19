@@ -600,4 +600,10 @@ export const pl: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Skopiowano szczegóły',
   'popover.copyFailed': 'Nie udało się skopiować szczegółów.',
   'popover.emailGuests': 'Napisz do zaproszonych osób',
+  'agenda.filterAll': 'Wszystkie',
+  'agenda.filterVideo': 'Wideorozmowa',
+  'agenda.filterGuests': 'Z gośćmi',
+  'sidebar.nextUp': 'Następne',
+  'sidebar.happeningNow': 'Trwa teraz',
+  'sidebar.inMinutes': 'Za {count} min',
 };

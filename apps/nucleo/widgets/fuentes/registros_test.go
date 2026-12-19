@@ -61,7 +61,7 @@ func TestLasAppsDeRegistrosNoEnseñanLoCongeladoDelServidor(t *testing.T) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			estado := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: modo.Load().(string)}}
+			estado := storage.AppMigrationState{Version: 1, Scope: scope, Mode: modo.Load().(string)}
 			if estado.Mode != "legacy" {
 				empezada := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 				estado.Epoch, estado.StartedAt = "1b5c6f3e-1d2a-4c8e-9f00-112233445566", &empezada

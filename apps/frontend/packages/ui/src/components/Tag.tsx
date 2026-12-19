@@ -18,7 +18,7 @@
  * como la píldora de las tres copias para que adoptarlo no moviera ninguna pantalla; el
  * ADR 0092 la cambió en un solo sitio, que es para lo que sirve tenerlo aquí.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, HTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 import { Icon } from './Icon.js';
 import { IconButton } from './IconButton.js';
@@ -34,7 +34,7 @@ export type TagTone = 'default' | 'muted';
 /** `sm` es el chip corriente; `xs`, el de las filas densas (las etiquetas de un hilo). */
 export type TagSize = 'sm' | 'xs';
 
-interface TagBase extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'size' | 'children'> {
+interface TagBase extends Omit<HTMLAttributes<HTMLSpanElement>, 'size' | 'children'> {
   /** El texto de la etiqueta. Se trunca en `maxWidth` y su entero va al `title`. */
   children: ComponentChildren;
   /**

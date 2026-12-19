@@ -15,8 +15,7 @@ func (p *Panel) fallar(err error, escritura bool) {
 		p.escrituraIncierta = true
 		key = "linkedServices.writeUnknown"
 	}
-	var remote *api.Error
-	if errors.As(err, &remote) {
+	if remote, ok := errors.AsType[*api.Error](err); ok {
 		switch remote.Code() {
 		case "external_resource_changed":
 			p.escrituraIncierta = true

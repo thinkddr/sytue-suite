@@ -1173,9 +1173,22 @@ export function useDocument(
       });
     } catch (error) {
       switch (cifrado?.motivoDriveCifrado(error) ?? 'fallo') {
-        case 'entrar':
-          toast.notify({ tone: 'warning', title: t('doc.msg.saveToDriveVaultSignIn') });
+        case 'entrar': {
+          const url = cifrado?.urlDeDesbloqueo;
+          toast.notify({
+            tone: 'warning',
+            title: t('doc.msg.saveToDriveVaultSignIn'),
+            ...(url
+              ? {
+                  action: {
+                    label: t('matrix.signIn'),
+                    onClick: () => window.location.assign(url()),
+                  },
+                }
+              : {}),
+          });
           return;
+        }
         case 'pendiente':
           toast.notify({ tone: 'warning', title: t('doc.msg.saveToDriveVaultNotReady') });
           return;

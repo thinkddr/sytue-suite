@@ -21,9 +21,7 @@ func routerCatalogoTest(t *testing.T) (*chi.Mux, *Handlers) {
 		t.Fatalf("cargar catalogo: %v", err)
 	}
 	h := &Handlers{
-		Deps: Deps{
-			Catalogo: cat,
-		},
+		Catalogo: cat,
 	}
 	r := chi.NewRouter()
 	r.Route("/catalog", func(cr chi.Router) {

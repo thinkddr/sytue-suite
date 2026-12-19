@@ -1047,4 +1047,11 @@ export const sv: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Det gick inte att kopiera adressen',
   'reader.viewPlain': 'Visa som oformaterad text',
   'reader.viewFormatted': 'Visa med formatering',
+  'list.group.today': 'Idag',
+  'list.group.yesterday': 'Igår',
+  'list.group.thisWeek': 'Denna vecka',
+  'list.group.thisMonth': 'Denna månad',
+  'list.group.older': 'Äldre',
+  'reader.quickReplyPlaceholder': 'Svara {name}…',
+  'reader.quickReplyExpand': 'Öppna fullständig redigerare',
 };

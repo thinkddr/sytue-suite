@@ -5,6 +5,7 @@ package certipdf
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -156,8 +157,7 @@ func (r *franjaRenderer) Layout(t fyne.Size) {
 		}
 		return
 	}
-	for i := len(r.f.acciones) - 1; i >= 0; i-- {
-		a := r.f.acciones[i]
+	for _, a := range slices.Backward(r.f.acciones) {
 		m := a.MinSize()
 		x -= m.Width
 		a.Move(fyne.NewPos(x, ya+(altoAcciones-m.Height)/2))

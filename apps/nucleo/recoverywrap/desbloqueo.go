@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 )
 
 // LabelDesbloqueo separa estas derivaciones de cualquier otro uso de la misma
@@ -426,12 +427,12 @@ func LegacyRequest(wrappers []Wrapper) string {
 			items = append(items, "k."+w.CredentialID+"."+b(w.KDF.PRFSalt))
 		}
 	}
-	out := ""
+	var out strings.Builder
 	for i, item := range items {
 		if i > 0 {
-			out += "~"
+			out.WriteString("~")
 		}
-		out += item
+		out.WriteString(item)
 	}
-	return out
+	return out.String()
 }

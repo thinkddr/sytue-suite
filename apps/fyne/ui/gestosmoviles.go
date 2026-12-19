@@ -5,6 +5,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -278,11 +279,11 @@ func (g *gestosMoviles) observarInicio(e mobile.FilterEvent, resultado mobile.Fi
 	if resultado == mobile.FilterClaim {
 		return
 	}
-	for i := len(e.Path) - 1; i >= 0; i-- {
-		if a, ok := e.Path[i].(arrastreCancelable); ok && g.arrastre == nil {
+	for _, v := range slices.Backward(e.Path) {
+		if a, ok := v.(arrastreCancelable); ok && g.arrastre == nil {
 			g.arrastre, g.arrastreID = a, e.ID
 		}
-		if b, ok := e.Path[i].(pulsableMovil); ok && g.pulsado == nil && b.Visible() && b.pulsacionDisponible() {
+		if b, ok := v.(pulsableMovil); ok && g.pulsado == nil && b.Visible() && b.pulsacionDisponible() {
 			g.pulsado, g.pulsadoID, g.pulsadoInicio = b, e.ID, e.Position
 			b.pulsacionDePuntero(true)
 		}
@@ -848,12 +849,7 @@ func soltarCierreMenu(cierre *Armazon, dx, x, y float32, enVista bool) {
 }
 
 func enRutaTactil(path []fyne.CanvasObject, expected fyne.CanvasObject) bool {
-	for _, object := range path {
-		if object == expected {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(path, expected)
 }
 
 func (g *gestosMoviles) terminarSinAccion() mobile.FilterResult {

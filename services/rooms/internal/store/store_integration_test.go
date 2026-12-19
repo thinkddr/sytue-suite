@@ -159,7 +159,7 @@ func TestMessageKeysetPagination(t *testing.T) {
 	_, ch := seedTeamChannel(ctx, t, st, "alice", domain.ChannelPublic)
 
 	const total = 12
-	for i := 0; i < total; i++ {
+	for i := range total {
 		if _, err := st.CreateMessage(ctx, store.NewMessageRecord{
 			ChannelID: ch.ID, AuthorSub: "alice", Body: "m",
 		}); err != nil {
@@ -214,7 +214,7 @@ func TestListOwnMessages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMessage: %v", err)
 	}
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		if _, err := st.CreateMessage(ctx, store.NewMessageRecord{ChannelID: ch.ID, AuthorSub: "alice", Body: "m"}); err != nil {
 			t.Fatalf("CreateMessage %d: %v", i, err)
 		}

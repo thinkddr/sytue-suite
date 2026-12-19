@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,45 +98,47 @@ func pasadaDeRetiradas(t *testing.T, s *Server, registro *bytes.Buffer, nombre s
 // el que fija la prueba y usa el de producción (24 h), «pasado el periodo: 0
 // ERROR, quiero 3».
 func TestLaRetiradaDeUnaOrganizacionQueRoomsNoConfirmaSeDiceUnaVezAlDia(t *testing.T) {
-	ahora := time.Now()
-	retiradas := make([]store.RetiradaSinConfirmar, 0, 4)
-	retiradas = append(retiradas,
-		store.RetiradaSinConfirmar{Organizacion: "acme", EstadoOrganizacion: "deleted", Personas: 3, Desde: ahora.Add(-8 * 24 * time.Hour), Intentos: 2300, UltimoError: "rooms no confirmó la revocación de Matrix: respondió 409"},
-		store.RetiradaSinConfirmar{Organizacion: "beta", EstadoOrganizacion: "deleted", Personas: 1, Desde: ahora.Add(-2 * 24 * time.Hour), Intentos: 600},
-		store.RetiradaSinConfirmar{Organizacion: "gamma", EstadoOrganizacion: "deleted", Personas: 40, Desde: ahora.Add(-30 * 24 * time.Hour), Intentos: 9000, UltimoError: "rooms no confirmó la revocación de Matrix: respondió 400"},
-	)
-	s, registro := conRetiradas(&retiradas)
-	const periodo = 300 * time.Millisecond
-	s.retiradasAvisadas.vez = hubnotify.NuevaUnaVez(periodo)
+	synctest.Test(t, func(t *testing.T) {
+		ahora := time.Now()
+		retiradas := make([]store.RetiradaSinConfirmar, 0, 4)
+		retiradas = append(retiradas,
+			store.RetiradaSinConfirmar{Organizacion: "acme", EstadoOrganizacion: "deleted", Personas: 3, Desde: ahora.Add(-8 * 24 * time.Hour), Intentos: 2300, UltimoError: "rooms no confirmó la revocación de Matrix: respondió 409"},
+			store.RetiradaSinConfirmar{Organizacion: "beta", EstadoOrganizacion: "deleted", Personas: 1, Desde: ahora.Add(-2 * 24 * time.Hour), Intentos: 600},
+			store.RetiradaSinConfirmar{Organizacion: "gamma", EstadoOrganizacion: "deleted", Personas: 40, Desde: ahora.Add(-30 * 24 * time.Hour), Intentos: 9000, UltimoError: "rooms no confirmó la revocación de Matrix: respondió 400"},
+		)
+		s, registro := conRetiradas(&retiradas)
+		const periodo = 300 * time.Millisecond
+		s.retiradasAvisadas.vez = hubnotify.NuevaUnaVez(periodo)
 
-	pasada := func(nombre string, quiero ...string) string {
-		t.Helper()
-		got := pasadaDeRetiradas(t, s, registro, nombre)
-		if n := strings.Count(got, "level=ERROR"); n != len(quiero) {
-			t.Fatalf("%s: %d ERROR, quiero %d: %s", nombre, n, len(quiero), got)
-		}
-		for _, org := range quiero {
-			if !strings.Contains(got, "organizacion="+org+" ") {
-				t.Errorf("%s: el registro no dice %q: %s", nombre, org, got)
+		pasada := func(nombre string, quiero ...string) string {
+			t.Helper()
+			got := pasadaDeRetiradas(t, s, registro, nombre)
+			if n := strings.Count(got, "level=ERROR"); n != len(quiero) {
+				t.Fatalf("%s: %d ERROR, quiero %d: %s", nombre, n, len(quiero), got)
 			}
+			for _, org := range quiero {
+				if !strings.Contains(got, "organizacion="+org+" ") {
+					t.Errorf("%s: el registro no dice %q: %s", nombre, org, got)
+				}
+			}
+			if strings.Contains(got, "organizacion=beta") {
+				t.Errorf("%s: el registro dice \"beta\", de hace dos días: %s", nombre, got)
+			}
+			return got
 		}
-		if strings.Contains(got, "organizacion=beta") {
-			t.Errorf("%s: el registro dice \"beta\", de hace dos días: %s", nombre, got)
+
+		got := pasada("primera pasada", "acme", "gamma")
+		if !strings.Contains(got, "una organización eliminada") || !strings.Contains(got, "personas=3") || !strings.Contains(got, "respondió 409") {
+			t.Errorf("el ERROR de acme no dice que está eliminada, cuántas personas ni qué contestó Rooms: %s", got)
 		}
-		return got
-	}
+		pasada("segunda pasada del mismo periodo")
 
-	got := pasada("primera pasada", "acme", "gamma")
-	if !strings.Contains(got, "una organización eliminada") || !strings.Contains(got, "personas=3") || !strings.Contains(got, "respondió 409") {
-		t.Errorf("el ERROR de acme no dice que está eliminada, cuántas personas ni qué contestó Rooms: %s", got)
-	}
-	pasada("segunda pasada del mismo periodo")
+		retiradas = append(retiradas, store.RetiradaSinConfirmar{Organizacion: "delta", EstadoOrganizacion: "deleted", Personas: 2, Desde: ahora.Add(-7*24*time.Hour - time.Minute)})
+		pasada("pasada con una organización nueva que pasa la semana", "delta")
 
-	retiradas = append(retiradas, store.RetiradaSinConfirmar{Organizacion: "delta", EstadoOrganizacion: "deleted", Personas: 2, Desde: ahora.Add(-7*24*time.Hour - time.Minute)})
-	pasada("pasada con una organización nueva que pasa la semana", "delta")
-
-	time.Sleep(periodo + 50*time.Millisecond)
-	pasada("pasado el periodo", "acme", "gamma", "delta")
+		time.Sleep(periodo + 50*time.Millisecond)
+		pasada("pasado el periodo", "acme", "gamma", "delta")
+	})
 }
 
 // Eliminar una organización se deshace reactivándola. Si su retirada sigue sin

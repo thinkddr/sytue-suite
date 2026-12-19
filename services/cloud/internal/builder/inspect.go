@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -161,12 +162,8 @@ func detectNode(l RepoLayout) Detected {
 		_ = json.Unmarshal(l.PackageJSON, &pkg)
 	}
 	deps := map[string]string{}
-	for k, v := range pkg.Dependencies {
-		deps[k] = v
-	}
-	for k, v := range pkg.DevDeps {
-		deps[k] = v
-	}
+	maps.Copy(deps, pkg.Dependencies)
+	maps.Copy(deps, pkg.DevDeps)
 
 	for _, ssr := range ssrFrameworks {
 		if _, hay := deps[ssr]; hay {

@@ -1385,8 +1385,8 @@ func claveRelativa(t tenancy.Tenant, s string) string {
 		resto := s[i+3:]
 		// Tras el host va el bucket y luego la clave; se descartan los dos
 		// primeros segmentos solo si de verdad hay algo detrás.
-		if j := strings.Index(resto, "/"); j >= 0 {
-			s = resto[j+1:]
+		if _, after, ok := strings.Cut(resto, "/"); ok {
+			s = after
 			if pre := t.StoragePrefix(); !strings.HasPrefix(s, pre) {
 				if k := strings.Index(s, "/"); k >= 0 && strings.HasPrefix(s[k+1:], pre) {
 					s = s[k+1:]

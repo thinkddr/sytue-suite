@@ -29,7 +29,7 @@ func TestLasAppsDeOfficeDeclaranSusFormatos(t *testing.T) {
 			t.Fatal(err)
 		}
 		var declaradas []string
-		for _, linea := range strings.Split(string(toml), "\n") {
+		for linea := range strings.SplitSeq(string(toml), "\n") {
 			if v, ok := strings.CutPrefix(strings.TrimSpace(linea), "extensiones = "); ok {
 				declaradas = strings.Split(strings.Trim(v, `"`), ",")
 			}

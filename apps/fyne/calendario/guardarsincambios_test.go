@@ -295,7 +295,7 @@ func TestTodosDesplazaElMaestroEnHoraDePared(t *testing.T) {
 	madrid, nuevaYork := cargarZona(t, "Europe/Madrid"), cargarZona(t, "America/New_York")
 	sabado := time.Date(2026, 10, 24, 10, 0, 0, 0, madrid) // al día siguiente acaba el horario de verano
 	maestro := api.Event{TZID: "Europe/Madrid", DTStart: sabado, DTEnd: sabado.Add(time.Hour), RRule: "FREQ=WEEKLY"}
-	oc := Ocurrencia{Instance: api.Instance{Event: maestro, Start: time.Date(2026, 11, 7, 10, 0, 0, 0, madrid)}}
+	oc := Ocurrencia{Event: maestro, Start: time.Date(2026, 11, 7, 10, 0, 0, 0, madrid)}
 	dia := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 	for _, c := range []struct {
 		nombre      string
@@ -327,7 +327,7 @@ func TestTodosDesplazaElMaestroEnHoraDePared(t *testing.T) {
 		{
 			"de día completo a las 09:30",
 			api.Event{AllDay: true, DTStart: dia(2026, 10, 24), DTEnd: dia(2026, 10, 25), RRule: "FREQ=WEEKLY"},
-			Ocurrencia{Instance: api.Instance{Event: api.Event{AllDay: true}, Start: dia(2026, 11, 7)}},
+			Ocurrencia{Event: api.Event{AllDay: true}, Start: dia(2026, 11, 7)},
 			api.EventInput{TZID: "Europe/Madrid", Start: time.Date(2026, 11, 7, 9, 30, 0, 0, madrid), End: time.Date(2026, 11, 7, 10, 0, 0, 0, madrid)},
 			time.Date(2026, 10, 24, 9, 30, 0, 0, madrid), time.Date(2026, 10, 24, 10, 0, 0, 0, madrid),
 		},

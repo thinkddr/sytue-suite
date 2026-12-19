@@ -45,8 +45,7 @@ func FaseDe(err error, hayRed bool, elementos int) Fase {
 	if !hayRed {
 		return FaseSinConexion
 	}
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		switch e.Status {
 		case http.StatusUnauthorized:
 			return FaseSinSesion

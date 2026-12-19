@@ -118,8 +118,7 @@ func ElegirConTipos(titulo string, extensiones ...string) ([]string, error) {
 	}
 	// Sin plazo: la persona puede tardar lo que quiera en elegir.
 	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema y los argumentos no llevan nada de fuera salvo el título, que no pasa por un intérprete
-	var salidaMala *exec.ExitError
-	if errors.As(err, &salidaMala) {
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		// Los tres selectores salen con código distinto de cero al CANCELAR.
 		return nil, nil
 	}
@@ -156,8 +155,7 @@ func ElegirCarpeta(titulo string) (string, error) {
 		return "", err
 	}
 	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema y el título no pasa por un intérprete
-	var salidaMala *exec.ExitError
-	if errors.As(err, &salidaMala) {
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		return "", nil // cancelar
 	}
 	if err != nil {

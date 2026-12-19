@@ -46,7 +46,7 @@ func LeerIntencion(q url.Values, ahora time.Time, loc *time.Location) (Edicion, 
 	}
 	e.Inicio, e.Fin = inicio, inicio.Add(time.Hour)
 	vistos := map[string]bool{}
-	for _, c := range strings.Split(q.Get("attendees"), ",") {
+	for c := range strings.SplitSeq(q.Get("attendees"), ",") {
 		c = strings.ToLower(strings.TrimSpace(c))
 		if !correoEnlace.MatchString(c) || vistos[c] || len(e.Invitados) == 100 {
 			continue

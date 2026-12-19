@@ -56,7 +56,7 @@ func TestSessionProofNeverPrunesOtherSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{first.ID: true}
-	for i := 0; i < 1024; i++ {
+	for i := range 1024 {
 		key := make([]byte, 32)
 		key[0], key[1] = byte(i), byte(i>>8)
 		session.SessionID = base64.RawStdEncoding.EncodeToString(key)

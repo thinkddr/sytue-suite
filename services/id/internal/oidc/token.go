@@ -295,7 +295,7 @@ func (i *Issuer) EffectiveAccessTokenTTL(want time.Duration) time.Duration {
 
 // hasScope indica si un scope concreto figura en la lista (separada por espacios).
 func hasScope(scope, want string) bool {
-	for _, s := range strings.Fields(scope) {
+	for s := range strings.FieldsSeq(scope) {
 		if s == want {
 			return true
 		}

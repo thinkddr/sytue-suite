@@ -138,8 +138,7 @@ func (h *Handlers) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, maxImportCSVBytes)
 	parsed, skipped, err := domain.ParseContactsCSV(body)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "csv_too_large",
 				"El CSV supera el tamaño máximo permitido (5 MiB)."))
 			return

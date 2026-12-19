@@ -5,6 +5,7 @@ package notes
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,12 +63,7 @@ func TestUnEnlaceEntranteLlegaAntesDeCargar(t *testing.T) {
 	}
 	p.cargarCuadernos()
 	creada := func() bool {
-		for _, r := range falso.rutas() {
-			if r == "POST /notebooks/c2/notes" {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(falso.rutas(), "POST /notebooks/c2/notes")
 	}
 	// La nota vinculada se PREGUNTA (TestUnEnlaceNoCreaLaNotaSinPreguntar): aquí se dice que sí.
 	esperar(t, func() bool {

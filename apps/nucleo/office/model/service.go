@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -669,12 +670,7 @@ func (s *Service) CreateShare(ctx context.Context, subj Subject, docID string, r
 
 // contains indica si s contiene v.
 func contains(ss []string, v string) bool {
-	for _, x := range ss {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss, v)
 }
 
 // NewToken genera un token opaco de 256 bits codificado en base32hex-like (hex).

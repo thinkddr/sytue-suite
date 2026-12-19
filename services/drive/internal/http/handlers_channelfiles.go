@@ -46,8 +46,7 @@ func (h *Handlers) UploadChannelFile(w http.ResponseWriter, r *http.Request) {
 
 	f, err := h.svc.ChannelUploadFile(r.Context(), channelID, subFromCtx(r), name, contentType, body)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "The file is larger than the maximum allowed size."))
 			return
 		}

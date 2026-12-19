@@ -144,7 +144,7 @@ func esSubconjunto(nombre string) bool {
 	if len(nombre) < 8 || nombre[6] != '+' {
 		return false
 	}
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		if nombre[i] < 'A' || nombre[i] > 'Z' {
 			return false
 		}
@@ -249,7 +249,7 @@ func (f *fuentePDF) tablaInversa() map[rune]uint32 {
 		}
 	}
 	if !f.dosBytes {
-		for c := uint32(0); c < 256; c++ {
+		for c := range uint32(256) {
 			if f.subconjunto && c != ' ' && f.anchos[c] <= 0 {
 				continue
 			}
@@ -1415,21 +1415,21 @@ func (f *fuentePDF) cmapSimpleParaTexto(datos []byte) ([]byte, bool) {
 func (f *fuentePDF) ordenCodigosSimples() [256]uint32 {
 	var out [256]uint32
 	pos := 0
-	for codigo := uint32(0); codigo < 256; codigo++ {
+	for codigo := range uint32(256) {
 		t, ok := f.aUnicode[codigo]
 		if ok && f.runaEncodingSimple(byte(codigo)) == primeraRuna(t) {
 			out[pos] = codigo
 			pos++
 		}
 	}
-	for codigo := uint32(0); codigo < 256; codigo++ {
+	for codigo := range uint32(256) {
 		t, ok := f.aUnicode[codigo]
 		if ok && f.runaEncodingSimple(byte(codigo)) != primeraRuna(t) {
 			out[pos] = codigo
 			pos++
 		}
 	}
-	for codigo := uint32(0); codigo < 256; codigo++ {
+	for codigo := range uint32(256) {
 		if _, ok := f.aUnicode[codigo]; !ok {
 			out[pos] = codigo
 			pos++
@@ -1632,7 +1632,7 @@ func reemplazarTablaSfnt(fuente []byte, etiqueta string, contenido []byte) ([]by
 	}
 	var tablas []entrada
 	visto := false
-	for i := 0; i < numTablas; i++ {
+	for i := range numTablas {
 		rec := fuente[12+i*16 : 12+i*16+16]
 		tag := string(rec[0:4])
 		off := int(be.Uint32(rec[8:12]))
@@ -1692,7 +1692,7 @@ func sumaSfnt(b []byte) uint32 {
 	var s uint32
 	for i := 0; i < len(b); i += 4 {
 		var v uint32
-		for j := 0; j < 4; j++ {
+		for j := range 4 {
 			v <<= 8
 			if i+j < len(b) {
 				v |= uint32(b[i+j])

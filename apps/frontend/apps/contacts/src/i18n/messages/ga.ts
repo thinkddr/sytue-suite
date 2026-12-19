@@ -245,6 +245,8 @@ export const ga: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Roghnaigh teagmhálaí ón liosta chun a chárta a fheiceáil, nó cruthaigh ceann nua.',
   'detail.sendEmail': 'Seol ríomhphost',
+  'detail.call': 'Glaoigh',
+  'detail.copy': 'Cóipeáil',
   'detail.meeting': 'Cruthaigh cruinniú',
   'detail.meetingTitle': 'Cruinniú le {name}',
   'detail.copyEmail': 'Cóipeáil an seoladh ríomhphoist',

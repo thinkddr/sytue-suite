@@ -134,6 +134,12 @@ export interface EditorUi {
   track: boolean;
   /** La hoja «Atajos de teclado» abierta (Ctrl+/ o Vista › Mostrar). Ausente = cerrada. */
   atajos?: boolean;
+  /** Vista móvil con reflujo al ancho del teléfono en Docus (estilo OnlyOffice Mobile). */
+  mobileView?: boolean;
+  /** Modo lectura en móvil (oculta la barra de formato y enseña el botón flotante Editar). */
+  mobileReadMode?: boolean;
+  /** Hoja inferior abierta en móvil: formato (`A`), insertar (`+`) o más opciones (`⋯`). */
+  mobileSheet?: 'format' | 'insert' | 'more' | null;
 }
 
 /** Configuración de página (solo kind document). Se guarda en el documento como la capa

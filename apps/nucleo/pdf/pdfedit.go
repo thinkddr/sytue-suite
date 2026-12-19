@@ -29,6 +29,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 )
@@ -874,9 +875,7 @@ func SustituirImagenPDF(doc *PDFDoc, pagina int, id string, nueva []byte) ([]byt
 			for _, k := range clavesOrdenadas(dst) {
 				delete(dst, k)
 			}
-			for k, v := range dict {
-				dst[k] = v
-			}
+			maps.Copy(dst, dict)
 		})
 		e.reemplazos = map[int][]byte{num: datos}
 	}

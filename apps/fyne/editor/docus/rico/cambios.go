@@ -97,9 +97,9 @@ func nuevaPista(etiqueta string, a Autor, ts int64) *html.Node {
 // pistaDe es la marca más de dentro de una cadena (la que envuelve directamente el texto),
 // o nil.
 func pistaDe(c []*html.Node) *html.Node {
-	for i := len(c) - 1; i >= 0; i-- {
-		if esPista(c[i]) {
-			return c[i]
+	for _, v := range slices.Backward(c) {
+		if esPista(v) {
+			return v
 		}
 	}
 	return nil

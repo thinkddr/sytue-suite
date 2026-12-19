@@ -71,6 +71,8 @@
   "detail.addLabel": "Żid tikketta",
   "detail.addressCopied": "L-indirizz ikkupjat",
   "detail.allLabelsAssigned": "Dan il-kuntatt diġà għandu t-tikketti kollha.",
+  "detail.call": "Ċempel",
+  "detail.copy": "Ikkopja",
   "detail.copyEmail": "Ikkopja l-email",
   "detail.copyFailed": "Ma setax jiġi kkupjat",
   "detail.copyValue": "Ikkopja {value}",

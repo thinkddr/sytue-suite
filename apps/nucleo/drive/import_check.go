@@ -22,8 +22,7 @@ func refuse(check string, err error) error { return &ImportError{Check: check, E
 
 // ImportCheck es el código de la comprobación que paró la importación, o "".
 func ImportCheck(err error) string {
-	var failure *ImportError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*ImportError](err); ok {
 		return failure.Check
 	}
 	return ""

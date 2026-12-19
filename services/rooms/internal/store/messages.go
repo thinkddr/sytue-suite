@@ -427,10 +427,7 @@ func (s *Store) MessagesAround(ctx context.Context, channelID uuid.UUID, subject
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	half := limit / 2
-	if half < 1 {
-		half = 1
-	}
+	half := max(limit/2, 1)
 	var out []domain.Message
 	var rootID uuid.UUID
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {

@@ -45,7 +45,7 @@ func TestColumnasYDestinosCuadran(t *testing.T) {
 // se queda corto y hay que contar de otra forma — mejor eso que un falso verde.
 func contarColumnas(cols string) int {
 	n := 0
-	for _, c := range strings.Split(cols, ",") {
+	for c := range strings.SplitSeq(cols, ",") {
 		if strings.TrimSpace(c) != "" {
 			n++
 		}

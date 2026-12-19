@@ -27,6 +27,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	colaNotas "git.sytue.eu/sytue/one/apps/nucleo/notas"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 var atajoFinal = regexp.MustCompile(`(^|\s)(dd|tt) $`)
@@ -345,18 +346,8 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 		p.asegurarDiario(dia)
 		// En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba.
 		if p.vistaDiario() != VistaSem {
-			fila := ui.NuevaSemanaFecha(p.loc, dia, time.Now(), inerte,
-				func(d time.Time) { llamar1(p.lateral.AlDia, d.Format(time.DateOnly)) },
-				func(d time.Time) (int, string) { return p.marcaDia(d, dia) })
-			for i, o := range fila.Objects {
-				marca := canvas.NewRectangle(color.Transparent)
-				marca.StrokeWidth, marca.StrokeColor, marca.CornerRadius = tema.AnilloFoco, tema.Color("primary", v), tema.RadioMD
-				marca.Hide()
-				fila.Objects[i] = container.NewStack(o, marca)
-				p.dia.marcasDestino = append(p.dia.marcasDestino, marca)
-			}
-			p.dia.semana, p.dia.semanaDia = fila, dia
-			bloques = append(bloques, ui.Bloque{Obj: fila, Margen: tema.Espacio(3)})
+			tira := p.nuevaTiraSemana(dia, inerte, v)
+			bloques = append(bloques, ui.Bloque{Obj: tira, Margen: tema.Espacio(4)})
 		}
 	} else if len(acciones) > 0 {
 		// Un cuaderno en lista es una página como la de un día: su título en grande y
@@ -469,7 +460,12 @@ func (p *Pantalla) cabeceraDiaria(v tema.Variante, interior float32, acciones []
 		dias = append(dias, enVozBaja(ui.NuevoBotonIcono(iconos.Calendario, "Sytue Calendar", func() { p.AbrirCalendar("/?date=" + fecha + "&all_day=1") })))
 	}
 	dias = append(dias, enVozBajaTodos(acciones)...)
-	navegacion := container.New(filaCentro{hueco: tema.Espacio(0.5)}, dias...)
+	var navegacion fyne.CanvasObject
+	if p.anchoVentana() < ui.CorteSM {
+		navegacion = ui.AlAnchoFluido(interior, container.New(ui.FilaAuto{Hueco: tema.Espacio(0.5), Partir: true, SaltoFila: tema.Espacio(1)}, dias...))
+	} else {
+		navegacion = container.New(filaCentro{hueco: tema.Espacio(0.5)}, dias...)
+	}
 	titulo := p.cabeceraPagina(conMayuscula(i18n.FormatWeekdayDayMonth(p.loc, dia)), navegacion, interior, v)
 	selector := p.selectorVista(v)
 	// `min-w-0` del año: lo que deja el segmentado.
@@ -510,6 +506,7 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 		p.Repintar()
 	})
 	tarea.PX, tarea.PY = (ui.LadoIconoMD-LadoCasilla)/2, (ui.LadoIconoMD-LadoCasilla)/2
+	tarea.Fila = true
 	filaDePagina(tarea)
 	tarea.Activa, tarea.FondoActivo = p.tipoCaptura == "todo", color.NRGBA{}
 	tarea.Inerte = desactivado
@@ -524,8 +521,84 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 	añadir.Inerte = desactivado || strings.TrimSpace(p.campoCaptura.Texto()) == ""
 	p.añadirCaptura, p.capturaInerte = añadir, desactivado
 	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 2, Elastico: 2, Partir: true}, tarea, p.campoCaptura, plantillas, añadir)
-	// Sin caja ni subrayado: la última línea de la libreta (`min-h-11 px-1`).
-	return container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)}, container.New(&alturaMinima{alto: tema.Espacio(11)}, fila))
+	// Barra de papel serena y clara (`.notes-capture`): superficie con borde, sombra xs,
+	// radio xl y realce del borde en `primary` al enfocar.
+	contenido := container.New(ui.Margen{Izq: tema.Espacio(1.5), Der: tema.Espacio(1.5)},
+		container.New(&alturaMinima{alto: ui.SueloTactil(tema.Espacio(11))}, fila))
+	caja := nuevaCajaCaptura(contenido, p.capturaEnfocada)
+	p.cajaCaptura = caja
+	return caja
+}
+
+// cajaCapturaWidget pinta el marco de papel de `.notes-capture` (`bg-surface border
+// rounded-xl shadow-xs`) y su estado `focus-within` (`border-primary` + halo suave).
+type cajaCapturaWidget struct {
+	ui.Pulsable
+	contenido fyne.CanvasObject
+	enfocada  bool
+}
+
+func nuevaCajaCaptura(contenido fyne.CanvasObject, enfocada bool) *cajaCapturaWidget {
+	c := &cajaCapturaWidget{contenido: contenido, enfocada: enfocada}
+	c.Inerte = true
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (c *cajaCapturaWidget) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &cajaCapturaRenderer{
+		c:      c,
+		sombra: ui.NuevaSombra(tema.SombraXS, tema.RadioXL),
+		halo:   canvas.NewRectangle(color.NRGBA{}),
+		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioXL),
+	}
+	r.halo.CornerRadius = tema.RadioXL + 3
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto(), r.halo}, r.caja.Objetos()...)
+	r.objetos = append(r.objetos, c.contenido)
+	r.Refresh()
+	return r
+}
+
+type cajaCapturaRenderer struct {
+	c       *cajaCapturaWidget
+	sombra  *ui.Sombra
+	halo    *canvas.Rectangle
+	caja    *ui.Caja
+	objetos []fyne.CanvasObject
+}
+
+func (r *cajaCapturaRenderer) MinSize() fyne.Size {
+	m := r.c.contenido.MinSize()
+	return fyne.NewSize(m.Width+2*tema.Borde, m.Height+2*tema.Borde)
+}
+func (r *cajaCapturaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *cajaCapturaRenderer) Destroy()                     {}
+
+func (r *cajaCapturaRenderer) Layout(t fyne.Size) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
+	r.halo.Move(fyne.NewPos(-3, -3))
+	r.halo.Resize(fyne.NewSize(t.Width+6, t.Height+6))
+	r.caja.Redimensionar(t)
+	r.c.contenido.Move(fyne.NewPos(tema.Borde, tema.Borde))
+	r.c.contenido.Resize(fyne.NewSize(max(t.Width-2*tema.Borde, 0), max(t.Height-2*tema.Borde, 0)))
+}
+
+func (r *cajaCapturaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	sup := tema.Color("surface", v)
+	borde := tema.Color("border", v)
+	if r.c.enfocada {
+		borde = tema.Color("primary", v)
+		r.halo.FillColor = tokens.SobreSRGB(tokens.ConAlfa(borde, 0.14), tema.Color(ui.FondoHoja(), v))
+		r.halo.Show()
+	} else {
+		r.halo.Hide()
+	}
+	r.caja.Pintar(sup, borde)
+	r.halo.Refresh()
+	r.c.contenido.Refresh()
 }
 
 // alturaMinima centra a su hijo en una caja de al menos `alto` (`min-h-*` con
@@ -626,12 +699,7 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 			ocultar.Icono, ocultar.Pulsado = iconos.OjoTachado, true
 		}
 		enVozBaja(ocultar)
-		// En el teléfono el aro se cae: «Hechas 1» ya lo dice y los filtros caben en una
-		// línea.
-		if p.anchoVentana() >= ui.CorteSM {
-			items = append(items, aroProgreso(hechas, total, v))
-		}
-		items = append(items, ocultar)
+		items = append(items, aroProgreso(hechas, total, v), ocultar)
 	}
 	fila := container.New(ui.FilaAuto{Hueco: HuecoSegmento, Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(1)}, items...)
 	// Sin `-mx-2`: las palabras ya no llevan relleno y la primera cae bajo el título.
@@ -733,6 +801,10 @@ func (p *Pantalla) nuevoCampoCaptura() *ui.Entrada {
 	})
 	campo.AlEnfocar = func(f bool) {
 		p.capturaEnfocada = f
+		if p.cajaCaptura != nil {
+			p.cajaCaptura.enfocada = f
+			p.cajaCaptura.Refresh()
+		}
 		// Con el campo enfocado, la raya de la marca sube a `text-muted`.
 		if p.lineaCaptura != nil {
 			p.lineaCaptura.FillColor = tema.Color(map[bool]string{true: "text-muted", false: "border-strong"}[f], p.variante())

@@ -136,11 +136,11 @@ func TestJBIG2SimbolosConHuffman(t *testing.T) {
 	codificarHuff(t, w, tablasEstandar[2], 0, true)
 	codificarHuff(t, w, tablasEstandar[1], 0, false) // BMSIZE 0: sin comprimir
 	w.alinear()
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 2; x++ {
+	for y := range 4 {
+		for x := range 2 {
 			w.poner(int(a.px[y*2+x]), 1)
 		}
-		for x := 0; x < 3; x++ {
+		for x := range 3 {
 			w.poner(int(b.px[y*3+x]), 1)
 		}
 		w.poner(0, 3)
@@ -151,7 +151,7 @@ func TestJBIG2SimbolosConHuffman(t *testing.T) {
 	dic = append(dic, w.b...)
 
 	w = &escritorBits{}
-	for i := 0; i < 35; i++ { // solo RUNCODE1, de longitud 1
+	for i := range 35 { // solo RUNCODE1, de longitud 1
 		w.poner(map[bool]int{true: 1}[i == 1], 4)
 	}
 	w.poner(0, 1) // los dos símbolos con código de longitud 1: «0» y «1»
@@ -209,8 +209,8 @@ func TestJBIG2SimbolosAgregados(t *testing.T) {
 	cx := make([]contextoMQ, 1<<16)
 	codificarEntero(enc, &iadh, 4, false)
 	codificarEntero(enc, &iadw, 3, false)
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 3; x++ {
+	for y := range 4 {
+		for x := range 3 {
 			enc.codificar(&cx[contextoGenerico(a, x, y, 0, at)], a.px[y*3+x])
 		}
 	}
@@ -243,8 +243,8 @@ func TestJBIG2SimbolosAgregados(t *testing.T) {
 	codificarEntero(enc, &rdx, 0, false)
 	codificarEntero(enc, &rdy, 0, false)
 	m := nuevoMapaBits(3, 4)
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 3; x++ {
+	for y := range 4 {
+		for x := range 3 {
 			enc.codificar(&cxGR[contextoRefinamiento(m, a, x, y, 0, 0, 1, nil)], a.px[y*3+x])
 			m.px[y*3+x] = a.px[y*3+x]
 		}
@@ -298,8 +298,8 @@ func TestJBIG2ContextosRetenidosYCabeceraDeFichero(t *testing.T) {
 		var iadh, iadw, iaex [512]contextoMQ
 		codificarEntero(enc, &iadh, 6, false)
 		codificarEntero(enc, &iadw, 8, false)
-		for y := 0; y < 6; y++ {
-			for x := 0; x < 8; x++ {
+		for y := range 6 {
+			for x := range 8 {
 				enc.codificar(&cx[contextoGenerico(a, x, y, 0, at)], a.px[y*8+x])
 			}
 		}

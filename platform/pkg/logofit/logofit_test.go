@@ -23,8 +23,8 @@ import (
 // fondo entre los brazos, que es lo que tiene cualquier marca de verdad.
 func lienzo(w, h int, fondo color.NRGBA, tinta image.Rectangle) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			img.SetNRGBA(x, y, fondo)
 		}
 	}
@@ -136,8 +136,8 @@ func TestLoQueNoSeToca(t *testing.T) {
 
 	t.Run("degradado de borde a borde: ningún color domina, no se recorta", func(t *testing.T) {
 		img := image.NewNRGBA(image.Rect(0, 0, 100, 100))
-		for y := 0; y < 100; y++ {
-			for x := 0; x < 100; x++ {
+		for y := range 100 {
+			for x := range 100 {
 				img.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 2), G: 40, B: uint8(y * 2), A: 255})
 			}
 		}
@@ -308,8 +308,8 @@ func TestLaSalidaEsSiemprePNGNuevo(t *testing.T) {
 // dónde NO hay logo, y eso no hay que deducirlo.
 func TestMarcaQueDominaElPerimetro(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 100, 100))
-	for y := 0; y < 80; y++ {
-		for x := 0; x < 100; x++ {
+	for y := range 80 {
+		for x := range 100 {
 			img.SetNRGBA(x, y, color.NRGBA{R: 20, G: 20, B: 20, A: 255})
 		}
 	}

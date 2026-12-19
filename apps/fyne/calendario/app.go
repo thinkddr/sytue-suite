@@ -300,6 +300,11 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 	}
 	p.Refresco.Revision = func() uint64 { return ui.RevisionLista(a.secEv) }
 	p.AlAbrirEvento = a.abrirVistaRapida
+	p.AlAbrirEnlace = func(url string) {
+		if a.AbrirEnlace != nil {
+			a.AbrirEnlace(url)
+		}
+	}
 	p.AlCrearEvento = a.crearEn
 	p.AlCrearRango = a.crearRango
 	p.AlMoverEvento = a.mover

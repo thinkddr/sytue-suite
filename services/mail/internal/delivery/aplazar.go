@@ -195,9 +195,7 @@ func (in *Inbound) avisarAplazada(ctx context.Context, rcpt store.ResolvedAddres
 		in.avisandoAplazada.Add(-1)
 		return
 	}
-	in.avisando.Add(1)
-	go func() {
-		defer in.avisando.Done()
+	in.avisando.Go(func() {
 		defer in.avisandoAplazada.Add(-1)
 		ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), plazoAvisoAplazada)
 		defer cancelar()
@@ -220,7 +218,7 @@ func (in *Inbound) avisarAplazada(ctx context.Context, rcpt store.ResolvedAddres
 		if in.logger != nil {
 			in.logger.InfoContext(ctx, "inbound: avisada la cuenta de que su correo espera a la bóveda", attrs...)
 		}
-	}()
+	})
 }
 
 func (in *Inbound) avisoAplazadaFallido(ctx context.Context, msg string, attrs []any) {

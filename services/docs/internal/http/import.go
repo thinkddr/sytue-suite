@@ -32,8 +32,7 @@ func (h *Handler) importDocument(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxImportBytes+framingMargin)
 	//nolint:gosec // G120: el cuerpo ya está acotado por http.MaxBytesReader (línea anterior)
 	if err := r.ParseMultipartForm(domain.MaxImportBytes); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, errPayloadTooLarge)
 			return
 		}
@@ -55,8 +54,7 @@ func (h *Handler) importDocument(w http.ResponseWriter, r *http.Request) {
 
 	data, err := io.ReadAll(io.LimitReader(file, domain.MaxImportBytes+1))
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, errPayloadTooLarge)
 			return
 		}

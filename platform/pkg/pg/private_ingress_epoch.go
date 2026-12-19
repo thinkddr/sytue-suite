@@ -13,8 +13,7 @@ import (
 )
 
 func privateIngressEnrollmentError(err error) error {
-	var failure *pgconn.PgError
-	if errors.As(err, &failure) && failure.Code == "PIG01" {
+	if failure, ok := errors.AsType[*pgconn.PgError](err); ok && failure.Code == "PIG01" {
 		return ingress.ErrEnrollmentEpoch
 	}
 	return err

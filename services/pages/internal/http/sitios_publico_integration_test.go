@@ -35,7 +35,7 @@ func TestPagesResuelveLaDireccionPorSlug(t *testing.T) {
 	}
 	st := store.New(super)
 	r := chi.NewRouter()
-	hd := &Handlers{Deps: Deps{Store: st, Cfg: config.Config{SitesDomain: "sites.example.test"}}}
+	hd := &Handlers{Store: st, Cfg: config.Config{SitesDomain: "sites.example.test"}}
 	montarPublicoTienda(grupos{publico: r}, hd)
 	// Una ruta que solo contesta si el middleware de /_pages encontró el sitio.
 	r.Get("/eco", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })

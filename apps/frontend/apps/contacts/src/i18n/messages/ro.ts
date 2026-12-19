@@ -229,6 +229,8 @@ export const ro: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Alegeți un contact din listă pentru a-i vedea fișa sau creați unul nou.',
   'detail.sendEmail': 'Trimite e-mail',
+  'detail.call': 'Apelează',
+  'detail.copy': 'Copiază',
   'detail.meeting': 'Creează o întâlnire',
   'detail.meetingTitle': 'Întâlnire cu {name}',
   'detail.copyEmail': 'Copiază adresa de e-mail',

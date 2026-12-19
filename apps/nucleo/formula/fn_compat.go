@@ -229,7 +229,7 @@ var funcionesCompat = map[string]fn{
 		cuota := math.Floor(yf*rate*cost + 0.5)
 		cost -= cuota
 		resto := cost - salvage
-		for n := 0; n < per; n++ {
+		for n := range per {
 			cuota = math.Floor(rate*cost + 0.5)
 			resto -= cuota
 			if resto < 0 {
@@ -428,7 +428,7 @@ var (
 func grupoTailandes(g int, hayAntes bool) string {
 	var out strings.Builder
 	ds := fmt.Sprintf("%06d", g)
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		d := int(ds[i] - '0')
 		lugar := 5 - i
 		switch {

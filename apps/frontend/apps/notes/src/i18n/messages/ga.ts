@@ -653,4 +653,9 @@ export const ga: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Díroghnaigh an nóta',
   'shortcuts.group.notes': 'Nótaí',
   'shortcuts.group.daily': 'Dialann',
+  'agenda.createNote': 'Cruthaigh nóta cruinnithe',
+  'note.readingTime': '{count} nóim. léitheoireachta',
+  'note.outline': 'Imlíne',
+  'note.copyCode': 'Cóipeáil cód',
+  'note.codeCopied': 'Cóipeáilte',
 };

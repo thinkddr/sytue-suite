@@ -6,8 +6,7 @@
  * coordenadas de ventana (como Dropdown) con volteo/colisión básicos contra el
  * viewport. Abierto controlado o no controlado. docs/design.md §9.
  */
-import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, type ComponentChildren, type JSX } from 'preact';
 import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
 import { useUltimo } from '../lib/useUltimo.js';

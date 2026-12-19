@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -370,12 +371,7 @@ func textosDe(t *testing.T, o fyne.CanvasObject) []string {
 }
 
 func tiene(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, s)
 }
 
 func recorrer(o fyne.CanvasObject, f func(fyne.CanvasObject)) {

@@ -31,7 +31,7 @@ type graphNote struct {
 }
 
 func (g graphNote) note(collection string) Note {
-	return Note{Resource: Resource{ID: g.ID, ProviderURL: safeProviderURL(g.Links.Web.Href)}, CollectionID: collection, Title: g.Title, UpdatedAt: g.Updated, CanAppend: true}
+	return Note{ID: g.ID, ProviderURL: safeProviderURL(g.Links.Web.Href), CollectionID: collection, Title: g.Title, UpdatedAt: g.Updated, CanAppend: true}
 }
 
 func (c *Client) Notes(ctx context.Context, collection, cursor string) (Page[Note], error) {

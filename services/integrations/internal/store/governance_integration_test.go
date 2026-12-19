@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 //go:build integration
-// +build integration
 
 // Tests de integracion de la gobernanza L5 contra un PostgreSQL real y efimero
 // (platform/pkg/pgtest). Detras del build-tag `integration`. Verifican:

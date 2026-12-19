@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import type { JSX } from 'preact';
+import type { JSX, TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useI18n } from '@sytue/i18n/preact';
 import { formatDate, formatDateTime } from '@sytue/i18n';
@@ -390,7 +390,7 @@ export function LinkedServices({ service, basePath, labels }: LinkedServicesProp
       if (alive.current && generation.current === epoch) setBusy(false);
     }
   }
-  async function save(event: JSX.TargetedSubmitEvent<HTMLFormElement>): Promise<void> {
+  async function save(event: TargetedSubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (!account || !collection || !editor || busy || writeBlocked) return;
     const epoch = generation.current;

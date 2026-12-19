@@ -30,9 +30,8 @@
  * bloque) llega con su formato, por el mismo saneado; Ctrl/⌘+Mayús+V lo pega
  * plano. La decisión vive en `queSePega` (`client/markdown.ts`).
  */
-import { Fragment, type JSX } from 'preact';
+import { Fragment, createPortal, type JSX } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import {
   BOTON_DE_BARRA,
   Button,

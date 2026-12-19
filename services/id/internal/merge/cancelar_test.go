@@ -41,8 +41,7 @@ func TestSoloSeCancelaAntesDelPuntoDeNoRetorno(t *testing.T) {
 	}
 	for _, c := range casos {
 		err := PuedeCancelarse(c.status, c.services, nil, c.identidad)
-		var no *NoCancelable
-		if !errors.As(err, &no) {
+		if _, ok := errors.AsType[*NoCancelable](err); !ok {
 			t.Errorf("%s %v identidad=%v: se cancelaría (%v)", c.status, c.services, c.identidad, err)
 			continue
 		}
@@ -65,8 +64,7 @@ func TestSoloSeCancelaAntesDelPuntoDeNoRetorno(t *testing.T) {
 func TestCancelarNoDependeDeQueNadieVacieServices(t *testing.T) {
 	primero := time.Date(2026, 12, 14, 9, 30, 0, 0, time.UTC)
 	err := PuedeCancelarse("failed", map[string]string{}, &primero, false)
-	var no *NoCancelable
-	if !errors.As(err, &no) {
+	if _, ok := errors.AsType[*NoCancelable](err); !ok {
 		t.Fatalf("se cancelaría una fusión que ya intentó mover (%v)", err)
 	}
 	for _, quiero := range []string{"2026-12-14T09:30:00Z", "punto de no retorno", "operations.md#fusion-antes-de-firmar"} {

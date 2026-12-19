@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -208,9 +209,7 @@ func (f *foto) buscar(kind, id string) (*filaDeFoto, int) {
 // con es la foto con fila puesta (sustituye a la que tenga su clase e id). No toca f.
 func (f *foto) con(fila *filaDeFoto) *foto {
 	clases := make(map[string][]*filaDeFoto, len(f.clases)+1)
-	for k, v := range f.clases {
-		clases[k] = v
-	}
+	maps.Copy(clases, f.clases)
 	antes, i := f.buscar(fila.kind, fila.id)
 	filas := slices.Clone(f.clases[fila.kind])
 	if antes != nil {

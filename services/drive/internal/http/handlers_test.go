@@ -2228,7 +2228,7 @@ func TestPublicUnlockWrong(t *testing.T) {
 
 func TestSharedWithMe(t *testing.T) {
 	svc := &fakeSvc{sharedEntries: []service.SharedEntry{{
-		Entry:      service.Entry{ID: uuid.New(), Name: "Docs", IsDir: true, Path: "/equipo/Docs"},
+		ID: uuid.New(), Name: "Docs", IsDir: true, Path: "/equipo/Docs",
 		Permission: domain.PermWrite, SharedBy: "alice",
 	}}}
 	rec := httptest.NewRecorder()

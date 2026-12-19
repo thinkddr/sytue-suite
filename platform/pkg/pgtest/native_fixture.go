@@ -119,7 +119,7 @@ func RunNativeFixture(ctx context.Context, t *testing.T, fixture NativeFixture) 
 	if fixture.Package == "./cifrado" || fixture.Package == "./secciones/notes" {
 		tags = append(tags, "ci")
 	}
-	for _, flag := range strings.Fields(os.Getenv("GOFLAGS")) {
+	for flag := range strings.FieldsSeq(os.Getenv("GOFLAGS")) {
 		if value, ok := strings.CutPrefix(flag, "-tags="); ok {
 			tags = append(tags, value)
 		}

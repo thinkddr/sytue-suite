@@ -125,16 +125,14 @@ func TestFormularioEnviosConcurrentesNoPasanDelCupo(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	aceptados := 0
-	for i := 0; i < 12; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 12 {
+		wg.Go(func() {
 			if e.s.EnviarFormulario(e.ctx, token, map[string]json.RawMessage{e.txt.ID: json.RawMessage(`"x"`)}) == nil {
 				mu.Lock()
 				aceptados++
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if aceptados != 5 {
@@ -167,7 +165,7 @@ func TestFormularioGestionSoloDelPropietarioYSoloFormularios(t *testing.T) {
 	e.ok(err)
 	esperar(t, e.s.RevocarEnlaceFormulario(e.ctx, bea, en.ID), domain.ErrSinPermiso, "un editor no revoca")
 	esperar(t, e.s.RevocarEnlaceFormulario(e.ctx, gus, en.ID), domain.ErrNoExiste, "otra organización no revoca")
-	for i := 0; i < MaxEnlacesPorFormulario; i++ {
+	for i := range MaxEnlacesPorFormulario {
 		if _, _, err := e.s.CrearEnlaceFormulario(e.ctx, ana, v.ID, 5, nil); err != nil {
 			if i < MaxEnlacesPorFormulario-1 {
 				t.Fatalf("enlace %d: %v", i, err)

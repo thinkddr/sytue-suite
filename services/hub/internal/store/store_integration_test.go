@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 //go:build integration
-// +build integration
 
 // Tests de integracion de Sytue Hub contra un PostgreSQL real (efimero, via
 // platform/pkg/pgtest sobre testcontainers-go). Detras del build-tag
@@ -347,7 +346,7 @@ func TestNotificationPrefs(t *testing.T) {
 	}
 
 	// Upsert, no duplicado: repetir la misma clave actualiza.
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if err := st.SetNotificationPref(ctx, sub,
 			domain.NotificationPref{Source: domain.SourceDrive, Kind: "comment", Muted: true}); err != nil {
 			t.Fatalf("SetNotificationPref(repetido): %v", err)

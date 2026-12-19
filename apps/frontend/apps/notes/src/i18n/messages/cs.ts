@@ -671,4 +671,9 @@ export const cs: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Zrušit výběr poznámky',
   'shortcuts.group.notes': 'Poznámky',
   'shortcuts.group.daily': 'Deník',
+  'agenda.createNote': 'Vytvořit poznámku ze schůzky',
+  'note.readingTime': '{count} min čtení',
+  'note.outline': 'Osnova',
+  'note.copyCode': 'Kopírovat kód',
+  'note.codeCopied': 'Zkopírováno',
 };

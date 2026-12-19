@@ -3,7 +3,10 @@
 
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Permission es una capacidad de administración GRANULAR dentro de una organización.
 // El catálogo es FIJO (estas constantes): un rol personalizado concede un subconjunto
@@ -93,10 +96,5 @@ func HasPermission(roles, perms []string, want Permission) bool {
 			return true
 		}
 	}
-	for _, p := range perms {
-		if p == string(want) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(perms, string(want))
 }

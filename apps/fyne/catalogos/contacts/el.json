@@ -67,6 +67,8 @@
   "detail.addLabel": "Προσθήκη ετικέτας",
   "detail.addressCopied": "Η διεύθυνση αντιγράφηκε",
   "detail.allLabelsAssigned": "Αυτή η επαφή έχει ήδη όλες τις ετικέτες.",
+  "detail.call": "Κλήση",
+  "detail.copy": "Αντιγραφή",
   "detail.copyEmail": "Αντιγραφή του email",
   "detail.copyFailed": "Δεν ήταν δυνατή η αντιγραφή",
   "detail.copyValue": "Αντιγραφή {value}",

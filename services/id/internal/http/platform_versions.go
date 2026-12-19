@@ -23,11 +23,12 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -83,7 +84,7 @@ type ComponentVersion struct {
 // sobra una coma en una lista de diagnóstico sería un pésimo intercambio.
 func ParseComponents(raw string) []Component {
 	out := make([]Component, 0, 24)
-	for _, entrada := range strings.Split(raw, ",") {
+	for entrada := range strings.SplitSeq(raw, ",") {
 		entrada = strings.TrimSpace(entrada)
 		if entrada == "" {
 			continue
@@ -164,21 +165,16 @@ func (s *Server) handlePlatformVersions(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	var wg sync.WaitGroup
 	for i, c := range comps {
-		wg.Add(1)
-		go func(ctx context.Context, i int, c Component) {
-			defer wg.Done()
+		wg.Go(func() {
 			items[i] = s.versionDe(ctx, c)
-		}(ctx, i, c)
+		})
 	}
 	wg.Wait()
 
 	// Orden estable: por tipo y luego por nombre. La tabla no puede bailar entre
 	// refrescos —se compara a ojo— y el orden de llegada es el de la red.
-	sort.SliceStable(items, func(a, b int) bool {
-		if items[a].Kind != items[b].Kind {
-			return items[a].Kind < items[b].Kind
-		}
-		return items[a].Name < items[b].Name
+	slices.SortStableFunc(items, func(a, b ComponentVersion) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
 	})
 
 	// `expected` es la versión que la mayoría declara. No se toma la del IdP como

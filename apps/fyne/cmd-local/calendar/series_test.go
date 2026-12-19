@@ -258,7 +258,7 @@ func TestSinLasOpcionesPartirLaSerieEsComoSiempre(t *testing.T) {
 // reescribirlo aunque no cambie nada (DTSTAMP, PRODID).
 func lineasSin(d string) map[string]bool {
 	out := map[string]bool{}
-	for _, l := range strings.Split(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
 		if l != "" && !strings.HasPrefix(l, "DTSTAMP") && !strings.HasPrefix(l, "PRODID") {
 			out[l] = true
 		}

@@ -560,11 +560,11 @@ func TestLasAccionesDeLaSeccionSalenAlPasar(t *testing.T) {
 	if ico.Visible() {
 		t.Fatal("sin el puntero encima, el «…» de la categoría se ve")
 	}
-	s.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(20, 5)}})
+	s.MouseIn(&desktop.MouseEvent{Position: fyne.NewPos(20, 5)})
 	if !ico.Visible() {
 		t.Error("con el puntero en el encabezado, el «…» no sale")
 	}
-	s.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(20, tam.Height-3)}})
+	s.MouseMoved(&desktop.MouseEvent{Position: fyne.NewPos(20, tam.Height-3)})
 	if ico.Visible() {
 		t.Error("con el puntero en las filas, y no en el encabezado, el «…» sigue a la vista")
 	}

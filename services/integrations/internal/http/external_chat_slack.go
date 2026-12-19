@@ -28,7 +28,7 @@ func externalSlackUserToken(tok tokenResponse) (tokenResponse, error) {
 		return tokenResponse{}, errors.New("slack did not grant a personal user token")
 	}
 	scopes := map[string]bool{}
-	for _, scope := range strings.Split(user.Scope, ",") {
+	for scope := range strings.SplitSeq(user.Scope, ",") {
 		scopes[scope] = true
 	}
 	for _, required := range []string{"chat:write", "channels:read", "channels:history", "groups:read", "groups:history", "im:read", "im:history", "mpim:read", "mpim:history"} {

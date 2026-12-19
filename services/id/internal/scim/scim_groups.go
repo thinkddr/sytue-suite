@@ -445,8 +445,7 @@ type memberErr struct{ value string }
 func (e *memberErr) Error() string { return "scim: miembro inválido: " + e.value }
 
 func memberOpError(err error) (int, string) {
-	var me *memberErr
-	if errors.As(err, &me) {
+	if me, ok := errors.AsType[*memberErr](err); ok {
 		return http.StatusBadRequest, "miembro inválido o ajeno a la organización: " + me.value
 	}
 	return http.StatusInternalServerError, "error al modificar miembros"
@@ -477,11 +476,11 @@ func membersFromValue(v any) []scimMember {
 // memberIDFromPath extrae el id de `members[value eq "id"]` (el formato de
 // Entra/Okta para quitar un miembro concreto). ok=false si el path no lleva filtro.
 func memberIDFromPath(path string) (string, bool) {
-	i := strings.IndexByte(path, '[')
-	if i < 0 {
+	_, after, ok := strings.Cut(path, "[")
+	if !ok {
 		return "", false
 	}
-	inner := strings.TrimSuffix(path[i+1:], "]")
+	inner := strings.TrimSuffix(after, "]")
 	a := strings.IndexByte(inner, '"')
 	b := strings.LastIndexByte(inner, '"')
 	if a < 0 || b <= a {

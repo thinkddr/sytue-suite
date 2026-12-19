@@ -97,8 +97,7 @@ func CodigoFallo(err error) string {
 			return c.codigo
 		}
 	}
-	var respuesta *api.Error
-	if errors.As(err, &respuesta) {
+	if respuesta, ok := errors.AsType[*api.Error](err); ok {
 		codigo := "http." + strconv.Itoa(respuesta.Status)
 		if code := respuesta.Code(); codigoServicio.MatchString(code) {
 			codigo += "." + code
@@ -139,8 +138,7 @@ func falloAjenoALoGuardado(err error) bool {
 			return true
 		}
 	}
-	var respuesta *api.Error
-	if errors.As(err, &respuesta) {
+	if respuesta, ok := errors.AsType[*api.Error](err); ok {
 		// 401 y 403: la sesión o el acceso. 408, 425 y 429: el servidor pide esperar.
 		// 5xx: el servidor no pudo. Un 4xx de otro tipo puede ser lo guardado (una
 		// fuente que ya no está, un estado que no cuadra).

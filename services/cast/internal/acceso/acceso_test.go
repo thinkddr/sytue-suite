@@ -6,6 +6,7 @@ package acceso
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -40,10 +41,8 @@ func (l *lectorFalso) Invitado(_ context.Context, sub string, id uuid.UUID) (dom
 	if !ok || v.Visibility != domain.VisibilityPeople || !v.Status.Visible() {
 		return domain.Video{}, domain.ErrNoExiste
 	}
-	for _, s := range l.lista[id] {
-		if s == sub {
-			return v, nil
-		}
+	if slices.Contains(l.lista[id], sub) {
+		return v, nil
 	}
 	return domain.Video{}, domain.ErrNoExiste
 }

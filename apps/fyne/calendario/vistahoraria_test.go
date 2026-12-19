@@ -21,10 +21,8 @@ var lunesJulio = time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
 
 func ocurrencia(id, titulo string, ini, fin time.Time, todoElDia bool) Ocurrencia {
 	return Ocurrencia{
-		Instance: api.Instance{
-			Event: api.Event{ID: id, Summary: titulo, DTStart: ini, DTEnd: fin, AllDay: todoElDia},
-			Start: ini, End: fin,
-		},
+		Event: api.Event{ID: id, Summary: titulo, DTStart: ini, DTEnd: fin, AllDay: todoElDia},
+		Start: ini, End: fin,
 		Color: AcentoPorDefecto, CalendarioID: "personal",
 	}
 }
@@ -66,10 +64,11 @@ func TestLaSemanaSePintaConSusMedidas(t *testing.T) {
 	// 8:00 menos una hora) cae 2 h × 48 más abajo del borde de la cabecera.
 	y := int(cab + 2*HoraPx + 36) // bajo el título y la franja horaria
 	x0 := int(tema.AnchoLateral + AnchoEje)
-	if got, quiero := px(img, x0+20, y), tema.Color("bg-subtle", tema.Claro); !mismoColor(got, quiero) {
-		t.Errorf("dentro del bloque de las 9:00 (%d,%d) se pinta %v y el token `bg-subtle` es %v", x0+20, y, got, quiero)
+	quieroFondo, _ := pinturaBloque(p.Eventos[0], false, tema.Claro)
+	if got := px(img, x0+20, y); !mismoColor(got, quieroFondo) {
+		t.Errorf("dentro del bloque de las 9:00 (%d,%d) se pinta %v y el tinte del calendario es %v", x0+20, y, got, quieroFondo)
 	}
-	// La franja de color de 3 px pegada al borde.
+	// La franja de color pegada al borde.
 	if got := px(img, x0+2, y); !mismoColor(got, AcentoPorDefecto) {
 		t.Errorf("la franja de color del bloque (%d,%d) es %v y no %v", x0+2, y, got, AcentoPorDefecto)
 	}

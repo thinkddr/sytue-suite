@@ -73,10 +73,7 @@ func BuildTable(records []map[string]any, order []string, maxRows int) Table {
 		cols[i] = Column{Name: n, Type: inferColumnType(records, n)}
 	}
 
-	rowN := len(records)
-	if rowN > maxRows {
-		rowN = maxRows
-	}
+	rowN := min(len(records), maxRows)
 	rows := make([][]any, 0, rowN)
 	for _, r := range records[:rowN] {
 		row := make([]any, len(names))

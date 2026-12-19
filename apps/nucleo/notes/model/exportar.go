@@ -401,7 +401,7 @@ func colapsarLineas(s string) string {
 // markdownAEnlacesLlanos convierte `- [rótulo](url)` en `- rótulo (url)`.
 func markdownAEnlacesLlanos(s string) string {
 	var b strings.Builder
-	for _, linea := range strings.Split(s, "\n") {
+	for linea := range strings.SplitSeq(s, "\n") {
 		i, j := strings.Index(linea, "]("), strings.LastIndex(linea, ")")
 		if k := strings.Index(linea, "["); k >= 0 && i > k && j > i {
 			b.WriteString(linea[:k] + linea[k+1:i] + " (" + linea[i+2:j] + ")\n")

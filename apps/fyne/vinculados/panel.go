@@ -227,8 +227,7 @@ func (p *Panel) conectar(provider, instance string) {
 	p.trabajar(10*time.Minute, func(ctx context.Context) func() {
 		id, err := p.autorizar(ctx, provider, instance, services...)
 		return func() {
-			var exists *api.OAuthExistsError
-			if errors.As(err, &exists) {
+			if exists, ok := errors.AsType[*api.OAuthExistsError](err); ok {
 				// Esa cuenta ya estaba conectada para este servicio: el servidor borró
 				// el borrador, así que no se reintenta con él; se abre la que hay.
 				p.paso, p.pendienteProvider, p.pendienteID = "cuentas", "", ""

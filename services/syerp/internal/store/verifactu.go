@@ -333,9 +333,9 @@ func enLaAEAT(h []pasoVF) bool {
 // ultimaAlta es el último registro de alta: de él salen el NIF, el número y la
 // fecha con los que la AEAT conoce la factura.
 func ultimaAlta(h []pasoVF) pasoVF {
-	for i := len(h) - 1; i >= 0; i-- {
-		if h[i].tipo == "alta" {
-			return h[i]
+	for _, v := range slices.Backward(h) {
+		if v.tipo == "alta" {
+			return v
 		}
 	}
 	return pasoVF{}

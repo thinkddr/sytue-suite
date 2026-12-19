@@ -272,7 +272,7 @@ func (x *rotuloRenderer) Refresh() {
 // saltos de línea del propio texto (los `<br>`).
 func Lineas(texto string, e tema.Escalon, peso Peso, cabe float32) []string {
 	var fuera []string
-	for _, trozo := range strings.Split(texto, "\n") {
+	for trozo := range strings.SplitSeq(texto, "\n") {
 		if partes := Repartir(trozo, e, peso, cabe); len(partes) > 0 {
 			fuera = append(fuera, partes...)
 		} else {

@@ -154,7 +154,7 @@ func TestAppleCgoEnlaceSoloPermiteLosDosRPATHCanonicosYConservaNuestroUnicoFrame
 		guiontest.Escribir(t, main, "package main\n/*\n#cgo LDFLAGS: -Wl,-needed_framework,SytueWidgetBridge\n*/\nimport \"C\"\nfunc main() {}\n")
 		c.debeConstruir(t, "needed_framework")
 		encontrado := false
-		for _, l := range strings.Split(guiontest.Leer(t, registro), "\n") {
+		for l := range strings.SplitSeq(guiontest.Leer(t, registro), "\n") {
 			encontrado = encontrado || l == "-Wl,-needed_framework,SytueWidgetBridge"
 		}
 		if !encontrado {

@@ -60,7 +60,7 @@ func TestElArrastreReordenaConUnaAccionDeDeshacer(t *testing.T) {
 
 func TestElDestinoDelArrastreNoCambiaGruposNiFijadas(t *testing.T) {
 	crudas := notasOrdenadasParaArrastre()
-	crudas[1].GroupID = ptr("a")
+	crudas[1].GroupID = new("a")
 	crudas[2].Pinned = true
 	notas := DeNotas(crudas)
 	for _, destino := range []string{"b", "c", "a", "inexistente"} {
@@ -139,7 +139,7 @@ func TestElAsaTactilNoMueveElTextoNiTapaLaCasilla(t *testing.T) {
 	}
 	pos := asa.t.Position()
 	en := fyne.NewPos(200, 500)
-	asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: en}, Dragged: fyne.NewDelta(30, 60)})
+	asa.Dragged(&fyne.DragEvent{AbsolutePosition: en, Dragged: fyne.NewDelta(30, 60)})
 	if asa.t.Position() != pos {
 		t.Fatal("el texto sigue al dedo y tapa el destino de inserción")
 	}
@@ -153,10 +153,10 @@ func TestElAsaTactilNoMueveElTextoNiTapaLaCasilla(t *testing.T) {
 		asa.CancelarArrastre,
 	} {
 		recibida = fyne.Position{}
-		asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: en}, Dragged: fyne.NewDelta(0, 30)})
+		asa.Dragged(&fyne.DragEvent{AbsolutePosition: en, Dragged: fyne.NewDelta(0, 30)})
 		cancelar()
 		// El dedo sigue abajo después de Escape o de perder el foco.
-		asa.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: en}, Dragged: fyne.NewDelta(0, 30)})
+		asa.Dragged(&fyne.DragEvent{AbsolutePosition: en, Dragged: fyne.NewDelta(0, 30)})
 		asa.DragEnd()
 		if recibida != (fyne.Position{}) || asa.t.arrastrando {
 			t.Fatal("el gesto cancelado se reinicia y guarda antes de levantar el dedo")

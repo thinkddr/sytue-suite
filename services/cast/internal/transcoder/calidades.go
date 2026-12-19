@@ -4,7 +4,6 @@
 package transcoder
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -115,7 +114,7 @@ func (w *trabajador) procesarCalidades(ctx context.Context, t tenancy.Tenant, v 
 		return resultado{}, fmt.Errorf("medir las conversiones: %w", err)
 	}
 	total -= conversiones
-	est := store.Estado{BytesTotal: ptr(max(total, v.BytesOriginal))}
+	est := store.Estado{BytesTotal: new(max(total, v.BytesOriginal))}
 	conWebM(&est, v, p.objetivo)
 	if p.conHLS {
 		est.HlsQualities = domain.AInt32(p.objetivo)
@@ -240,10 +239,9 @@ func parsearMaster(texto string) (cabecera []string, vs []variante, err error) {
 	if !strings.HasPrefix(strings.TrimSpace(texto), "#EXTM3U") {
 		return nil, nil, fmt.Errorf("%w: el master no empieza por #EXTM3U", ErrPlaylistInvalido)
 	}
-	sc := bufio.NewScanner(strings.NewReader(texto))
 	inf := ""
-	for sc.Scan() {
-		l := strings.TrimSpace(sc.Text())
+	for linea := range strings.Lines(texto) {
+		l := strings.TrimSpace(linea)
 		switch {
 		case l == "":
 		case strings.HasPrefix(l, "#EXT-X-STREAM-INF"):
@@ -260,13 +258,13 @@ func parsearMaster(texto string) (cabecera []string, vs []variante, err error) {
 			cabecera = append(cabecera, l)
 		}
 	}
-	return cabecera, vs, sc.Err()
+	return cabecera, vs, nil
 }
 
 // banda es el BANDWIDTH de un #EXT-X-STREAM-INF (0 si no lo lleva).
 func banda(inf string) int64 {
 	_, attrs, _ := strings.Cut(inf, ":")
-	for _, a := range strings.Split(attrs, ",") {
+	for a := range strings.SplitSeq(attrs, ",") {
 		if v, ok := strings.CutPrefix(a, "BANDWIDTH="); ok {
 			n, _ := strconv.ParseInt(v, 10, 64)
 			return n

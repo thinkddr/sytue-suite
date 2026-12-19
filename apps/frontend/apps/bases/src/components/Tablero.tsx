@@ -145,7 +145,11 @@ export function Tablero({
   return (
     <div class="flex flex-col gap-2">
       {puedeEditar ? null : <p class="text-text-muted text-xs">{t('grid.readOnly')}</p>}
-      <div ref={panel} class="flex items-stretch gap-4 overflow-x-auto pb-2" data-scroll-x>
+      <div
+        ref={panel}
+        class="bases-board-scroll flex items-stretch gap-4 overflow-x-auto pb-2 max-sm:snap-x max-sm:snap-mandatory"
+        data-scroll-x
+      >
         {columnas.map((col) => {
           const nombre = nombreDe(col.valor);
           return (
@@ -153,7 +157,7 @@ export function Tablero({
               key={col.valor || '__sin__'}
               data-bases-column={col.valor}
               aria-label={t('board.column', { name: nombre, n: col.registros.length })}
-              class={`border-border bg-bg-subtle/50 flex min-h-48 w-72 shrink-0 flex-col gap-3 rounded-lg border p-3 ${destino === col.valor ? 'ring-primary ring-2 ring-inset' : ''}`}
+              class={`border-border bg-bg-subtle/50 flex min-h-48 w-72 shrink-0 flex-col gap-3 rounded-lg border p-3 max-sm:w-[min(82vw,18rem)] max-sm:snap-start ${destino === col.valor ? 'ring-primary bg-selected/35 ring-2 ring-inset' : ''}`}
             >
               <h3 class="text-text flex items-center justify-between gap-2 text-sm font-semibold">
                 <Badge tone={tonoDeOpcion(agrupar, col.valor)} class="max-w-full min-w-0">
@@ -161,7 +165,7 @@ export function Tablero({
                     {nombre}
                   </span>
                 </Badge>
-                <span class="text-text-muted text-xs font-normal tabular-nums">
+                <span class="border-border-subtle bg-surface text-text-muted rounded-control border px-1.5 py-0.5 text-xs font-medium tabular-nums">
                   {col.registros.length}
                 </span>
               </h3>
@@ -186,7 +190,7 @@ export function Tablero({
                     <li
                       key={r.id}
                       data-bases-card={r.id}
-                      class="border-border bg-surface hover:border-border-strong flex min-w-0 cursor-pointer flex-col gap-2 rounded-md border p-3 text-sm transition-colors"
+                      class="bases-kanban-card border-border bg-surface hover:border-border-strong flex min-w-0 cursor-pointer flex-col gap-2 rounded-md border p-3 text-sm"
                       onClick={(e) => pulsarTarjeta(e, r)}
                     >
                       <div class="flex items-start gap-2">
@@ -339,8 +343,8 @@ export function Tablero({
           aria-hidden="true"
           class="border-border bg-surface text-text pointer-events-none fixed z-50 max-w-64 truncate rounded-md border px-3 py-2 text-sm font-semibold shadow-sm"
           style={{
-            left: Math.max(8, Math.min(arrastrando.x + 12, window.innerWidth - 272)),
-            top: Math.max(8, Math.min(arrastrando.y + 12, window.innerHeight - 52)),
+            left: `${Math.max(8, Math.min(arrastrando.x + 12, window.innerWidth - 272))}px`,
+            top: `${Math.max(8, Math.min(arrastrando.y + 12, window.innerHeight - 52))}px`,
           }}
         >
           {arrastrando.nombre}

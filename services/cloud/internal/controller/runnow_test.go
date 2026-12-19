@@ -31,7 +31,7 @@ func TestRunServiceNowClonaLaPlantillaDelCron(t *testing.T) {
 	svc := cronServicio()
 	name := svcResourceName(svc)
 	cron := &batchv1.CronJob{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-cron", Namespace: "tenant-acme"},
+		Name: name + "-cron", Namespace: "tenant-acme",
 		Spec: batchv1.CronJobSpec{
 			JobTemplate: batchv1.JobTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"sytue.eu/service-id": svc.ID.String()}},
@@ -78,7 +78,7 @@ func TestRunServiceNowLimpiaElSelectorDelJob(t *testing.T) {
 	svc.Kind = domain.ServiceJob
 	name := svcResourceName(svc)
 	prev := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-job", Namespace: "tenant-acme"},
+		Name: name + "-job", Namespace: "tenant-acme",
 		Spec: batchv1.JobSpec{
 			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"controller-uid": "vieja"}},
 			Template: corev1.PodTemplateSpec{

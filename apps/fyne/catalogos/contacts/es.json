@@ -67,6 +67,8 @@
   "detail.addLabel": "Añadir etiqueta",
   "detail.addressCopied": "Dirección copiada",
   "detail.allLabelsAssigned": "El contacto ya tiene todas las etiquetas.",
+  "detail.call": "Llamar",
+  "detail.copy": "Copiar",
   "detail.copyEmail": "Copiar el correo",
   "detail.copyFailed": "No se pudo copiar",
   "detail.copyValue": "Copiar {value}",

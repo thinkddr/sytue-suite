@@ -3,7 +3,10 @@
 
 package office
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 var tipos = []string{Documento, Hoja, Presentacion}
 
@@ -58,12 +61,7 @@ func TestTaxonomiaDelRoadmap(t *testing.T) {
 		return out
 	}
 	tiene := func(k, id string) bool {
-		for _, x := range ids(k) {
-			if x == id {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(ids(k), id)
 	}
 	for _, k := range tipos {
 		if !tiene(k, "inicio") || !tiene(k, "revisar") {

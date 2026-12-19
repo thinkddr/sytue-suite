@@ -22,7 +22,7 @@ type hubSourceFixture struct{ calls int }
 
 func (f *hubSourceFixture) PrivateStorageState(context.Context, string) (storage.AppMigrationState, error) {
 	f.calls++
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: hubSourceScope, Mode: "legacy"}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: hubSourceScope, Mode: "legacy"}, nil
 }
 
 func (f *hubSourceFixture) PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {

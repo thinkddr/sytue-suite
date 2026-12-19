@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Gan imeachtaí le teacht",
+  "agenda.filterAll": "Uile",
+  "agenda.filterGuests": "Le haíonna",
+  "agenda.filterVideo": "Físchlao",
   "agenda.noMatches": "Gan torthaí",
   "agenda.search": "Cuardaigh imeachtaí",
   "availability.copied": "Cóipeáladh an infhaighteacht",
@@ -518,6 +521,9 @@
   "shortcuts.prev": "An tréimhse roimhe seo",
   "shortcuts.title": "Aicearraí méarchláir",
   "shortcuts.today": "Téigh go dtí inniu",
+  "sidebar.happeningNow": "Ar siúl anois",
+  "sidebar.inMinutes": "I gceann {count} nóim.",
+  "sidebar.nextUp": "Ar aghaidh",
   "subscribe.aria": "Liostáil le féilire trí URL",
   "subscribe.byUrl": "Liostáil trí URL (.ics)",
   "subscribe.defaultName": "Féilire liostáilte",

@@ -197,7 +197,7 @@ func TestElDeslizadorSeMueveConSuPaso(t *testing.T) {
 	// Y se arrastra: hasta ahora el widget no era `fyne.Draggable` y solo se movía con
 	// el teclado. El centro de la caja es el centro del recorrido.
 	d.Resize(fyne.NewSize(100+LadoPulgar, AltoDeslizador()))
-	d.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(50+LadoPulgar/2, 7)}})
+	d.Dragged(&fyne.DragEvent{Position: fyne.NewPos(50+LadoPulgar/2, 7)})
 	if d.Valor != 0 {
 		t.Errorf("arrastrando al centro el valor es %v y tenía que ser 0", d.Valor)
 	}

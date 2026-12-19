@@ -1096,4 +1096,11 @@ export const en = {
   'reader.copyAddressFailed': 'The address could not be copied',
   'reader.viewPlain': 'Show as plain text',
   'reader.viewFormatted': 'Show with formatting',
+  'list.group.today': 'Today',
+  'list.group.yesterday': 'Yesterday',
+  'list.group.thisWeek': 'This week',
+  'list.group.thisMonth': 'This month',
+  'list.group.older': 'Older',
+  'reader.quickReplyPlaceholder': 'Reply to {name}…',
+  'reader.quickReplyExpand': 'Open full composer',
 } satisfies Record<string, MessageEntry>;

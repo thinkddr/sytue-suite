@@ -99,7 +99,7 @@ func evidencia(texto string, f Pendiente) int {
 		puntos += 2
 	}
 	palabras := strings.Fields(texto)
-	for _, w := range strings.Fields(normalizar(f.Tercero)) {
+	for w := range strings.FieldsSeq(normalizar(f.Tercero)) {
 		if len([]rune(w)) >= 4 && !genericas[w] && slices.Contains(palabras, w) {
 			puntos++
 			break

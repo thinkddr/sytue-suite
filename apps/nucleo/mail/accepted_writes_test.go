@@ -111,7 +111,7 @@ func TestAcceptedDocumentRecoveryNeverResendsUnacceptedAndUsesRealPages(t *testi
 	}
 	owner, _, accepted := retainedWrite(t, f)
 	defer clear(accepted.Payload)
-	for i := 0; i < 130; i++ {
+	for i := range 130 {
 		work := accepted
 		work.Header.ID = fmt.Sprintf("never-accepted-%d", i)
 		work.Content = nil
@@ -245,7 +245,7 @@ func TestAcceptedDocumentRecoveredRetryAfterReopenCannotRepublishButExplicitNewI
 		t.Fatal(err)
 	}
 	before := f.crypto.puts
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err = reopened.SetSignature(t.Context(), "original accepted"); err != nil {
 			t.Fatal(err)
 		}

@@ -591,9 +591,9 @@ func (c *caraMiniatura) medir(tam float64, s string) float64 {
 // palabra más larga que la línea se queda entera y la recorta quien escribe).
 func partirLineas(c *caraMiniatura, tam float64, texto string, ancho float64) []string {
 	var out []string
-	for _, parrafo := range strings.Split(texto, "\n") {
+	for parrafo := range strings.SplitSeq(texto, "\n") {
 		linea := ""
-		for _, p := range strings.Fields(parrafo) {
+		for p := range strings.FieldsSeq(parrafo) {
 			prueba := p
 			if linea != "" {
 				prueba = linea + " " + p

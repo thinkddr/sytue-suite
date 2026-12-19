@@ -738,7 +738,7 @@ func TestElDesplegableSeEnciendeBajoElPuntero(t *testing.T) {
 	// Un punto del fondo del botón, lejos de la flecha y de su `border-l`.
 	muestra := func() color.NRGBA { return px(pinta(t, 560, 300, c), pos.X+tam.Width-3, AltoBarra+pos.Y+3) }
 	fuera := muestra()
-	r.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pos.AddXY(tam.Width/2, tam.Height/2)}})
+	r.MouseMoved(&desktop.MouseEvent{Position: pos.AddXY(tam.Width/2, tam.Height/2)})
 	encima := muestra()
 	if r.boton != -1 || cerca(fuera, encima) {
 		t.Errorf("con el puntero encima el «▾» sigue %v (botón %d)", encima, r.boton)

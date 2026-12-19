@@ -15,7 +15,10 @@
 // medias, sin ningún error.
 package pdf
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // maxMarcadoresEscritos acota lo que se acepta escribir.
 const maxMarcadoresEscritos = 1000
@@ -69,9 +72,7 @@ func EscribirIndicePDF(doc *PDFDoc, marcadores []Marcador) ([]byte, error) {
 	} else {
 		numRaiz := reservar()
 		nodos, nums := construirArbol(doc, limpios, numRaiz, reservar)
-		for num, obj := range nodos {
-			nuevos[num] = obj
-		}
+		maps.Copy(nuevos, nodos)
 		nuevos[numRaiz] = objetoSalida{valor: raizDelIndice(limpios, nums)}
 		catalogo["Outlines"] = pdfRef{Num: numRaiz}
 	}
@@ -94,10 +95,7 @@ func marcadoresValidos(d *PDFDoc, ms []Marcador) ([]Marcador, error) {
 			return nil, fmt.Errorf("pdf: el marcador %q apunta a la página %d, que no existe",
 				titulo, m.Pagina+1)
 		}
-		nivel := m.Nivel
-		if nivel < 0 {
-			nivel = 0
-		}
+		nivel := max(m.Nivel, 0)
 		if nivel >= maxProfundidadIndice {
 			nivel = maxProfundidadIndice - 1
 		}

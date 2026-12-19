@@ -75,6 +75,8 @@
   "detail.addLabel": "Pridať štítok",
   "detail.addressCopied": "Adresa skopírovaná",
   "detail.allLabelsAssigned": "Tento kontakt už má všetky štítky.",
+  "detail.call": "Zavolať",
+  "detail.copy": "Kopírovať",
   "detail.copyEmail": "Kopírovať e-mail",
   "detail.copyFailed": "Nepodarilo sa skopírovať",
   "detail.copyValue": "Kopírovať {value}",

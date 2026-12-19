@@ -1603,7 +1603,7 @@ func (e *ejecucion) formulario(st *pdfStream) {
 	sub := e.estado
 	if arr, ok := e.l.d.resolver(st.Dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
 		var m matriz
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			m[i] = comoReal(e.l.d.resolver(arr[i]))
 		}
 		sub.ctm = m.por(sub.ctm)
@@ -1617,7 +1617,7 @@ func (e *ejecucion) formulario(st *pdfStream) {
 	cierres := 0
 	if caja, ok := e.l.d.resolver(st.Dict["BBox"]).(pdfArray); ok && len(caja) >= 4 {
 		var v [4]float64
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			v[i] = comoReal(e.l.d.resolver(caja[i]))
 		}
 		if e.l.r != nil {
@@ -1761,7 +1761,7 @@ func (l *lienzo) rectangulo(o pdfObj) ([4]float64, bool) {
 		return [4]float64{}, false
 	}
 	var v [4]float64
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = comoReal(l.d.resolver(arr[i]))
 	}
 	return [4]float64{
@@ -1782,7 +1782,7 @@ func (l *lienzo) dibujarApariencia(ap *pdfStream, rect [4]float64, base matriz) 
 	}
 	m := identidad
 	if arr, ok := l.d.resolver(ap.Dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			m[i] = comoReal(l.d.resolver(arr[i]))
 		}
 	}

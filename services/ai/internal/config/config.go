@@ -243,7 +243,7 @@ const tarifasPorDefecto = "mistral-small-3.2-24b-instruct-2506:0.15:0.35," +
 func ParsearTarifas(raw string) (map[string][2]float64, []error) {
 	out := make(map[string][2]float64)
 	var errs []error
-	for _, entrada := range strings.Split(raw, ",") {
+	for entrada := range strings.SplitSeq(raw, ",") {
 		entrada = strings.TrimSpace(entrada)
 		if entrada == "" {
 			continue

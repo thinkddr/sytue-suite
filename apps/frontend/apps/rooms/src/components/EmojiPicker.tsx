@@ -10,8 +10,7 @@
  * disparador (mismo motivo que MessageMenu: el histórico va en un scroller
  * virtualizado que recortaría un popover absolute).
  */
-import type { JSX, TargetedEvent } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, type JSX, type TargetedEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   cx,

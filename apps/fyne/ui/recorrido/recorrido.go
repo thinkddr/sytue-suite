@@ -161,7 +161,7 @@ func pulsar(o fyne.Tappable) (panico string) {
 }
 
 func lineaDeLaSuite(pila string) string {
-	for _, l := range strings.Split(pila, "\n") {
+	for l := range strings.SplitSeq(pila, "\n") {
 		l = strings.TrimSpace(l)
 		if strings.Contains(l, "/apps/fyne/") && !strings.Contains(l, "/recorrido/") && strings.Contains(l, ".go:") {
 			return strings.Fields(l)[0]

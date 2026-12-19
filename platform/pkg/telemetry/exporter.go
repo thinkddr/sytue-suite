@@ -279,7 +279,7 @@ func cabecerasOTLP(raw string) map[string]string {
 		return nil
 	}
 	out := map[string]string{}
-	for _, par := range strings.Split(raw, ",") {
+	for par := range strings.SplitSeq(raw, ",") {
 		k, v, ok := strings.Cut(par, "=")
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if ok && k != "" {

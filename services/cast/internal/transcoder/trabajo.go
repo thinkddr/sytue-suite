@@ -127,11 +127,11 @@ func (w *trabajador) procesarSubida(ctx context.Context, t tenancy.Tenant, v dom
 	}
 	est := estadoDe(s)
 	est.OriginalType = tipoDelOriginal(s)
-	est.HlsKey = ptr(service.Prefijo(v) + claveHLS)
+	est.HlsKey = new(service.Prefijo(v) + claveHLS)
 	est.HlsQualities = domain.AInt32(lados(esc))
 	conWebM(&est, v, lados(esc))
 	est.PosterKey = posterSalvoPropio(v)
-	est.BytesTotal = ptr(v.BytesOriginal + derivadas)
+	est.BytesTotal = new(v.BytesOriginal + derivadas)
 	return resultado{estado: est, bytesDerivadas: derivadas}, nil
 }
 
@@ -173,9 +173,9 @@ func (w *trabajador) procesarGrabacion(ctx context.Context, t tenancy.Tenant, v 
 	base := v.BytesOriginal
 	if base == 0 {
 		base = g.bytes
-		est.BytesOriginal = ptr(base)
+		est.BytesOriginal = new(base)
 	}
-	est.BytesTotal = ptr(base + derivadas)
+	est.BytesTotal = new(base + derivadas)
 	return resultado{estado: est, bytesDerivadas: derivadas}, nil
 }
 
@@ -191,7 +191,7 @@ func (w *trabajador) procesarPoster(ctx context.Context, t tenancy.Tenant, j dom
 	}
 	var pedido *time.Duration
 	if carga.AtMS != nil && *carga.AtMS >= 0 {
-		pedido = ptr(time.Duration(*carga.AtMS) * time.Millisecond)
+		pedido = new(time.Duration(*carga.AtMS) * time.Millisecond)
 	}
 	var e entrada
 	switch {
@@ -242,8 +242,8 @@ func (w *trabajador) procesarPoster(ctx context.Context, t tenancy.Tenant, j dom
 	// Como diferencia y no como total: lo que otro trabajo sume mientras (una
 	// conversión que termina) no se pisa. La store no baja de bytes_original.
 	est := store.Estado{
-		PosterKey:  ptr(service.Prefijo(v) + clavePosterJPG),
-		BytesDelta: ptr(derivadas - antes),
+		PosterKey:  new(service.Prefijo(v) + clavePosterJPG),
+		BytesDelta: new(derivadas - antes),
 	}
 	return resultado{estado: est, bytesDerivadas: derivadas}, nil
 }
@@ -270,7 +270,7 @@ func (w *trabajador) webm(ctx context.Context, e entrada, s Sonda, esc []Calidad
 func conWebM(est *store.Estado, v domain.Video, calidades []int) {
 	est.WebmQualities = domain.AInt32(calidades)
 	if q := domain.WebMPorDefecto(calidades); q > 0 {
-		est.WebmKey = ptr(service.Prefijo(v) + media.RutaWebMDe(q))
+		est.WebmKey = new(service.Prefijo(v) + media.RutaWebMDe(q))
 	}
 	est.Elegidas = v.Qualities
 }
@@ -290,12 +290,12 @@ func elegidasDe(v domain.Video) []int {
 // estadoDe son las medidas del vídeo que toda transcodificación completa anota,
 // también si tiene sonido (lo que la lista de conversiones enseña).
 func estadoDe(s Sonda) store.Estado {
-	est := store.Estado{HasAudio: ptr(s.TieneAudio)}
+	est := store.Estado{HasAudio: new(s.TieneAudio)}
 	if s.Duracion > 0 {
-		est.DurationMS = ptr(s.Duracion.Milliseconds())
+		est.DurationMS = new(s.Duracion.Milliseconds())
 	}
 	if s.Ancho > 0 && s.Alto > 0 {
-		est.Width, est.Height = ptr(int32(s.Ancho)), ptr(int32(s.Alto)) //nolint:gosec // G115: dimensiones de un vídeo, caben de sobra
+		est.Width, est.Height = new(int32(s.Ancho)), new(int32(s.Alto)) //nolint:gosec // G115: dimensiones de un vídeo, caben de sobra
 	}
 	return est
 }
@@ -316,7 +316,7 @@ func posterSalvoPropio(v domain.Video) *string {
 	if v.PosterKey != "" && !strings.HasSuffix(v.PosterKey, "/"+clavePosterJPG) {
 		return nil
 	}
-	return ptr(service.Prefijo(v) + clavePosterJPG)
+	return new(service.Prefijo(v) + clavePosterJPG)
 }
 
 // motivoDe es el texto corto que se guarda en el trabajo y, al cuarto fallo, en
@@ -340,5 +340,3 @@ func nombres(esc []Calidad) []string {
 	}
 	return out
 }
-
-func ptr[T any](v T) *T { return &v }

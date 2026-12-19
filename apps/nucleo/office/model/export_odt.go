@@ -115,13 +115,9 @@ func (w *odtWriter) heading(p xpara, lvl int) {
 // vigente se deja abierto para alojarla. Sin esto un procedimiento con subpasos
 // salía plano y la numeración de los pasos principales se corría.
 func (w *odtWriter) listItem(p xpara) {
-	lvl := p.level
-	if lvl < 0 {
-		lvl = 0
-	}
-	if lvl > len(w.lists) {
-		lvl = len(w.lists) // sin saltos: cada nivel cuelga del item anterior
-	}
+	lvl := min(max(p.level, 0),
+		// sin saltos: cada nivel cuelga del item anterior
+		len(w.lists))
 	for len(w.lists) > lvl+1 {
 		w.popList()
 	}

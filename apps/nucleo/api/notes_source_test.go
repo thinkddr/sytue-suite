@@ -42,7 +42,7 @@ func TestPrivateNotesSourceTransportUsesBoundScopeAndExactStreams(t *testing.T) 
 			_ = json.NewEncoder(w).Encode(storage.StreamSourcePage{Scope: scope, Epoch: epoch, Rows: []storage.StreamSourceRow{row}})
 			return
 		}
-		state := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}
+		state := storage.AppMigrationState{Version: 1, Scope: scope, Mode: "legacy"}
 		if r.Method == http.MethodPost {
 			now := time.Now().UTC()
 			state.Mode = "frozen"

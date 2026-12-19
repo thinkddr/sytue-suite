@@ -52,9 +52,10 @@ var (
 	espacio1 = tema.Espacio(1) // gap-1 entre filas
 )
 
-// AltoFilaAgenda es la medida declarada de una fila, y la única cuenta.
+// AltoFilaAgenda es la medida declarada de una fila, y la única cuenta. En táctil
+// asegura el objetivo de 44 dp (`ui.SueloTactil`).
 func AltoFilaAgenda() float32 {
-	return 2*(tema.Borde+espacio1p5) + max(tema.TextoSM.Linea, tema.TextoXS.Linea, LadoPunto)
+	return ui.SueloTactil(2*(tema.Borde+espacio1p5) + max(tema.TextoSM.Linea, tema.TextoXS.Linea, LadoPunto))
 }
 
 // AltoColumnaDia es lo que ocupa la columna de fecha: `pt-0.5`, la overline, el número
@@ -70,9 +71,9 @@ type grupoDia struct {
 	dentro []*Ocurrencia
 }
 
-// porDia agrupa por día natural, en orden cronológico y con el filtro del buscador. Un
-// evento en curso desde ANTES de la ventana se ancla al primer día, para no encabezar
-// la agenda con una fecha pasada: es lo que hace `AgendaView`.
+// porDia agrupa por día natural, en orden cronológico y con el filtro del buscador y los
+// filtros rápidos (videollamada, invitados). Un evento en curso desde ANTES de la ventana
+// se ancla al primer día, para no encabezar la agenda con una fecha pasada.
 func (p *Pantalla) porDia(consulta string) []grupoDia {
 	loc := p.zona()
 	inicio := inicioDelDia(p.Cursor, loc)
@@ -82,6 +83,16 @@ func (p *Pantalla) porDia(consulta string) []grupoDia {
 		o := &p.Eventos[i]
 		if q != "" && !strings.Contains(buscar.Plegar(o.Event.Summary+" "+o.Event.Location+" "+o.Event.Description), q) {
 			continue
+		}
+		switch p.filtroAgenda {
+		case "video":
+			if strings.TrimSpace(o.Event.ConferenceURL) == "" {
+				continue
+			}
+		case "guests":
+			if len(o.Event.Attendees) == 0 {
+				continue
+			}
 		}
 		d := o.Day(loc)
 		if d.Before(inicio) {
@@ -143,10 +154,44 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 	buscador := p.buscadorAgenda
 	lista := container.NewStack(p.listaAgenda())
 	p.listaAgendaViva = lista
-	altoBuscador := 2*espacio2 + ui.AltoCampo(ui.CampoMD) + tema.Borde
-	cabecera := container.New(&conFilete{M: espacio2}, canvas.NewRectangle(tema.Color("border", v)), buscador)
+	filtros := make([]*pildoraFiltroAgenda, 0, 3)
+	refrescarFiltros := func(id string) {
+		if id == "all" {
+			id = ""
+		}
+		p.filtroAgenda = id
+		for _, f := range filtros {
+			f.activa = f.id == p.filtroAgenda || (f.id == "all" && p.filtroAgenda == "")
+			f.Refresh()
+		}
+		if l := p.listaAgendaViva; l != nil {
+			l.Objects = []fyne.CanvasObject{p.listaAgenda()}
+			l.Refresh()
+		}
+	}
+	for _, spec := range []struct {
+		id, clave string
+		icono     iconos.Icono
+	}{
+		{"all", "agenda.filterAll", iconos.Ninguno},
+		{"video", "agenda.filterVideo", iconos.Video},
+		{"guests", "agenda.filterGuests", iconos.Usuarios},
+	} {
+		s := spec
+		activa := p.filtroAgenda == s.id || (s.id == "all" && p.filtroAgenda == "")
+		filtros = append(filtros, nuevaPildoraFiltroAgenda(s.id, p.t(s.clave, nil), s.icono, activa, func() {
+			refrescarFiltros(s.id)
+		}))
+	}
+	cabLayout := &cabeceraAgendaLayout{m: espacio2, filtros: filtros}
+	cabObjs := make([]fyne.CanvasObject, 0, 2+len(filtros))
+	cabObjs = append(cabObjs, canvas.NewRectangle(tema.Color("border", v)), buscador)
+	for _, f := range filtros {
+		cabObjs = append(cabObjs, f)
+	}
+	cabecera := container.New(cabLayout, cabObjs...)
 	return container.NewStack(canvas.NewRectangle(tema.Color("surface", v)),
-		container.New(&arriba{Alto: altoBuscador}, cabecera, lista))
+		container.New(&bajoCabeceraAgenda{cab: cabLayout}, cabecera, lista))
 }
 
 // listaAgenda es la lista de días o, sin ninguno, el vacío con su acción.
@@ -155,7 +200,8 @@ func (p *Pantalla) listaAgenda() fyne.CanvasObject {
 	if len(grupos) == 0 {
 		options := p.Refresco
 		options.Arriba = func() bool { return true }
-		return ui.RefrescarAlTirar(p.agendaVacia(strings.TrimSpace(p.consultaAgenda) != ""), &options)
+		filtrando := strings.TrimSpace(p.consultaAgenda) != "" || p.filtroAgenda != ""
+		return ui.RefrescarAlTirar(p.agendaVacia(filtrando), &options)
 	}
 	a := &agendaVirtual{p: p, grupos: grupos, hechos: map[int]*grupoAgenda{}, desde: -1, anchoHora: p.anchoHoraAgenda(grupos)}
 	a.c = container.New(a)
@@ -334,25 +380,306 @@ func (p *Pantalla) agendaVacia(buscando bool) fyne.CanvasObject {
 	return x
 }
 
-// conFilete es `p-2 border-b`: el PRIMER hijo es el filete, que va pegado abajo y
-// DENTRO de la caja; los demás llevan el mismo margen por los cuatro lados.
-type conFilete struct{ M float32 }
-
-func (c *conFilete) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	var m fyne.Size
-	for _, o := range objs[1:] {
-		m = m.Max(o.MinSize())
-	}
-	return fyne.NewSize(m.Width+2*c.M, m.Height+2*c.M+tema.Borde)
+// cabeceraAgendaLayout coloca el buscador y las píldoras de filtro en una sola fila en
+// escritorio (conservando el alto exacto `2*espacio2 + h-9 + borde`) y los apila con
+// salto de línea limpio en móvil (< CorteSM) sin desbordamiento horizontal.
+type cabeceraAgendaLayout struct {
+	m       float32
+	filtros []*pildoraFiltroAgenda
 }
 
-func (c *conFilete) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (c *cabeceraAgendaLayout) anchoFiltros() float32 {
+	var w float32
+	for i, f := range c.filtros {
+		if i > 0 {
+			w += espacio1
+		}
+		w += f.MinSize().Width
+	}
+	return w
+}
+
+func (c *cabeceraAgendaLayout) altoFiltrosEnvueltos(ancho float32) float32 {
+	var x, y, filaH float32
+	for _, f := range c.filtros {
+		m := f.MinSize()
+		if x > 0 && x+m.Width > ancho {
+			y += filaH + espacio1
+			x, filaH = 0, 0
+		}
+		x += m.Width + espacio1
+		filaH = max(filaH, m.Height)
+	}
+	return y + filaH
+}
+
+func (c *cabeceraAgendaLayout) enUnaFila(ancho float32) bool {
+	if ancho <= 0 {
+		return true
+	}
+	util := max(ancho-2*c.m, 0)
+	// Mínimo de 180 px para el buscador junto a los filtros; por debajo, dos filas.
+	return ancho >= CorteSM && util-c.anchoFiltros()-espacio2 >= 180
+}
+
+func (c *cabeceraAgendaLayout) altoPara(ancho float32) float32 {
+	altoCampo := ui.AltoCampo(ui.CampoMD)
+	if c.enUnaFila(ancho) {
+		var maxF float32
+		for _, f := range c.filtros {
+			maxF = max(maxF, f.MinSize().Height)
+		}
+		return 2*c.m + max(altoCampo, maxF) + tema.Borde
+	}
+	util := max(ancho-2*c.m, 1)
+	return 2*c.m + altoCampo + espacio2 + c.altoFiltrosEnvueltos(util) + tema.Borde
+}
+
+func (c *cabeceraAgendaLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, c.altoPara(CorteSM))
+}
+
+func (c *cabeceraAgendaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, t.Height-tema.Borde))
 	objs[0].Resize(fyne.NewSize(t.Width, tema.Borde))
-	for _, o := range objs[1:] {
-		o.Move(fyne.NewPos(c.M, c.M))
-		o.Resize(fyne.NewSize(max(t.Width-2*c.M, 0), max(t.Height-2*c.M-tema.Borde, 0)))
+	buscador := objs[1]
+	util := max(t.Width-2*c.m, 0)
+	altoCampo := ui.AltoCampo(ui.CampoMD)
+	if c.enUnaFila(t.Width) {
+		wf := c.anchoFiltros()
+		wb := max(util-wf-espacio2, 0)
+		altoUtil := max(t.Height-2*c.m-tema.Borde, 0)
+		buscador.Move(fyne.NewPos(c.m, c.m+(altoUtil-altoCampo)/2))
+		buscador.Resize(fyne.NewSize(wb, altoCampo))
+		x := c.m + wb + espacio2
+		for _, f := range c.filtros {
+			m := f.MinSize()
+			f.Move(fyne.NewPos(x, c.m+(altoUtil-m.Height)/2))
+			f.Resize(m)
+			x += m.Width + espacio1
+		}
+		return
 	}
+	buscador.Move(fyne.NewPos(c.m, c.m))
+	buscador.Resize(fyne.NewSize(util, altoCampo))
+	x, y, filaH := c.m, c.m+altoCampo+espacio2, float32(0)
+	for _, f := range c.filtros {
+		m := f.MinSize()
+		w := min(m.Width, util)
+		if x > c.m && x+w > c.m+util {
+			y += filaH + espacio1
+			x, filaH = c.m, 0
+		}
+		f.Move(fyne.NewPos(x, y))
+		f.Resize(fyne.NewSize(w, m.Height))
+		x += w + espacio1
+		filaH = max(filaH, m.Height)
+	}
+}
+
+type bajoCabeceraAgenda struct{ cab *cabeceraAgendaLayout }
+
+func (b *bajoCabeceraAgenda) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return (&arriba{Alto: b.cab.altoPara(CorteSM)}).MinSize(objs)
+}
+
+func (b *bajoCabeceraAgenda) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	(&arriba{Alto: b.cab.altoPara(t.Width)}).Layout(objs, t)
+}
+
+// pildoraFiltroAgenda es una píldora de filtro rápido en la agenda (`Todos`,
+// `Con videollamada`, `Con invitados`), con suelo táctil de 44 dp en dedo.
+type pildoraFiltroAgenda struct {
+	ui.Pulsable
+	id     string
+	texto  string
+	icono  iconos.Icono
+	activa bool
+}
+
+func nuevaPildoraFiltroAgenda(id, texto string, icono iconos.Icono, activa bool, alPulsar func()) *pildoraFiltroAgenda {
+	f := &pildoraFiltroAgenda{id: id, texto: texto, icono: icono, activa: activa}
+	f.Nombre, f.AlPulsar = texto, alPulsar
+	f.ExtendBaseWidget(f)
+	return f
+}
+
+func (f *pildoraFiltroAgenda) peso() ui.Peso {
+	if f.activa {
+		return ui.SemiNegrita
+	}
+	return ui.Medio
+}
+
+func (f *pildoraFiltroAgenda) MinSize() fyne.Size {
+	px := tema.Espacio(2.5)
+	ancho := 2*px + ui.Medir(f.texto, tema.TextoXS, f.peso()).Width + 2*tema.Borde
+	if f.icono != iconos.Ninguno {
+		ancho += 12 + espacio1
+	}
+	return fyne.NewSize(ancho, ui.SueloTactil(tema.Espacio(7)))
+}
+
+func (f *pildoraFiltroAgenda) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	h := f.MinSize().Height
+	r := &pildoraFiltroRenderer{
+		f:     f,
+		caja:  ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), h/2),
+		texto: ui.Texto(f.texto, tema.TextoXS, f.peso(), tema.Color("text-muted", v)),
+		aro:   ui.NuevoAro(h/2, 0, v),
+	}
+	objs := append([]fyne.CanvasObject{}, r.caja.Objetos()...)
+	if f.icono != iconos.Ninguno {
+		r.glifo = iconos.Trazo(f.icono, 12, "text-muted", v)
+		objs = append(objs, r.glifo.Objeto())
+	}
+	objs = append(objs, r.texto)
+	r.objetos = r.aro.Antes(objs...)
+	r.Refresh()
+	return r
+}
+
+type pildoraFiltroRenderer struct {
+	f       *pildoraFiltroAgenda
+	caja    *ui.Caja
+	glifo   *iconos.Dibujo
+	texto   *canvas.Text
+	aro     *ui.Aro
+	objetos []fyne.CanvasObject
+}
+
+func (r *pildoraFiltroRenderer) MinSize() fyne.Size           { return r.f.MinSize() }
+func (r *pildoraFiltroRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *pildoraFiltroRenderer) Destroy()                     {}
+
+func (r *pildoraFiltroRenderer) Layout(t fyne.Size) {
+	r.caja.Redimensionar(t)
+	x := tema.Borde + tema.Espacio(2.5)
+	if r.glifo != nil {
+		r.glifo.Colocar(x, (t.Height-12)/2, 12)
+		x += 12 + espacio1
+	}
+	cabe := max(t.Width-x-tema.Espacio(2.5)-tema.Borde, 0)
+	ui.Truncar(r.texto, r.f.texto, tema.TextoXS, r.f.peso(), cabe)
+	ui.ColocarTexto(r.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
+	r.aro.Colocar(t)
+}
+
+func (r *pildoraFiltroRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	var relleno, borde color.NRGBA
+	tintaTok := "text-muted"
+	switch {
+	case r.f.activa:
+		relleno = tema.Color("selected", v)
+		borde = mezclar(tema.Color("border", v), tema.Color("primary", v), 0.35)
+		tintaTok = "primary-text"
+	case r.f.Encima():
+		relleno = tema.Color("surface-sunken", v)
+		borde = tema.Color("border", v)
+		tintaTok = "text"
+	default:
+		relleno = tema.Color("surface", v)
+		borde = tema.Color("border-subtle", v)
+	}
+	r.caja.Pintar(relleno, borde)
+	r.texto.Color = tema.Color(tintaTok, v)
+	if r.f.activa {
+		r.texto.FontSource = tema.SemiNegra
+	} else {
+		r.texto.FontSource = tema.Media
+	}
+	r.texto.Refresh()
+	if r.glifo != nil {
+		r.glifo.Tenir(tintaTok, v)
+	}
+	r.aro.Ver(r.f.Enfocado())
+}
+
+// botonUnirseFila es el acceso directo «Unirse» en una fila de agenda o lista del día,
+// con glifo de vídeo y suelo táctil de 44 dp en dedo.
+type botonUnirseFila struct {
+	ui.Pulsable
+	texto  string
+	icono  bool // solo icono en móvil estrecho si conviene
+	sinTxt bool
+}
+
+func nuevoBotonUnirseFila(texto string, sinTxt bool, alPulsar func()) *botonUnirseFila {
+	b := &botonUnirseFila{texto: texto, icono: true, sinTxt: sinTxt}
+	b.Nombre, b.AlPulsar = texto, alPulsar
+	b.ExtendBaseWidget(b)
+	return b
+}
+
+func (b *botonUnirseFila) MinSize() fyne.Size {
+	h := ui.SueloTactil(tema.Espacio(7))
+	if b.sinTxt {
+		return fyne.NewSize(ui.SueloTactil(tema.Espacio(7)), h)
+	}
+	w := 2*espacio2 + 12 + espacio1 + ui.Medir(b.texto, tema.TextoXS, ui.SemiNegrita).Width
+	return fyne.NewSize(w, h)
+}
+
+func (b *botonUnirseFila) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &botonUnirseFilaRenderer{
+		b:     b,
+		fondo: canvas.NewRectangle(color.NRGBA{}),
+		glifo: iconos.Trazo(iconos.Video, 12, "primary-text", v),
+		texto: ui.Texto(b.texto, tema.TextoXS, ui.SemiNegrita, tema.Color("primary-text", v)),
+		aro:   ui.NuevoAro(tema.RadioMD, 0, v),
+	}
+	r.fondo.CornerRadius = tema.RadioMD
+	r.texto.Hidden = b.sinTxt
+	r.objetos = r.aro.Antes(r.fondo, r.glifo.Objeto(), r.texto)
+	r.Refresh()
+	return r
+}
+
+type botonUnirseFilaRenderer struct {
+	b       *botonUnirseFila
+	fondo   *canvas.Rectangle
+	glifo   *iconos.Dibujo
+	texto   *canvas.Text
+	aro     *ui.Aro
+	objetos []fyne.CanvasObject
+}
+
+func (r *botonUnirseFilaRenderer) MinSize() fyne.Size           { return r.b.MinSize() }
+func (r *botonUnirseFilaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *botonUnirseFilaRenderer) Destroy()                     {}
+
+func (r *botonUnirseFilaRenderer) Layout(t fyne.Size) {
+	r.fondo.Resize(t)
+	if r.b.sinTxt {
+		r.texto.Hide()
+		r.glifo.Colocar((t.Width-12)/2, (t.Height-12)/2, 12)
+		r.aro.Colocar(t)
+		return
+	}
+	r.texto.Show()
+	x := espacio2
+	r.glifo.Colocar(x, (t.Height-12)/2, 12)
+	x += 12 + espacio1
+	ui.Truncar(r.texto, r.b.texto, tema.TextoXS, ui.SemiNegrita, max(t.Width-x-espacio2, 0))
+	ui.ColocarTexto(r.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
+	r.aro.Colocar(t)
+}
+
+func (r *botonUnirseFilaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	p := float32(0.11)
+	if r.b.Encima() {
+		p = 0.20
+	}
+	r.fondo.FillColor = mezclar(tema.Color("surface", v), tema.Color("primary", v), p)
+	r.fondo.Refresh()
+	r.glifo.Tenir("primary-text", v)
+	r.texto.Color = tema.Color("primary-text", v)
+	r.texto.Refresh()
+	r.aro.Ver(r.b.Enfocado())
 }
 
 // grupoAgenda es un `<li>` de la agenda: la columna de fecha y las filas del día.
@@ -389,19 +716,32 @@ func (w *grupoAgenda) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	l := w.p.locale()
 	dias := i18n.WeekdaysShort(l)
-	tinta := "text"
-	if esHoy(w.g.dia) {
-		tinta = "primary-text"
+	hoy := esHoy(w.g.dia)
+	tintaDia := "text-subtle"
+	tintaNum := "text"
+	if hoy {
+		tintaDia = "primary-text"
+		tintaNum = "on-primary"
 	}
 	r := &grupoAgendaRenderer{
-		w:      w,
-		linea:  canvas.NewRectangle(tema.Color("border", v)),
-		semana: ui.NuevoVersal(dias[(int(w.g.dia.Weekday())+6)%7], tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)),
-		numero: ui.Texto(strconv.Itoa(w.g.dia.Day()), tema.TextoLG, ui.SemiNegrita, tema.Color(tinta, v)),
-		mes:    ui.Texto(i18n.FormatMonthShort(l, w.g.dia), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		w:          w,
+		hoy:        hoy,
+		fondoHoy:   canvas.NewRectangle(color.NRGBA{}),
+		circuloHoy: canvas.NewRectangle(color.NRGBA{}),
+		linea:      canvas.NewRectangle(tema.Color("border", v)),
+		semana:     ui.NuevoVersal(dias[(int(w.g.dia.Weekday())+6)%7], tema.TextoXS, ui.SemiNegrita, tema.Color(tintaDia, v)),
+		numero:     ui.Texto(strconv.Itoa(w.g.dia.Day()), tema.TextoLG, ui.SemiNegrita, tema.Color(tintaNum, v)),
+		mes:        ui.Texto(i18n.FormatMonthShort(l, w.g.dia), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 	}
+	r.circuloHoy.CornerRadius = 15
+	if hoy {
+		r.fondoHoy.FillColor = colorColumnaHoy(v)
+		r.circuloHoy.FillColor = tema.Color("primary", v)
+	}
+	r.fondoHoy.Hidden = !hoy
+	r.circuloHoy.Hidden = !hoy
 	r.linea.Hidden = !w.filete
-	r.objetos = append([]fyne.CanvasObject{r.linea}, r.semana.Objetos()...)
+	r.objetos = append([]fyne.CanvasObject{r.fondoHoy, r.linea, r.circuloHoy}, r.semana.Objetos()...)
 	r.objetos = append(r.objetos, r.numero, r.mes)
 	for _, f := range w.filas {
 		r.objetos = append(r.objetos, f)
@@ -411,6 +751,9 @@ func (w *grupoAgenda) CreateRenderer() fyne.WidgetRenderer {
 
 type grupoAgendaRenderer struct {
 	w           *grupoAgenda
+	hoy         bool
+	fondoHoy    *canvas.Rectangle
+	circuloHoy  *canvas.Rectangle
 	linea       *canvas.Rectangle
 	semana      *ui.Versal
 	numero, mes *canvas.Text
@@ -430,12 +773,19 @@ func (r *grupoAgendaRenderer) Layout(t fyne.Size) {
 		r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 		arriba = tema.Borde
 	}
+	r.fondoHoy.Move(fyne.NewPos(0, arriba))
+	r.fondoHoy.Resize(fyne.NewSize(t.Width, max(t.Height-arriba, 0)))
 	y := arriba + espacio2p5
 	x := espacio3
 	centrar := func(ancho float32) float32 { return x + (AnchoColumnaDia-ancho)/2 }
 	yc := y + espacio0p5
 	r.semana.Colocar(centrar(r.semana.Ancho()), yc)
 	yc += tema.TextoXS.Linea
+	if r.hoy {
+		const lado float32 = 30
+		r.circuloHoy.Move(fyne.NewPos(centrar(lado), yc+(tema.TextoLG.Linea-lado)/2))
+		r.circuloHoy.Resize(fyne.NewSize(lado, lado))
+	}
 	ui.ColocarTexto(r.numero, tema.TextoLG, centrar(ui.Medir(r.numero.Text, tema.TextoLG, ui.SemiNegrita).Width), yc)
 	yc += tema.TextoLG.Linea
 	ui.ColocarTexto(r.mes, tema.TextoXS, centrar(ui.Medir(r.mes.Text, tema.TextoXS, ui.Normal).Width), yc)
@@ -558,6 +908,11 @@ func (f *filaAgenda) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.punto.CornerRadius = LadoPunto / 2
 	r.objetos = append(r.caja.Objetos(), r.punto, r.hora, r.titulo, r.lugar)
+	if enlace := strings.TrimSpace(f.o.Event.ConferenceURL); enlace != "" && f.p.AlAbrirEnlace != nil {
+		u := enlace
+		r.unirse = nuevoBotonUnirseFila(f.p.t("popover.join", nil), false, func() { f.p.AlAbrirEnlace(u) })
+		r.objetos = append(r.objetos, r.unirse)
+	}
 	r.objetos = append(r.objetos, r.aro.Objetos()...)
 	r.Refresh()
 	return r
@@ -568,6 +923,7 @@ type filaAgendaRenderer struct {
 	caja                *ui.Caja
 	punto               *canvas.Rectangle
 	hora, titulo, lugar *canvas.Text
+	unirse              *botonUnirseFila
 	aro                 *ui.Aro
 	objetos             []fyne.CanvasObject
 }
@@ -588,6 +944,14 @@ func (r *filaAgendaRenderer) Layout(t fyne.Size) {
 	x += r.f.columnaHora() + HuecoFilaCalendario
 
 	der := t.Width - tema.Borde - espacio2
+	if r.unirse != nil {
+		r.unirse.sinTxt = ventanaDe(r.f) > 0 && ventanaDe(r.f) < CorteSM
+		m := r.unirse.MinSize()
+		h := min(m.Height, max(t.Height-2*tema.Borde, 0))
+		r.unirse.Move(fyne.NewPos(der-m.Width, centro-h/2))
+		r.unirse.Resize(fyne.NewSize(m.Width, h))
+		der -= m.Width + HuecoFilaCalendario
+	}
 	util := max(t.Width-2*(tema.Borde+espacio2), 0)
 	r.lugar.Hidden = r.f.o.Event.Location == "" || ventanaDe(r.f) < CorteSM
 	if !r.lugar.Hidden {

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -84,9 +85,7 @@ func (o OAuth) urlAutorizar(redireccion, estado string, reto [sha256.Size]byte) 
 		"scope": {strings.Join(o.Alcances, " ")}, "state": {estado},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(reto[:])}, "code_challenge_method": {"S256"},
 	}
-	for k, x := range o.Extra {
-		v[k] = x
-	}
+	maps.Copy(v, o.Extra)
 	return o.Autorizar + "?" + v.Encode()
 }
 

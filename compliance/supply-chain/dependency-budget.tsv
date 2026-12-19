@@ -2,12 +2,12 @@
 # Techos de dependencias y superficie de cadena de suministro (ratchet).
 # Superar un techo rompe el gate de security CI; bajar un valor permite apretar el techo.
 blocked_baseline_rows	162
-bun_overrides:apps/frontend/package.json	25
+bun_overrides:apps/frontend/package.json	23
 bun_overrides:apps/mobile/rooms/package.json	11
 bun_overrides:apps/mobile/suite/package.json	11
 bun_overrides:tools/astro-fyne/package.json	9
 bun_overrides:tools/renovate/package.json	14
-bun_packages:apps/frontend/bun.lock	946
+bun_packages:apps/frontend/bun.lock	862
 bun_packages:apps/mobile/rooms/bun.lock	203
 bun_packages:apps/mobile/suite/bun.lock	199
 bun_packages:test/e2e/bun.lock	29

@@ -2,7 +2,7 @@
   "name": "@sytue/ui",
   "version": "1.0.0",
   "private": true,
-  "description": "Sytue One — design system (Preact 10). Componentes canonicos «Tinta y papel»: Button, Card, Sidebar, TopBar, AppGrid/Launcher, Modal, Avatar, List, Table, Toast, Tabs, Form fields, ThemeProvider. Tokens y logos desde branding/.",
+  "description": "Sytue One — design system (Preact 11). Componentes canonicos «Tinta y papel»: Button, Card, Sidebar, TopBar, AppGrid/Launcher, Modal, Avatar, List, Table, Toast, Tabs, Form fields, ThemeProvider. Tokens y logos desde branding/.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": [

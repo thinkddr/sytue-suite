@@ -15,6 +15,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -151,32 +152,17 @@ func (c Claims) MailAddress() string {
 
 // HasRole indica si el usuario posee el rol dado (comparación exacta).
 func (c Claims) HasRole(role string) bool {
-	for _, r := range c.Roles {
-		if r == role {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.Roles, role)
 }
 
 // HasAnyRole indica si el usuario posee al menos uno de los roles dados.
 func (c Claims) HasAnyRole(roles ...string) bool {
-	for _, want := range roles {
-		if c.HasRole(want) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(roles, c.HasRole)
 }
 
 // HasScope indica si el token incluye el scope dado.
 func (c Claims) HasScope(scope string) bool {
-	for _, s := range c.Scopes {
-		if s == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.Scopes, scope)
 }
 
 // TenantOrEmpty devuelve un tenancy.Tenant a partir del claim, validado.

@@ -142,7 +142,7 @@ func Carpeta() (string, error) {
 func Leer() Estado {
 	dir, err := Carpeta()
 	if err != nil {
-		return estadoPlataforma(Estado{Ajustes: Ajustes{Tema: "claro"}})
+		return estadoPlataforma(Estado{Tema: "claro"})
 	}
 	e := Estado{Ajustes: leerAjustes(dir)}
 	if crudo, err := os.ReadFile(filepath.Join(dir, ficheroSesion)); err == nil {

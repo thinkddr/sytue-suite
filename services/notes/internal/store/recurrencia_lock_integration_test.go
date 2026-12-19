@@ -43,7 +43,7 @@ func TestRepeatAndEditAcquireNotebookBeforeNote(t *testing.T) {
 	if _, err := st.SetReminder(ctx, note.ID, "ada", recordatorio(t, now.Add(-time.Hour), "FREQ=DAILY", 0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
+	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := h.Pool.AcquireDirect(ctx)
@@ -128,7 +128,7 @@ func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
 	if _, err := st.SetReminder(ctx, note.ID, "ada", recordatorio(t, now.Add(-time.Hour), "FREQ=DAILY", 0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
+	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
@@ -138,7 +138,7 @@ func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
 	if err := st.MoveNoteToNotebook(ctx, repeated.ID, "ada", destination.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
+	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	removed, err := st.DeshacerRepeticion(ctx, note.ID)
@@ -176,14 +176,14 @@ func TestUndoRepeatRejectsChangedReferenceWhileWaiting(t *testing.T) {
 			if _, err := st.SetReminder(ctx, note.ID, "ada", recordatorio(t, now.Add(-time.Hour), "FREQ=DAILY", 0)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
+			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(true)}); err != nil {
 				t.Fatal(err)
 			}
 			repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
 			if err != nil || repeated == nil {
 				t.Fatal("repeat", repeated, err)
 			}
-			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
+			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(false)}); err != nil {
 				t.Fatal(err)
 			}
 			conn, err := h.Pool.AcquireDirect(ctx)
@@ -296,7 +296,7 @@ func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
 			if _, err := st.SetReminder(ctx, note.ID, "ada", recordatorio(t, now.Add(-time.Hour), "FREQ=DAILY", 0)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
+			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(true)}); err != nil {
 				t.Fatal(err)
 			}
 			repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
@@ -306,7 +306,7 @@ func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
 			if err := st.MoveNoteToNotebook(ctx, repeated.ID, "ada", second.ID); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
+			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: new(false)}); err != nil {
 				t.Fatal(err)
 			}
 			conn, err := h.Pool.AcquireDirect(ctx)

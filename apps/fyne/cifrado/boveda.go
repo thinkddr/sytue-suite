@@ -207,10 +207,16 @@ func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate fu
 	}
 	owner := suite.Sesion.SnapshotIdentity()
 	cuenta := api.NewAccount(suite.URL("id"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil)
+	// Solo Mail firma acciones de entrada contra Sytue ID (ADR 0087, ADR 0095): para
+	// Drive y los demás productos no se consulta ni registra clave de firma en Sytue ID.
+	var registro pqvault.Registry
+	if product == "mail" {
+		registro = cuenta
+	}
 	return NuevaPuertaBoveda(PuertaBovedaConfig{
 		Scope:    storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product},
 		Server:   api.NewDrive(suite.URL("drive"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil),
-		Registry: cuenta,
+		Registry: registro,
 		Clave: func() []byte {
 			clave, _ := suite.Sesion.Desbloqueo()
 			return clave

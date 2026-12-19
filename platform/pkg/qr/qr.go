@@ -76,7 +76,7 @@ var (
 
 func init() {
 	x := 1
-	for i := 0; i < 255; i++ {
+	for i := range 255 {
 		gfExp[i] = byte(x)
 		gfLog[byte(x)] = byte(i)
 		x <<= 1
@@ -101,7 +101,7 @@ func gfMul(a, b byte) byte {
 // (mónico): ∏ (x − α^i) para i=0..degree-1. gen[0] == 1.
 func rsGenerator(degree int) []byte {
 	gen := []byte{1}
-	for i := 0; i < degree; i++ {
+	for i := range degree {
 		next := make([]byte, len(gen)+1)
 		for j := range gen {
 			next[j] ^= gen[j]                    // multiplicar por x
@@ -121,7 +121,7 @@ func rsRemainder(data []byte, degree int) []byte {
 		factor := b ^ rem[0]
 		copy(rem, rem[1:])
 		rem[degree-1] = 0
-		for i := 0; i < degree; i++ {
+		for i := range degree {
 			rem[i] ^= gfMul(gen[i+1], factor)
 		}
 	}
@@ -182,7 +182,7 @@ func makeCodewords(data []byte, version int, spec ecSpec) []byte {
 	dataCW := make([]byte, 0, spec.dataCodewords)
 	for i := 0; i < len(bits); i += 8 {
 		var b byte
-		for j := 0; j < 8; j++ {
+		for j := range 8 {
 			if bits[i+j] {
 				b |= 1 << (7 - j)
 			}
@@ -280,7 +280,7 @@ func encode(text string) (*qrMatrix, error) {
 func drawFunctionPatterns(m *qrMatrix, version int) {
 	size := m.size
 	// Patrones de temporización (fila 6 y columna 6).
-	for i := 0; i < size; i++ {
+	for i := range size {
 		dark := i%2 == 0
 		m.fn(6, i, dark)
 		m.fn(i, 6, dark)
@@ -292,8 +292,8 @@ func drawFunctionPatterns(m *qrMatrix, version int) {
 	// Patrones de alineación (omitiendo los que solapan los localizadores).
 	pos := alignPos[version-1]
 	n := len(pos)
-	for i := 0; i < n; i++ {
-		for j := 0; j < n; j++ {
+	for i := range n {
+		for j := range n {
 			if (i == 0 && j == 0) || (i == 0 && j == n-1) || (i == n-1 && j == 0) {
 				continue
 			}
@@ -332,7 +332,7 @@ func drawAlignment(m *qrMatrix, cx, cy int) {
 func formatBits(mask int) int {
 	data := mask // (0b00 << 3) | mask
 	rem := data
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		rem = (rem << 1) ^ ((rem >> 9) * 0x537)
 	}
 	return ((data << 10) | rem) ^ 0x5412
@@ -352,7 +352,7 @@ func drawFormatBits(m *qrMatrix, mask int) {
 		m.fn(14-i, 8, bit(bits, i))
 	}
 	// Copia 2, repartida entre los localizadores superior derecho e inferior izq.
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		m.fn(size-1-i, 8, bit(bits, i))
 	}
 	for i := 8; i < 15; i++ {
@@ -365,7 +365,7 @@ func drawFormatBits(m *qrMatrix, mask int) {
 // g(x)=0x1F25 (sin XOR). Solo se dibuja para versiones ≥ 7.
 func versionBits(version int) int {
 	rem := version
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
 	}
 	return (version << 12) | rem
@@ -377,7 +377,7 @@ func drawVersionInfo(m *qrMatrix, version int) {
 	}
 	bits := versionBits(version)
 	size := m.size
-	for i := 0; i < 18; i++ {
+	for i := range 18 {
 		b := bit(bits, i)
 		a := size - 11 + i%3
 		c := i / 3
@@ -395,8 +395,8 @@ func drawCodewords(m *qrMatrix, data []byte) {
 		if right == 6 {
 			right = 5 // saltar la columna de temporización
 		}
-		for vert := 0; vert < size; vert++ {
-			for j := 0; j < 2; j++ {
+		for vert := range size {
+			for j := range 2 {
 				x := right - j
 				upward := (right+1)&2 == 0
 				y := vert
@@ -452,7 +452,7 @@ func applyMask(m *qrMatrix, mask int) {
 func applyBestMask(m *qrMatrix, version int) {
 	best := m
 	bestScore := 1 << 30
-	for mask := 0; mask < 8; mask++ {
+	for mask := range 8 {
 		c := m.clone()
 		applyMask(c, mask)
 		drawFormatBits(c, mask)
@@ -487,10 +487,10 @@ func penalty(m *qrMatrix) int {
 			}
 		}
 	}
-	for y := 0; y < size; y++ {
+	for y := range size {
 		run(func(k int) bool { return m.get(k, y) })
 	}
-	for x := 0; x < size; x++ {
+	for x := range size {
 		run(func(k int) bool { return m.get(x, k) })
 	}
 	// Regla 2: bloques 2x2 del mismo color.
@@ -525,7 +525,7 @@ func finderLike(m *qrMatrix) int {
 	scan := func(get func(k int) bool, n int) {
 		for i := 0; i+11 <= n; i++ {
 			m1, m2 := true, true
-			for k := 0; k < 11; k++ {
+			for k := range 11 {
 				b := get(i + k)
 				if b != p1[k] {
 					m1 = false
@@ -543,10 +543,10 @@ func finderLike(m *qrMatrix) int {
 		}
 	}
 	size := m.size
-	for y := 0; y < size; y++ {
+	for y := range size {
 		scan(func(k int) bool { return m.get(k, y) }, size)
 	}
-	for x := 0; x < size; x++ {
+	for x := range size {
 		scan(func(k int) bool { return m.get(x, k) }, size)
 	}
 	return count
@@ -601,9 +601,9 @@ func PNG(text string) ([]byte, error) {
 			}
 			px := (x + quiet) * escalaPNG
 			py := (y + quiet) * escalaPNG
-			for dy := 0; dy < escalaPNG; dy++ {
+			for dy := range escalaPNG {
 				fila := img.Pix[(py+dy)*img.Stride+px:]
-				for dx := 0; dx < escalaPNG; dx++ {
+				for dx := range escalaPNG {
 					fila[dx] = 1
 				}
 			}

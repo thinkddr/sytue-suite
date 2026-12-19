@@ -67,18 +67,17 @@ func TestQuotaRespetaElLibreRealDeCadaAlmacen(t *testing.T) {
 }
 
 func TestQuotaNoInventaCapacidadAusenteOInvalida(t *testing.T) {
-	value := func(n int64) *int64 { return &n }
 	for _, tt := range []struct {
 		name                   string
 		total, used, available *int64
 	}{
 		{"sin datos", nil, nil, nil},
-		{"límite desconocido", nil, value(100), nil},
-		{"uso ausente", value(1000), nil, value(500)},
-		{"negativo", value(-1), value(0), value(0)},
-		{"libre imposible", value(100), value(0), value(101)},
-		{"desbordamiento de límite", value(math.MaxInt64), value(0), value(0)},
-		{"desbordamiento de uso", value(1000), value(math.MaxInt64), value(0)},
+		{"límite desconocido", nil, new(int64(100)), nil},
+		{"uso ausente", new(int64(1000)), nil, new(int64(500))},
+		{"negativo", new(int64(-1)), new(int64(0)), new(int64(0))},
+		{"libre imposible", new(int64(100)), new(int64(0)), new(int64(101))},
+		{"desbordamiento de límite", new(int64(math.MaxInt64)), new(int64(0)), new(int64(0))},
+		{"desbordamiento de uso", new(int64(1000)), new(int64(math.MaxInt64)), new(int64(0))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			q := (Quota{LimitBytes: 500, UsedBytes: 200}).WithStorageExtension(tt.total, tt.used, tt.available)

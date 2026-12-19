@@ -121,3 +121,16 @@ test('cada presencia lleva su forma y su nombre, no solo un color', () => {
   expect(new Set(formas).size).toBe(4);
   expect(formas[0]).toBe('lleno');
 });
+
+test('fija medidas en px explícitos (Preact 11 no añade sufijo automático)', () => {
+  const host = mount(<Avatar name="Daniel Delgado" size="sm" presence="online" />);
+  const raiz = host.firstElementChild as HTMLElement;
+  expect(raiz.style.width).toBe('32px');
+  expect(raiz.style.height).toBe('32px');
+  const ini = host.querySelector('[data-iniciales]') as HTMLElement;
+  expect(ini.style.fontSize).toBe('13px');
+  const punto = host.querySelector('[data-presencia]') as HTMLElement;
+  expect(punto.style.width).toBe('11px');
+  expect(punto.style.height).toBe('11px');
+  render(null, host);
+});

@@ -263,7 +263,7 @@ func Subcarpetas(entradas []Entrada) []string {
 	var out []string
 	for _, e := range entradas {
 		acc := ""
-		for _, seg := range strings.Split(e.Dir, "/") {
+		for seg := range strings.SplitSeq(e.Dir, "/") {
 			if seg == "" {
 				continue
 			}

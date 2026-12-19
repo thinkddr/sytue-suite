@@ -38,7 +38,7 @@ type Credencial struct {
 	URL        string      `json:"url,omitempty"`
 	Usuario    string      `json:"usuario,omitempty"`
 	Clave      string      `json:"clave,omitempty"`
-	Dueno      Identidad   `json:"owner,omitempty"`
+	Dueno      Identidad   `json:"owner"`
 	Pendientes []Pendiente `json:"pending,omitempty"`
 }
 

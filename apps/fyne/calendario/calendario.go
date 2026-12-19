@@ -133,9 +133,10 @@ type Pantalla struct {
 	delAviso        string
 	peticionesDueno peticion.Estado
 
-	// consultaAgenda es lo escrito en el buscador de la agenda. Vive aquí para que
-	// sobreviva a que la App reconstruya la pantalla.
+	// consultaAgenda es lo escrito en el buscador de la agenda y filtroAgenda el filtro
+	// rápido activo (""/"all", "video", "guests"). Viven aquí para sobrevivir al repintado.
 	consultaAgenda string
+	filtroAgenda   string
 	// pasoIman es el imantado del arrastre (15 o 30; 0 es 15).
 	pasoIman int
 	// scrollHorario es el desplazamiento de la rejilla horaria: se fija al MONTAR la
@@ -205,7 +206,10 @@ type Pantalla struct {
 	// AlMoverEvento guarda lo movido o estirado en la rejilla horaria.
 	AlMoverEvento func(o Ocurrencia, inicio, fin time.Time)
 	// AlAbrirEvento abre la vista rápida junto a `ancla`, el objeto pulsado.
-	AlAbrirEvento        func(o Ocurrencia, ancla fyne.CanvasObject)
+	AlAbrirEvento func(o Ocurrencia, ancla fyne.CanvasObject)
+	// AlAbrirEnlace abre una URL externa (p. ej. el botón «Unirse» en un toque desde la
+	// agenda o la lista del día en móvil). nil: no se muestra el acceso directo.
+	AlAbrirEnlace        func(url string)
 	AlConmutarCalendario func(id string)
 	AlCrearCalendario    func()
 	// AlMenuCalendario despliega el menú «⋮» de un calendario propio.

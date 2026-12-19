@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -59,7 +60,7 @@ func (p *KubeProvisioner) upsertAppDisk(
 		return nil
 	}
 	pvc := &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-app-data", Namespace: namespace, Labels: labels},
+		Name: name + "-app-data", Namespace: namespace, Labels: labels,
 		Spec: corev1.PersistentVolumeClaimSpec{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			Resources: corev1.VolumeResourceRequirements{
@@ -112,8 +113,8 @@ func (p *KubeProvisioner) upsertAppConfigFiles(
 		datos[configFileKey(c.Path)] = domain.RenderEnvValue(c.Content, vars)
 	}
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-app-config", Namespace: namespace, Labels: labels},
-		Data:       datos,
+		Name: name + "-app-config", Namespace: namespace, Labels: labels,
+		Data: datos,
 	}
 	return p.upsertConfigMap(ctx, namespace, cm)
 }
@@ -149,9 +150,7 @@ func (p *KubeProvisioner) provisionApp(ctx context.Context, svc domain.ManagedSe
 		if derr != nil {
 			return ProvisionResult{}, derr
 		}
-		for k, v := range db {
-			vars[k] = v
-		}
+		maps.Copy(vars, db)
 	}
 	env, err := p.resolveAppEnv(ctx, namespace, name+"-app-env", app, vars)
 	if err != nil {
@@ -165,11 +164,9 @@ func (p *KubeProvisioner) provisionApp(ctx context.Context, svc domain.ManagedSe
 	if err != nil {
 		return ProvisionResult{}, err
 	}
-	for k, v := range integraciones {
-		env[k] = v
-	}
+	maps.Copy(env, integraciones)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-app-env", Namespace: namespace, Labels: labels},
+		Name: name + "-app-env", Namespace: namespace, Labels: labels,
 		Type:       corev1.SecretTypeOpaque,
 		StringData: env,
 	}
@@ -245,15 +242,13 @@ func (p *KubeProvisioner) applyAppIngress(
 	pathType := networkingv1.PathTypePrefix
 	className := "traefik"
 	ing := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name + "-app",
-			Namespace: namespace,
-			Labels:    labels,
-			Annotations: map[string]string{
-				"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
-				"traefik.ingress.kubernetes.io/router.tls":         "true",
-				"cert-manager.io/cluster-issuer":                   p.cfg.CertIssuer,
-			},
+		Name:      name + "-app",
+		Namespace: namespace,
+		Labels:    labels,
+		Annotations: map[string]string{
+			"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+			"traefik.ingress.kubernetes.io/router.tls":         "true",
+			"cert-manager.io/cluster-issuer":                   p.cfg.CertIssuer,
 		},
 		Spec: networkingv1.IngressSpec{
 			IngressClassName: &className,
@@ -263,19 +258,17 @@ func (p *KubeProvisioner) applyAppIngress(
 			}},
 			Rules: []networkingv1.IngressRule{{
 				Host: webHost,
-				IngressRuleValue: networkingv1.IngressRuleValue{
-					HTTP: &networkingv1.HTTPIngressRuleValue{
-						Paths: []networkingv1.HTTPIngressPath{{
-							Path:     "/",
-							PathType: &pathType,
-							Backend: networkingv1.IngressBackend{
-								Service: &networkingv1.IngressServiceBackend{
-									Name: name + "-app",
-									Port: networkingv1.ServiceBackendPort{Number: portInt32(app.WebPort)},
-								},
+				HTTP: &networkingv1.HTTPIngressRuleValue{
+					Paths: []networkingv1.HTTPIngressPath{{
+						Path:     "/",
+						PathType: &pathType,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: name + "-app",
+								Port: networkingv1.ServiceBackendPort{Number: portInt32(app.WebPort)},
 							},
-						}},
-					},
+						},
+					}},
 				},
 			}},
 		},
@@ -355,9 +348,7 @@ func (p *KubeProvisioner) integrationEnv(
 			continue
 		}
 		host := fmt.Sprintf("%s.%s.svc.cluster.local", lista.Items[0].Name, namespace)
-		for k, v := range domain.RenderIntegration(in, host, domain.MainPort(otra)) {
-			out[k] = v
-		}
+		maps.Copy(out, domain.RenderIntegration(in, host, domain.MainPort(otra)))
 	}
 	return out, nil
 }
@@ -449,13 +440,11 @@ func appFromCatalog(cat domain.AppCatalog, registry, id string) (domain.CatalogA
 			return a, nil
 		}
 	}
-	for _, pendiente := range cat.PendingMirror {
-		if pendiente == id {
-			return domain.CatalogApp{}, fmt.Errorf(
-				"controller: la app %q está en el catálogo pero su imagen todavía no se ha "+
-					"replicado en %s", id, registry,
-			)
-		}
+	if slices.Contains(cat.PendingMirror, id) {
+		return domain.CatalogApp{}, fmt.Errorf(
+			"controller: la app %q está en el catálogo pero su imagen todavía no se ha "+
+				"replicado en %s", id, registry,
+		)
 	}
 	return domain.CatalogApp{}, fmt.Errorf("controller: no existe la app %q en el catálogo", id)
 }
@@ -513,16 +502,14 @@ func appDeployment(name, namespace, registry string, labels map[string]string, a
 	rwSize := resource.MustParse("512Mi")
 	mounts := []corev1.VolumeMount{{Name: "tmp", MountPath: "/tmp"}}
 	volumes := []corev1.Volume{{
-		Name:         "tmp",
-		VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize}},
+		Name:     "tmp",
+		EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize},
 	}}
 	if app.DiskGiB > 0 {
 		mounts = append(mounts, corev1.VolumeMount{Name: "data", MountPath: app.DataPath})
 		volumes = append(volumes, corev1.Volume{
-			Name: "data",
-			VolumeSource: corev1.VolumeSource{
-				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name + "-app-data"},
-			},
+			Name:                  "data",
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name + "-app-data"},
 		})
 	}
 	// Directorios que la imagen escribe al arrancar y que la raíz de solo lectura
@@ -532,8 +519,8 @@ func appDeployment(name, namespace, registry string, labels map[string]string, a
 		vol := fmt.Sprintf("rw-%d", i)
 		mounts = append(mounts, corev1.VolumeMount{Name: vol, MountPath: w})
 		volumes = append(volumes, corev1.Volume{
-			Name:         vol,
-			VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &rwSize}},
+			Name:     vol,
+			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &rwSize},
 		})
 	}
 
@@ -543,10 +530,8 @@ func appDeployment(name, namespace, registry string, labels map[string]string, a
 	if len(app.ConfigFiles) > 0 {
 		volumes = append(volumes, corev1.Volume{
 			Name: "config",
-			VolumeSource: corev1.VolumeSource{
-				ConfigMap: &corev1.ConfigMapVolumeSource{
-					LocalObjectReference: corev1.LocalObjectReference{Name: name + "-app-config"},
-				},
+			ConfigMap: &corev1.ConfigMapVolumeSource{
+				Name: name + "-app-config",
 			},
 		})
 		soloLectura := true
@@ -564,7 +549,7 @@ func appDeployment(name, namespace, registry string, labels map[string]string, a
 		Ports: ports,
 		EnvFrom: []corev1.EnvFromSource{{
 			SecretRef: &corev1.SecretEnvSource{
-				LocalObjectReference: corev1.LocalObjectReference{Name: name + "-app-env"},
+				Name: name + "-app-env",
 			},
 		}},
 		SecurityContext: &corev1.SecurityContext{
@@ -595,7 +580,7 @@ func appDeployment(name, namespace, registry string, labels map[string]string, a
 	}
 
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-app", Namespace: namespace, Labels: labels},
+		Name: name + "-app", Namespace: namespace, Labels: labels,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -664,7 +649,7 @@ func appService(name, namespace string, labels map[string]string, app domain.Cat
 		})
 	}
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-app", Namespace: namespace, Labels: labels},
+		Name: name + "-app", Namespace: namespace, Labels: labels,
 		Spec: corev1.ServiceSpec{
 			Type:     corev1.ServiceTypeClusterIP,
 			Selector: map[string]string{"sytue.eu/managed": name + "-app"},

@@ -133,7 +133,7 @@ func TestStorageFileBoundaryKeepsExactBytesAndFailsBadCommitment(t *testing.T) {
 	for _, wrong := range []bool{false, true} {
 		t.Run(map[bool]string{false: "exact", true: "bad-digest"}[wrong], func(t *testing.T) {
 			closed := false
-			port := storagePort{sourcePort: sourcePort{id: "port", identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+			port := storagePort{id: "port", identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 				switch method {
 				case StorageFileDownload:
 					checksum := sum
@@ -195,7 +195,7 @@ func TestSourceUnexpectedEOFIsRejected(t *testing.T) {
 func TestStorageBindingsReopenPinsOnlyAuthenticatedTargets(t *testing.T) {
 	identity := fixtureIdentity()
 	binding := storage.Binding{Scope: identity.Scope, Target: storage.PublicationTarget{RoomID: "!room:test", DeviceID: identity.Binding.DeviceID}, Rooms: []string{"!room:test"}}
-	port := storagePort{sourcePort: sourcePort{id: "port", identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: "port", identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		if method != StorageBindings {
 			return nil, ErrRejected
 		}
@@ -259,7 +259,7 @@ func TestStorageRecordReadbackNeverAcknowledgesSubstitutedOriginalGoIntent(t *te
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			writes, reads := 0, 0
-			port := storagePort{sourcePort: sourcePort{id: "record-port", identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+			port := storagePort{id: "record-port", identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 				switch method {
 				case StoragePrepare:
 					return json.Marshal(storage.Binding{Scope: identity.Scope, Target: target, Rooms: []string{target.RoomID}})
@@ -339,7 +339,7 @@ func TestStorageCatalogReadbackReturnsOnlyOriginalGoCommit(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			original := storage.ObjectCommit{Kind: storage.ObjectKind, State: "deleted", Metadata: []byte(`{"integer":900719925474099312345}`), Parents: []storage.Reference{{RoomID: target.RoomID, EventID: "$parent"}}}
 			reads := 0
-			port := storagePort{sourcePort: sourcePort{id: "object-port", identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+			port := storagePort{id: "object-port", identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 				switch method {
 				case StoragePrepare:
 					return json.Marshal(storage.Binding{Scope: identity.Scope, Target: target, Rooms: []string{target.RoomID}})

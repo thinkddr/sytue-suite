@@ -43,7 +43,7 @@ func (b *sealedPortBackend) check(key string) error {
 	if !strings.HasPrefix(key, b.ownerPrefix) || strings.Contains(key, "..") {
 		return ErrEncryptedStore
 	}
-	for _, part := range strings.Split(strings.TrimSuffix(key, "/"), "/") {
+	for part := range strings.SplitSeq(strings.TrimSuffix(key, "/"), "/") {
 		if len(part) != 32 || strings.Trim(part, "0123456789abcdef") != "" {
 			return ErrEncryptedStore
 		}

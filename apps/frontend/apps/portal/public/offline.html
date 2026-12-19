@@ -202,8 +202,10 @@
    * a la vez sin bajar el blanco de encima de AA: 3,18:1 y 3,17:1, blanco 5,09:1. */
   --sytue-danger: #c34134;
   --sytue-danger-hover: #922e24;
+  --sytue-danger-active: #7d261d;
   --sytue-danger-text: #a3342a;
   --sytue-danger-bg: #fbeae7;
+  --sytue-danger-bg-active: #f4d5d0;
   /* «Info» es AZUL y lo sigue siendo. Era un alias del primario mientras el primario
    * fue azul; con el color elegible se queda con sus valores, o un aviso informativo
    * se leería como uno de éxito. */
@@ -337,6 +339,7 @@
     var(--sytue-primary-600) var(--sytue-selected-strength),
     transparent
   );
+  --sytue-selected-active: color-mix(in srgb, var(--sytue-primary-600) 24%, transparent);
   /* Foco: UN anillo del primario de 2px que contrasta ≥ 3:1 por su cuenta sobre blanco,
      lienzo y hundido (lo mide contraste-paleta.test.ts). */
   --sytue-focus-ring: #0f7680;
@@ -439,6 +442,7 @@
   --sytue-success-bg: #10301f;
   --sytue-warning-bg: #33270e;
   --sytue-danger-bg: #3a1a16;
+  --sytue-danger-bg-active: #4e231e;
   --sytue-info-bg: #0f2a44;
 
   /* En oscuro el botón principal es el primario CLARO (400) y su rótulo va en
@@ -464,6 +468,7 @@
   --sytue-on-card-emphasis-warm: #10141a;
   --sytue-border-subtle: rgba(229, 235, 236, 0.09);
   --sytue-selected: rgba(60, 196, 204, 0.16);
+  --sytue-selected-active: rgba(60, 196, 204, 0.24);
   --sytue-card-cyan: rgba(21, 122, 146, 0.22);
   --sytue-card-coral: rgba(206, 105, 105, 0.2);
   --sytue-card-lime: rgba(175, 201, 77, 0.14);
@@ -523,6 +528,7 @@
   --sytue-text: #0f1d20;
   --sytue-text-muted: #34464b;
   --sytue-text-subtle: #415358;
+  --sytue-danger-text: #962b22;
   --sytue-on-primary: #ffffff;
   --sytue-focus-ring: #0c636b;
   --sytue-overlay: rgba(15, 29, 32, 0.5);
@@ -633,6 +639,7 @@
     --sytue-success-bg: #10301f;
     --sytue-warning-bg: #33270e;
     --sytue-danger-bg: #3a1a16;
+    --sytue-danger-bg-active: #4e231e;
     --sytue-info-bg: #0f2a44;
 
     /* En oscuro el botón principal es el primario CLARO (400) y su rótulo va en
@@ -658,6 +665,7 @@
     --sytue-on-card-emphasis-warm: #10141a;
     --sytue-border-subtle: rgba(229, 235, 236, 0.09);
     --sytue-selected: rgba(60, 196, 204, 0.16);
+    --sytue-selected-active: rgba(60, 196, 204, 0.24);
     --sytue-card-cyan: rgba(21, 122, 146, 0.22);
     --sytue-card-coral: rgba(206, 105, 105, 0.2);
     --sytue-card-lime: rgba(175, 201, 77, 0.14);
@@ -798,6 +806,7 @@
   --sytue-panel-surface: #26282c;
   --sytue-border-subtle: rgba(233, 236, 245, 0.09);
   --sytue-selected: rgba(76, 114, 234, 0.2);
+  --sytue-selected-active: rgba(76, 114, 234, 0.28);
   --sytue-card-solid-mint: #0c7a4c;
 }
 [data-color='cobalto'][data-theme='translucent'] {
@@ -889,6 +898,7 @@
     --sytue-panel-surface: #26282c;
     --sytue-border-subtle: rgba(233, 236, 245, 0.09);
     --sytue-selected: rgba(76, 114, 234, 0.2);
+    --sytue-selected-active: rgba(76, 114, 234, 0.28);
     --sytue-card-solid-mint: #0c7a4c;
   }
 }
@@ -1167,6 +1177,7 @@
   --sytue-primary: var(--sytue-primary-400);
   --sytue-primary-hover: color-mix(in srgb, var(--sytue-primary-400) 88%, transparent);
   --sytue-selected: color-mix(in srgb, var(--sytue-primary-400) 16%, transparent);
+  --sytue-selected-active: color-mix(in srgb, var(--sytue-primary-400) 24%, transparent);
 }
 [data-color='app'][data-theme='translucent'] {
   --sytue-sidebar-active-bg: color-mix(in srgb, var(--sytue-primary-600) 18%, transparent);
@@ -1190,6 +1201,7 @@
     --sytue-primary: var(--sytue-primary-400);
     --sytue-primary-hover: color-mix(in srgb, var(--sytue-primary-400) 88%, transparent);
     --sytue-selected: color-mix(in srgb, var(--sytue-primary-400) 16%, transparent);
+    --sytue-selected-active: color-mix(in srgb, var(--sytue-primary-400) 24%, transparent);
   }
 }
 /* ==== fin del color de cada app ==== */
@@ -2057,6 +2069,32 @@ html {
 :root[data-cromo='papel'] :is(.sytue-topbar-carril, .sytue-mobilebar, .bg-sidebar, .bg-rail) {
   --sytue-glyph-fill: transparent;
   --sytue-root-glyph-fill: transparent;
+}
+/* En cromo «papel», el ítem activo del menú es papel sobre el marco: un filete de 1 px y
+   la sombra de contacto lo asientan como una pestaña física en vez de un recorte plano.
+   `:not(:focus-visible)` deja intacto el anillo de foco global cuando llega el teclado. */
+:root[data-cromo='papel'] .sytue-nav-current:not(:focus-visible) {
+  box-shadow:
+    0 0 0 1px var(--sytue-border-subtle),
+    var(--shadow-xs);
+}
+/* En oscuro, la hoja de Marco recibe un reflejo superior de 1 px que recorta el canto
+   sobre el marco grafito, sin desenfoques ni degradados. */
+@media screen {
+  [data-theme='dark']:not([data-forma='carril']) .sytue-sheet:not(.sytue-sheet-bleed) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 0 0 1px var(--sytue-border-subtle),
+      var(--shadow-xs);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]):not([data-forma='carril']) .sytue-sheet:not(.sytue-sheet-bleed) {
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 0 0 1px var(--sytue-border-subtle),
+        var(--shadow-xs);
+    }
+  }
 }
 
 :root { --radius-control: 4px; }

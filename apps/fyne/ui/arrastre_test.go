@@ -62,7 +62,7 @@ func TestElAsaCancelaSinGuardarYRevalidaAntesDeSoltar(t *testing.T) {
 	asa.Puede = func() bool { return permitido }
 	asa.AlSoltar = func(fyne.Position) { guardados++ }
 	asa.AlCancelar = func() { cancelados++ }
-	e := &fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: fyne.NewPos(40, 50)}, Dragged: fyne.NewDelta(0, 10)}
+	e := &fyne.DragEvent{AbsolutePosition: fyne.NewPos(40, 50), Dragged: fyne.NewDelta(0, 10)}
 	asa.Dragged(e)
 	asa.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
 	// El dedo sigue apoyado: cancelar no puede rearmar el mismo gesto.

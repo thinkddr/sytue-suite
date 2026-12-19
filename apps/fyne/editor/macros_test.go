@@ -134,14 +134,14 @@ func TestLosTechosDeLaGrabadora(t *testing.T) {
 	nuevaGrabadora(t)
 	c := &Contexto{Tipo: Documento, Lienzo: &lienzoGrabador{}}
 	grabadora.empezar()
-	for i := 0; i < office.MaxPasos+7; i++ {
+	for range office.MaxPasos + 7 {
 		c.Mandar(Negrita, "")
 	}
 	pasos, descartados := grabadora.terminar()
 	if len(pasos) != office.MaxPasos || descartados != 7 {
 		t.Errorf("pasos=%d descartados=%d; quería %d y 7", len(pasos), descartados, office.MaxPasos)
 	}
-	for i := 0; i < office.MaxMacros; i++ {
+	for i := range office.MaxMacros {
 		if !grabadora.guardar("m", office.Documento, pasos[:1]) {
 			t.Fatalf("la macro %d debería caber", i)
 		}

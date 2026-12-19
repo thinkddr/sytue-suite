@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { JSX, TargetedInputEvent } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import {
   Badge,
@@ -1356,7 +1356,7 @@ function Legal({
                         placeholder={ejemplo}
                         maxLength={m.maxLength}
                         value={leerCampoLegal(legal, k)}
-                        onInput={(e: JSX.TargetedInputEvent<HTMLInputElement>) => {
+                        onInput={(e: TargetedInputEvent<HTMLInputElement>) => {
                           const v = e.currentTarget.value;
                           setLegal((l) => conCampoLegal(l, k, v));
                         }}

@@ -7,6 +7,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -248,8 +249,7 @@ func (r *barraMovilRenderer) Layout(t fyne.Size) {
 	if r.b.enSuite {
 		der -= r.b.reservaSuite
 	}
-	for i := len(r.b.Acciones) - 1; i >= 0; i-- {
-		a := r.b.Acciones[i]
+	for i, a := range slices.Backward(r.b.Acciones) {
 		m := a.MinSize()
 		switch {
 		case i < len(r.b.Acciones)-1:

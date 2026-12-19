@@ -20,3 +20,103 @@
   background: transparent;
   border: 0;
 }
+
+/* Fila sin leer: una barra vertical limpia en el margen izquierdo (2,5 px) en vez de
+   tintar toda la fila — conserva el contraste con `bg-selected` en claro y oscuro y
+   sigue docs/design.md §1.0.1 (peso y tinta plena, sin manchas de color). */
+.sytue-mail-row-unread:not([aria-selected='true']) {
+  position: relative;
+}
+.sytue-mail-row-unread:not([aria-selected='true'])::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.625rem;
+  inset-inline-start: 0.1875rem;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--sytue-primary);
+  pointer-events: none;
+}
+
+/* Separador cronológico pegajoso en la lista (Hoy, Ayer, Esta semana…): sin raya
+   inferior para evitar la rejilla de cuatro divisiones en la cabecera de la lista. */
+.sytue-mail-date-group {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sytue-surface);
+}
+
+/* Etiqueta tintada por su punto: esquina corta de control y contraste AA garantizado. */
+.sytue-mail-label-chip {
+  background: color-mix(
+    in srgb,
+    var(--chip-dot, var(--sytue-border-strong)) 11%,
+    var(--sytue-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--chip-dot, var(--sytue-border-strong)) 28%,
+    var(--sytue-border)
+  );
+}
+[data-theme='dark'] .sytue-mail-label-chip {
+  background: color-mix(
+    in srgb,
+    var(--chip-dot, var(--sytue-border-strong)) 18%,
+    var(--sytue-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--chip-dot, var(--sytue-border-strong)) 34%,
+    var(--sytue-border)
+  );
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-mail-label-chip {
+    background: color-mix(
+      in srgb,
+      var(--chip-dot, var(--sytue-border-strong)) 18%,
+      var(--sytue-surface)
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--chip-dot, var(--sytue-border-strong)) 34%,
+      var(--sytue-border)
+    );
+  }
+}
+
+/* Mensaje plegado en un hilo: un escalón más quieto que el mensaje abierto. */
+.sytue-mail-thread-collapsed {
+  background: color-mix(in srgb, var(--sytue-surface) 60%, var(--sytue-bg-subtle));
+}
+
+/* Tarjeta de respuesta rápida: el contorno de foco rodea la hoja entera en vez de
+   anidar un cajón dentro de otro. */
+.sytue-mail-quickreply-card {
+  transition:
+    border-color 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard);
+}
+.sytue-mail-quickreply-card:focus-within {
+  border-color: var(--sytue-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sytue-primary) 18%, transparent);
+}
+.sytue-mail-quickreply-card textarea:focus-visible {
+  box-shadow: none;
+}
+
+/* Barra inferior de pulgar en el lector móvil (<768 px): superficie opaca (sin
+   backdrop-filter) y respeto al área segura inferior de iOS/Android. */
+.sytue-mail-mobile-dock {
+  background: var(--sytue-surface);
+  border-top: 1px solid var(--sytue-border);
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0.5rem));
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--sytue-text) 8%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sytue-mail-quickreply-card {
+    transition: none;
+  }
+}

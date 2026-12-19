@@ -108,7 +108,7 @@ export function LeftRail({ ctx }: { ctx: EditorContext }): JSX.Element {
           asistente— quedaban por debajo del editor, recortados y sin forma de llegar a
           ellos (medido en la v3.11.1: −52 y −100 px). Sin barra a la vista: son 40 px de
           ancho. `relative`, como todo panel que desplaza. */}
-      <div class="sytue-no-print border-border bg-surface relative flex min-h-0 w-[var(--editor-rail-w)] shrink-0 [scrollbar-width:none] flex-col items-center gap-1 overflow-y-auto border-r py-2">
+      <div class="sytue-no-print border-border bg-surface relative flex min-h-0 w-[var(--editor-rail-w)] shrink-0 [scrollbar-width:none] flex-col items-center gap-1 overflow-y-auto border-r py-2 max-md:hidden">
         {panels.map((panel) => (
           <button
             key={panel.id}

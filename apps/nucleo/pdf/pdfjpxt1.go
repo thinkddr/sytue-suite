@@ -242,7 +242,7 @@ func decodificarCodeBlock(datos []byte, ancho, alto, planos, banda int) []int32 
 
 	// El primer plano solo lleva pasada de limpieza: no hay nada significativo
 	// todavía, así que las otras dos no tendrían a quién mirar.
-	for p := 0; p < planos; p++ {
+	for p := range planos {
 		if p > 0 {
 			b.pasadaSignificancia(mq, cx, banda)
 			b.pasadaRefinamiento(mq, cx)
@@ -252,8 +252,8 @@ func decodificarCodeBlock(datos []byte, ancho, alto, planos, banda int) []int32 
 	}
 
 	out := make([]int32, ancho*alto)
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			v := b.mag[b.idx(x, y)]
 			if b.flag[b.idx(x, y)]&bitSigno != 0 {
 				v = -v
@@ -349,7 +349,7 @@ func (b *bloqueT1) pasadaLimpieza(mq *decodificadorMQ, cx []contextoMQ, banda in
 // columnaLimpia dice si las cuatro celdas están a cero, sin visitar y sin ningún
 // vecino significativo, que es la condición para usar la racha.
 func (b *bloqueT1) columnaLimpia(x, y0, banda int) bool {
-	for k := 0; k < 4; k++ {
+	for k := range 4 {
 		i := b.idx(x, y0+k)
 		if b.flag[i]&(bitSignificativo|bitVisitado) != 0 {
 			return false

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -205,50 +206,52 @@ func TestTraerSeguroNoSaleDeHTTPS(t *testing.T) {
 }
 
 func TestCacheUnaBusquedaPorDominio(t *testing.T) {
-	var llamadas atomic.Int32
-	soltar := make(chan struct{})
-	ahora := time.Unix(0, 0)
-	c := &Cache{
-		Ahora: func() time.Time { return ahora },
-		Buscar: func(_ context.Context, d string) ([]byte, error) {
-			llamadas.Add(1)
-			<-soltar
-			if d == "sin.com" {
-				return nil, ErrSinLogo
+	synctest.Test(t, func(t *testing.T) {
+		var llamadas atomic.Int32
+		soltar := make(chan struct{})
+		ahora := time.Unix(0, 0)
+		c := &Cache{
+			Ahora: func() time.Time { return ahora },
+			Buscar: func(_ context.Context, d string) ([]byte, error) {
+				llamadas.Add(1)
+				<-soltar
+				if d == "sin.com" {
+					return nil, ErrSinLogo
+				}
+				return []byte("png"), nil
+			},
+		}
+		var wg sync.WaitGroup
+		res := make([][]byte, 4)
+		for i := range res {
+			wg.Go(func() { res[i] = c.Logo(context.Background(), "x.com") })
+		}
+		synctest.Wait()
+		close(soltar)
+		wg.Wait()
+		for _, r := range res {
+			if string(r) != "png" {
+				t.Fatalf("resultado %q", r)
 			}
-			return []byte("png"), nil
-		},
-	}
-	var wg sync.WaitGroup
-	res := make([][]byte, 4)
-	for i := range res {
-		wg.Go(func() { res[i] = c.Logo(context.Background(), "x.com") })
-	}
-	time.Sleep(20 * time.Millisecond)
-	close(soltar)
-	wg.Wait()
-	for _, r := range res {
-		if string(r) != "png" {
-			t.Fatalf("resultado %q", r)
 		}
-	}
-	if n := llamadas.Load(); n != 1 {
-		t.Fatalf("%d búsquedas simultáneas, quiero 1", n)
-	}
-	c.Logo(context.Background(), "x.com")
-	for range 2 {
-		if c.Logo(context.Background(), "sin.com") != nil {
-			t.Fatal("sin.com no tiene logo")
+		if n := llamadas.Load(); n != 1 {
+			t.Fatalf("%d búsquedas simultáneas, quiero 1", n)
 		}
-	}
-	if n := llamadas.Load(); n != 2 {
-		t.Fatalf("%d búsquedas: el acierto y el fallo se recuerdan", n)
-	}
-	// El fallo caduca en un día; el acierto, no.
-	ahora = ahora.Add(25 * time.Hour)
-	c.Logo(context.Background(), "x.com")
-	c.Logo(context.Background(), "sin.com")
-	if n := llamadas.Load(); n != 3 {
-		t.Fatalf("%d búsquedas tras un día, quiero 3", n)
-	}
+		c.Logo(context.Background(), "x.com")
+		for range 2 {
+			if c.Logo(context.Background(), "sin.com") != nil {
+				t.Fatal("sin.com no tiene logo")
+			}
+		}
+		if n := llamadas.Load(); n != 2 {
+			t.Fatalf("%d búsquedas: el acierto y el fallo se recuerdan", n)
+		}
+		// El fallo caduca en un día; el acierto, no.
+		ahora = ahora.Add(25 * time.Hour)
+		c.Logo(context.Background(), "x.com")
+		c.Logo(context.Background(), "sin.com")
+		if n := llamadas.Load(); n != 3 {
+			t.Fatalf("%d búsquedas tras un día, quiero 3", n)
+		}
+	})
 }

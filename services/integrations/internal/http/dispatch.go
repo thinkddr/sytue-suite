@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -61,12 +62,8 @@ func (h *Handlers) resolveCapability(ctx context.Context, templateKey string, cf
 		return drv, cfg, nil
 	}
 	merged := make(map[string]string, len(cfg)+len(extra))
-	for k, v := range cfg {
-		merged[k] = v
-	}
-	for k, v := range extra {
-		merged[k] = v
-	}
+	maps.Copy(merged, cfg)
+	maps.Copy(merged, extra)
 	return drv, merged, nil
 }
 

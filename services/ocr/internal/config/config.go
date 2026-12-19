@@ -68,9 +68,6 @@ func Load() (Config, error) {
 	}
 
 	c.Timeout = l.GetDurationDefault("TIMEOUT", 60*time.Second)
-	c.MaxConcurrentes = l.GetIntDefault("MAX_CONCURRENTES", 2)
-	if c.MaxConcurrentes < 1 {
-		c.MaxConcurrentes = 1
-	}
+	c.MaxConcurrentes = max(l.GetIntDefault("MAX_CONCURRENTES", 2), 1)
 	return c, l.Err()
 }

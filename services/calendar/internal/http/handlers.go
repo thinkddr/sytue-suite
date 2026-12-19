@@ -569,10 +569,7 @@ func (h *Handlers) SearchEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	qp := r.URL.Query()
-	limit := parsePositiveInt(qp.Get("limit"), 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit := min(parsePositiveInt(qp.Get("limit"), 50), 100)
 	q := store.EventSearchQuery{
 		OwnerSub: sub,
 		Text:     qp.Get("q"),
@@ -779,10 +776,7 @@ func (h *Handlers) SuggestSlots(w http.ResponseWriter, r *http.Request) {
 		EndMin:       parseHHMM(q.Get("work_end"), 17*60),
 		WeekdaysOnly: q.Get("weekdays") == "true",
 	}
-	limit := parsePositiveInt(q.Get("limit"), 50)
-	if limit > 200 {
-		limit = 200
-	}
+	limit := min(parsePositiveInt(q.Get("limit"), 50), 200)
 	slots, err := h.svc.SuggestSlots(r.Context(), users, from, to, dur, loc, wh, limit)
 	if err != nil {
 		fail(w, r, err)

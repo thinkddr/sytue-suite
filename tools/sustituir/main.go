@@ -92,11 +92,11 @@ func partir(spec string, borrar bool) (viejo, nuevo string, err error) {
 	if borrar {
 		return resto, "", nil
 	}
-	j := strings.Index(resto, marcaNueva)
-	if j < 0 {
+	before, after, ok := strings.Cut(resto, marcaNueva)
+	if !ok {
 		return "", "", fmt.Errorf("falta %s (o usa -borrar)", strings.TrimSpace(marcaNueva))
 	}
-	return resto[:j], resto[j+len(marcaNueva):], nil
+	return before, after, nil
 }
 
 func fatal(formato string, args ...any) {

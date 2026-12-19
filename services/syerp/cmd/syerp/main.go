@@ -111,14 +111,14 @@ func runCatalogo() error {
 }
 
 func nombresDe(m catalogo.Modulo) string {
-	s := ""
+	var s strings.Builder
 	for i, mo := range m.Modelos {
 		if i > 0 {
-			s += ", "
+			s.WriteString(", ")
 		}
-		s += mo.Clave
+		s.WriteString(mo.Clave)
 	}
-	return s
+	return s.String()
 }
 
 func run() error {

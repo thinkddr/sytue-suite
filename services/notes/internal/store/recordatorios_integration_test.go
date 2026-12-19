@@ -63,7 +63,7 @@ func TestRecordatoriosVencenYAvisanUnaVez(t *testing.T) {
 		poner(n, "ada", "")
 	}
 	poner(diaria, "ada", "FREQ=DAILY")
-	if _, err := st.UpdateNote(ctx, hecha.ID, "ada", domain.NoteInput{Title: "Hecha", Checked: siBool(true)}); err != nil {
+	if _, err := st.UpdateNote(ctx, hecha.ID, "ada", domain.NoteInput{Title: "Hecha", Checked: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.DeleteNote(ctx, papelera.ID, "ada"); err != nil {
@@ -219,7 +219,7 @@ func TestTareaQueRepiteCreaLaSiguienteAlCompletarse(t *testing.T) {
 		gimnasio.ID: time.Date(2026, 10, 3, 9, 0, 0, 0, madrid),
 	}
 	for _, n := range []domain.Note{regar, gimnasio, una} {
-		if _, err := st.UpdateNote(ctx, n.ID, "ada", domain.NoteInput{Title: n.Title, Checked: siBool(true)}); err != nil {
+		if _, err := st.UpdateNote(ctx, n.ID, "ada", domain.NoteInput{Title: n.Title, Checked: new(true)}); err != nil {
 			t.Fatal(err)
 		}
 		sig, err := st.RepetirAlCompletar(ctx, n.ID, completada)
@@ -337,7 +337,7 @@ func TestRepetirRespetaQuienEscribe(t *testing.T) {
 	}
 	completar := func(id uuid.UUID, quien string) *domain.Note {
 		t.Helper()
-		n, antes, err := st.ActualizarNota(ctx, id, quien, domain.NoteInput{Title: "x", Checked: siBool(true)})
+		n, antes, err := st.ActualizarNota(ctx, id, quien, domain.NoteInput{Title: "x", Checked: new(true)})
 		if err != nil || antes.Checked || !n.Checked {
 			t.Fatalf("completar: %+v %v %v", n, antes, err)
 		}
@@ -436,7 +436,7 @@ func TestDesmarcarDeshaceLaRepeticion(t *testing.T) {
 	}
 	marcar := func(id uuid.UUID, titulo string, m bool) bool {
 		t.Helper()
-		_, antes, err := st.ActualizarNota(ctx, id, "ada", domain.NoteInput{Title: titulo, Checked: siBool(m)})
+		_, antes, err := st.ActualizarNota(ctx, id, "ada", domain.NoteInput{Title: titulo, Checked: new(m)})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -166,7 +167,7 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 		})
 	}
 	if desc := strings.TrimSpace(vid.Description); desc != "" {
-		caja := ui.NuevaCaja(tema.Color("bg-subtle", v.Variante), transparente(), tema.Forma("radius-card"))
+		caja := ui.NuevaCaja(tema.Color("bg-subtle", v.Variante), tema.Color("border-subtle", v.Variante), tema.Forma("radius-card"))
 		var cuerpo fyne.CanvasObject = Parrafo(v, desc, tema.TextoSM, ui.Normal, "text")
 		// Larga (más de 280 caracteres o de cuatro líneas): recortada a cuatro con
 		// «Mostrar más», como Descripcion de WatchApp.tsx.
@@ -194,14 +195,18 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 	return bloques
 }
 
-// listaCapitulos es «Capítulos»: el rótulo y, por cada uno, su marca y su título, que
-// llevan el vídeo allí.
+// listaCapitulos es «Capítulos»: un filete superior, el rótulo y, por cada uno, su
+// marca y su título, que llevan el vídeo allí.
 func listaCapitulos(v Vista, caps []Capitulo, ir func(ms int64)) fyne.CanvasObject {
-	bloques := make([]ui.Bloque, 0, 1+len(caps))
-	bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("watch.chapters"), tema.TextoSM, ui.SemiNegrita, "text"), Margen: tema.Espacio(1)})
+	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
+	bloques := make([]ui.Bloque, 0, 2+len(caps))
+	bloques = append(bloques,
+		ui.Bloque{Obj: container.New(&altoFijo{alto: 1}, filete), Margen: tema.Espacio(3)},
+		ui.Bloque{Obj: Parrafo(v, v.Traduce("watch.chapters"), tema.TextoSM, ui.SemiNegrita, "text"), Margen: tema.Espacio(1.5)},
+	)
 	for _, c := range caps {
-		enlace := ui.NuevoEnlace(Duracion(c.Inicio)+"  "+c.Titulo, tema.TextoSM, ui.Normal, "primary-text", func() { ir(c.Inicio.Milliseconds()) })
-		bloques = append(bloques, ui.Bloque{Obj: enlace, Margen: tema.Espacio(1)})
+		enlace := ui.NuevoEnlace(Duracion(c.Inicio)+"  "+c.Titulo, tema.TextoSM, ui.Medio, "primary-text", func() { ir(c.Inicio.Milliseconds()) })
+		bloques = append(bloques, ui.Bloque{Obj: enlace, Margen: tema.Espacio(1.5)})
 	}
 	return ui.PilaBloques(bloques...)
 }

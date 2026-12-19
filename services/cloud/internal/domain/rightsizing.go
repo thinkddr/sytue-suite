@@ -5,7 +5,7 @@ package domain
 
 import (
 	"math"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -297,11 +297,8 @@ func percentile(vals []int64, p int) int64 {
 		return 0
 	}
 	s := append([]int64(nil), vals...)
-	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
-	idx := int(math.Ceil(float64(p)/100*float64(len(s)))) - 1
-	if idx < 0 {
-		idx = 0
-	}
+	slices.Sort(s)
+	idx := max(int(math.Ceil(float64(p)/100*float64(len(s))))-1, 0)
 	if idx >= len(s) {
 		idx = len(s) - 1
 	}

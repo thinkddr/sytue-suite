@@ -52,8 +52,7 @@ func (a *Almacen) Get(ctx context.Context, tenant, key, rango string) (service.F
 		if errors.Is(err, objectstore.ErrNotFound) {
 			return service.Fichero{}, domain.ErrNoExiste
 		}
-		var rango *objectstore.RangoNoSatisfacible
-		if errors.As(err, &rango) {
+		if rango, ok := errors.AsType[*objectstore.RangoNoSatisfacible](err); ok {
 			return service.Fichero{}, &service.RangoNoSatisfacible{Total: rango.Total}
 		}
 		return service.Fichero{}, err

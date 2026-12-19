@@ -86,7 +86,7 @@ const TALLA: Record<
     boton: 'h-6 rounded-control',
     texto: 'text-xs font-medium',
     margen: 'px-2',
-    activa: 'bg-surface text-text shadow-[var(--shadow-xs)]',
+    activa: 'bg-surface text-text ring-1 ring-border-subtle shadow-[var(--shadow-xs)]',
     resto: 'text-text-muted hover:text-text',
     icono: 14,
     lado: 'w-6',
@@ -95,7 +95,7 @@ const TALLA: Record<
     boton: 'h-7 rounded-sm',
     texto: 'text-sm font-semibold',
     margen: 'px-2.5',
-    activa: 'bg-surface text-primary-text shadow-[var(--shadow-xs)]',
+    activa: 'bg-surface text-primary-text ring-1 ring-border-subtle shadow-[var(--shadow-xs)]',
     // El carril es una píldora CLARA también sobre el cromo grafito de las cabeceras:
     // al pasar por encima el texto se oscurece sobre `surface`; `text-text` sin ese
     // fondo dejaba la etiqueta invisible.
@@ -154,6 +154,7 @@ export function SegmentedControl<T extends string>({
       {...(etiquetadoPor ? { 'aria-labelledby': etiquetadoPor } : {})}
       class={cx(
         'bg-bg-subtle rounded-md p-0.5',
+        'ring-border-subtle ring-1 ring-inset',
         columnas
           ? 'grid w-full gap-0.5'
           : size === 'sm'
@@ -180,7 +181,7 @@ export function SegmentedControl<T extends string>({
               if (!marcada) onChange(o.valor);
             }}
             class={cx(
-              'sytue-focus-ring whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none',
+              'sytue-focus-ring whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 motion-reduce:transition-none',
               // 44 px con el dedo, como `Button` (y por lo mismo, por el PUNTERO y no por
               // el ancho de la ventana). En escritorio manda el alto de la talla.
               'pointer-coarse:min-h-[max(44px,2.75rem)]',

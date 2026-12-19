@@ -38,7 +38,7 @@ func TestTablaDesdeBasesExigeAdminYTokenDeConexion(t *testing.T) {
 	llamadas := 0
 	bases := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { llamadas++ }))
 	defer bases.Close()
-	h := &Handlers{Deps: Deps{Cfg: config.Config{BasesURL: bases.URL}}}
+	h := &Handlers{Cfg: config.Config{BasesURL: bases.URL}}
 	const bueno = `{"token":"sbc_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
 	if w := pedirTablaDeBases(h, []string{"member"}, bueno); w.Code != http.StatusForbidden {
 		t.Errorf("un miembro trae datos de Bases: %d %s", w.Code, w.Body)

@@ -26,7 +26,7 @@ func SistemaDisponible(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		if strings.TrimSpace(l) == AtajoIA {
 			return true
 		}

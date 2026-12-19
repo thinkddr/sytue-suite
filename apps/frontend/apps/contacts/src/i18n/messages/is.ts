@@ -206,6 +206,8 @@ export const is: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Veldu tengilið af listanum til að sjá spjaldið hans, eða búðu til nýjan.',
   'detail.sendEmail': 'Senda tölvupóst',
+  'detail.call': 'Hringja',
+  'detail.copy': 'Afrita',
   'detail.meeting': 'Búa til fund',
   'detail.meetingTitle': 'Fundur með {name}',
   'detail.copyEmail': 'Afrita netfangið',

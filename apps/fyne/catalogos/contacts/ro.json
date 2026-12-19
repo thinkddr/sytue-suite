@@ -71,6 +71,8 @@
   "detail.addLabel": "Adaugă etichetă",
   "detail.addressCopied": "Adresă copiată",
   "detail.allLabelsAssigned": "Acest contact are deja toate etichetele.",
+  "detail.call": "Apelează",
+  "detail.copy": "Copiază",
   "detail.copyEmail": "Copiază adresa de e-mail",
   "detail.copyFailed": "Nu s-a putut copia",
   "detail.copyValue": "Copiază {value}",

@@ -157,11 +157,11 @@ func TestLasSeccionesSePintan(t *testing.T) {
 			vp.Elementos = []Elemento{{ID: "f1", Nombre: "acta.md", Tamano: 10, Ruta: "/Actas/acta.md"}}
 			c := NuevaVistaCompartido(tr)
 			c.Fase, c.Ventana = fase, 1280
-			c.Raices = []api.Compartido{{File: api.File{ID: "s1", Name: "Proyecto"}, IsDir: true, Permission: "edit", SharedBy: "Ana"}}
+			c.Raices = []api.Compartido{{ID: "s1", Name: "Proyecto", IsDir: true, Permission: "edit", SharedBy: "Ana"}}
 			dentro := NuevaVistaCompartido(tr)
 			raiz := c.Raices[0]
 			dentro.Raiz, dentro.Fase, dentro.FaseCarpeta, dentro.Ventana = &raiz, Exito, fase, 1280
-			dentro.Carpeta = []api.Compartido{{File: api.File{ID: "x", Name: "plano.pdf", SizeBytes: 9}}}
+			dentro.Carpeta = []api.Compartido{{ID: "x", Name: "plano.pdf", SizeBytes: 9}}
 			d := NuevaVistaDocumentos(tr)
 			d.Fase, d.Ventana = fase, 1280
 			d.Documentos = []Documento{{ID: "d1", Titulo: "Cuentas", Tipo: api.DocSheet, Cambiado: time.Now()}}

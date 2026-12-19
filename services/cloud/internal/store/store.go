@@ -54,14 +54,14 @@ func (c PageCursor) IsZero() bool { return c.ID == uuid.Nil && c.CreatedAt.IsZer
 
 // uniqueViolation indica si el error es una violación de unicidad (23505).
 func uniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 // checkViolation indica si el error es una violación de CHECK (23514).
 func checkViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23514"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23514"
 }
 
 // normalizeNoRows traduce pgx.ErrNoRows al error de dominio dado.

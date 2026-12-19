@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/mail"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -132,10 +133,8 @@ func (v *Validator) Matches(field, value string, re *regexp.Regexp, msg string) 
 
 // In exige que el valor esté en la allowlist dada (deny-by-default).
 func (v *Validator) In(field, value string, allowed ...string) *Validator {
-	for _, a := range allowed {
-		if value == a {
-			return v
-		}
+	if slices.Contains(allowed, value) {
+		return v
 	}
 	v.Add(field, "valor no permitido")
 	return v
@@ -245,8 +244,7 @@ func isBiDiOrZeroWidth(r rune) bool {
 
 // AsErrors intenta extraer *Errors de un error de validación.
 func AsErrors(err error) (*Errors, bool) {
-	var e *Errors
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Errors](err); ok {
 		return e, true
 	}
 	return nil, false

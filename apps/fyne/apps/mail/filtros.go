@@ -95,18 +95,28 @@ func (r *bandejaRenderer) pintarFiltros() {
 	}
 }
 
-// ponerFiltros coloca la franja desde la altura dada y devuelve dónde acaba.
+// ponerFiltros coloca la franja desplazable desde la altura dada y devuelve dónde acaba.
 func (r *bandejaRenderer) ponerFiltros(y, ancho float32) float32 {
-	x := MargenBusqueda
-	for _, f := range r.filtros {
-		m := f.MinSize()
-		f.Move(fyne.NewPos(x, y+rellenoFiltros))
-		f.Resize(m)
-		x += m.Width + huecoFiltros
+	alto := altoFranjaFiltros()
+	if r.tiraFiltros != nil {
+		r.tiraFiltros.Move(fyne.NewPos(MargenBusqueda, y+rellenoFiltros))
+		r.tiraFiltros.Resize(fyne.NewSize(max(ancho-2*MargenBusqueda, 0), alto-2*rellenoFiltros-tema.Borde))
+	} else {
+		x := MargenBusqueda
+		for _, f := range r.filtros {
+			m := f.MinSize()
+			f.Move(fyne.NewPos(x, y+rellenoFiltros))
+			f.Resize(m)
+			x += m.Width + huecoFiltros
+		}
 	}
-	r.lineaFiltros.Move(fyne.NewPos(0, y+AltoFiltros-tema.Borde))
+	r.lineaFiltros.Move(fyne.NewPos(0, y+alto-tema.Borde))
 	r.lineaFiltros.Resize(fyne.NewSize(ancho, tema.Borde))
-	return y + AltoFiltros
+	return y + alto
+}
+
+func altoFranjaFiltros() float32 {
+	return 2*rellenoFiltros + ui.SueloTactil(ui.MedidaBoton("", ui.TallaXS, 0).Height) + tema.Borde
 }
 
 // TopePaginasFiltro son las páginas que un filtro sin coincidencias pide por su cuenta

@@ -3,7 +3,10 @@
 
 package model
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // Las CELDAS COMBINADAS de una hoja de Calcus (`SheetData.merges`, rangos A1 de más de una
 // celda que no se solapan): la celda de arriba a la izquierda es el ancla y las demás quedan
@@ -55,11 +58,12 @@ func mergeCellsXlsx(sd sheetData) string {
 	if len(rs) == 0 {
 		return ""
 	}
-	b := `<mergeCells count="` + strconv.Itoa(len(rs)) + `">`
+	var b strings.Builder
+	b.WriteString(`<mergeCells count="` + strconv.Itoa(len(rs)) + `">`)
 	for _, r := range rs {
-		b += `<mergeCell ref="` + r.a1() + `"/>`
+		b.WriteString(`<mergeCell ref="` + r.a1() + `"/>`)
 	}
-	return b + `</mergeCells>`
+	return b.String() + `</mergeCells>`
 }
 
 // combinarODS marca en las celdas del recorrido las combinadas de la hoja: el ancla lleva su

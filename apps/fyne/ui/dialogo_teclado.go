@@ -5,6 +5,7 @@ package ui
 
 import (
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -103,8 +104,8 @@ func acotarDesplazamiento(s *container.Scroll) {
 // dialogoArriba es el diálogo de la capa de más arriba de `c`, si lo hay.
 func dialogoArriba(c fyne.Canvas) *Dialogo {
 	lista := c.Overlays().List()
-	for i := len(lista) - 1; i >= 0; i-- {
-		if cp, es := lista[i].(*capa); es {
+	for _, l := range slices.Backward(lista) {
+		if cp, es := l.(*capa); es {
 			if d, es := cp.panel.(*Dialogo); es {
 				return d
 			}

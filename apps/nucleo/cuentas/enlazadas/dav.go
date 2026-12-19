@@ -195,10 +195,7 @@ func davPage[T any](items []T, cursor string) (Page[T], error) {
 			return Page[T]{}, ErrInvalid
 		}
 	}
-	end := offset + 100
-	if end > len(items) {
-		end = len(items)
-	}
+	end := min(offset+100, len(items))
 	result := Page[T]{Items: items[offset:end]}
 	if end < len(items) {
 		result.NextCursor = strconv.Itoa(end)
@@ -268,7 +265,7 @@ func davEventDTO(collection string, object davCalendarObject, event ical.Event) 
 	summary, _ := event.Props.Text(ical.PropSummary)
 	description, _ := event.Props.Text(ical.PropDescription)
 	location, _ := event.Props.Text(ical.PropLocation)
-	result := Event{Resource: Resource{ID: davID(object.Path, time.Time{}), ETag: davETag(object.ETag)}, CollectionID: collection, Summary: summary, Description: description, Location: location, Start: start, End: end}
+	result := Event{ID: davID(object.Path, time.Time{}), ETag: davETag(object.ETag), CollectionID: collection, Summary: summary, Description: description, Location: location, Start: start, End: end}
 	if prop := event.Props.Get(ical.PropDateTimeStart); prop != nil {
 		result.AllDay = prop.ValueType() == ical.ValueDate
 		result.TimeZone = prop.Params.Get("TZID")
@@ -433,7 +430,7 @@ func (c *Client) davSaveEvent(ctx context.Context, collection, id, etag string, 
 
 func davContactDTO(collection string, object davAddressObject) Contact {
 	card := object.Card
-	result := Contact{Resource: Resource{ID: davID(object.Path, time.Time{}), ETag: davETag(object.ETag), ReadOnly: object.ETag == ""}, CollectionID: collection, Name: card.Value(vcard.FieldFormattedName), Organization: card.Value(vcard.FieldOrganization), Title: card.Value(vcard.FieldTitle), Note: card.Value(vcard.FieldNote)}
+	result := Contact{ID: davID(object.Path, time.Time{}), ETag: davETag(object.ETag), ReadOnly: object.ETag == "", CollectionID: collection, Name: card.Value(vcard.FieldFormattedName), Organization: card.Value(vcard.FieldOrganization), Title: card.Value(vcard.FieldTitle), Note: card.Value(vcard.FieldNote)}
 	if name := card.Name(); name != nil {
 		result.GivenName = name.GivenName
 		result.FamilyName = name.FamilyName

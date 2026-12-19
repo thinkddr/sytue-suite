@@ -141,7 +141,7 @@ func empaquetarConjuntoApple(toml string) []string {
 		return nil
 	}
 	var r []string
-	for _, n := range strings.Split(m[1], ",") {
+	for n := range strings.SplitSeq(m[1], ",") {
 		if n = strings.TrimSpace(n); n != "" {
 			r = append(r, n)
 		}

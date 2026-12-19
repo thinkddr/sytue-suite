@@ -150,15 +150,13 @@ func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int6
 	dec.DisallowUnknownFields()
 
 	if err := dec.Decode(dst); err != nil {
-		var maxErr *http.MaxBytesError
-		switch {
-		case errors.As(err, &maxErr):
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return errBodyTooLarge.WithParams(map[string]any{"limit_bytes": int(limit)}).Wrap(err)
-		case errors.Is(err, io.EOF):
-			return errEmptyBody.Wrap(err)
-		default:
-			return errInvalidJSON.Wrap(err)
 		}
+		if errors.Is(err, io.EOF) {
+			return errEmptyBody.Wrap(err)
+		}
+		return errInvalidJSON.Wrap(err)
 	}
 	// Rechazar payloads con datos adicionales tras el primer objeto.
 	if dec.More() {

@@ -158,7 +158,7 @@ func TestMQIdaYVuelta(t *testing.T) {
 	// Una secuencia con rachas y alternancias, que es donde el codificador
 	// aritmético cambia de estado y ejercita la tabla.
 	var bits []uint8
-	for i := 0; i < 400; i++ {
+	for i := range 400 {
 		switch {
 		case i < 100:
 			bits = append(bits, 0)
@@ -234,11 +234,11 @@ func jbig2DeMapa(m *mapaBits, plantilla int) []byte {
 // mapaDePrueba dibuja algo reconocible: un marco y una diagonal.
 func mapaDePrueba(ancho, alto int) *mapaBits {
 	m := nuevoMapaBits(ancho, alto)
-	for x := 0; x < ancho; x++ {
+	for x := range ancho {
 		m.marcar(x, 0)
 		m.marcar(x, alto-1)
 	}
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		m.marcar(0, y)
 		m.marcar(ancho-1, y)
 		if y < ancho {
@@ -264,8 +264,8 @@ func TestJBIG2RegionGenericaIdaYVuelta(t *testing.T) {
 		// de grises de un bit el 0 es negro.
 		porFila := (32 + 7) / 8
 		distintos := 0
-		for y := 0; y < 24; y++ {
-			for x := 0; x < 32; x++ {
+		for y := range 24 {
+			for x := range 32 {
 				bit := (bits[y*porFila+x/8] >> uint(7-x%8)) & 1
 				quiero := 1 - original.px[y*32+x]
 				if bit != quiero {

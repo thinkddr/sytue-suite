@@ -68,7 +68,7 @@ func protectDeODS(se xml.StartElement) json.RawMessage {
 		return nil
 	}
 	protect := map[string]any{}
-	for _, p := range strings.Fields(attrLocal(se, "allowed")) {
+	for p := range strings.FieldsSeq(attrLocal(se, "allowed")) {
 		for _, conocido := range permisosODS {
 			if p == conocido {
 				protect[p] = true

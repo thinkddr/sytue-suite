@@ -4,6 +4,7 @@
 package formula
 
 import (
+	"maps"
 	"math"
 	"math/rand/v2"
 	"regexp"
@@ -872,10 +873,10 @@ func (e *Engine) resolveRange(rr RefRange) Matrix {
 		return Matrix{{ErrRef}}
 	}
 	out := make(Matrix, 0, filas)
-	for ri := 0; ri < filas; ri++ {
+	for ri := range filas {
 		r := rr.R1 + ri
 		fila := make([]Value, 0, cols)
-		for ci := 0; ci < cols; ci++ {
+		for ci := range cols {
 			c := rr.C1 + ci
 			fila = append(fila, e.evalCell(rr.Sheet, c, r))
 		}
@@ -895,9 +896,9 @@ func clavesDe(rr RefRange) []clave {
 		return []clave{grandeK(rr.Sheet)}
 	}
 	out := make([]clave, 0, filas*cols)
-	for ri := 0; ri < filas; ri++ {
+	for ri := range filas {
 		r := rr.R1 + ri
-		for ci := 0; ci < cols; ci++ {
+		for ci := range cols {
 			c := rr.C1 + ci
 			out = append(out, celdaK(rr.Sheet, c, r))
 		}
@@ -1199,9 +1200,7 @@ func (e *Engine) evalLet(n *nodo, env *entorno) any {
 
 func clonar(m map[string]Matrix) map[string]Matrix {
 	out := make(map[string]Matrix, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 
@@ -1620,7 +1619,7 @@ func mightSpill(n *nodo) bool {
 
 func conjunto(nombres string) map[string]bool {
 	out := map[string]bool{}
-	for _, n := range strings.Fields(nombres) {
+	for n := range strings.FieldsSeq(nombres) {
 		out[n] = true
 	}
 	return out

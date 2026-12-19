@@ -227,8 +227,7 @@ func borrarEntradaDeUnaPersona(ctx context.Context, tx Querier, producto, tenant
 // pieza (private_ingress_purge_scope_not_open, con «<tenant>: <estado>» en el
 // detalle). Los demás errores, como vienen.
 func mapearErrorDePurgaDeEntrada(err error) error {
-	var pge *pgconn.PgError
-	if errors.As(err, &pge) && pge.Code == "55000" && pge.Message == "private_ingress_purge_scope_not_open" {
+	if pge, ok := errors.AsType[*pgconn.PgError](err); ok && pge.Code == "55000" && pge.Message == "private_ingress_purge_scope_not_open" {
 		return fmt.Errorf("%w (%s)", ErrPrivateIngressPurgeScopeNotOpen, pge.Detail)
 	}
 	return err

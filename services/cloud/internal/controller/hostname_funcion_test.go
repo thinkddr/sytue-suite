@@ -67,7 +67,7 @@ func TestHostnameDeFuncionNoColisiona(t *testing.T) {
 // Ingress.
 func TestHostnameDeFuncionEsUnaEtiquetaDNSValida(t *testing.T) {
 	h := HostnameDeFuncion(uuid.New(), strings.Repeat("x", 26), "apps.sytue.eu")
-	etiqueta := strings.SplitN(h, ".", 2)[0]
+	etiqueta, _, _ := strings.Cut(h, ".")
 	if len(etiqueta) > 63 {
 		t.Fatalf("la etiqueta mide %d caracteres, el máximo DNS es 63: %q", len(etiqueta), etiqueta)
 	}

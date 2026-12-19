@@ -28,7 +28,7 @@ func TestLosTiposCriticosSonLosDelHub(t *testing.T) {
 	}
 	bloque := fuente[inicio : inicio+strings.Index(fuente[inicio:], "}")]
 	var delHub []string
-	for _, linea := range strings.Split(bloque, "\n") {
+	for linea := range strings.SplitSeq(bloque, "\n") {
 		if l := strings.TrimSpace(linea); strings.HasPrefix(l, `"`) {
 			delHub = append(delHub, strings.Trim(strings.TrimSuffix(l, ","), `"`))
 		}

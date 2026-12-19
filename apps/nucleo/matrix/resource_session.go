@@ -362,7 +362,7 @@ func (c *Client) prepareSignedRecipient(ctx context.Context, lease offline.WorkL
 		if err != nil {
 			return err
 		}
-		recipient = resource.SignedRecipient{RecipientEnrollment: resource.RecipientEnrollment{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: c.resourceScope(), UserID: actor.UserID, Recipient: identity.Recipient().String(), KeyID: keyID, Issuer: actor}}
+		recipient = resource.SignedRecipient{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: c.resourceScope(), UserID: actor.UserID, Recipient: identity.Recipient().String(), KeyID: keyID, Issuer: actor}
 		recipient.Signatures, err = c.signResourceJSON(ctx, recipient)
 		return err
 	})

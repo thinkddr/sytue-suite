@@ -28,16 +28,16 @@ const aperturaVolcado = `<script type="application/json" id="sytue-notepads-volc
 // (para que una nota que hable de `</script>` no cierre el bloque antes de tiempo), y
 // `\/` es el escape de `/` en JSON. Por eso el primer `</script>` es el final.
 func VolcadoDeHTML(datos []byte) (volcado []byte, ok bool) {
-	i := bytes.Index(datos, []byte(aperturaVolcado))
-	if i < 0 {
+	_, after, ok := bytes.Cut(datos, []byte(aperturaVolcado))
+	if !ok {
 		return nil, false
 	}
-	resto := datos[i+len(aperturaVolcado):]
-	j := bytes.Index(resto, []byte("</script>"))
-	if j < 0 {
+	resto := after
+	before0, _, ok0 := bytes.Cut(resto, []byte("</script>"))
+	if !ok0 {
 		return nil, false
 	}
-	volcado = bytes.TrimSpace(resto[:j])
+	volcado = bytes.TrimSpace(before0)
 	if !json.Valid(volcado) {
 		return nil, false
 	}

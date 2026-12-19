@@ -194,11 +194,11 @@ func TestParcheCoonsSigueSusCurvas(t *testing.T) {
 func TestParcheTensorLeeSusDieciseisPuntos(t *testing.T) {
 	w := &escritorDeBits{}
 	w.poner(0, 8)
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		w.poner(uint64(i*6), 8)
 		w.poner(uint64(i*5), 8)
 	}
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		w.poner(uint64(60*i), 8)
 		w.poner(0, 8)
 		w.poner(uint64(255-60*i), 8)

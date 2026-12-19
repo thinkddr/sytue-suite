@@ -119,7 +119,7 @@ func (d *Dispatcher) DispatchAll(ctx context.Context) error {
 // dispatchOne vacía la cola de una organización, en varios lotes si hace falta.
 func (d *Dispatcher) dispatchOne(ctx context.Context, s store.AuditSink) error {
 	cursor := s.LastSentID
-	for i := 0; i < maxBatchesPerTick; i++ {
+	for range maxBatchesPerTick {
 		rows, err := d.store.AuditSince(ctx, s.OrgID, cursor, batchSize)
 		if err != nil {
 			return err

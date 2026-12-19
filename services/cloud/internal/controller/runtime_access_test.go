@@ -34,14 +34,14 @@ func runtimeAccessConfig() config.Config {
 }
 
 func managedTenantNamespace(tenant string) *corev1.Namespace {
-	return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
+	return &corev1.Namespace{
 		Name: "tenant-" + tenant,
 		Labels: map[string]string{
 			"app.kubernetes.io/part-of": "sytue-one",
 			"sytue.eu/namespace-kind":   "tenant",
 			"sytue.eu/tenant":           tenant,
 		},
-	}}
+	}
 }
 
 func assertNoKubeWrites(t *testing.T, cs *fake.Clientset) {
@@ -197,7 +197,7 @@ func TestEnsureNamespaceVerifiesOwnershipAfterConcurrentCreation(t *testing.T) {
 	p, cs := newTestPlatform()
 	p.cfg = runtimeAccessConfig()
 	cs.PrependReactor("create", "namespaces", func(ktesting.Action) (bool, runtime.Object, error) {
-		foreign := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-acme"}}
+		foreign := &corev1.Namespace{Name: "tenant-acme"}
 		if err := cs.Tracker().Add(foreign); err != nil {
 			t.Fatal(err)
 		}
@@ -244,10 +244,10 @@ func TestRuntimeAccessBackfillsManagedTenantsAndThenOnlyReads(t *testing.T) {
 	terminating.DeletionTimestamp = &now
 	for _, ns := range []*corev1.Namespace{
 		managedTenantNamespace("heredado"), managedTenantNamespace("acme"), terminating,
-		{ObjectMeta: metav1.ObjectMeta{Name: "tenant-ajeno"}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", Labels: map[string]string{
+		{Name: "tenant-ajeno"},
+		{Name: "kube-system", Labels: map[string]string{
 			"app.kubernetes.io/part-of": "sytue-one", "sytue.eu/namespace-kind": "platform",
-		}}},
+		}},
 	} {
 		if err := cs.Tracker().Add(ns); err != nil {
 			t.Fatal(err)
@@ -284,9 +284,9 @@ func TestRuntimeAccessRepairsSubjectsWithoutChangingRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding := &rbacv1.RoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: cloudRuntimeBinding, Namespace: ns.Name, ResourceVersion: "42", Labels: map[string]string{"operator": "conservar"}},
-		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: p.cfg.CloudAPIClusterRole},
-		Subjects:   []rbacv1.Subject{{Kind: "Group", APIGroup: rbacv1.GroupName, Name: "system:authenticated"}},
+		Name: cloudRuntimeBinding, Namespace: ns.Name, ResourceVersion: "42", Labels: map[string]string{"operator": "conservar"},
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: p.cfg.CloudAPIClusterRole},
+		Subjects: []rbacv1.Subject{{Kind: "Group", APIGroup: rbacv1.GroupName, Name: "system:authenticated"}},
 	}
 	if err := cs.Tracker().Add(binding); err != nil {
 		t.Fatal(err)
@@ -322,8 +322,8 @@ func TestRuntimeAccessFailsClosedForRoleDriftIncludingCreationRace(t *testing.T)
 				t.Fatal(err)
 			}
 			foreign := &rbacv1.RoleBinding{
-				ObjectMeta: metav1.ObjectMeta{Name: cloudRuntimeBinding, Namespace: ns.Name},
-				RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: "cluster-admin"},
+				Name: cloudRuntimeBinding, Namespace: ns.Name,
+				RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: "cluster-admin"},
 			}
 			if race {
 				cs.PrependReactor("create", "rolebindings", func(ktesting.Action) (bool, runtime.Object, error) {
@@ -369,8 +369,8 @@ func TestRuntimeAccessPropagatesAPIErrors(t *testing.T) {
 			}
 			if tc.verb == "update" {
 				if err := cs.Tracker().Add(&rbacv1.RoleBinding{
-					ObjectMeta: metav1.ObjectMeta{Name: cloudRuntimeBinding, Namespace: "tenant-acme"},
-					RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: p.cfg.CloudAPIClusterRole},
+					Name: cloudRuntimeBinding, Namespace: "tenant-acme",
+					RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: p.cfg.CloudAPIClusterRole},
 				}); err != nil {
 					t.Fatal(err)
 				}

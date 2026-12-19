@@ -80,7 +80,7 @@ func TestOfficeResourcePeerRightsUseOriginalRoleLiveACLAndNoCollectiveClaims(t *
 			}
 			// Canjear receives a resolution already obtained from the token port.
 			// Keeping an expired row here exercises the original live-row filter.
-			if written, err := st.Canjear(ctx, &store.EnlaceCanjeable{LinkID: link.ID, ShareResolution: domain.ShareResolution{DocumentID: doc.ID, Tenant: f.Scope.Tenant, Role: domain.RoleViewer}}, peerScope.Subject, false); err != nil || !written {
+			if written, err := st.Canjear(ctx, &store.EnlaceCanjeable{LinkID: link.ID, DocumentID: doc.ID, Tenant: f.Scope.Tenant, Role: domain.RoleViewer}, peerScope.Subject, false); err != nil || !written {
 				t.Fatal("original redeemed ACL fixture", written, err)
 			}
 			if name == "link-revoked" || name == "link-overridden" {
@@ -325,7 +325,7 @@ func TestOfficeResourcePeerOperationRechecksRedeemedLinkExpiryAtPost(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if written, err := st.Canjear(ctx, &store.EnlaceCanjeable{LinkID: link.ID, ShareResolution: domain.ShareResolution{DocumentID: doc.ID, Tenant: f.Scope.Tenant, Role: domain.RoleViewer}}, peerScope.Subject, false); err != nil || !written {
+	if written, err := st.Canjear(ctx, &store.EnlaceCanjeable{LinkID: link.ID, DocumentID: doc.ID, Tenant: f.Scope.Tenant, Role: domain.RoleViewer}, peerScope.Subject, false); err != nil || !written {
 		t.Fatal("actual original redeemed link", written, err)
 	}
 	original, err := store.NewPrivateSource(st, officeObjects{})

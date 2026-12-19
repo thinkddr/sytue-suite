@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,12 +64,7 @@ func (s *servicioDeFirmas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *servicioDeFirmas) vio(peticion string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, v := range s.vistas {
-		if v == peticion {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.vistas, peticion)
 }
 
 // hasta espera, con el hilo de Fyne, a que `cond` se cumpla.

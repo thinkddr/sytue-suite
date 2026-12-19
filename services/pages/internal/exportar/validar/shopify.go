@@ -101,12 +101,12 @@ func validarThemeLiquid(contenido []byte) error {
 func validarContenidosArchivos(archivos map[string][]byte, clavesLocales map[string]bool) error {
 	seccionesExistentes := make(map[string]bool)
 	for ruta := range archivos {
-		if strings.HasPrefix(ruta, "sections/") {
-			base := strings.TrimPrefix(ruta, "sections/")
-			if strings.HasSuffix(base, ".liquid") {
-				seccionesExistentes[strings.TrimSuffix(base, ".liquid")] = true
-			} else if strings.HasSuffix(base, ".json") {
-				seccionesExistentes[strings.TrimSuffix(base, ".json")] = true
+		if after, ok := strings.CutPrefix(ruta, "sections/"); ok {
+			base := after
+			if before, ok := strings.CutSuffix(base, ".liquid"); ok {
+				seccionesExistentes[before] = true
+			} else if before, ok := strings.CutSuffix(base, ".json"); ok {
+				seccionesExistentes[before] = true
 			}
 		}
 	}

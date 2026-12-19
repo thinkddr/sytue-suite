@@ -22,8 +22,8 @@ func textoCelda(s string) []Bloque {
 func pngDePrueba(t *testing.T, alfa bool) []byte {
 	t.Helper()
 	im := image.NewNRGBA(image.Rect(0, 0, 120, 60))
-	for y := 0; y < 60; y++ {
-		for x := 0; x < 120; x++ {
+	for y := range 60 {
+		for x := range 120 {
 			a := uint8(255)
 			if alfa && x > 60 {
 				a = 90

@@ -6,6 +6,7 @@ package ui
 // paridad-web: apps/frontend/packages/ui/src/components/ReadOnlyBar.tsx
 
 import (
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -201,11 +202,11 @@ func (r *franjaSoloLecturaRenderer) Layout(t fyne.Size) {
 		derecha -= huecoFranja
 	}
 	bs := r.f.botones()
-	for i := len(bs) - 1; i >= 0; i-- {
-		m := bs[i].MinSize()
+	for _, b := range slices.Backward(bs) {
+		m := b.MinSize()
 		derecha -= m.Width
-		bs[i].Move(fyne.NewPos(derecha, (linea-m.Height)/2))
-		bs[i].Resize(m)
+		b.Move(fyne.NewPos(derecha, (linea-m.Height)/2))
+		b.Resize(m)
 		derecha -= huecoFranja
 	}
 

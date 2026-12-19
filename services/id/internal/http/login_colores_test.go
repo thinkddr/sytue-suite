@@ -47,7 +47,7 @@ func TestLoginLaCSPAutorizaLaHojaServida(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte(css))
 	quiero := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-	for _, directiva := range strings.Split(rec.Header().Get("Content-Security-Policy"), ";") {
+	for directiva := range strings.SplitSeq(rec.Header().Get("Content-Security-Policy"), ";") {
 		if !strings.HasPrefix(strings.TrimSpace(directiva), "style-src ") {
 			continue
 		}

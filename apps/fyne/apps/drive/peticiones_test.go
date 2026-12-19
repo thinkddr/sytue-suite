@@ -15,7 +15,7 @@ import (
 // edición»; con permiso de edición, no. Es `FranjaPeticion` de SharedWithMeView.
 func TestLoCompartidoEnLecturaTieneSuFranja(t *testing.T) {
 	c := NuevaVistaCompartido(traductor(t))
-	c.Raiz = &api.Compartido{File: api.File{ID: "r1", Name: "Informes"}, IsDir: true, Permission: "view"}
+	c.Raiz = &api.Compartido{ID: "r1", Name: "Informes", IsDir: true, Permission: "view"}
 	c.Permiso = "view"
 	c.Peticion = peticion.Estado{Pedir: func() {}}
 	f, ok := c.franja().(*ui.FranjaSoloLectura)

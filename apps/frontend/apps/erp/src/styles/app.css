@@ -95,6 +95,13 @@
   border: 1px solid var(--sytue-border-strong);
   background: var(--sytue-surface);
   border-radius: var(--radius-md);
+  transition:
+    border-color 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard);
+}
+.erp-tpv-search:focus-within {
+  border-color: var(--sytue-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sytue-primary) 22%, transparent);
 }
 .erp-tpv .erp-tpv-search input {
   width: 100%;
@@ -102,6 +109,7 @@
   min-height: max(44px, 2.75rem);
   background: transparent;
   font-size: 1rem;
+  outline: none;
 }
 .erp-tpv-categories {
   display: flex;
@@ -109,12 +117,23 @@
   gap: 0.5rem;
 }
 .erp-tpv-categories button {
-  background: transparent;
+  background: var(--sytue-surface);
   color: var(--sytue-primary-text);
   padding: 0.5rem 0.875rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--sytue-border);
   border-radius: var(--radius-sm);
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms var(--ease-standard),
+    border-color 120ms var(--ease-standard);
+}
+@media (hover: hover) {
+  .erp-tpv-categories button:hover:not([aria-pressed='true']) {
+    background: var(--sytue-bg-subtle);
+    border-color: var(--sytue-border-strong);
+  }
 }
 .erp-tpv-categories button[aria-pressed='true'] {
   background: var(--sytue-primary);
@@ -374,16 +393,22 @@
 }
 .erp-tpv-methods {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 .erp-tpv-methods label {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  flex: 1;
+  flex: 1 1 8.5rem;
+  min-height: max(44px, 2.75rem);
+  cursor: pointer;
   border: 1px solid var(--sytue-border-strong);
   padding: 0.75rem;
   border-radius: 0.375rem;
+  transition:
+    border-color 120ms var(--ease-standard),
+    background-color 120ms var(--ease-standard);
 }
 .erp-tpv-methods label:has(:checked) {
   border-color: var(--sytue-primary);
@@ -422,7 +447,7 @@
   }
   .erp-tpv-mobile-ticket {
     position: fixed;
-    bottom: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
     inset-inline: 1rem;
     max-width: 40rem;
     margin-inline: auto;
@@ -602,7 +627,16 @@
 }
 @media (max-width: 600px) {
   .erp-tpv {
-    padding: 1rem 1rem 6rem;
+    padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+  .erp-tpv-categories {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: none;
+  }
+  .erp-tpv-categories::-webkit-scrollbar {
+    display: none;
   }
   .erp-tpv-layout {
     padding: 0.875rem;

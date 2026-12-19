@@ -193,13 +193,7 @@ const maxTramosCurva = 48
 
 func aplanarCubica(p0, p1, p2, p3 punto) []punto {
 	largo := distancia(p0, p1) + distancia(p1, p2) + distancia(p2, p3)
-	n := int(largo / 3)
-	if n < 1 {
-		n = 1
-	}
-	if n > maxTramosCurva {
-		n = maxTramosCurva
-	}
+	n := min(max(int(largo/3), 1), maxTramosCurva)
 	out := make([]punto, 0, n)
 	for i := 1; i <= n; i++ {
 		t := float32(i) / float32(n)
@@ -322,7 +316,7 @@ func (r *rasterizador) mascaraParImpar(subs [][]punto, caja image.Rectangle) *im
 			continue
 		}
 		clear(fila)
-		for sub := 0; sub < 8; sub++ {
+		for sub := range 8 {
 			ys := yMin + (float32(sub)+0.5)*0.125
 			xs = interseccionesParImpar(activas, ys, xs[:0])
 			acumularTramosParImpar(fila, xs, ox, w)
@@ -430,7 +424,7 @@ func ensancharFranjaFina(subs [][]punto) [][]punto {
 	if len(s) != 4 && len(s) != 5 {
 		return subs
 	}
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		a, b := s[i], s[(i+1)%4]
 		if math.Abs(float64(a.x-b.x)) > 0.02 && math.Abs(float64(a.y-b.y)) > 0.02 {
 			return subs
@@ -511,7 +505,7 @@ func rectanguloDe(subs [][]punto) (image.Rectangle, bool) {
 	if len(s) != 4 && len(s) != 5 {
 		return image.Rectangle{}, false
 	}
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		a, b := s[i], s[(i+1)%4]
 		if math.Abs(float64(a.x-b.x)) > 0.01 && math.Abs(float64(a.y-b.y)) > 0.01 {
 			return image.Rectangle{}, false // una diagonal: no es un rectángulo
@@ -664,13 +658,7 @@ func unitario(x, y float32) (float32, float32) {
 // circulo aproxima un disco. Los lados salen del radio: a grosor fino ocho lados
 // no se distinguen de una circunferencia y cuestan la mitad.
 func circulo(c punto, r float32) []punto {
-	n := int(r * 2)
-	if n < 8 {
-		n = 8
-	}
-	if n > 32 {
-		n = 32
-	}
+	n := min(max(int(r*2), 8), 32)
 	out := make([]punto, 0, n+1)
 	for i := 0; i <= n; i++ {
 		a := 2 * math.Pi * float64(i) / float64(n)
@@ -704,7 +692,7 @@ func guionesEnPixeles(csv string, factor float64) []float32 {
 	}
 	var out []float32
 	total := float32(0)
-	for _, parte := range strings.Split(csv, ",") {
+	for parte := range strings.SplitSeq(csv, ",") {
 		v, err := strconv.ParseFloat(strings.TrimSpace(parte), 64)
 		if err != nil {
 			return nil
@@ -1245,8 +1233,8 @@ func resolverContornoRecorte(
 		return nil, 0, 0, false
 	}
 	pila := pdffuente.Pila(f.negrita, f.italica)
-	for i := len(pila) - 1; i >= 0; i-- {
-		caraExt := pila[i].SFNT()
+	for _, p := range slices.Backward(pila) {
+		caraExt := p.SFNT()
 		if caraExt == nil {
 			continue
 		}
@@ -1599,8 +1587,8 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 		}
 	}
 	pila := pdffuente.Pila(f.negrita, f.italica)
-	for i := len(pila) - 1; i >= 0; i-- {
-		caraExt := pila[i].SFNT()
+	for _, p := range slices.Backward(pila) {
+		caraExt := p.SFNT()
 		if caraExt == nil {
 			continue
 		}
@@ -1702,7 +1690,7 @@ func dingbatFijo(uni rune, pt func(u, v float64) punto) ([][]punto, bool) {
 
 func discoCentroDingbat(pt func(u, v float64) punto, cx, cy, rad float64) []punto {
 	poly := make([]punto, 0, 12)
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		a := float64(i) * math.Pi / 6
 		poly = append(poly, pt(cx+rad*math.Cos(a), cy+rad*math.Sin(a)))
 	}
@@ -1719,7 +1707,7 @@ func esEstrellaDingbat(uni rune) bool {
 
 func discoDingbat(pt func(u, v float64) punto) []punto {
 	poly := make([]punto, 0, 16)
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		a := float64(i) * math.Pi / 8
 		poly = append(poly, pt(0.40+0.30*math.Cos(a), 0.38+0.30*math.Sin(a)))
 	}
@@ -1728,7 +1716,7 @@ func discoDingbat(pt func(u, v float64) punto) []punto {
 
 func estrellaDingbat(pt func(u, v float64) punto) []punto {
 	poly := make([]punto, 0, 10)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		rad := 0.34
 		if i%2 == 1 {
 			rad = 0.14

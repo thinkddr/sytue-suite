@@ -25,8 +25,8 @@
  * la del dispositivo, lo que solo hace el servidor (pedir firma, reconocer texto, el
  * asistente) sale apagado con su motivo, y firmar es el diálogo del dispositivo.
  */
+import { createPortal } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import { appUrl, driveFolderUrl } from '@sytue/config';
 import { docsT, type DocsKey } from '../i18n';
 // Alias: en este fichero `r` ya nombra la respuesta de varias llamadas al API.

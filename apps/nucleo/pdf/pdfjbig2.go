@@ -292,7 +292,7 @@ func decodificarRegionGenerica(mq *decodificadorMQ, cx []contextoMQ, ancho, alto
 	// muchísimo. Ignorarlo desplaza toda la imagen.
 	ltp := false
 
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		if tpgdon {
 			ctx := contextoTPGD(plantilla)
 			if mq.decodificar(&cx[ctx]) == 1 {
@@ -305,7 +305,7 @@ func decodificarRegionGenerica(mq *decodificadorMQ, cx []contextoMQ, ancho, alto
 				continue
 			}
 		}
-		for x := 0; x < ancho; x++ {
+		for x := range ancho {
 			if skip != nil && skip.px[y*ancho+x] == 1 {
 				continue
 			}
@@ -723,7 +723,7 @@ func mapaMMR(datos []byte, ancho, alto int) (*mapaBits, int, error) {
 	m := nuevoMapaBits(ancho, alto)
 	porFila := (ancho + 7) / 8
 	for y := 0; y < alto && (y+1)*porFila <= len(bits); y++ {
-		for x := 0; x < ancho; x++ {
+		for x := range ancho {
 			m.px[y*ancho+x] = bits[y*porFila+x/8] >> uint(7-x%8) & 1
 		}
 	}

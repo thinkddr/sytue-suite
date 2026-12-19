@@ -25,6 +25,7 @@ package pdf
 
 import (
 	"errors"
+	"maps"
 )
 
 // errSinMuestras dice que la imagen no se puede leer como muestras crudas; quien
@@ -108,9 +109,7 @@ func (c *censor) sustitutaEnSuEspacio(l *lienzo, st *pdfStream, ctm matrizPDF, n
 	base pdfDict, f formatoMuestras, filtro pdfName, datos []byte, clave pdfArray,
 ) (*xobjNuevo, error) {
 	dict := pdfDict{}
-	for k, v := range base {
-		dict[k] = v
-	}
+	maps.Copy(dict, base)
 	dict["BitsPerComponent"] = int64(f.bpc)
 	dict["ColorSpace"] = f.cs
 	dict["Filter"] = filtro
@@ -352,7 +351,7 @@ func (c *censor) pintarZonaEnMuestras(datos []byte, porFila int, ctm matrizPDF, 
 	return recorrerZonas(func(j, ilo, ihi int) int {
 		fila := datos[j*porFila : (j+1)*porFila]
 		for i := ilo; i <= ihi; i++ {
-			for k := 0; k < nc; k++ {
+			for k := range nc {
 				escribirBits(fila, (i*nc+k)*bpc, bpc, valor[k])
 			}
 		}
@@ -370,7 +369,7 @@ func escribirBits(fila []byte, off, n int, v uint32) {
 	case 16:
 		fila[off/8], fila[off/8+1] = byte(v>>8), byte(v) //nolint:gosec // G115: truncado a propósito
 	default:
-		for b := 0; b < n; b++ {
+		for b := range n {
 			bit := byte(v>>uint(n-1-b)) & 1 //nolint:gosec // G115: truncado a propósito
 			idx, desp := (off+b)/8, uint(7-(off+b)%8)
 			fila[idx] = fila[idx]&^(1<<desp) | bit<<desp

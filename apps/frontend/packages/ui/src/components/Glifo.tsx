@@ -30,7 +30,13 @@
  *
  * No se redibuja nada: son los mismos trazos de cada catálogo.
  */
-import { Fragment, toChildArray, type ComponentChildren, type JSX } from 'preact';
+import {
+  Fragment,
+  toChildArray,
+  type ComponentChildren,
+  type JSX,
+  type SVGAttributes,
+} from 'preact';
 import { cx } from '../lib/cx.js';
 
 /** Lado de la rejilla en la que se dibujan todos los glifos. */
@@ -178,7 +184,7 @@ function figuras(hijos: ComponentChildren): { tipo: string; p: Record<string, un
 
 const unir = (trozos: string[]): string => trozos.filter(Boolean).join(' ');
 
-export interface GlifoProps extends JSX.SVGAttributes<SVGSVGElement> {
+export interface GlifoProps extends SVGAttributes<SVGSVGElement> {
   /** Tamaño en px (cuadrado). Por defecto 20. De él sale el grosor del trazo. */
   size?: number | undefined;
   /** El dibujo como un único `d`. Si el catálogo dibuja con primitivas, van como hijos. */

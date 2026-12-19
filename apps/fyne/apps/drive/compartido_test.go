@@ -146,7 +146,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	}}
 	p := pantallaDePrueba(t, s.servidor(t))
 	c := p.sec.compartido
-	c.Raiz = &api.Compartido{File: api.File{ID: "r1", Name: "Proyecto"}, IsDir: true, Permission: "view"}
+	c.Raiz = &api.Compartido{ID: "r1", Name: "Proyecto", IsDir: true, Permission: "view"}
 
 	cerrar := func() {
 		fyne.DoAndWait(func() {
@@ -157,7 +157,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	}
 
 	// Un texto de dentro de la carpeta: el `<pre>` con su contenido.
-	c.AlAbrir(api.Compartido{File: api.File{Name: "notas.txt", Path: "actas/notas.txt", SizeBytes: 17}})
+	c.AlAbrir(api.Compartido{Name: "notas.txt", Path: "actas/notas.txt", SizeBytes: 17})
 	d := vistaAbierta(t, p, func(o fyne.CanvasObject) bool { return textoVistaDe(o) != "" })
 	if d == nil {
 		t.Fatal("abrir un .txt compartido no enseña la vista previa")
@@ -171,7 +171,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	cerrar()
 
 	// Una foto: en tu unidad iría a SyPhotos, pero SyPhotos no abre lo de otra persona.
-	c.AlAbrir(api.Compartido{File: api.File{Name: "playa.jpg", Path: "fotos/playa.jpg", SizeBytes: 900}})
+	c.AlAbrir(api.Compartido{Name: "playa.jpg", Path: "fotos/playa.jpg", SizeBytes: 900})
 	d = vistaAbierta(t, p, contiene[*canvas.Image])
 	if d == nil {
 		t.Fatal("abrir un .jpg compartido no enseña la imagen")
@@ -182,7 +182,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	cerrar()
 
 	// Un .zip no tiene vista previa: se descarga, sin diálogo.
-	c.AlAbrir(api.Compartido{File: api.File{Name: "copia.zip", Path: "copia.zip", SizeBytes: 2}})
+	c.AlAbrir(api.Compartido{Name: "copia.zip", Path: "copia.zip", SizeBytes: 2})
 	esperarFichero(t, filepath.Join(descargas, "copia.zip"))
 	var top fyne.CanvasObject
 	fyne.DoAndWait(func() { top = p.win.Canvas().Overlays().Top() })
@@ -191,7 +191,7 @@ func TestCompartidoConmigoEnseñaTextoEImagenYDescargaLoDemas(t *testing.T) {
 	}
 
 	// Una raíz que ES el fichero: se pide sin subcamino.
-	c.AlAbrirRaiz(api.Compartido{File: api.File{ID: "r2", Name: "léeme.md", SizeBytes: 12}, Permission: "view"})
+	c.AlAbrirRaiz(api.Compartido{ID: "r2", Name: "léeme.md", SizeBytes: 12, Permission: "view"})
 	d = vistaAbierta(t, p, func(o fyne.CanvasObject) bool { return textoVistaDe(o) != "" })
 	if d == nil || textoVistaDe(d) != "fichero raíz" || !s.pedido("r2:") {
 		t.Fatal("abrir una raíz compartida de texto no enseña su vista previa")

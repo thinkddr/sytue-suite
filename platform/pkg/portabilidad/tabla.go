@@ -236,8 +236,7 @@ func columnas(t reflect.Type) ([]string, error) {
 		return nil, errors.New("portabilidad: las filas de una tabla deben ser structs")
 	}
 	var out []string
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		nombre, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		if nombre == "-" {
 			continue

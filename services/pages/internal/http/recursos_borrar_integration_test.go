@@ -40,7 +40,7 @@ func TestBorrarUnRecursoLoQuitaDelAlmacen(t *testing.T) {
 		t.Fatal(err)
 	}
 	almacen := testutil.NuevoAlmacen(t)
-	h := &Handlers{Deps: Deps{Store: store.New(pg.Pool), Objetos: almacen.Objetos}}
+	h := &Handlers{Store: store.New(pg.Pool), Objetos: almacen.Objetos}
 	r := chi.NewRouter()
 	r.Post("/sites/{id}/assets", h.subirRecurso)
 	r.Delete("/sites/{id}/assets/{aid}", h.borrarRecurso)

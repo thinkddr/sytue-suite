@@ -20,7 +20,7 @@ func TestPublicUnlockRateLimited(t *testing.T) {
 	got429 := false
 	// El bucket arranca con burst=10; la 11ª (y siguientes, dentro del mismo segundo)
 	// deben caer en 429 sin llamar a PublicVerify.
-	for i := 0; i < 14; i++ {
+	for i := range 14 {
 		req := mkReq(http.MethodPost, "/public/"+token, "password=x", map[string]string{"token": token})
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()

@@ -290,7 +290,7 @@ export function BarraHerramientas(p: Props) {
           un visor de documentos el alto ES el producto. */}
       <div {...tl.panel}>
         <Toolbar
-          innerRef={ref}
+          ref={ref}
           data-scroll-x
           class={cx(
             'bg-bg-subtle flex items-stretch gap-1 overflow-x-auto px-1 py-0.5',

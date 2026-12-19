@@ -653,4 +653,9 @@ export const hr: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Poništi odabir bilješke',
   'shortcuts.group.notes': 'Bilješke',
   'shortcuts.group.daily': 'Dnevnik',
+  'agenda.createNote': 'Izradi bilješku sa sastanka',
+  'note.readingTime': '{count} min čitanja',
+  'note.outline': 'Sadržaj',
+  'note.copyCode': 'Kopiraj kôd',
+  'note.codeCopied': 'Kopirano',
 };

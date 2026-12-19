@@ -199,7 +199,7 @@ func CompararVisual(ctx context.Context, a, b *PDFDoc, opts OpcionesVisual) (*Co
 	na, nb := a.NumPaginas(), b.NumPaginas()
 	total := max(na, nb)
 	res := &ComparacionVisual{PaginasA: na, PaginasB: nb, Paginas: []DiferenciaVisual{}}
-	for i := 0; i < total; i++ {
+	for i := range total {
 		if i >= opts.MaxPaginas || ctx.Err() != nil {
 			res.Truncado = true
 			break
@@ -375,7 +375,7 @@ func compararImagenes(a, b *image.RGBA, opts OpcionesVisual, escala float64, con
 	if conImagen {
 		res.resaltado = image.NewRGBA(image.Rect(0, 0, w, h))
 	}
-	for y := 0; y < h; y++ {
+	for y := range h {
 		// Camino rápido: dos filas idénticas (la inmensa mayoría de una página: papel)
 		// no se miran píxel a píxel.
 		if filaIdentica(a, b, y, w) {
@@ -384,7 +384,7 @@ func compararImagenes(a, b *image.RGBA, opts OpcionesVisual, escala float64, con
 			}
 			continue
 		}
-		for x := 0; x < w; x++ {
+		for x := range w {
 			r1, g1, b1 := pixelEn(a, x, y)
 			r2, g2, b2 := pixelEn(b, x, y)
 			if !esDistinto(a, b, x, y, opts) {
@@ -414,7 +414,7 @@ func filaIdentica(a, b *image.RGBA, y, w int) bool {
 }
 
 func pintarFilaIgual(dst, src *image.RGBA, y, w int) {
-	for x := 0; x < w; x++ {
+	for x := range w {
 		r, g, b := pixelEn(src, x, y)
 		dst.SetRGBA(x, y, atenuado(r, g, b))
 	}
@@ -586,26 +586,26 @@ func componentes(cajas []cajaPx, cw, ch, hueco int) []cajaPx {
 func dilatar(cajas []cajaPx, cw, ch, g int) []bool {
 	horiz := make([]bool, len(cajas))
 	pref := make([]int, max(cw, ch)+1)
-	for y := 0; y < ch; y++ {
-		for x := 0; x < cw; x++ {
+	for y := range ch {
+		for x := range cw {
 			pref[x+1] = pref[x]
 			if cajas[y*cw+x].n > 0 {
 				pref[x+1]++
 			}
 		}
-		for x := 0; x < cw; x++ {
+		for x := range cw {
 			horiz[y*cw+x] = pref[min(cw-1, x+g)+1]-pref[max(0, x-g)] > 0
 		}
 	}
 	out := make([]bool, len(cajas))
-	for x := 0; x < cw; x++ {
-		for y := 0; y < ch; y++ {
+	for x := range cw {
+		for y := range ch {
 			pref[y+1] = pref[y]
 			if horiz[y*cw+x] {
 				pref[y+1]++
 			}
 		}
-		for y := 0; y < ch; y++ {
+		for y := range ch {
 			out[y*cw+x] = pref[min(ch-1, y+g)+1]-pref[max(0, y-g)] > 0
 		}
 	}

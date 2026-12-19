@@ -1032,4 +1032,11 @@ export const et: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Aadressi ei õnnestunud kopeerida',
   'reader.viewPlain': 'Näita lihttekstina',
   'reader.viewFormatted': 'Näita vorminguga',
+  'list.group.today': 'Täna',
+  'list.group.yesterday': 'Eile',
+  'list.group.thisWeek': 'Sel nädalal',
+  'list.group.thisMonth': 'Sel kuul',
+  'list.group.older': 'Vanemad',
+  'reader.quickReplyPlaceholder': 'Vasta adressaadile {name}…',
+  'reader.quickReplyExpand': 'Ava täisredaktor',
 };

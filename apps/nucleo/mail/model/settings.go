@@ -55,7 +55,7 @@ type Vacation struct {
 	Body            string     `json:"body"`
 	StartsAt        *time.Time `json:"starts_at,omitempty"`
 	EndsAt          *time.Time `json:"ends_at,omitempty"`
-	UpdatedAt       time.Time  `json:"updated_at,omitempty"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 func (v Vacation) ActiveAt(t time.Time) bool {

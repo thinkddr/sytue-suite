@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"maps"
 	"testing"
 )
 
@@ -14,9 +15,7 @@ func TestRepintarReutilizaLasTarjetasQueNoCambian(t *testing.T) {
 	p, _ := montarCaptura(t, 1280, 800, "columns")
 	p.Repintar()
 	antes := map[string]*Tarjeta{}
-	for id, tj := range p.lienzo.vivas {
-		antes[id] = tj
-	}
+	maps.Copy(antes, p.lienzo.vivas)
 	if len(antes) != 4 {
 		t.Fatalf("hay %d tarjetas", len(antes))
 	}

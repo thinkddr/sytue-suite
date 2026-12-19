@@ -24,7 +24,7 @@ func TestAuthorityRequiresOwnVerifiedSDKRootAndActualIsolatedIdentity(t *testing
 	root := base64.RawStdEncoding.EncodeToString(public)
 	authority := matrixproof.Authority{Version: 1, Scope: identity.Scope, UserID: identity.Binding.MatrixUserID, RootKey: root, Generation: 1, Status: "active"}
 	reads := 0
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		switch method {
 		case StoragePrepare:
 			return json.Marshal(storage.Binding{Scope: identity.Scope, Target: storage.PublicationTarget{RoomID: "!own:test", DeviceID: identity.Binding.DeviceID}, Rooms: []string{"!own:test"}})

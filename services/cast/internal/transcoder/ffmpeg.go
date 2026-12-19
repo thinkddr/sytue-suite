@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -199,10 +200,7 @@ func instantePoster(duracion time.Duration, pedido *time.Duration) time.Duration
 		t = *pedido
 	}
 	if duracion > 0 {
-		tope := duracion - 100*time.Millisecond
-		if tope < 0 {
-			tope = 0
-		}
+		tope := max(duracion-100*time.Millisecond, 0)
 		t = min(t, tope)
 	}
 	if t < 0 {
@@ -254,8 +252,8 @@ const maxMotivo = 300
 // o `porDefecto` si no dijo nada.
 func ultimaLinea(salida, porDefecto string) string {
 	lineas := strings.Split(strings.TrimSpace(salida), "\n")
-	for i := len(lineas) - 1; i >= 0; i-- {
-		if l := strings.TrimSpace(lineas[i]); l != "" {
+	for _, linea := range slices.Backward(lineas) {
+		if l := strings.TrimSpace(linea); l != "" {
 			return acotar(l)
 		}
 	}

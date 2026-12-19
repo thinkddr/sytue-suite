@@ -30,6 +30,7 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -364,7 +365,7 @@ func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool,
 func (c *censor) cajaDeFormulario(st *pdfStream) (matrizPDF, [4]float64, bool) {
 	propia := matrizIdentidad
 	if mm, ok := c.doc.resolver(st.Dict["Matrix"]).(pdfArray); ok && len(mm) >= 6 {
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			propia[i] = comoReal(c.doc.resolver(mm[i]))
 		}
 	}
@@ -372,7 +373,7 @@ func (c *censor) cajaDeFormulario(st *pdfStream) (matrizPDF, [4]float64, bool) {
 	bb, conCaja := c.doc.resolver(st.Dict["BBox"]).(pdfArray)
 	conCaja = conCaja && len(bb) >= 4
 	if conCaja {
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			bbox[i] = comoReal(c.doc.resolver(bb[i]))
 		}
 		conCaja = finitos(bbox[:]...)
@@ -811,9 +812,7 @@ func (c *censor) espacioCalibrado(st *pdfStream, gris bool) pdfObj {
 // llegó como JPEG, y Flate sin pérdida en el resto.
 func codificarImagenCensurada(rgba *image.NRGBA, base pdfDict, gris, esJPEG bool, calibrado pdfObj) (*xobjNuevo, error) {
 	dict := pdfDict{}
-	for k, v := range base {
-		dict[k] = v
-	}
+	maps.Copy(dict, base)
 	dict["Width"], dict["Height"] = int64(rgba.Bounds().Dx()), int64(rgba.Bounds().Dy())
 	dict["BitsPerComponent"] = int64(8)
 	dict["ColorSpace"] = pdfName("DeviceRGB")
@@ -919,8 +918,8 @@ func ennegrecerZona(img *image.NRGBA, mask []byte, conAlfa bool) []byte {
 	if conAlfa {
 		alfa = make([]byte, w*h)
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			o := y*img.Stride + x*4
 			if alfa != nil {
 				alfa[y*w+x] = img.Pix[o+3]
@@ -977,9 +976,7 @@ func (c *censor) mascaraCensurada(l *lienzo, st *pdfStream, ctm matrizPDF, nombr
 		return nil, errNadaQueCensurar
 	}
 	dict := pdfDict{}
-	for k, v := range base {
-		dict[k] = v
-	}
+	maps.Copy(dict, base)
 	dict["ImageMask"] = true
 	dict["BitsPerComponent"] = int64(1)
 	if len(decode) >= 2 {
@@ -999,8 +996,8 @@ func muestrasFlate(img *image.NRGBA, gris bool) []byte {
 		n = 1
 	}
 	fila := make([]byte, w*n)
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			o := y*img.Stride + x*4
 			if gris {
 				fila[x] = img.Pix[o]

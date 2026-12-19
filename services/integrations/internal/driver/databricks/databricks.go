@@ -234,7 +234,7 @@ func submit(ctx context.Context, rt connector.Runtime, base, warehouse, statemen
 // un estado terminal de fallo). Acota el número de sondeos (defensa anti-bucle).
 func awaitTerminal(ctx context.Context, rt connector.Runtime, base string, resp *dbxResp) (*dbxResp, error) {
 	interval := pollInitial
-	for polls := 0; polls < maxPolls; polls++ {
+	for range maxPolls {
 		switch strings.ToUpper(resp.Status.State) {
 		case "SUCCEEDED":
 			return resp, nil

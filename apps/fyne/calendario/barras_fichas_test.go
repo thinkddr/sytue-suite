@@ -48,9 +48,9 @@ func TestLasBarrasYLaFichaSolaDelMes(t *testing.T) {
 	p := pantallaDeMuestra(t)
 	dia := func(d, h int) time.Time { return time.Date(2026, 9, d, h, 0, 0, 0, time.UTC) }
 	evento := func(id, titulo string, ini, fin time.Time, todo bool) Ocurrencia {
-		return Ocurrencia{Instance: api.Instance{
-			Event: api.Event{ID: id, Summary: titulo, AllDay: todo, DTStart: ini}, Start: ini, End: fin,
-		}, Color: AcentoPorDefecto}
+		return Ocurrencia{
+			Event: api.Event{ID: id, Summary: titulo, AllDay: todo, DTStart: ini}, Start: ini, End: fin, Color: AcentoPorDefecto,
+		}
 	}
 	// Dos barras apiladas en la semana del 7 (sin píldoras), una barra y una píldora en
 	// la del 14 y una píldora sola en la del 31 de agosto.

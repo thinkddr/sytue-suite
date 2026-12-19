@@ -135,26 +135,14 @@ func TestDependenciasEntreModulos(t *testing.T) {
 
 	// Turnos (planificacion) tiene campo empleado -> modelo empleado en rrhh
 	deps := c.Dependencias("planificacion")
-	encontrado := false
-	for _, d := range deps {
-		if d == "rrhh" {
-			encontrado = true
-			break
-		}
-	}
+	encontrado := slices.Contains(deps, "rrhh")
 	if !encontrado {
 		t.Errorf("planificación debería depender de rrhh, dependencias calculadas: %v", deps)
 	}
 
 	// Transitivas de planificacion deben incluir rrhh
 	transitivas := c.DependenciasTransitivas("planificacion")
-	encontradoTransitiva := false
-	for _, d := range transitivas {
-		if d == "rrhh" {
-			encontradoTransitiva = true
-			break
-		}
-	}
+	encontradoTransitiva := slices.Contains(transitivas, "rrhh")
 	if !encontradoTransitiva {
 		t.Errorf("transitivas de planificación deberían incluir rrhh, obtenido: %v", transitivas)
 	}

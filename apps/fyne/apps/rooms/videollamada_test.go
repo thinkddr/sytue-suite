@@ -7,6 +7,7 @@ import (
 	"context"
 	"image"
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -739,12 +740,7 @@ func TestLaSalaVaciaYLaPantallaCompletaDeLaLlamada(t *testing.T) {
 }
 
 func estaEntre(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
-	for _, x := range objs {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(objs, o)
 }
 
 func absf(x float32) float32 {

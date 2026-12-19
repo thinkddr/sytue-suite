@@ -746,7 +746,7 @@ func sfntDePrueba(t *testing.T) []byte {
 func tablaSfnt(f []byte, etiqueta string) ([]byte, bool) {
 	be := binary.BigEndian
 	n := int(be.Uint16(f[4:6]))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		rec := f[12+i*16 : 12+i*16+16]
 		if string(rec[0:4]) != etiqueta {
 			continue

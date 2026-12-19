@@ -58,11 +58,9 @@ func TestIAHTTP_RutasYPermisos(t *testing.T) {
 	iaSvc := ia.Nuevo(cfg, st, cli, kc, nil, nil, nil, nil)
 
 	h := &Handlers{
-		Deps: Deps{
-			Cfg:   cfg,
-			Store: st,
-			IA:    iaSvc,
-		},
+		Cfg:   cfg,
+		Store: st,
+		IA:    iaSvc,
 	}
 
 	r := chi.NewRouter()

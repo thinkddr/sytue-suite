@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -722,12 +723,7 @@ func confirmacionVaciarDe(t *testing.T, o fyne.CanvasObject) (*ui.Eleccion, *ui.
 }
 
 func contiene(c *fyne.Container, o fyne.CanvasObject) bool {
-	for _, x := range c.Objects {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.Objects, o)
 }
 
 // Con autoridad de Matrix confirmada se ofrece pasar a la bóveda; «seguir por

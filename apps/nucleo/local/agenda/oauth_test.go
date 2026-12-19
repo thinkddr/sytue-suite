@@ -6,6 +6,7 @@ package agenda_test
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -107,9 +108,7 @@ func (g *googleFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPatch:
 			var cambio map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&cambio)
-			for k, v := range cambio {
-				ev[k] = v
-			}
+			maps.Copy(ev, cambio)
 			g.poner(ev)
 			escribir(ev)
 		case http.MethodDelete:
@@ -310,9 +309,7 @@ func (g *graphFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch {
 			var c map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&c)
-			for k, v := range c {
-				ev[k] = v
-			}
+			maps.Copy(ev, c)
 			g.ronda++
 			ev["@odata.etag"] = "W/\"" + itoa(g.ronda) + "\""
 		}

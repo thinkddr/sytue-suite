@@ -524,4 +524,10 @@ export const pt: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Detalhes copiados',
   'popover.copyFailed': 'Não foi possível copiar os detalhes.',
   'popover.emailGuests': 'Escrever às pessoas convidadas',
+  'agenda.filterAll': 'Todos',
+  'agenda.filterVideo': 'Videochamada',
+  'agenda.filterGuests': 'Com pessoas convidadas',
+  'sidebar.nextUp': 'A seguir',
+  'sidebar.happeningNow': 'Em curso',
+  'sidebar.inMinutes': 'Em {count} min',
 };

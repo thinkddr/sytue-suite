@@ -34,7 +34,7 @@ func textoDeNombreGlifo(n string) (string, bool) {
 		return "", false
 	}
 	var b strings.Builder
-	for _, c := range strings.Split(n, "_") {
+	for c := range strings.SplitSeq(n, "_") {
 		t, ok := componenteGlifo(c)
 		if !ok {
 			return "", false
@@ -205,7 +205,7 @@ func aplicarSymbol(tabla map[byte]string) {
 		'α', 'β', 'χ', 'δ', 'ε', 'φ', 'γ', 'η', 'ι', 'ϕ', 'κ', 'λ', 'μ',
 		'ν', 'ο', 'π', 'θ', 'ρ', 'σ', 'τ', 'υ', 'ϖ', 'ω', 'ξ', 'ψ', 'ζ',
 	}
-	for i := 0; i < 26; i++ {
+	for i := range 26 {
 		tabla[byte('A'+i)] = string(griegoMay[i])
 		tabla[byte('a'+i)] = string(griegoMin[i])
 	}

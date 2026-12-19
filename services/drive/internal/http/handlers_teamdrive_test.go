@@ -59,8 +59,8 @@ func TestCreateTeamDriveMissingName(t *testing.T) {
 
 func TestListTeamDrives(t *testing.T) {
 	svc := &fakeSvc{teamDrives: []service.TeamDriveMembership{
-		{TeamDrive: domain.TeamDrive{ID: uuid.New(), Name: "A"}, Role: domain.TeamManager},
-		{TeamDrive: domain.TeamDrive{ID: uuid.New(), Name: "B"}, Role: domain.TeamViewer},
+		{ID: uuid.New(), Name: "A", Role: domain.TeamManager},
+		{ID: uuid.New(), Name: "B", Role: domain.TeamViewer},
 	}}
 	h := newHandlers(svc)
 	rec := httptest.NewRecorder()

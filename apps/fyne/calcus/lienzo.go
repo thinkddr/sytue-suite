@@ -270,11 +270,15 @@ func (r *lienzoRenderer) Layout(t fyne.Size) {
 	alto := r.c.Barra.Alto()
 	r.c.Barra.Move(fyne.NewPos(0, 0))
 	r.c.Barra.Resize(fyne.NewSize(t.Width, alto))
-	altoRejilla := max(t.Height-alto-AltoPestanas, 0)
+	altoPest := AltoPestanas
+	if ui.EsTactil() && t.Width > 0 && t.Width < ui.CorteMD && t.Height >= 400 {
+		altoPest = max(AltoPestanas, ui.SueloTactil(editor.LadoBotonCinta)+tema.Borde)
+	}
+	altoRejilla := max(t.Height-alto-altoPest, 0)
 	r.c.Rejilla.Move(fyne.NewPos(0, alto))
 	r.c.Rejilla.Resize(fyne.NewSize(t.Width, altoRejilla))
 	r.c.Pestanas.Move(fyne.NewPos(0, alto+altoRejilla))
-	r.c.Pestanas.Resize(fyne.NewSize(t.Width, AltoPestanas))
+	r.c.Pestanas.Resize(fyne.NewSize(t.Width, altoPest))
 	r.colocarSugerencias()
 }
 

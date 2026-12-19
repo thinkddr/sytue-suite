@@ -25,7 +25,7 @@ func TestRetainedSourceStreamsExactOriginalAndRejectsChangedCommitment(t *testin
 	for _, mutant := range []string{"exact", "changed", "short", "extra"} {
 		t.Run(mutant, func(t *testing.T) {
 			closed, reads := false, 0
-			port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+			port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 				switch method {
 				case SourceOpen:
 					return json.Marshal(map[string]any{"stream": strings.Repeat("b", 64), "row": row})
@@ -99,7 +99,7 @@ func TestRetainedSourceCancellationJoinsActualReadAndErasesLateOutput(t *testing
 	checksum := sha256.Sum256([]byte("secret"))
 	row := storage.StreamSourceRow{Kind: "mime_message", ID: epoch, Size: 6, SHA256: hex.EncodeToString(checksum[:])}
 	entered, finish := make(chan struct{}), make(chan struct{})
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		switch method {
 		case SourceOpen:
 			return json.Marshal(map[string]any{"stream": strings.Repeat("b", 64), "row": row})
@@ -154,7 +154,7 @@ func TestRetainedSourcePageUsesSingleNativeCursorCodecAndPinsScope(t *testing.T)
 	calls := 0
 	cursor := storage.LegacySourceCursor{Kind: "mailbox", ID: "018f3340-7b12-7000-8000-000000000002"}
 	expected, _ := storage.EncodeSourceCursor(cursor)
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 		calls++
 		if method != SourcePage {
 			return nil, ErrRejected

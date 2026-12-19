@@ -172,7 +172,7 @@ func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
 	root, _ := st.EnsureRoot(ctx)
 
 	const n = 20
-	for i := 0; i < n; i++ {
+	for i := range n {
 		f := seedFile(ctx, t, st, root.ID, "f"+string(rune('a'+i))+".txt", 10)
 		if _, err := st.DeleteFile(ctx, f.ID); err != nil {
 			t.Fatalf("DeleteFile: %v", err)
@@ -185,10 +185,8 @@ func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
 	var mu sync.Mutex
 	total := 0
 	var wg sync.WaitGroup
-	for r := 0; r < 2; r++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 2 {
+		wg.Go(func() {
 			for {
 				claimed, _, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 3)
 				if err != nil {
@@ -202,7 +200,7 @@ func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

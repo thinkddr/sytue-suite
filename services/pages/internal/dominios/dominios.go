@@ -158,8 +158,8 @@ func detectarPar(host string) (apexHost, wwwHost string, tienePar bool) {
 	if tldPlusOne == host {
 		return host, "www." + host, true
 	}
-	if strings.HasPrefix(host, "www.") {
-		trimmed := strings.TrimPrefix(host, "www.")
+	if after, ok := strings.CutPrefix(host, "www."); ok {
+		trimmed := after
 		if tld, _ := publicsuffix.EffectiveTLDPlusOne(trimmed); tld == trimmed {
 			return trimmed, host, true
 		}

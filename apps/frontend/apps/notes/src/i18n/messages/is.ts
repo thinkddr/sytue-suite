@@ -636,4 +636,9 @@ export const is: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Afvelja minnispunktinn',
   'shortcuts.group.notes': 'Minnismiðar',
   'shortcuts.group.daily': 'Dagbók',
+  'agenda.createNote': 'Búa til fundarglósu',
+  'note.readingTime': '{count} mín. lestur',
+  'note.outline': 'Yfirlit',
+  'note.copyCode': 'Afrita kóða',
+  'note.codeCopied': 'Afritað',
 };

@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Engir viðburðir framundan",
+  "agenda.filterAll": "Allt",
+  "agenda.filterGuests": "Með gestum",
+  "agenda.filterVideo": "Myndsímtal",
   "agenda.noMatches": "Ekkert passar",
   "agenda.search": "Leita að viðburðum",
   "availability.copied": "Framboð afritað",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Fyrra tímabil",
   "shortcuts.title": "Flýtilyklar",
   "shortcuts.today": "Fara á daginn í dag",
+  "sidebar.happeningNow": "Í gangi núna",
+  "sidebar.inMinutes": "Eftir {count} mín.",
+  "sidebar.nextUp": "Næst á dagskrá",
   "subscribe.aria": "Gerast áskrifandi að dagatali með vefslóð",
   "subscribe.byUrl": "Áskrift með vefslóð (.ics)",
   "subscribe.defaultName": "Áskriftardagatal",

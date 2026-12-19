@@ -464,22 +464,22 @@ func (a *App) Ir(r Ruta) {
 		a.pedirAnyos()
 		a.entrarEnCifradas()
 	case RutaAlbumes:
-		a.alb = estadoAlbumes{estadoCarga: estadoCarga{cargando: true}}
+		a.alb = estadoAlbumes{cargando: true}
 		a.pintar()
 		a.pedirAlbumes()
 		a.pedirAjustes()
 		a.entrarEnCifradas()
 	case RutaRepetidas:
-		a.rep = estadoRepetidas{estadoCarga: estadoCarga{cargando: true}}
+		a.rep = estadoRepetidas{cargando: true}
 		a.pintar()
 		a.pedirRepetidas()
 		a.pedirAjustes()
 	case RutaPapelera:
-		a.pap = estadoPapelera{estadoCarga: estadoCarga{cargando: true}}
+		a.pap = estadoPapelera{cargando: true}
 		a.pintar()
 		a.pedirPapelera()
 	case RutaCompartidos:
-		a.cmp = estadoCompartidos{estadoCarga: estadoCarga{cargando: true}}
+		a.cmp = estadoCompartidos{cargando: true}
 		a.pintar()
 		a.pedirCompartidos()
 	case RutaCompartido:

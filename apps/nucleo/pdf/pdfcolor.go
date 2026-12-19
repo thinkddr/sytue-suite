@@ -104,7 +104,7 @@ func (ec *espacioColor) cssIndexado(i int) string {
 		return "#000000"
 	}
 	comp := make([]float64, nb)
-	for j := 0; j < nb; j++ {
+	for j := range nb {
 		comp[j] = float64(ec.tabla[off+j]) / 255
 	}
 	if base.clase == "Lab" {
@@ -348,7 +348,7 @@ func (e *ejecucion) colorBasePatron(ec *espacioColor, ops []pdfObj) string {
 	}
 	comps := make([]float64, nComp)
 	inicio := len(ops) - nComp
-	for i := 0; i < nComp; i++ {
+	for i := range nComp {
 		comps[i] = comoReal(e.l.d.resolver(ops[inicio+i]))
 	}
 	return base.css(comps)
@@ -518,12 +518,9 @@ func (f *funcionPDF) evaluar(x float64) []float64 {
 		return out
 	case 2:
 		t := math.Pow(normalizar(x, d0, d1), f.exp)
-		n := len(f.c0)
-		if len(f.c1) < n {
-			n = len(f.c1)
-		}
+		n := min(len(f.c1), len(f.c0))
 		out := make([]float64, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			out[i] = f.c0[i] + t*(f.c1[i]-f.c0[i])
 		}
 		return out
@@ -633,10 +630,7 @@ func (f *funcionPDF) evaluarMuestreada(x, d0, d1 float64) []float64 {
 	pos := e0 + normalizar(x, d0, d1)*(e1-e0)
 	pos = math.Max(0, math.Min(float64(tam-1), pos))
 	i0 := int(math.Floor(pos))
-	i1 := i0 + 1
-	if i1 > tam-1 {
-		i1 = tam - 1
-	}
+	i1 := min(i0+1, tam-1)
 	frac := pos - float64(i0)
 
 	maxVal := float64(uint64(1)<<uint(f.bps) - 1)
@@ -1042,7 +1036,7 @@ func ejecutarPS(tokens []tokenPS, pila []valorPS, pasos *int) []valorPS {
 				}
 				ini := len(pila) - n
 				viejo := append([]valorPS(nil), pila[ini:]...)
-				for k := 0; k < n; k++ {
+				for k := range n {
 					pila[ini+k] = viejo[((k-j)%n+n)%n]
 				}
 			}
@@ -1194,7 +1188,7 @@ func (e *ejecucion) aplicarPatron(nombre pdfName, trazo bool, colorBase string) 
 
 	m := identidad
 	if arr, ok := e.l.d.resolver(dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			m[i] = comoReal(e.l.d.resolver(arr[i]))
 		}
 	}

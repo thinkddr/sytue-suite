@@ -295,7 +295,7 @@ var radioControl = tokens.MedidaEnForma("radius-control", false)
 
 // loginCSS conserva la estructura propia del IdP y toma los colores de la suite.
 // El bloque completo entra en la CSP por su hash, igual que las otras hojas del IdP.
-var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:%g%s}", radioControl.Valor, radioControl.Unidad) + `/* IBM Plex Sans, SIL OFL 1.1: /fonts/OFL-IBMPlexSans.txt */@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Regular.ttf) format("truetype");font-weight:400;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Medium.ttf) format("truetype");font-weight:500;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-SemiBold.ttf) format("truetype");font-weight:600;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Bold.ttf) format("truetype");font-weight:700;font-display:swap}` + `:root{--brand:var(--sytue-primary);--brand-h:var(--sytue-primary-hover);--brand-a:var(--sytue-primary-active);--link:var(--sytue-primary-text);--ok:var(--sytue-success-text);--ok-bg:var(--sytue-success-bg);--danger:var(--sytue-danger-text);--danger-bg:var(--sytue-danger-bg);--bg:var(--sytue-bg);--surface:var(--sytue-surface);--text:var(--sytue-text);--muted:var(--sytue-text-muted);--border:var(--sytue-border);--border-2:var(--sytue-border-strong);--ring:var(--sytue-focus-ring);--r:8px}` +
+var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:%g%s}", radioControl.Valor, radioControl.Unidad) + `/* IBM Plex Sans, SIL OFL 1.1: /fonts/OFL-IBMPlexSans.txt */@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Regular.ttf) format("truetype");font-weight:400;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Medium.ttf) format("truetype");font-weight:500;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-SemiBold.ttf) format("truetype");font-weight:600;font-display:swap}@font-face{font-family:"IBM Plex Sans";src:url(/fonts/IBMPlexSans-Bold.ttf) format("truetype");font-weight:700;font-display:swap}` + `:root{--brand:var(--sytue-primary);--brand-h:var(--sytue-primary-hover);--brand-a:var(--sytue-primary-active);--link:var(--sytue-primary-text);--ok:var(--sytue-success-text);--ok-bg:var(--sytue-success-bg);--danger:var(--sytue-danger-text);--danger-bg:var(--sytue-danger-bg);--bg:var(--sytue-bg);--canvas:var(--sytue-frame-bg);--surface:var(--sytue-surface);--text:var(--sytue-text);--muted:var(--sytue-text-muted);--border:var(--sytue-border);--border-2:var(--sytue-border-strong);--ring:var(--sytue-focus-ring);--r:12px;accent-color:var(--brand)}` +
 	`*{box-sizing:border-box}::selection{background:color-mix(in srgb,var(--ring) 26%,transparent)}` +
 	// `dvh` y no `vh`: en Chrome Android `100vh` mide MÁS que la pantalla visible
 	// (es la altura con la barra de direcciones retraída), así que `place-items:
@@ -303,18 +303,20 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	// login abría desplazado. Regla 4 de apps/frontend/scripts/lint-design.sh: se
 	// aplicó a los cuatro shells del frontend y aquí no llegaba porque el gate
 	// solo recorría apps/frontend — ya no, ahora también mira services/**.go.
-	`body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}` +
-	`.card{width:min(100%,384px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:0 1px 2px rgba(var(--sytue-ink-rgb),.04),0 10px 30px rgba(var(--sytue-ink-rgb),.07);padding:32px 28px}` +
+	`body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--canvas);color:var(--text);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}` +
+	`.card{width:min(100%,392px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:0 2px 6px rgba(var(--sytue-ink-rgb),.06),0 14px 34px rgba(var(--sytue-ink-rgb),.1);padding:32px 28px}` +
+	`[data-theme="dark"] .card{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 4px 12px rgba(0,0,0,.45),0 18px 40px rgba(0,0,0,.62)}` +
+	`@media (prefers-color-scheme:dark){:root:not([data-theme]) .card{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 4px 12px rgba(0,0,0,.45),0 18px 40px rgba(0,0,0,.62)}}` +
 	`.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.02em}.brand .logo{display:inline-flex;width:24px;height:24px}.brand .logo svg{width:24px;height:24px;border-radius:6px}` +
-	`.brand .tag{font-weight:600;font-size:11px;line-height:1;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:3px 6px}` +
-	`.aviso{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;line-height:1.5}` +
-	`h1{margin:24px 0 0;font-size:20px;line-height:1.3;letter-spacing:-.02em}.sub{margin:4px 0 0;color:var(--muted);font-size:14px}` +
-	`.alert{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:10px 12px;border-radius:6px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}.alert svg{flex:none;width:16px;height:16px;margin-top:2px}` +
-	`label{display:block;margin:16px 0 4px;font-size:13px;font-weight:500;color:var(--muted)}` +
+	`.brand .tag{font-weight:600;font-size:11px;line-height:1;color:var(--muted);background:var(--sytue-bg-subtle);border:1px solid var(--border);border-radius:4px;padding:3px 6px}` +
+	`.aviso{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;line-height:1.5;text-wrap:pretty}` +
+	`h1{margin:24px 0 0;font-size:20px;line-height:1.3;letter-spacing:-.02em;text-wrap:balance}.sub{margin:4px 0 0;color:var(--muted);font-size:14px;text-wrap:pretty}` +
+	`.alert{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:10px 12px;border-radius:6px;background:var(--danger-bg);color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 18%,transparent);font-size:14px;line-height:1.45}.alert svg{flex:none;width:16px;height:16px;margin-top:2px}` +
+	`label{display:block;margin:16px 0 5px;font-size:13px;font-weight:500;color:var(--muted)}` +
 	// La casilla conserva su apariencia y foco nativos, sin el cromo de los campos.
 	// :where mantiene la especificidad de input para respetar .code y .handle input.
-	`input:where(:not([type=checkbox]):not([type=radio])){width:100%;padding:10px 12px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-2);border-radius:6px;outline:none;transition:border-color .15s,box-shadow .15s}` +
-	`input:where(:not([type=checkbox]):not([type=radio])):hover{border-color:var(--border-2)}input:where(:not([type=checkbox]):not([type=radio])):focus-visible{border-color:var(--brand);box-shadow:0 0 0 2px var(--ring)}` +
+	`input:where(:not([type=checkbox]):not([type=radio])){width:100%;padding:10px 12px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-2);border-radius:6px;box-shadow:inset 0 1px 2px rgba(var(--sytue-ink-rgb),.04);outline:none;transition:border-color .15s,background-color .15s,box-shadow .15s}` +
+	`input:where(:not([type=checkbox]):not([type=radio])):hover{border-color:var(--muted)}input:where(:not([type=checkbox]):not([type=radio])):focus-visible{border-color:var(--brand);box-shadow:0 0 0 2px var(--ring)}` +
 	`input:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px var(--surface) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text)}` +
 	`input.code{font-size:22px;font-weight:600;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}` +
 	// EN TÁCTIL LOS CAMPOS NO BAJAN DE 16px, o iOS amplía la página al enfocarlos
@@ -332,8 +334,8 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	//
 	// `input.code` se queda en sus 22px: ya está por encima y es deliberado.
 	`@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,1rem)}}` +
-	`button{margin-top:24px;width:100%;padding:12px 16px;font:inherit;font-weight:600;color:var(--sytue-on-primary);background:var(--brand);border:0;border-radius:var(--radius-control);cursor:pointer;transition:background .15s}` +
-	`button:hover{background:var(--brand-h)}button:active{background:var(--brand-a)}button:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--ring)}button:disabled{opacity:.55;cursor:not-allowed}` +
+	`button{margin-top:24px;width:100%;padding:12px 16px;font:inherit;font-weight:600;color:var(--sytue-on-primary);background:var(--brand);border:0;border-radius:var(--radius-control);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);cursor:pointer;transition:background .15s,box-shadow .15s}` +
+	`button:hover{background:var(--brand-h)}button:active{background:var(--brand-a);box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}button:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--ring)}button:disabled{opacity:.55;cursor:not-allowed}` +
 	`.btn-link{display:inline-block;color:var(--link);text-decoration:none;font-weight:600;font-size:14px;border-radius:var(--radius-control)}.btn-link:hover{text-decoration:underline}.btn-link:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring)}` +
 	`.alt{margin:20px 0 0;text-align:center;font-size:14px}.muted{color:var(--muted);font-weight:400}` +
 	`.fp{margin:10px 0 0;text-align:right;font-size:13px}` +
@@ -347,13 +349,13 @@ var loginCSS = coloresCSS + appearanceCSS + fmt.Sprintf(":root{--radius-control:
 	`.resumen{margin:20px 0 0;padding:2px 14px;border:1px solid var(--border);border-radius:6px}` +
 	`.resumen div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px}.resumen div:last-child{border-bottom:0}` +
 	`.resumen dt{color:var(--muted)}.resumen dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}` +
-	`.cta{display:block;margin-top:24px;padding:12px 16px;text-align:center;font-weight:600;color:var(--sytue-on-primary);background:var(--brand);border-radius:var(--radius-control);text-decoration:none;transition:background .15s}` +
-	`.cta:hover{background:var(--brand-h)}.cta:active{background:var(--brand-a)}.cta:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--ring)}` +
+	`.cta{display:block;margin-top:24px;padding:12px 16px;text-align:center;font-weight:600;color:var(--sytue-on-primary);background:var(--brand);border-radius:var(--radius-control);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);text-decoration:none;transition:background .15s,box-shadow .15s}` +
+	`.cta:hover{background:var(--brand-h)}.cta:active{background:var(--brand-a);box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}.cta:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--ring)}` +
 	`.or{display:flex;align-items:center;gap:12px;margin:20px 0 0;color:var(--muted);font-size:12px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--border)}` +
-	`.pk-btn{margin-top:16px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 16px;font:inherit;font-weight:600;color:var(--text);background:transparent;border:1px solid var(--border-2);border-radius:var(--radius-control);cursor:pointer;transition:background .15s,border-color .15s}` +
-	`.pk-btn:hover{background:var(--bg);border-color:var(--brand)}.pk-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring)}.pk-btn svg{width:16px;height:16px;flex:none}` +
+	`.pk-btn{margin-top:16px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 16px;font:inherit;font-weight:600;color:var(--text);background:transparent;border:1px solid var(--border-2);border-radius:var(--radius-control);box-shadow:none;cursor:pointer;transition:background .15s,border-color .15s}` +
+	`.pk-btn:hover{background:var(--sytue-bg-subtle);border-color:var(--brand)}.pk-btn:active{background:var(--border);box-shadow:none}.pk-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring)}.pk-btn svg{width:16px;height:16px;flex:none}` +
 	// La passkey como forma principal (ADR 0085): el aspecto del botón de enviar.
-	`.pk-btn.pk-first{margin-top:4px;color:var(--sytue-on-primary);background:var(--brand);border-color:var(--brand)}.pk-btn.pk-first:hover{background:var(--brand-h);border-color:var(--brand-h)}.pk-btn.pk-first:active{background:var(--brand-a)}` +
+	`.pk-btn.pk-first{margin-top:4px;color:var(--sytue-on-primary);background:var(--brand);border-color:var(--brand);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}.pk-btn.pk-first:hover{background:var(--brand-h);border-color:var(--brand-h)}.pk-btn.pk-first:active{background:var(--brand-a);box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}` +
 	`.pk-err{margin:12px 0 0;padding:10px 12px;border-radius:6px;background:var(--danger-bg);color:var(--danger);font-size:14px;line-height:1.45}` +
 	`.altcha-box{margin-top:16px;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;user-select:none}` +
 	`.altcha-lbl{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text);margin:0}` +

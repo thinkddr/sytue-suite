@@ -6,6 +6,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -165,9 +166,7 @@ func moverDinamicas(previas []map[string]json.RawMessage, aloja string, d formul
 	out := make([]map[string]json.RawMessage, 0, len(previas))
 	for _, p := range previas {
 		q := make(map[string]json.RawMessage, len(p))
-		for k, v := range p {
-			q[k] = v
-		}
+		maps.Copy(q, p)
 		origen, ok := hojaOrigen(p, aloja)
 		if !ok {
 			return nil, false

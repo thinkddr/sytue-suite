@@ -5,6 +5,7 @@ package rooms
 
 import (
 	"image/color"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -766,8 +767,7 @@ func UltimoEditable(ms []Mensaje, yo string) (Mensaje, bool) {
 	if yo == "" {
 		return Mensaje{}, false
 	}
-	for i := len(ms) - 1; i >= 0; i-- {
-		m := ms[i]
+	for _, m := range slices.Backward(ms) {
 		if m.Autor.ID == yo && m.ID != "" && !m.Enviando && !m.Fallido && m.Tipo != Llamada && m.Tarjeta == nil {
 			return m, true
 		}
@@ -1617,7 +1617,7 @@ func (s *Separador) tokens() (filete, fondo, tinta string) {
 	if s.Acento {
 		return "primary", "primary", "on-primary"
 	}
-	return "border", "surface", "text-muted"
+	return "border-subtle", "surface-raised", "text-muted"
 }
 
 // CreateRenderer compone las dos líneas y la píldora.
@@ -1630,7 +1630,7 @@ func (s *Separador) CreateRenderer() fyne.WidgetRenderer {
 	}
 	s.izq = canvas.NewRectangle(tema.Color(filete, v))
 	s.der = canvas.NewRectangle(tema.Color(filete, v))
-	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioSM)
+	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioPill)
 	s.texto = ui.Texto(s.Rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color(tinta, v))
 	s.objetos = []fyne.CanvasObject{s.izq, s.der}
 	s.objetos = append(s.objetos, s.caja.Objetos()...)

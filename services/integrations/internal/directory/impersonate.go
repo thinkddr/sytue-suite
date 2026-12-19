@@ -132,10 +132,7 @@ func (d *Delegation) Token(ctx context.Context) (string, error) {
 
 	// Margen acotado a la mitad del TTL: con un TTL corto, restar 30 s fijos daría
 	// un token ya "caducado" al nacer y un canje por petición.
-	margin := tokenRefreshMargin
-	if margin > ttl/2 {
-		margin = ttl / 2
-	}
+	margin := min(tokenRefreshMargin, ttl/2)
 	d.token, d.expires = tok, d.cfg.Now().Add(ttl-margin)
 	return tok, nil
 }

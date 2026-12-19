@@ -72,14 +72,14 @@ func parseURIList(v string) []string {
 			break
 		}
 		rest := v[lt+1:]
-		gt := strings.IndexByte(rest, '>')
-		if gt < 0 {
+		before, after, ok := strings.Cut(rest, ">")
+		if !ok {
 			break
 		}
-		if uri := strings.TrimSpace(rest[:gt]); uri != "" {
+		if uri := strings.TrimSpace(before); uri != "" {
 			out = append(out, uri)
 		}
-		v = rest[gt+1:]
+		v = after
 	}
 	return out
 }

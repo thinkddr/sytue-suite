@@ -21,14 +21,16 @@ import (
 // orígenes de primera parte es distinta en dev.
 func cspDirectiva(t *testing.T, nombre string) []string {
 	t.Helper()
-	cfg := Config{CookieSecure: true}
-	cfg.Env = pcfg.EnvProd
+	cfg := Config{
+		CookieSecure: true,
+		Env:          pcfg.EnvProd,
+	}
 	rr := httptest.NewRecorder()
 	securityHeaders(cfg)(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
 	).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
 
-	for _, d := range strings.Split(rr.Header().Get("Content-Security-Policy"), ";") {
+	for d := range strings.SplitSeq(rr.Header().Get("Content-Security-Policy"), ";") {
 		campos := strings.Fields(d)
 		if len(campos) > 0 && campos[0] == nombre {
 			return campos[1:]

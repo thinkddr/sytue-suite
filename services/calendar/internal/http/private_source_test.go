@@ -33,7 +33,7 @@ type calendarSourceFixture struct {
 func (s *calendarSourceFixture) PrivateStorageState(_ context.Context, owner string) (storage.AppMigrationState, error) {
 	s.calls++
 	s.owner = owner
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: s.scope, Mode: "legacy"}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: s.scope, Mode: "legacy"}, nil
 }
 
 func (s *calendarSourceFixture) PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {
@@ -133,7 +133,7 @@ var calendarSnapshotReadScope = storage.Scope{Tenant: "acme", Subject: "alice", 
 func (f *calendarSnapshotReadFixture) PrivateStorageState(context.Context, string) (storage.AppMigrationState, error) {
 	f.calls++
 	started := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: calendarSnapshotReadScope, Mode: "frozen", Epoch: f.epoch, Rows: 1, StartedAt: &started}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: calendarSnapshotReadScope, Mode: "frozen", Epoch: f.epoch, Rows: 1, StartedAt: &started}, nil
 }
 
 func (f *calendarSnapshotReadFixture) PrivateStorageSourcePage(_ context.Context, _ string, epoch uuid.UUID, _ storage.LegacySourceCursor, _ int) (storage.StreamSourcePage, error) {

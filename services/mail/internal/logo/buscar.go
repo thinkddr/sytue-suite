@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -167,7 +168,7 @@ func Declarados(portada, base string) []string {
 // icono raster en https.
 func icono(et string, b *url.URL) (string, int, bool) {
 	esTouch, esIcono := false, false
-	for _, r := range strings.Fields(strings.ToLower(atributo(et, "rel"))) {
+	for r := range strings.FieldsSeq(strings.ToLower(atributo(et, "rel"))) {
 		esTouch = esTouch || strings.HasPrefix(r, "apple-touch-icon")
 		esIcono = esIcono || r == "icon"
 	}
@@ -186,7 +187,7 @@ func icono(et string, b *url.URL) (string, int, bool) {
 		lado = 180
 	}
 	mayor := 0
-	for _, s := range strings.Fields(strings.ToLower(atributo(et, "sizes"))) {
+	for s := range strings.FieldsSeq(strings.ToLower(atributo(et, "sizes"))) {
 		w, _, _ := strings.Cut(s, "x")
 		if n, err := strconv.Atoi(w); err == nil && n > mayor {
 			mayor = n
@@ -243,12 +244,7 @@ func Buscar(ctx context.Context, dominio string, traer Traer) ([]byte, error) {
 }
 
 func contiene(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 // Normalizar decodifica un icono (PNG, JPEG, GIF, WebP o ICO), descarta los menores

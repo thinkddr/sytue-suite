@@ -112,21 +112,21 @@ func TotalesDeLineas(lineas []LineaFactura) (base, iva, total int64) {
 // (ventas → VENTAS-2026-00001). Seis letras como mucho, que es lo que admite la
 // forma de la referencia.
 func PrefijoDiario(diario string) string {
-	p := ""
+	var p strings.Builder
 	for _, r := range diario {
 		if r >= 'a' && r <= 'z' {
-			p += string(r - 32)
+			p.WriteString(string(r - 32))
 		} else if r >= 'A' && r <= 'Z' {
-			p += string(r)
+			p.WriteString(string(r))
 		}
-		if len(p) == 6 {
+		if len(p.String()) == 6 {
 			break
 		}
 	}
-	if len(p) < 2 {
+	if len(p.String()) < 2 {
 		return "DIARIO"
 	}
-	return p
+	return p.String()
 }
 
 // Importe escribe céntimos como la AEAT: punto decimal y dos cifras («-12.30»).

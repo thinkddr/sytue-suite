@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
@@ -428,12 +429,7 @@ func (s *Server) handleWebAuthnList(w http.ResponseWriter, r *http.Request) {
 }
 
 func originAllowed(origin string, allowed []string) bool {
-	for _, a := range allowed {
-		if a == origin {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, origin)
 }
 
 func defaultName(n string) string {

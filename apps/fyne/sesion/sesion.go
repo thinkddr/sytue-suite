@@ -1403,8 +1403,7 @@ func sinGraficos(a fyne.App, e ajustes.Estado) {
 	}
 	slog.Error("sesion: no se puede abrir la ventana", "error", err)
 	detalle := err.Error()
-	var sg *escritorio.SinGraficos
-	if errors.As(err, &sg) {
+	if sg, ok := errors.AsType[*escritorio.SinGraficos](err); ok {
 		detalle = sg.Detalle
 	}
 	texto := detalle

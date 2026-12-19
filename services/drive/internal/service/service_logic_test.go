@@ -1045,7 +1045,7 @@ func TestPublicResolveNoPassword(t *testing.T) {
 
 func TestPublicVerify(t *testing.T) {
 	hash, _ := domain.HashPassword("hunter2")
-	fs := &fakeStore{resolveSh: domain.Share{FolderID: ptr(uuid.New())}, resolveTn: "acme", resolveHash: hash}
+	fs := &fakeStore{resolveSh: domain.Share{FolderID: new(uuid.New())}, resolveTn: "acme", resolveHash: hash}
 	s := newSvc(fs, &fakeBlobs{}, nil)
 	// Correcta => devuelve la prueba (== publicProof del hash).
 	proof, err := s.PublicVerify(context.Background(), "tok", "hunter2")
@@ -1211,8 +1211,6 @@ func TestSharedUploadPermission(t *testing.T) {
 		t.Fatalf("la señal va a %v; quiero a quien compartió (ana)", got)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // --- operaciones en lote y ZIP -------------------------------------------
 

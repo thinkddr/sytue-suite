@@ -122,9 +122,9 @@
   "bib.type.web": "Strona internetowa",
   "bib.update": "Wstaw lub zaktualizuj bibliografię",
   "bib.updated": {
-    "one": "Zaktualizowano bibliografię ({count} źródło)",
     "few": "Zaktualizowano bibliografię ({count} źródła)",
     "many": "Zaktualizowano bibliografię ({count} źródeł)",
+    "one": "Zaktualizowano bibliografię ({count} źródło)",
     "other": "Zaktualizowano bibliografię ({count} źródła)"
   },
   "bib.updated.none": "Bibliografia bez cytowanych źródeł",
@@ -412,9 +412,9 @@
   "data.range": "Zakres danych",
   "data.rangeWithHeaders": "Zakres (z wierszem nagłówka)",
   "data.refresh.done": {
-    "one": "Tabela odświeżona",
     "few": "Odświeżono {count} tabele",
     "many": "Odświeżono {count} tabel",
+    "one": "Tabela odświeżona",
     "other": "Odświeżono {count} tabeli"
   },
   "data.refresh.error": "Nie udało się odświeżyć.",
@@ -697,9 +697,9 @@
   "extdata.bases.tokenHint": "Zaczyna się od sbc_. Jest przechowywany w postaci zaszyfrowanej i nigdy więcej nie jest pokazywany.",
   "extdata.bringOutside": "Pobierz dane z zewnątrz",
   "extdata.columns": {
-    "one": "{count} kolumna",
     "few": "{count} kolumny",
     "many": "{count} kolumn",
+    "one": "{count} kolumna",
     "other": "{count} kolumny"
   },
   "extdata.conn.gatewayGeneric": "Połączona aplikacja organizacji",
@@ -807,9 +807,9 @@
   "extdata.param.value.label": "Wartość parametru {n}",
   "extdata.param.value.placeholder": "wartość",
   "extdata.paramCount": {
-    "one": "{count} parametr",
     "few": "{count} parametry",
     "many": "{count} parametrów",
+    "one": "{count} parametr",
     "other": "{count} parametru"
   },
   "extdata.params": "Parametry",
@@ -854,9 +854,9 @@
   "extdata.review.target": "Komórka, w której zaczyna się tabela",
   "extdata.review.targetError": "Wpisz komórkę, np. A1 lub C7",
   "extdata.rows": {
-    "one": "{count} wiersz",
     "few": "{count} wiersze",
     "many": "{count} wierszy",
+    "one": "{count} wiersz",
     "other": "{count} wiersza"
   },
   "extdata.savedWithTable": "Zapisano z tabelą",
@@ -1092,9 +1092,9 @@
   "header.peerLeft": "Opuszczenie: {name}",
   "header.peerUnnamed": "Inna osoba",
   "header.peers": {
-    "one": "{count} połączona osoba",
     "few": "{count} połączone osoby",
     "many": "{count} połączonych osób",
+    "one": "{count} połączona osoba",
     "other": "{count} połączonych osób"
   },
   "header.save.agoMinutes": "Zapisano {minutes} min temu",
@@ -1229,15 +1229,15 @@
   "list.bullet": "Lista punktowana",
   "list.check": "Lista kontrolna",
   "list.count": {
-    "one": "{count} dokument",
     "few": "{count} dokumenty",
     "many": "{count} dokumentów",
+    "one": "{count} dokument",
     "other": "{count} dokumentu"
   },
   "list.countMore": {
-    "one": "{count} dokument lub więcej",
     "few": "{count} dokumenty lub więcej",
     "many": "{count} dokumentów lub więcej",
+    "one": "{count} dokument lub więcej",
     "other": "{count} dokumentu lub więcej"
   },
   "list.empty.action": "Utwórz dokument",
@@ -1318,15 +1318,15 @@
   "macros.saved.label": "Zapisane makra",
   "macros.savedToast": "Makro zapisane",
   "macros.savedToast.description": {
-    "one": "„{name}” · {count} krok.",
     "few": "„{name}” · {count} kroki.",
     "many": "„{name}” · {count} kroków.",
+    "one": "„{name}” · {count} krok.",
     "other": "„{name}” · {count} kroku."
   },
   "macros.steps": {
-    "one": "{count} krok",
     "few": "{count} kroki",
     "many": "{count} kroków",
+    "one": "{count} krok",
     "other": "{count} kroku"
   },
   "macros.stop": "Zatrzymaj nagrywanie",
@@ -1349,6 +1349,19 @@
   "merge.source.noColumns": "Nie wykryto kolumn.",
   "merge.source.save": "Zapisz źródło",
   "merge.source.summary": "Pola: {fields} · rekordy: {records}",
+  "mobile.cell": "Komórka",
+  "mobile.confirm": "Zatwierdź",
+  "mobile.editMode": "Edytuj dokument",
+  "mobile.export": "Eksportuj",
+  "mobile.format": "Formatowanie",
+  "mobile.formatBar": "Szybkie formatowanie",
+  "mobile.more": "Więcej opcji",
+  "mobile.pageLayout": "Układ strony",
+  "mobile.panels": "Panele",
+  "mobile.readMode": "Tryb czytania",
+  "mobile.text": "Tekst",
+  "mobile.tools": "Narzędzia",
+  "mobile.viewMode": "Widok mobilny",
   "names.comment": "Komentarz",
   "names.deleteNamed": "Usuń {name}",
   "names.editNamed": "Edytuj {name}",
@@ -1465,9 +1478,9 @@
   "pdf.detect.create": "Utwórz te pola",
   "pdf.detect.failed": "Nie udało się wyszukać pól.",
   "pdf.detect.found": {
-    "one": "Znaleziono 1 pole",
     "few": "Znaleziono {count} pola",
     "many": "Znaleziono {count} pól",
+    "one": "Znaleziono 1 pole",
     "other": "Znaleziono {count} pola"
   },
   "pdf.detect.help": "Ten formularz nie ma pól do wypełnienia. Sytue może je znaleźć na podstawie linii i ramek narysowanych na stronie.",
@@ -1740,9 +1753,9 @@
   "pdf.field.kind.text": "Tekst",
   "pdf.field.name.ask": "Jak nazywa się to pole? Tę nazwę zobaczy osoba, która je wypełnia.",
   "pdf.field.pending": {
-    "one": "Zaznaczono 1 pole",
     "few": "Zaznaczono {count} pola",
     "many": "Zaznaczono {count} pól",
+    "one": "Zaznaczono 1 pole",
     "other": "Zaznaczono {count} pola"
   },
   "pdf.field.type": "Typ",
@@ -1889,26 +1902,26 @@
   "pdf.redact.clear": "Wyczyść oznaczenia",
   "pdf.redact.confirm": "Zaczernienie usuwa z pliku wszystko pod tymi obszarami – tekst, obrazy i rysunki: nie można tego odzyskać, wyszukać ani skopiować. Wynik zostanie zapisany jako nowy plik, a oryginał pozostanie bez zmian. Kontynuować?",
   "pdf.redact.pending": {
-    "one": "Zaznaczono {count} obszar. Jeszcze nic nie usunięto.",
     "few": "Zaznaczono {count} obszary. Jeszcze nic nie usunięto.",
     "many": "Zaznaczono {count} obszarów. Jeszcze nic nie usunięto.",
+    "one": "Zaznaczono {count} obszar. Jeszcze nic nie usunięto.",
     "other": "Zaznaczono {count} obszaru. Jeszcze nic nie usunięto."
   },
   "pdf.redact.unreadable.apply": "Usuń cały obraz",
   "pdf.redact.unreadable.confirm": "Obrazu w zaczernianym obszarze nie da się odczytać piksel po pikselu, więc można go usunąć tylko w całości, zostawiając na jego miejscu czarny prostokąt. Usunąć cały obraz?",
   "pdf.replace.apply": {
-    "one": "Zamień 1 miejsce",
     "few": "Zamień {count} miejsca",
     "many": "Zamień {count} miejsc",
+    "one": "Zamień 1 miejsce",
     "other": "Zamień {count} miejsca"
   },
   "pdf.replace.check": "Zobacz, co by się zmieniło",
   "pdf.replace.checking": "Sprawdzanie…",
   "pdf.replace.done": "Tekst zastąpiony",
   "pdf.replace.found": {
-    "one": "Zmieniłoby się 1 miejsce",
     "few": "Zmieniłyby się {count} miejsca",
     "many": "Zmieniłoby się {count} miejsc",
+    "one": "Zmieniłoby się 1 miejsce",
     "other": "Zmieniłoby się {count} miejsca"
   },
   "pdf.replace.none": "Nic nie pasuje do tego tekstu.",
@@ -1943,15 +1956,15 @@
   "pdf.saved.ltv.stamped": "Dokument opatrzony znacznikiem czasu (B-LTA)",
   "pdf.saved.marked": "Zapisano stan recenzji.",
   "pdf.saved.ocr": {
-    "one": "Rozpoznano 1 stronę",
     "few": "Rozpoznano {count} strony",
     "many": "Rozpoznano {count} stron",
+    "one": "Rozpoznano 1 stronę",
     "other": "Rozpoznano {count} strony"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "1 strona nie miała obrazu do rozpoznania",
     "few": "{count} strony nie miały obrazu do rozpoznania",
     "many": "{count} stron nie miało obrazu do rozpoznania",
+    "one": "1 strona nie miała obrazu do rozpoznania",
     "other": "{count} strony nie miało obrazu do rozpoznania"
   },
   "pdf.saved.open": "Otwórz",
@@ -1960,9 +1973,9 @@
   "pdf.saved.pdfa.lost": "Dokument nie jest już PDF/A: ta zmiana nie spełnia normy archiwizacji, więc oznaczenie zostało usunięte",
   "pdf.saved.replied": "Dodano odpowiedź.",
   "pdf.search.count": {
-    "one": "{count} dopasowanie",
     "few": "{count} dopasowania",
     "many": "{count} dopasowań",
+    "one": "{count} dopasowanie",
     "other": "{count} dopasowania"
   },
   "pdf.search.placeholder": "Szukaj w dokumencie",
@@ -2288,16 +2301,16 @@
   "query.op.notEmpty": "niepuste",
   "query.parameters": "Parametry",
   "query.preview.cols": {
-    "one": "1 kolumna",
     "few": "{count} kolumny",
     "many": "{count} kolumn",
+    "one": "1 kolumna",
     "other": "{count} kolumny"
   },
   "query.preview.firstN": "wyświetlono pierwsze {n}",
   "query.preview.rows": {
-    "one": "1 wiersz",
     "few": "{count} wiersze",
     "many": "{count} wierszy",
+    "one": "1 wiersz",
     "other": "{count} wiersza"
   },
   "query.replaceWith": "zamień na",
@@ -2662,9 +2675,9 @@
   "sheet.msg.cutFailed": "Nie udało się wyciąć",
   "sheet.msg.dataTable": "Tabela danych",
   "sheet.msg.dataTable.detail": {
-    "one": "Wypełniono {count} wynik z {ref}.",
     "few": "Wypełniono {count} wyniki z {ref}.",
     "many": "Wypełniono {count} wyników z {ref}.",
+    "one": "Wypełniono {count} wynik z {ref}.",
     "other": "Wypełniono {count} wyniku z {ref}."
   },
   "sheet.msg.dataTable.noInput": "Podaj co najmniej jedną komórkę wejściową, dla wiersza lub kolumny.",
@@ -2672,15 +2685,15 @@
   "sheet.msg.dataTable.tooSmall": "Zakres jest za mały: potrzebny jest pas na wartości i drugi na wyniki.",
   "sheet.msg.dupesRemoved": "Usunięto duplikaty",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Usunięto {count} zduplikowany wiersz.",
     "few": "Usunięto {count} zduplikowane wiersze.",
     "many": "Usunięto {count} zduplikowanych wierszy.",
+    "one": "Usunięto {count} zduplikowany wiersz.",
     "other": "Usunięto {count} zduplikowanego wiersza."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}”: {count} wiersz w {range}.",
     "few": "„{name}”: {count} wiersze w {range}.",
     "many": "„{name}”: {count} wierszy w {range}.",
+    "one": "„{name}”: {count} wiersz w {range}.",
     "other": "„{name}”: {count} wiersza w {range}."
   },
   "sheet.msg.extImported": "Zaimportowano dane zewnętrzne",
@@ -2720,9 +2733,9 @@
   "sheet.msg.scenarioApplied.detail": "Zastosowano wartości scenariusza „{name}”.",
   "sheet.msg.scenarioCreated": "Utworzono scenariusz",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "Scenariusz „{name}” zapisał {count} komórkę.",
     "few": "Scenariusz „{name}” zapisał {count} komórki.",
     "many": "Scenariusz „{name}” zapisał {count} komórek.",
+    "one": "Scenariusz „{name}” zapisał {count} komórkę.",
     "other": "Scenariusz „{name}” zapisał {count} komórki."
   },
   "sheet.msg.scenarioReport": "Raport scenariuszy",
@@ -2737,9 +2750,9 @@
   "sheet.msg.slicerPivotProtected": "Ten fragmentator filtruje tabelę przestawną według pola, którego w niej nie ma, a jego usunięcie przepisuje tabelę. Wyłącz ochronę arkusza, aby go usunąć.",
   "sheet.msg.subtotalsCreated": "Utworzono sumy częściowe",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} grupa według „{col}”.",
     "few": "{count} grupy według „{col}”.",
     "many": "{count} grup według „{col}”.",
+    "one": "{count} grupa według „{col}”.",
     "other": "{count} grupy według „{col}”."
   },
   "sheet.msg.tableCreated": "Utworzono tabelę",

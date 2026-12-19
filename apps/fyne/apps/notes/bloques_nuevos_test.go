@@ -427,7 +427,7 @@ func TestArrastrarElAsaEnElEditor(t *testing.T) {
 	inicio := asa.Add(fyne.NewPos(4, 4))
 	ultima := ed.zona.maquetado().Bloques[2]
 	fin := fyne.NewPos(inicio.X, PYZonaEd+ultima.Y+ultima.Alto-1)
-	ed.zona.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fin}, Dragged: fyne.NewDelta(fin.X-inicio.X, fin.Y-inicio.Y)})
+	ed.zona.Dragged(&fyne.DragEvent{Position: fin, Dragged: fyne.NewDelta(fin.X-inicio.X, fin.Y-inicio.Y)})
 	if ed.zona.llevando != 0 || ed.zona.soltar != 3 || ed.zona.rayaSoltar(500, tema.Claro) == nil {
 		t.Fatalf("arrastrando: lleva %d, cae en %d", ed.zona.llevando, ed.zona.soltar)
 	}
@@ -539,18 +539,18 @@ func TestAsaBloqueNoSeCortaYArrastraTrasMouseDownYMouseOut(t *testing.T) {
 	// antes de superar el umbral de arrastre: el arrastre debe seguir moviendo el bloque 0.
 	asa0, _ := ed.zona.cajaAsa(0)
 	inicio := asa0.Add(fyne.NewPos(anchoAsaBloque/2, altoAsaBloque/2))
-	ed.zona.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: inicio}})
+	ed.zona.MouseMoved(&desktop.MouseEvent{Position: inicio})
 	if ed.zona.encima != 0 || !ed.zona.sobreAsa {
 		t.Fatalf("hover en el asa: encima=%d sobreAsa=%v", ed.zona.encima, ed.zona.sobreAsa)
 	}
-	ed.zona.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: inicio}, Button: desktop.MouseButtonPrimary})
+	ed.zona.MouseDown(&desktop.MouseEvent{Position: inicio, Button: desktop.MouseButtonPrimary})
 	ed.zona.MouseOut()
 	if ed.zona.asaPulsada != 0 || ed.zona.encima != 0 {
 		t.Fatalf("MouseOut borró el asa pulsada: asaPulsada=%d encima=%d", ed.zona.asaPulsada, ed.zona.encima)
 	}
 	ultimo := ed.zona.maquetado().Bloques[len(ed.doc.Bloques)-1]
 	fin := fyne.NewPos(inicio.X, PYZonaEd+ultimo.Y+ultimo.Alto-1)
-	ed.zona.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fin}, Dragged: fyne.NewDelta(fin.X-inicio.X, fin.Y-inicio.Y)})
+	ed.zona.Dragged(&fyne.DragEvent{Position: fin, Dragged: fyne.NewDelta(fin.X-inicio.X, fin.Y-inicio.Y)})
 	ed.zona.DragEnd()
 	if got := ed.HTML(); !strings.HasSuffix(got, `<p>uno</p>`) {
 		t.Fatalf("arrastrar el bloque 0 tras MouseOut dejó %s", got)
@@ -583,8 +583,8 @@ func TestEditorMovilTecladoScrollYSalida(t *testing.T) {
 	ed.ponerTeclado(280)
 	// Arrastrar verticalmente en táctil desplaza la página y no crea selección.
 	ed.zona.Dragged(&fyne.DragEvent{
-		PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 50)},
-		Dragged:    fyne.NewDelta(0, -40),
+		Position: fyne.NewPos(100, 50),
+		Dragged:  fyne.NewDelta(0, -40),
 	})
 	if len(scrolled) != 1 || scrolled[0] != -40 || ed.haySeleccion() {
 		t.Fatalf("arrastre táctil: scrolled=%v haySeleccion=%v", scrolled, ed.haySeleccion())

@@ -4,6 +4,7 @@
 package photos
 
 import (
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -62,10 +63,5 @@ func TestLasFlechasRecorrenLaGaleria(t *testing.T) {
 }
 
 func contiene(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
-	for _, x := range objs {
-		if x == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(objs, o)
 }

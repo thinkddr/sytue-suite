@@ -133,7 +133,7 @@ func HTMLToText(h string) string {
 func collapseBlankLines(s string) string {
 	var out []string
 	vacia := false
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" {
 			if vacia {

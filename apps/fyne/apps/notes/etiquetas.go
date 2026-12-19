@@ -79,7 +79,7 @@ func borradorDe(tag api.Tag) *borradorEtiqueta {
 	b := &borradorEtiqueta{id: tag.ID, nombre: tag.Name}
 	for _, s := range tag.States {
 		b.estados = append(b.estados, api.TagStateInput{
-			ID: ptr(s.ID), Name: s.Name, Emoji: s.Emoji, Color: s.Color, Shortcut: s.Shortcut,
+			ID: new(s.ID), Name: s.Name, Emoji: s.Emoji, Color: s.Color, Shortcut: s.Shortcut,
 		})
 	}
 	return b

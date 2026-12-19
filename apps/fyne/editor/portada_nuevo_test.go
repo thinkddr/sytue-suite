@@ -51,7 +51,7 @@ func (c *creaciones) creados() []string {
 // documento» con el título, y solo con el sí crea —con ese título— y lo abre. Cancelar no
 // crea nada, y dos enlaces seguidos no abren dos preguntas.
 func TestDocumentoNuevoDelWidgetPreguntaAntesDeCrear(t *testing.T) {
-	s := &creaciones{servicio: servicio{lista: dosDocs}}
+	s := &creaciones{lista: dosDocs}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
 	for _, tipo := range []Tipo{Documento, Hoja, Presentacion} {

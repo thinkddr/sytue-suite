@@ -56,7 +56,7 @@ func TestContactsRetainedSourceRequiresVersionedPersonalSnapshotAndExactBytes(t 
 					t.Error("changed begin epoch")
 				}
 			}
-			state := PrivateAppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1}}
+			state := PrivateAppMigrationState{Version: 1, Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1}
 			if mode.Load() == 1 {
 				state.Version = 0
 			}

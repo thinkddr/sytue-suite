@@ -168,12 +168,13 @@ func (r *Repository) publishMerge(ctx context.Context, target storage.Publicatio
 	}
 	defer clear(record.Payload)
 	parents := make([]storage.Reference, len(versions))
-	key := object
+	var key strings.Builder
+	key.WriteString(object)
 	for i, version := range versions {
 		parents[i] = version.Reference
-		key += "\x00" + version.Reference.RoomID + "\x00" + version.Reference.EventID
+		key.WriteString("\x00" + version.Reference.RoomID + "\x00" + version.Reference.EventID)
 	}
-	revision := "merge_native_" + digest([]byte(key))
+	revision := "merge_native_" + digest([]byte(key.String()))
 	ref, err := r.putRecord(ctx, target, revision+"_content", storage.Record{Version: 1, Scope: r.cfg.Scope, ObjectID: object, RevisionID: revision, Role: "content", Payload: record.Payload})
 	if err != nil {
 		return err

@@ -187,7 +187,7 @@ func rutaElegida(linea string) bool {
 // de Windows y sin las vacías del final.
 func lineas(salida []byte) []string {
 	var rutas []string
-	for _, l := range strings.Split(string(salida), "\n") {
+	for l := range strings.SplitSeq(string(salida), "\n") {
 		if l = strings.TrimRight(l, "\r"); rutaElegida(l) {
 			rutas = append(rutas, l)
 		}

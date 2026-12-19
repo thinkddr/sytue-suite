@@ -412,7 +412,7 @@ func (b *Boton) colores(v tema.Variante) (relleno, texto, borde color.NRGBA) {
 	case Peligro:
 		// Blanco (`text-white` en Button.tsx) y no `on-primary`: aquel es el rótulo del
 		// relleno primario y en oscuro es casi negro; sobre el rojo daría 3,7:1.
-		return b.elige(v, "danger", "danger-hover", "danger-hover"), tema.Color("neutral-0", v), color.NRGBA{}
+		return b.elige(v, "danger", "danger-hover", "danger-active"), tema.Color("neutral-0", v), color.NRGBA{}
 	case Primario:
 	}
 	// SOBRE EL CARRIL, EL BOTÓN PRINCIPAL ES BLANCO con el rótulo del color del carril:
@@ -458,7 +458,7 @@ func (b *Boton) coloresFantasma(v tema.Variante) (relleno, texto, borde color.NR
 	}
 	tinta := "primary-text"
 	if b.encima || b.pulsado {
-		relleno = b.elige(v, "selected", "selected", "selected")
+		relleno = b.elige(v, "selected", "selected", "selected-active")
 	}
 	if b.Atenuado {
 		if b.encima || b.pulsado {
@@ -471,7 +471,7 @@ func (b *Boton) coloresFantasma(v tema.Variante) (relleno, texto, borde color.NR
 	}
 	if b.Destructivo {
 		if b.encima || b.pulsado {
-			relleno = tema.Color("danger-bg", v)
+			relleno = b.elige(v, "danger-bg", "danger-bg", "danger-bg-active")
 		}
 		tinta = "danger-text"
 	}

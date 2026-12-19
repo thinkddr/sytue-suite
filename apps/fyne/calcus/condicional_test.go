@@ -30,16 +30,14 @@ func celdas(m map[string]float64) func(c, f int) formula.Value {
 
 func nunca(string, int, int) bool { return false }
 
-func valor(s string) *string { return &s }
-
 func TestElFormatoCondicionalEsElDeLaWeb(t *testing.T) {
 	g := celdas(map[string]float64{"A1": 10, "A2": 3, "A3": 20})
-	m := decorar([]ReglaCond{{Rango: "A1:A3", Op: "gt", Valor: valor("5"), Relleno: "#FEF08A"}}, g, nunca, MaxColumnas, MaxFilas)
+	m := decorar([]ReglaCond{{Rango: "A1:A3", Op: "gt", Valor: new("5"), Relleno: "#FEF08A"}}, g, nunca, MaxColumnas, MaxFilas)
 	if m[Celda{0, 0}].relleno != "#FEF08A" || m[Celda{0, 1}] != nil || m[Celda{0, 2}].relleno != "#FEF08A" {
 		t.Error("la regla de celda no rellena solo las que cumplen")
 	}
-	verde := ReglaCond{Rango: "A1", Op: "gt", Valor: valor("0"), Relleno: "#BBF7D0"}
-	amarillo := ReglaCond{Rango: "A1", Op: "gt", Valor: valor("0"), Relleno: "#FEF08A"}
+	verde := ReglaCond{Rango: "A1", Op: "gt", Valor: new("0"), Relleno: "#BBF7D0"}
+	amarillo := ReglaCond{Rango: "A1", Op: "gt", Valor: new("0"), Relleno: "#FEF08A"}
 	if decorar([]ReglaCond{verde, amarillo}, g, nunca, MaxColumnas, MaxFilas)[Celda{}].relleno != "#BBF7D0" {
 		t.Error("no gana la PRIMERA regla de relleno")
 	}
@@ -96,13 +94,13 @@ func TestElFormatoCondicionalEsElDeLaWeb(t *testing.T) {
 		v    formula.Value
 		sale bool
 	}{
-		{ReglaCond{Op: "le", Valor: valor("1.000,5")}, 1000.5, true},
-		{ReglaCond{Op: "gt", Valor: valor("100")}, "texto", false},
-		{ReglaCond{Op: "gt", Valor: valor("100")}, formula.ErrDiv0, false},
-		{ReglaCond{Op: "ne", Valor: valor("x")}, "", false},
-		{ReglaCond{Op: "contains", Valor: valor("HOLA")}, "dijo hola ayer", true},
-		{ReglaCond{Op: "eq", Valor: valor("sí")}, "SÍ", true},
-		{ReglaCond{Op: "eq", Valor: valor("5")}, 5.0, true},
+		{ReglaCond{Op: "le", Valor: new("1.000,5")}, 1000.5, true},
+		{ReglaCond{Op: "gt", Valor: new("100")}, "texto", false},
+		{ReglaCond{Op: "gt", Valor: new("100")}, formula.ErrDiv0, false},
+		{ReglaCond{Op: "ne", Valor: new("x")}, "", false},
+		{ReglaCond{Op: "contains", Valor: new("HOLA")}, "dijo hola ayer", true},
+		{ReglaCond{Op: "eq", Valor: new("sí")}, "SÍ", true},
+		{ReglaCond{Op: "eq", Valor: new("5")}, 5.0, true},
 	} {
 		if got := c.r.cumple(c.v); got != c.sale {
 			t.Errorf("condMatches(%s %s, %v) = %v", c.r.Op, *c.r.Valor, c.v, got)
@@ -185,7 +183,7 @@ func TestLasEtiquetasDeLasReglasSeTraducenComoEnLaWeb(t *testing.T) {
 func TestUnaReglaDeRangoEnormeNoRecorreFueraDeLaRejilla(t *testing.T) {
 	leidas := 0
 	g := func(c, f int) formula.Value { leidas++; return float64(1) }
-	m := decorar([]ReglaCond{{Rango: "A1:A9999999", Op: "gt", Valor: valor("0"), Relleno: "#FEF08A"}}, g, nunca, MinColumnas, MinFilas)
+	m := decorar([]ReglaCond{{Rango: "A1:A9999999", Op: "gt", Valor: new("0"), Relleno: "#FEF08A"}}, g, nunca, MinColumnas, MinFilas)
 	if leidas > MinFilas || len(m) > MinFilas {
 		t.Fatalf("leídas %d celdas y decoradas %d con una hoja de %d filas", leidas, len(m), MinFilas)
 	}
@@ -204,7 +202,7 @@ func TestLaReglaPuedePintarSoloLaLetra(t *testing.T) {
 		t.Fatalf("la regla de solo letra se pierde al sanear: %+v %v", r, ok)
 	}
 	g := celdas(map[string]float64{"A1": -1, "A2": 2})
-	ambos := ReglaCond{Rango: "A1:A2", Op: "gt", Valor: valor("-5"), Relleno: "#FEF08A", Tinta: "#1D4ED8"}
+	ambos := ReglaCond{Rango: "A1:A2", Op: "gt", Valor: new("-5"), Relleno: "#FEF08A", Tinta: "#1D4ED8"}
 	m := decorar([]ReglaCond{r, ambos}, g, nunca, MaxColumnas, MaxFilas)
 	if a1 := m[Celda{0, 0}]; a1 == nil || a1.tinta != "#C00000" || a1.relleno != "#FEF08A" {
 		t.Errorf("A1 = %+v: la letra de la primera y el relleno de la segunda", a1)

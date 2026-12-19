@@ -221,7 +221,7 @@ func (a *App) crearCon(titulo string, ids []string, listo func(api.Album, error)
 // AbrirAlbum va a la página de un álbum (`album?id=`).
 func (a *App) AbrirAlbum(id string) {
 	a.Ir(RutaAlbum)
-	a.uno = estadoAlbum{id: id, estadoCarga: estadoCarga{cargando: true}}
+	a.uno = estadoAlbum{id: id, cargando: true}
 	a.pintar()
 	type par struct {
 		al    api.Album
@@ -544,7 +544,7 @@ func (a *App) AbrirParecidas(ids []string) {
 	}
 	ids = ids[:min(len(ids), TopeParecidas)]
 	a.Ir(RutaParecidas)
-	a.enc = estadoEncontradas{ids: ids, estadoCarga: estadoCarga{cargando: true}}
+	a.enc = estadoEncontradas{ids: ids, cargando: true}
 	a.pintar()
 	type par struct{ refs, fotos []api.Photo }
 	pedir(a, func(x context.Context, c *api.Photos) (par, error) {
@@ -579,7 +579,7 @@ func (a *App) AbrirParecidas(ids []string) {
 // AbrirCerca va a «Fotos de por aquí» de esa foto.
 func (a *App) AbrirCerca(id string) {
 	a.Ir(RutaCerca)
-	a.enc = estadoEncontradas{ids: []string{id}, estadoCarga: estadoCarga{cargando: true}}
+	a.enc = estadoEncontradas{ids: []string{id}, cargando: true}
 	a.pintar()
 	type par struct {
 		ref   api.Photo

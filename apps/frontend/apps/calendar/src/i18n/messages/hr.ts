@@ -565,4 +565,10 @@ export const hr: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Pojedinosti kopirane',
   'popover.copyFailed': 'Pojedinosti nije bilo moguće kopirati.',
   'popover.emailGuests': 'Piši pozvanim osobama',
+  'agenda.filterAll': 'Sve',
+  'agenda.filterVideo': 'Videopoziv',
+  'agenda.filterGuests': 'S gostima',
+  'sidebar.nextUp': 'Sljedeće',
+  'sidebar.happeningNow': 'U tijeku',
+  'sidebar.inMinutes': 'Za {count} min',
 };

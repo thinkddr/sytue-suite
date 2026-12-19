@@ -67,6 +67,8 @@
   "detail.addLabel": "Aggiungi etichetta",
   "detail.addressCopied": "Indirizzo copiato",
   "detail.allLabelsAssigned": "Questo contatto ha già tutte le etichette.",
+  "detail.call": "Chiama",
+  "detail.copy": "Copia",
   "detail.copyEmail": "Copia l’email",
   "detail.copyFailed": "Impossibile copiare",
   "detail.copyValue": "Copia {value}",

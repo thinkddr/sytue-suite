@@ -65,7 +65,7 @@ func TestAuditRetainedSourceClosesStreamOnOpenOrCloseError(t *testing.T) {
 				stream.closeErr = failure
 			}
 			r := &Repository{cfg: Config{Scope: scope, Product: "cast", Source: fixture, BinaryKind: func(k string) bool { return k == "media_bytes" }}}
-			state := SnapshotState{LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}}
+			state := SnapshotState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}
 			got, err := r.auditRetainedSource(t.Context(), state, snapshotReceipt{})
 			if !errors.Is(err, failure) || got != (SourceAudit{}) {
 				t.Fatal("failed source returned an observation", got, err)
@@ -100,7 +100,7 @@ func TestAuditRetainedSourceCancellationClosesBlockedStream(t *testing.T) {
 	row := SnapshotRow{Kind: "media_bytes", ID: "one", Size: 1, SHA256: hashBytes([]byte("x"))}
 	source := &sourceAuditFixture{scope: scope, epoch: epoch, row: row, stream: body}
 	r := &Repository{cfg: Config{Scope: scope, Product: "cast", Source: source, BinaryKind: func(k string) bool { return k == "media_bytes" }}}
-	state := SnapshotState{LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}}
+	state := SnapshotState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { _, err := r.auditRetainedSource(ctx, state, snapshotReceipt{}); done <- err }()
@@ -125,7 +125,7 @@ func TestAuditRetainedSourceComparesActualBytesAndReceipt(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := &sourceAuditFixture{scope: scope, epoch: epoch, row: row, body: bytes.Clone(original)}
 			r := &Repository{cfg: Config{Scope: scope, Product: "cast", Source: fixture, BinaryKind: func(k string) bool { return k == "media_bytes" }}}
-			state := SnapshotState{LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}}
+			state := SnapshotState{Scope: scope, Epoch: epoch, Rows: 1, Blobs: 1}
 			sum := r.newSnapshotInventory(epoch)
 			_, _ = sum.Write([]byte(row.Kind + "\x00" + row.ID + "\x00" + row.SHA256 + "\x00"))
 			receipt := snapshotReceipt{Rows: 1, Blobs: 1, Inventory: hex.EncodeToString(sum.Sum(nil))}
@@ -233,7 +233,7 @@ func TestFinishSourceAuditChecksCompleteAtomicObservation(t *testing.T) {
 				p.entries = append(p.entries, orphan)
 			}
 			now := time.Now().UTC()
-			state := SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: "11111111-1111-1111-1111-111111111111", StartedAt: &now}}
+			state := SnapshotState{Version: 1, Scope: scope, Mode: "frozen", Epoch: "11111111-1111-1111-1111-111111111111", StartedAt: &now}
 			source := &sourceAuditState{state: state}
 			r := &Repository{cfg: Config{Scope: scope, Crypto: p, Source: source}}
 			before, err := storage.LoadAtomicCatalog(t.Context(), p, scope)

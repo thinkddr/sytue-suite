@@ -26,7 +26,7 @@ func TestPrivateRoutingMetadataScopeFenceRunsBeforeAnyAccountIO(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			for _, scenario := range []string{"match", "legacy", "tenant", "subject", "product", "empty", "malformed", "duplicate"} {
 				t.Run(scenario, func(t *testing.T) {
-					store := &routingScopeStore{fakeStore: fakeStore{acc: domain.Account{Address: "ada@sytue.eu"}}}
+					store := &routingScopeStore{acc: domain.Account{Address: "ada@sytue.eu"}}
 					a := newAPI(store, nil, nil)
 					method, target, body := http.MethodGet, "/api/v1/aliases", ""
 					if operation == "create" {

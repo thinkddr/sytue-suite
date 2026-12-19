@@ -7,6 +7,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -592,7 +593,7 @@ var _ fyne.Draggable = (*SeccionLateralArrastrable)(nil)
 
 // NuevaSeccionLateralArrastrable es NuevaSeccionLateral que se arrastra por su cabecera.
 func NuevaSeccionLateralArrastrable(titulo string, filas ...fyne.CanvasObject) *SeccionLateralArrastrable {
-	s := &SeccionLateralArrastrable{SeccionLateral: SeccionLateral{Titulo: titulo, Filas: filas, Abierta: true}}
+	s := &SeccionLateralArrastrable{Titulo: titulo, Filas: filas, Abierta: true}
 	s.Nombre = titulo
 	s.ExtendBaseWidget(s)
 	return s
@@ -705,11 +706,11 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 		// pt-1 pr-1 pb-1.5 pl-2.5: el rótulo cae bajo el icono de las filas.
 		linea := y - tema.Espacio(1) - tema.Espacio(1.5)
 		x := t.Width - tema.Espacio(1)
-		for i := len(s.Acciones) - 1; i >= 0; i-- {
-			m := s.Acciones[i].MinSize()
+		for _, v := range slices.Backward(s.Acciones) {
+			m := v.MinSize()
 			x -= m.Width
-			s.Acciones[i].Move(fyne.NewPos(x, tema.Espacio(1)+(linea-m.Height)/2))
-			s.Acciones[i].Resize(m)
+			v.Move(fyne.NewPos(x, tema.Espacio(1)+(linea-m.Height)/2))
+			v.Resize(m)
 			x -= tema.Espacio(0.5) // gap-0.5 entre acciones
 		}
 		switch {

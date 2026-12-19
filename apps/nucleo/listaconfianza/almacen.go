@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -405,9 +406,9 @@ func (r *ronda) porPivotes(ctx context.Context, b []byte, limite time.Time) ([]*
 		return nil, fmt.Errorf("la lista enlaza %d pivotes y el tope es %d", len(urls), r.a.o.MaxPivotes)
 	}
 	certs := r.a.o.Anclas
-	for n := len(urls) - 1; n >= 0; n-- {
+	for _, url := range slices.Backward(urls) {
 		var siguientes []*x509.Certificate
-		_, err := r.conseguir(ctx, urls[n], r.a.o.MaxLOTL, func(pb []byte, _ bool) error {
+		_, err := r.conseguir(ctx, url, r.a.o.MaxLOTL, func(pb []byte, _ bool) error {
 			f, err := verificarFirma(pb, certs, limite)
 			if err != nil {
 				return err
@@ -425,7 +426,7 @@ func (r *ronda) porPivotes(ctx context.Context, b []byte, limite time.Time) ([]*
 			return errors.New("el pivote no da los certificados de la LOTL")
 		})
 		if err != nil {
-			return nil, fmt.Errorf("el pivote %s: %w", urls[n], err)
+			return nil, fmt.Errorf("el pivote %s: %w", url, err)
 		}
 		certs = siguientes
 	}

@@ -193,8 +193,7 @@ func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 	l := lz.Libro
 	nuevos := map[Celda][]rune{}
 	var orden []Celda
-	for i := len(b.hallazgos) - 1; i >= 0; i-- { // de atrás adelante: las posiciones de delante siguen valiendo
-		h := b.hallazgos[i]
+	for _, h := range slices.Backward(b.hallazgos) { // de atrás adelante: las posiciones de delante siguen valiendo
 		k := Celda{C: h.c, F: h.f}
 		rs, ok := nuevos[k]
 		if !ok {

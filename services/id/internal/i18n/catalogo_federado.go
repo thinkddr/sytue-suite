@@ -3,6 +3,8 @@
 
 package i18n
 
+import "maps"
+
 // Los avisos del inicio de sesión con el proveedor de la organización (OIDC y SAML,
 // federated.go y saml.go) y de Sytue ID como proveedor SAML de otras aplicaciones
 // (saml_idp.go): los errores que pinta federatedError, la página de cierre de sesión
@@ -12,9 +14,7 @@ package i18n
 // Los cuatro rechazos de federatedRefusalMessage mandaban a «tu administrador»;
 // ahora mandan a quien administra la organización, sin suponer su género.
 func init() {
-	for k, v := range catalogoFederado {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoFederado)
 }
 
 var catalogoFederado = map[string]map[string]string{

@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -203,9 +204,7 @@ func (c *Copia) añadirCarpeta(ctx context.Context, z *zip.Writer, prefijo, raiz
 	}
 	c.mu.Lock()
 	abiertas := make(map[string]func(context.Context, string) error, len(c.abiertas))
-	for k, v := range c.abiertas {
-		abiertas[k] = v
-	}
+	maps.Copy(abiertas, c.abiertas)
 	c.mu.Unlock()
 	return filepath.WalkDir(raiz, func(ruta string, d fs.DirEntry, err error) error {
 		if err != nil {

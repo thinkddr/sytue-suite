@@ -26,7 +26,7 @@ func docConIndice(t *testing.T, extraCatalogo string, objs ...string) *PDFDoc {
 	}
 	obj(`<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R ` + extraCatalogo + ` >>`)
 	obj(`<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] >>`)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		obj(`<< /Type /Page /Parent 2 0 R >>`)
 	}
 	for _, o := range objs {

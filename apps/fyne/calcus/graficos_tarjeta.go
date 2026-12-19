@@ -6,6 +6,7 @@ package calcus
 import (
 	"encoding/json"
 	"image/color"
+	"maps"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -769,9 +770,7 @@ func (l *Libro) EditarGrafico(id string, parche map[string]any) bool {
 		b, _ := json.Marshal(g)
 		var m map[string]any
 		_ = json.Unmarshal(b, &m)
-		for k, v := range parche {
-			m[k] = v
-		}
+		maps.Copy(m, parche)
 		b, _ = json.Marshal(m)
 		var crudo graficoCrudo
 		if json.Unmarshal(b, &crudo) != nil {

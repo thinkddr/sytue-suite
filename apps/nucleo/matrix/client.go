@@ -657,10 +657,8 @@ func (c *Client) allowedRoom(roomID string) bool {
 	if c.cfg.Bootstrap.DraftRoomID == roomID {
 		return true
 	}
-	for _, draft := range c.cfg.Bootstrap.DraftRoomIDs {
-		if draft == roomID {
-			return true
-		}
+	if slices.Contains(c.cfg.Bootstrap.DraftRoomIDs, roomID) {
+		return true
 	}
 	for _, binding := range c.cfg.Bootstrap.Channels {
 		if binding.RoomID == roomID {

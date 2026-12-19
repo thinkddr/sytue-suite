@@ -35,8 +35,7 @@ import (
 // veces, la fecha real, la marca, que no suene y que nadie vea el de otro.
 func TestAvisosHistoricos(t *testing.T) {
 	h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	st := store.New(h.Pool)
 	hub := notify.NewHub(32)
@@ -83,12 +82,10 @@ func TestAvisosHistoricos(t *testing.T) {
 	cuando := dia(-24).Add(10*time.Hour + 30*time.Minute)
 	aviso := func(para, clave string, fecha time.Time) hubnotify.Historico {
 		return hubnotify.Historico{
-			Notification: hubnotify.Notification{
-				Tenant: "acme", Subject: para, Source: "mail", Type: "mail.message.received",
-				Title: "Nuevo correo de Bea", Body: "asunto", URL: "https://mail.sytue.eu/x",
-				Params: map[string]string{"from": "Bea"},
-			},
-			Clave: clave, Fecha: fecha,
+			Tenant: "acme", Subject: para, Source: "mail", Type: "mail.message.received",
+			Title: "Nuevo correo de Bea", Body: "asunto", URL: "https://mail.sytue.eu/x",
+			Params: map[string]string{"from": "Bea"},
+			Clave:  clave, Fecha: fecha,
 		}
 	}
 	lote := []hubnotify.Historico{aviso("ana", "mail:1", cuando), aviso("bea", "mail:1", cuando), aviso("bea", "mail:2", cuando)}

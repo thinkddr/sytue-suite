@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -80,8 +81,7 @@ func (s *sombraPapel) cajas() [4][4]float32 {
 // cada capa es su color por la gaussiana de la caja desplazada, y la PRIMERA va encima.
 func AlfaSombra(capas []tema.CapaSombra, ancho, alto, x, y float64) color.NRGBA {
 	var r, g, b, a float64 // premultiplicado
-	for i := len(capas) - 1; i >= 0; i-- {
-		c := capas[i]
+	for _, c := range slices.Backward(capas) {
 		sigma := float64(c.Desviacion())
 		cobertura := perfil(x-float64(c.DesplX), ancho, sigma) * perfil(y-float64(c.DesplY), alto, sigma)
 		ca := float64(c.Color.A) / 255 * cobertura

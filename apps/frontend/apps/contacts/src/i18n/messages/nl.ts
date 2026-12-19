@@ -209,6 +209,8 @@ export const nl: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Kies een contact uit de lijst om de kaart te zien, of maak een nieuw contact.',
   'detail.sendEmail': 'E-mail sturen',
+  'detail.call': 'Bellen',
+  'detail.copy': 'Kopiëren',
   'detail.meeting': 'Vergadering maken',
   'detail.meetingTitle': 'Vergadering met {name}',
   'detail.copyEmail': 'E-mailadres kopiëren',

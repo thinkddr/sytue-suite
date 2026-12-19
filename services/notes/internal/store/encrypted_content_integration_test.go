@@ -181,7 +181,7 @@ func TestNotePagesAreStableAcrossWritesAndKeepTenantAndPersonBoundaries(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, err := st.CreateNote(ctx, book.ID, "ada", domain.NoteInput{Title: "note"}); err != nil {
 			t.Fatal(err)
 		}

@@ -273,7 +273,7 @@ func TestLaAppSinCalendariosEnsenaElError(t *testing.T) {
 func TestLaAgendaAnclaYFiltra(t *testing.T) {
 	dia := func(d, h int) time.Time { return time.Date(2026, 9, d, h, 0, 0, 0, time.UTC) }
 	ev := func(inicio time.Time, titulo, lugar string) Ocurrencia {
-		return Ocurrencia{Instance: api.Instance{Event: api.Event{Summary: titulo, Location: lugar}, Start: inicio, End: inicio.Add(time.Hour)}}
+		return Ocurrencia{Event: api.Event{Summary: titulo, Location: lugar}, Start: inicio, End: inicio.Add(time.Hour)}
 	}
 	p := &Pantalla{Cursor: dia(22, 12), Zona: time.UTC, Eventos: []Ocurrencia{
 		ev(dia(20, 9), "Congreso", ""), ev(dia(22, 10), "Reunión de producto", ""), ev(dia(24, 10), "Comida", "Sala Ágora"),

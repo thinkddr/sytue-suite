@@ -51,7 +51,7 @@ const marcaControlDeCambios = "<!--sytue-track-->"
 
 func conjunto(palabras string) map[string]bool {
 	out := map[string]bool{}
-	for _, p := range strings.Fields(palabras) {
+	for p := range strings.FieldsSeq(palabras) {
 		out[strings.ToLower(p)] = true
 	}
 	return out

@@ -735,18 +735,15 @@ func fuenteDeAnotacion() pdfDict {
 // carácter, que es la media de Helvetica; el texto libre de una anotación es
 // corto y no compensa cargar métricas para afinar dos milímetros.
 func partirEnLineas(texto string, ancho, tam float64) []string {
-	porLinea := int(ancho / (tam * 0.5))
-	if porLinea < 4 {
-		porLinea = 4
-	}
+	porLinea := max(int(ancho/(tam*0.5)), 4)
 	var out []string
-	for _, parrafo := range strings.Split(texto, "\n") {
+	for parrafo := range strings.SplitSeq(texto, "\n") {
 		if parrafo == "" {
 			out = append(out, "")
 			continue
 		}
 		linea := ""
-		for _, palabra := range strings.Fields(parrafo) {
+		for palabra := range strings.FieldsSeq(parrafo) {
 			switch {
 			case linea == "":
 				linea = palabra

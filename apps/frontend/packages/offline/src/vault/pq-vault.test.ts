@@ -816,6 +816,66 @@ describe('PqVault: clave de firma registrada en Sytue ID (ADR 0087)', () => {
     expect(vault.signingKeyCheck).toBe('signing_put_400_vault_key_proof');
     await vault.closeAndDrain();
   });
+
+  test('con registerSigningKey: false no consulta /api/pq-vault/signing-key ni ejecuta ops ML-DSA-65', async () => {
+    const opsFirma: string[] = [];
+    const llamadasFirma: string[] = [];
+    const base = createMockCore();
+    const nuevoNucleo = () =>
+      ({
+        close: () => {},
+        closeAndDrain: () => Promise.resolve(),
+        invoke: async <T>(request: Record<string, unknown>): Promise<T> => {
+          const op = String(request.operation ?? '');
+          if (op.startsWith('vault.signing.')) opsFirma.push(op);
+          return base.invoke<T>(request);
+        },
+      }) as unknown as PqcRuntime;
+    const h = createHarness();
+    const servir = h.fetchImpl;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://drive.sytue.eu');
+      if (url.pathname === '/drive/api/pq-vault/signing-key') {
+        llamadasFirma.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+        return new Response(null, { status: 500 });
+      }
+      return servir(input, init);
+    }) as unknown as typeof fetch;
+
+    const primera = await PqVault.open({
+      actor: 'user-1',
+      tenant: 'acme',
+      product: 'drive',
+      basePath: '/drive',
+      fetchImpl,
+      bridge: h.bridge,
+      createCore: nuevoNucleo,
+      registerSigningKey: false,
+    });
+    expect(primera.isClosed).toBe(false);
+    expect(primera.signingKeyStatus).toBe('unavailable');
+    expect(primera.signingKeyCheck).toBe('signing_skipped');
+    await primera.closeAndDrain();
+
+    // Reabrir tampoco añade ni registra clave de firma.
+    const segunda = await PqVault.open({
+      actor: 'user-1',
+      tenant: 'acme',
+      product: 'drive',
+      basePath: '/drive',
+      fetchImpl,
+      bridge: h.bridge,
+      createCore: nuevoNucleo,
+      registerSigningKey: false,
+    });
+    expect(segunda.isClosed).toBe(false);
+    expect(segunda.signingKeyStatus).toBe('unavailable');
+    expect(segunda.signingKeyCheck).toBe('signing_skipped');
+    await segunda.closeAndDrain();
+
+    expect(opsFirma).toEqual([]);
+    expect(llamadasFirma).toEqual([]);
+  });
 });
 
 describe('PqVault: traspaso del correo de Matrix a la bóveda (ADR 0087)', () => {

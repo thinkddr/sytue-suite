@@ -76,7 +76,7 @@ func TestElPanelDeHerramientasDeImagen(t *testing.T) {
 	c.Resize(fyne.NewSize(1000, 900))
 	ox, oy := f.pag.origen()
 	im := f.imagenes()[0]
-	f.pag.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(ox+im.x+5, oy+im.y+5)}, Button: desktop.MouseButtonPrimary})
+	f.pag.MouseDown(&desktop.MouseEvent{Position: fyne.NewPos(ox+im.x+5, oy+im.y+5), Button: desktop.MouseButtonPrimary})
 	hay := false
 	for _, p := range piezasDe(nuevoInicio("es").cuerpoInsertar(f.ctx)) {
 		if b, ok := p.(*editor.BotonCinta); ok && b.Rotulo == "image.toolbar" {

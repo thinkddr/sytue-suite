@@ -75,6 +75,8 @@
   "detail.addLabel": "Dodaj oznako",
   "detail.addressCopied": "Naslov kopiran",
   "detail.allLabelsAssigned": "Ta stik že ima vse oznake.",
+  "detail.call": "Pokliči",
+  "detail.copy": "Kopiraj",
   "detail.copyEmail": "Kopiraj e-pošto",
   "detail.copyFailed": "Ni bilo mogoče kopirati",
   "detail.copyValue": "Kopiraj {value}",

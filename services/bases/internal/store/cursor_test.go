@@ -25,8 +25,6 @@ func cursorCon(q consulta, k []*string, t, i string) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func p(s string) *string { return &s }
-
 const (
 	idBueno = "0b0f6d0e-6f0a-4f0e-9d59-0d7b6d3f2a11"
 	tBueno  = "2026-10-04T10:00:00.123456Z"
@@ -43,13 +41,13 @@ func TestCursorHostil(t *testing.T) {
 		// Válido salvo por el tamaño (JSON admite espacios detrás): lo para el techo, no el parseo.
 		"gigante":             base64.RawURLEncoding.EncodeToString([]byte(`{"o":"` + q.firmaOrden() + `","k":[null,null,null],"t":"` + tBueno + `","i":"` + idBueno + `"}` + strings.Repeat(" ", domain.MaxCursor))),
 		"de otro orden":       base64.RawURLEncoding.EncodeToString([]byte(`{"o":"0000000000000000","k":[null,null,null],"t":"` + tBueno + `","i":"` + idBueno + `"}`)),
-		"claves de menos":     cursorCon(q, []*string{p("1")}, tBueno, idBueno),
-		"número que no lo es": cursorCon(q, []*string{p(veneno), nil, nil}, tBueno, idBueno),
-		"número infinito":     cursorCon(q, []*string{p("1e999"), nil, nil}, tBueno, idBueno),
-		"NaN":                 cursorCon(q, []*string{p("NaN"), nil, nil}, tBueno, idBueno),
-		"casilla rara":        cursorCon(q, []*string{nil, nil, p("t")}, tBueno, idBueno),
-		"texto demasiado":     cursorCon(q, []*string{nil, p(strings.Repeat("x", domain.MaxClaveOrden+1)), nil}, tBueno, idBueno),
-		"texto con NUL":       cursorCon(q, []*string{nil, p("a\x00b"), nil}, tBueno, idBueno),
+		"claves de menos":     cursorCon(q, []*string{new("1")}, tBueno, idBueno),
+		"número que no lo es": cursorCon(q, []*string{new(veneno), nil, nil}, tBueno, idBueno),
+		"número infinito":     cursorCon(q, []*string{new("1e999"), nil, nil}, tBueno, idBueno),
+		"NaN":                 cursorCon(q, []*string{new("NaN"), nil, nil}, tBueno, idBueno),
+		"casilla rara":        cursorCon(q, []*string{nil, nil, new("t")}, tBueno, idBueno),
+		"texto demasiado":     cursorCon(q, []*string{nil, new(strings.Repeat("x", domain.MaxClaveOrden+1)), nil}, tBueno, idBueno),
+		"texto con NUL":       cursorCon(q, []*string{nil, new("a\x00b"), nil}, tBueno, idBueno),
 		"fecha rara":          cursorCon(q, []*string{nil, nil, nil}, veneno, idBueno),
 		"id que no es UUID":   cursorCon(q, []*string{nil, nil, nil}, tBueno, veneno),
 	}
@@ -61,7 +59,7 @@ func TestCursorHostil(t *testing.T) {
 	}
 	// Uno válido con veneno en el texto: entra como parámetro, nunca en el SQL.
 	q = consultaDePrueba()
-	if err := q.despuesDe(cursorCon(q, []*string{p("3.5"), p(veneno), nil}, tBueno, idBueno)); err != nil {
+	if err := q.despuesDe(cursorCon(q, []*string{new("3.5"), new(veneno), nil}, tBueno, idBueno)); err != nil {
 		t.Fatal(err)
 	}
 	sql := q.where + " " + q.order

@@ -55,8 +55,10 @@ export function GaleriaPlantillas({
     return (
       <article
         key={p.key}
-        class={`flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border transition-colors ${
-          elegida ? 'border-primary-text bg-selected shadow-sm' : 'border-border bg-surface'
+        class={`flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border transition-[border-color,box-shadow] motion-reduce:transition-none ${
+          elegida
+            ? 'border-primary-text bg-selected shadow-sm'
+            : 'border-border bg-surface hover:border-border-strong hover:shadow-sm'
         }`}
       >
         <button
@@ -172,17 +174,21 @@ export function GaleriaPlantillas({
             </Button>
           )}
         </div>
-        <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label={t('new.search_title')}>
+        <div
+          class="mt-4 flex [scrollbar-width:none] flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 [&::-webkit-scrollbar]:hidden"
+          role="group"
+          aria-label={t('new.search_title')}
+        >
           {[null, ...CATEGORIAS.filter((c) => presentes.has(c))].map((c) => (
             <button
               key={c ?? 'todos'}
               type="button"
               aria-pressed={categoria === c}
               onClick={() => setCategoria(c)}
-              class={`rounded-control border px-3 py-1 text-xs font-medium ${
+              class={`sytue-focus-ring rounded-control shrink-0 border px-3 py-1 text-xs font-medium transition-colors ${
                 categoria === c
                   ? 'border-primary-text bg-selected text-primary-text'
-                  : 'border-border text-text-muted'
+                  : 'border-border text-text-muted hover:border-border-strong hover:text-text'
               }`}
             >
               {c === null ? t('new.all_groups') : etiquetaCategoria(c)}

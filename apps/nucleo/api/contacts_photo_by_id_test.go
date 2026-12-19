@@ -57,7 +57,7 @@ func TestPrivatePhotoByIDDispatchesExactIDRevisionAndError(t *testing.T) {
 	photo := []byte{0, 1, 2, 0xff}
 	failure := errors.New("private read failed")
 	fixture := privatePhotoByIDFixture{
-		privateContactsFixture: privateContactsFixture{scope: storage.Scope{Tenant: "org", Subject: "owner", Product: "contacts"}},
+		scope: storage.Scope{Tenant: "org", Subject: "owner", Product: "contacts"},
 		read: func(_ context.Context, id, etag string) ([]byte, error) {
 			if id != "contact" || etag != "revision" {
 				t.Fatal("private ID or revision changed")
@@ -142,8 +142,8 @@ func TestPhotoForContactErasesLateAndFailedPrivateBytes(t *testing.T) {
 	late := []byte("sensitive")
 	failure := errors.New("failed")
 	fixture := privatePhotoByIDFixture{
-		privateContactsFixture: privateContactsFixture{scope: storage.Scope{Tenant: "org", Subject: "owner", Product: "contacts"}},
-		read:                   func(context.Context, string, string) ([]byte, error) { cancel(); return late, nil },
+		scope: storage.Scope{Tenant: "org", Subject: "owner", Product: "contacts"},
+		read:  func(context.Context, string, string) ([]byte, error) { cancel(); return late, nil },
 	}
 	private, err := NewContacts("https://contacts.example", nil, nil).WithPrivateData(fixture)
 	if err != nil {

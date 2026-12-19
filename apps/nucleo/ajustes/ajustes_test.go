@@ -33,7 +33,7 @@ func aparte(t *testing.T) string {
 
 func TestCambiarYLeerVanYVuelven(t *testing.T) {
 	aparte(t)
-	if e := Leer(); e != (Estado{Ajustes: Ajustes{Tema: "claro"}}) {
+	if e := Leer(); e != (Estado{Tema: "claro"}) {
 		t.Fatalf("sin nada guardado quiero el tema claro, tengo %+v", e)
 	}
 	if err := Cambiar(func(a *Ajustes) { a.Tema = "oscuro" }); err != nil {
@@ -183,9 +183,7 @@ func TestTreceProcesosNoSePisan(t *testing.T) {
 	var espera sync.WaitGroup
 	fallos := make(chan error, apps)
 	for range apps {
-		espera.Add(1)
-		go func() {
-			defer espera.Done()
+		espera.Go(func() {
 			// `t.Setenv` ya ha puesto HOME y XDG_CONFIG_HOME en el entorno de ESTE
 			// proceso, así que el hijo hereda la misma carpeta temporal.
 			cmd := exec.Command(os.Args[0], "-test.run=TestAyudanteSuma", "-test.v=false")
@@ -194,7 +192,7 @@ func TestTreceProcesosNoSePisan(t *testing.T) {
 				fallos <- err
 				t.Logf("ayudante: %s", salida)
 			}
-		}()
+		})
 	}
 	espera.Wait()
 	close(fallos)

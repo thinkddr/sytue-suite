@@ -1,8 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // Sytue One — configuración de oxlint del workspace frontend.
-  // Sustituye a ESLint en .ts/.tsx/.js/.mjs; ESLint sigue SOLO para *.astro
-  // (oxlint aún no parsea ese formato), ver eslint.config.js.
+  // Cubre .ts/.tsx/.js/.mjs y *.astro (desde oxlint 1.98 parsea el frontmatter y
+  // los scripts de .astro directamente; @typescript-eslint/parser no soporta TS 7.1).
   // Paridad con la config anterior: eslint:recommended + typescript-eslint
   // recommendedTypeChecked + jsx-a11y recommended + react-hooks.
   "plugins": ["typescript", "oxc", "react", "jsx-a11y", "unicorn"],

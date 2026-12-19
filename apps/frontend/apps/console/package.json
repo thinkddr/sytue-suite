@@ -9,7 +9,7 @@
     "dev": "bun --bun astro dev --port 4322",
     "build": "bun --bun astro build",
     "preview": "bun --bun astro preview --port 4322",
-    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode",
+    "typecheck": "astro sync && bun ../../scripts/typecheck-astro.mjs",
     "test": "bun test src/lib src/components src/i18n"
   },
   "dependencies": {

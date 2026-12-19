@@ -121,7 +121,7 @@ func completeNativeSharedOutbound(ctx context.Context, t *testing.T, proof *nati
 	if status, err := repository.CommitOutbound(ctx, proof.sent); err != nil || !status.Receipt.Accepted() {
 		t.Fatal("lost local acceptance callback did not reconcile", err)
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/fixture/outbound-proof", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/fixture/outbound-proof", http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}

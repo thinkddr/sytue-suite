@@ -533,10 +533,10 @@ func leerVoz(t *webrtc.TrackRemote, c *cola, decrypt e2eetypes.FrameDecryptor) {
 func PrimarioRED(p []byte) []byte {
 	i, redundantes := 0, 0
 	for i < len(p) && p[i]&0x80 != 0 {
-		if len(p) < i+4 {
+		b := p[i:]
+		if len(b) < 4 {
 			return nil
 		}
-		b := p[i : i+4]
 		redundantes += int(b[2]&0x03)<<8 | int(b[3])
 		i += 4
 	}

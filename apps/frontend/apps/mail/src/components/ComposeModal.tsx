@@ -626,6 +626,7 @@ function Redactor({
   useEffect(() => {
     if (!open) return;
     let active = true;
+    localDraftDismissedRef.current = false;
     setLocalReady(false);
     setLocalDraftBlocked(false);
     setFrom(wantFrom);
@@ -792,8 +793,11 @@ function Redactor({
   }
 
   const localDraftTimerRef = useRef<number | null>(null);
+  const localDraftDismissedRef = useRef(false);
 
   async function removeLocalDraft(): Promise<void> {
+    localDraftDismissedRef.current = true;
+    setLocalDraftBlocked(true);
     if (localDraftTimerRef.current !== null) {
       window.clearTimeout(localDraftTimerRef.current);
       localDraftTimerRef.current = null;
@@ -804,9 +808,10 @@ function Redactor({
   // Salvaguarda continua en el dispositivo: protege también un cierre forzado
   // del webview, no solo el botón Guardar o el cierre limpio del modal.
   useEffect(() => {
-    if (!open || !localReady || localDraftBlocked) return;
+    if (!open || !localReady || localDraftBlocked || localDraftDismissedRef.current) return;
     const timer = window.setTimeout(() => {
       localDraftTimerRef.current = null;
+      if (localDraftDismissedRef.current) return;
       const content = Boolean(
         to.trim() || cc.trim() || bcc.trim() || subject.trim() || htmlToText(bodyHtml).trim(),
       );

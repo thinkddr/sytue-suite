@@ -52,7 +52,7 @@ func diapositivaEnCurso(v Vista, p api.CastPresentacion) fyne.CanvasObject {
 		hijos = append(hijos, titulo)
 	}
 	fila := container.New(ui.FilaAuto{Derecha: len(hijos), Partir: true, Elastico: len(hijos)}, hijos...)
-	caja := ui.NuevaCaja(tema.Color("surface-sunken", v.Variante), transparente(), tema.RadioMD)
+	caja := ui.NuevaCaja(tema.Color("surface-sunken", v.Variante), tema.Color("border-subtle", v.Variante), tema.RadioMD)
 	return container.New(&recuadroFino{caja: caja, x: tema.Espacio(3), y: tema.Espacio(2)}, append(caja.Objetos(), fila)...)
 }
 
@@ -69,8 +69,10 @@ func capitulos(v Vista, marcas []api.CastMarca, alCapitulo func(ms int64)) fyne.
 		}
 		titulo := ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text")
 		titulo.Truncar = true
-		contenido := container.New(capituloLayout{},
-			ui.NuevoRotulo(hora, tema.TextoSM, ui.Normal, "text-muted"), titulo)
+		pildoraHora := ui.NuevaCaja(tema.Color("selected", v.Variante), transparente(), tema.RadioSM)
+		marcaHora := container.New(&recuadroFino{caja: pildoraHora, x: tema.Espacio(1.5), y: tema.Espacio(0.5)},
+			append(pildoraHora.Objetos(), ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))...)
+		contenido := container.New(capituloLayout{}, marcaHora, titulo)
 		ms := m.AtMS
 		f := ui.NuevaFilaPulsable(hora+" · "+texto, contenido, func() {
 			if alCapitulo != nil {
@@ -87,17 +89,19 @@ func capitulos(v Vista, marcas []api.CastMarca, alCapitulo func(ms int64)) fyne.
 		lista = container.New(&altoFijo{alto: altoMaxCapitulos}, s)
 	}
 	cabecera := ui.NuevoParrafo(v.Traduce("watch.slides.title"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
-	return ui.PilaBloques(
-		ui.Bloque{Obj: cabecera, Margen: tema.Espacio(2)},
-		ui.Bloque{Obj: lista},
-	)
+	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border-subtle", v.Variante), tema.Forma("radius-card"))
+	return container.New(&recuadroFino{caja: caja, x: tema.Espacio(3), y: tema.Espacio(3)},
+		append(caja.Objetos(), ui.PilaBloques(
+			ui.Bloque{Obj: cabecera, Margen: tema.Espacio(2)},
+			ui.Bloque{Obj: lista},
+		))...)
 }
 
 // capituloLayout: la hora en su columna de `w-12` y el título detrás con `gap-3`, que
 // se lleva el resto y se recorta (`min-w-0 truncate`).
 type capituloLayout struct{}
 
-const anchoHoraCapitulo = 3 * tema.Rem
+const anchoHoraCapitulo = 3.5 * tema.Rem
 
 func (capituloLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(anchoHoraCapitulo+tema.Espacio(3), max(objs[0].MinSize().Height, objs[1].MinSize().Height))
@@ -105,8 +109,12 @@ func (capituloLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (capituloLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	x := anchoHoraCapitulo + tema.Espacio(3)
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(fyne.NewSize(anchoHoraCapitulo, t.Height))
-	objs[1].Move(fyne.NewPos(x, 0))
-	objs[1].Resize(fyne.NewSize(max(t.Width-x, 0), t.Height))
+	m0 := objs[0].MinSize()
+	h0 := min(m0.Height, t.Height)
+	objs[0].Move(fyne.NewPos(0, (t.Height-h0)/2))
+	objs[0].Resize(fyne.NewSize(anchoHoraCapitulo, h0))
+	m1 := objs[1].MinSize()
+	h1 := min(m1.Height, t.Height)
+	objs[1].Move(fyne.NewPos(x, (t.Height-h1)/2))
+	objs[1].Resize(fyne.NewSize(max(t.Width-x, 0), h1))
 }

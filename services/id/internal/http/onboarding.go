@@ -556,7 +556,7 @@ func (s *Server) tenantDNSRecords(host, slug string, conCorreo bool) []dns.Recor
 		}}
 	}
 	var recs []dns.Record
-	for _, campo := range strings.Split(s.cfg.TenantDNSAddress, ",") {
+	for campo := range strings.SplitSeq(s.cfg.TenantDNSAddress, ",") {
 		ip := net.ParseIP(strings.TrimSpace(campo))
 		if ip == nil {
 			continue

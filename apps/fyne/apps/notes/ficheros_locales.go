@@ -319,8 +319,8 @@ func escalonar(in *api.NoteInput, en *fyne.Position, i int) {
 	if en == nil {
 		return
 	}
-	in.X = ptr(max(0, int(math.Round(float64(en.X)))+i*28))
-	in.Y = ptr(max(0, int(math.Round(float64(en.Y)))+i*28))
+	in.X = new(max(0, int(math.Round(float64(en.X)))+i*28))
+	in.Y = new(max(0, int(math.Round(float64(en.Y)))+i*28))
 }
 
 // enlaceAFichero es el `file:///…` de una ruta del equipo, con lo que haga falta

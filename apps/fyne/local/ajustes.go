@@ -239,8 +239,7 @@ func (l *App) avisarPruebaIA(w fyne.Window, err error) {
 		Info(w, l.T("error"), l.nombreIAMovil(runtime.GOOS, sinModelo.Estado))
 		return
 	}
-	var escritorio *asistente.ErrorEscritorio
-	if errors.As(err, &escritorio) {
+	if escritorio, ok := errors.AsType[*asistente.ErrorEscritorio](err); ok {
 		Info(w, l.T("error"), l.textoIAEscritorio(escritorio))
 		return
 	}

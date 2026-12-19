@@ -175,7 +175,7 @@ func (s *Service) PreviewMatrixNative(ctx context.Context, actor, state string) 
 		query.Set("sytue_subject", actor)
 	}
 	authorize.RawQuery = query.Encode()
-	return MatrixNativePreview{MatrixNativeStart: MatrixNativeStart{Purpose: destination.Purpose, ResourceApproved: destination.ResourceApproved, NativeConsumer: destination.NativeConsumer, Product: destination.Product, IdentityVersion: destination.IdentityVersion, AuthorizeURL: authorize.String(), State: state, Tenant: tenancy.MustFrom(ctx).Slug}, Actor: actor, HomeserverURL: s.cfg.MatrixHomeserverURL, SSOProviderID: provider}, nil
+	return MatrixNativePreview{Purpose: destination.Purpose, ResourceApproved: destination.ResourceApproved, NativeConsumer: destination.NativeConsumer, Product: destination.Product, IdentityVersion: destination.IdentityVersion, AuthorizeURL: authorize.String(), State: state, Tenant: tenancy.MustFrom(ctx).Slug, Actor: actor, HomeserverURL: s.cfg.MatrixHomeserverURL, SSOProviderID: provider}, nil
 }
 
 func (s *Service) AcceptMatrixNative(ctx context.Context, actor, state, loginToken string) (MatrixNativeAccepted, error) {

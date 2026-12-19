@@ -5,6 +5,7 @@ package webport
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
@@ -546,11 +547,8 @@ func (m *Manager[C]) ClosePort(ctx context.Context, port string) error {
 	m.retired[port] = struct{}{}
 	var sessions []*ManagedSession[C]
 	for _, s := range m.sessions {
-		for _, id := range s.portIDs {
-			if id == port {
-				sessions = append(sessions, s)
-				break
-			}
+		if slices.Contains(s.portIDs, port) {
+			sessions = append(sessions, s)
 		}
 	}
 	m.mu.Unlock()

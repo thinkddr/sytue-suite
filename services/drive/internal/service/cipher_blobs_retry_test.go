@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
@@ -66,7 +65,7 @@ func (r *retryBlobReader) Close() error {
 
 func committedCipherForRetry() domain.CipherBlob {
 	sum := sha256.Sum256([]byte("abc"))
-	return domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: strings.Repeat("A", 26), Product: "mail", SizeBytes: 3, SHA256: hex.EncodeToString(sum[:])}, StorageKey: "opaque-prior", OwnerSub: "alice"}
+	return domain.CipherBlob{ID: strings.Repeat("A", 26), Product: "mail", SizeBytes: 3, SHA256: hex.EncodeToString(sum[:]), StorageKey: "opaque-prior", OwnerSub: "alice"}
 }
 
 func TestCipherBlobRetryVerifiesProviderBeforeAcknowledging(t *testing.T) {

@@ -67,6 +67,8 @@
   "detail.addLabel": "Add label",
   "detail.addressCopied": "Address copied",
   "detail.allLabelsAssigned": "This contact already has every label.",
+  "detail.call": "Call",
+  "detail.copy": "Copy",
   "detail.copyEmail": "Copy the email",
   "detail.copyFailed": "Could not copy",
   "detail.copyValue": "Copy {value}",

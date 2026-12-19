@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
@@ -44,9 +45,7 @@ func (h *Handlers) Activate(w http.ResponseWriter, r *http.Request) {
 
 	// Fusiona las claves internas resueltas (ids + launch) en la config y activa. Si la
 	// persistencia falla, revierte lo creado en Sytue ID (rollback best-effort).
-	for k, v := range out.Config {
-		cfg[k] = v
-	}
+	maps.Copy(cfg, out.Config)
 	merged, _ := json.Marshal(cfg)
 	if _, err := h.store.UpdateInstance(ctx, id, inst.Name, merged, domain.StatusActive, inst.LevelEnabled); err != nil {
 		if rbErr := rollback(ctx); rbErr != nil {

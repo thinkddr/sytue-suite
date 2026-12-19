@@ -28,6 +28,58 @@ export function shortDate(locale: Locale, iso: string): string {
     : formatDate(locale, d, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+/** Tramo cronológico para agrupar visualmente la lista de conversaciones. */
+export type GrupoDeFecha = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'older';
+
+/**
+ * Clasifica una fecha ISO en su tramo cronológico relativo a `ahora` (hora local):
+ * hoy, ayer, esta semana (últimos 7 días), este mes o anteriores.
+ */
+export function grupoDeFecha(iso: string, ahora: Date = new Date()): GrupoDeFecha {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'older';
+  const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).getTime();
+  const inicioFecha = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dias = Math.round((inicioHoy - inicioFecha) / 86_400_000);
+  if (dias <= 0) return 'today';
+  if (dias === 1) return 'yesterday';
+  if (dias < 7) return 'thisWeek';
+  if (d.getFullYear() === ahora.getFullYear() && d.getMonth() === ahora.getMonth()) {
+    return 'thisMonth';
+  }
+  return 'older';
+}
+
+/** Tono semántico y etiqueta corta de un adjunto para su tarjeta en el lector. */
+export function extensionAdjunto(
+  name: string,
+  mime?: string,
+): { ext: string; tone: 'danger' | 'success' | 'info' | 'warning' | 'neutral' } {
+  const limpio = name.trim();
+  const punto = limpio.lastIndexOf('.');
+  const cruda = punto > 0 && punto < limpio.length - 1 ? limpio.slice(punto + 1) : '';
+  const ext =
+    (cruda || (mime?.split('/')[1]?.split(';')[0] ?? 'FILE'))
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(0, 4)
+      .toUpperCase() || 'FILE';
+  const baja = ext.toLowerCase();
+  if (baja === 'pdf' || mime?.includes('pdf')) return { ext: 'PDF', tone: 'danger' };
+  if (['xls', 'xlsx', 'ods', 'csv', 'tsv'].includes(baja)) return { ext, tone: 'success' };
+  if (
+    ['doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(
+      baja,
+    ) ||
+    mime?.startsWith('image/')
+  ) {
+    return { ext, tone: 'info' };
+  }
+  if (['ppt', 'pptx', 'odp', 'zip', 'tar', 'gz', '7z', 'rar', 'ics'].includes(baja)) {
+    return { ext, tone: 'warning' };
+  }
+  return { ext, tone: 'neutral' };
+}
+
 export function fullDate(locale: Locale, iso: string): string {
   if (!iso) return '';
   const d = new Date(iso);

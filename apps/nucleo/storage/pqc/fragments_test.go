@@ -38,7 +38,7 @@ func TestIndependentHybridFragmentsResumeAcceptedPrefixWithoutChangingRecord(t *
 	}
 	accepted := make([]Envelope, count)
 	root := FragmentRoot{Version: 1, SHA256: digest, SizeBytes: len(raw), Proof: json.RawMessage("{\"owner\":\"opaque AES256 proof\"}")}
-	for index := 0; index < count; index++ {
+	for index := range count {
 		first := index * StorageFragmentBytes
 		part := raw[first:min(first+StorageFragmentBytes, len(raw))]
 		// Part zero belongs to the first attempt. Remaining independent age streams

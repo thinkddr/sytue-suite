@@ -62,7 +62,8 @@ type estrellaRenderer struct {
 }
 
 func (r *estrellaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha)
+	l := ui.SueloTactil(LadoEstrellaFicha)
+	return fyne.NewSize(l, l)
 }
 
 func (r *estrellaRenderer) Objects() []fyne.CanvasObject {

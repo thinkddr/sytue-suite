@@ -30,8 +30,8 @@ func TestAccountWithdrawalLocksBeforeDeviceDeletionAndScopesReactivation(t *test
 			return
 		}
 		mxid := strings.TrimPrefix(r.URL.Path, base)
-		if strings.HasPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/") {
-			mxid = strings.TrimPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/")
+		if after, ok := strings.CutPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/"); ok {
+			mxid = after
 			var body map[string]bool
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			label := "suspend"
@@ -42,14 +42,14 @@ func TestAccountWithdrawalLocksBeforeDeviceDeletionAndScopesReactivation(t *test
 			encode(t, w, map[string]any{})
 			return
 		}
-		if strings.HasSuffix(mxid, "/devices") {
-			mxid = strings.TrimSuffix(mxid, "/devices")
+		if before, ok := strings.CutSuffix(mxid, "/devices"); ok {
+			mxid = before
 			calls[mxid] = append(calls[mxid], "devices")
 			encode(t, w, map[string]any{"devices": []map[string]string{{"device_id": "ARTIFICIAL_A"}, {"device_id": "ARTIFICIAL_B"}}, "total": 2})
 			return
 		}
-		if strings.HasSuffix(mxid, "/delete_devices") {
-			mxid = strings.TrimSuffix(mxid, "/delete_devices")
+		if before, ok := strings.CutSuffix(mxid, "/delete_devices"); ok {
+			mxid = before
 			calls[mxid] = append(calls[mxid], "delete")
 			var body struct {
 				Devices []string `json:"devices"`

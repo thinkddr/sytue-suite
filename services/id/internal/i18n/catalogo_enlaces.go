@@ -3,6 +3,8 @@
 
 package i18n
 
+import "maps"
+
 // Las pantallas a las que se llega desde un enlace: verificar el correo, aceptar
 // una invitación, el error de la contraseña nueva en «olvidé mi contraseña» y en la
 // invitación, y el perfil de Apple (el enlace de un solo uso y lo que el sistema
@@ -16,9 +18,7 @@ package i18n
 // a quien recibe una invitación no supone su género («te han invitado», «has
 // recibido una invitación»).
 func init() {
-	for k, v := range catalogoEnlaces {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoEnlaces)
 }
 
 var catalogoEnlaces = map[string]map[string]string{

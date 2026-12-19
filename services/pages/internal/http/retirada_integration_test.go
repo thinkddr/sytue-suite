@@ -54,7 +54,7 @@ func TestRetiradaExigeActualizarMapa(t *testing.T) {
 	}
 	st := store.New(pg.Pool)
 	obj := &almacenRetirada{fallar: true}
-	h := &Handlers{Deps: Deps{Store: st, Mapa: mapa.NuevoEscritor(st, obj, "sites.example.test")}}
+	h := &Handlers{Store: st, Mapa: mapa.NuevoEscritor(st, obj, "sites.example.test")}
 	r := chi.NewRouter()
 	r.Post("/sites/{id}/unpublish", h.despublicarSitio)
 	pedir := func(roles []string) *httptest.ResponseRecorder {

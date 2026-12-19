@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/services/drive/db"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
@@ -28,7 +27,7 @@ func TestCipherBlobsOwnerTenantProductQuotaAndRetryableDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := strings.Repeat("A", 26)
-	blob := domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: id, Product: "mail", SizeBytes: 60, SHA256: strings.Repeat("a", 64)}, OwnerSub: "alice", StorageKey: "cipher/opaque"}
+	blob := domain.CipherBlob{ID: id, Product: "mail", SizeBytes: 60, SHA256: strings.Repeat("a", 64), OwnerSub: "alice", StorageKey: "cipher/opaque"}
 	if err := st.ReservarSubida(ctx, blob.StorageKey, blob.SizeBytes, time.Now().Add(time.Minute), true); err != nil {
 		t.Fatal(err)
 	}

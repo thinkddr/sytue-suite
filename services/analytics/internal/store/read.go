@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,12 +55,7 @@ var Dimensions = []string{
 
 // ValidDimension indica si dim es una dimensión conocida.
 func ValidDimension(dim string) bool {
-	for _, d := range Dimensions {
-		if d == dim {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Dimensions, dim)
 }
 
 // Summary devuelve los totales del rango [from, to] (fechas inclusive).

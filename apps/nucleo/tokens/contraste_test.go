@@ -76,12 +76,12 @@ func TestElBloqueDeMasContrasteEstaEnLaHoja(t *testing.T) {
 	} {
 		css := normalizar(map[string]string{"colors.css": coloresCSS, "appearance.css": aparienciaCSS}[hoja])
 		for _, a := range aperturas {
-			i := strings.Index(css, a)
-			if i < 0 {
+			before, _, ok := strings.Cut(css, a)
+			if !ok {
 				t.Errorf("%s no trae el bloque %q", hoja, a)
 				continue
 			}
-			media := strings.LastIndex(css[:i], "@media")
+			media := strings.LastIndex(before, "@media")
 			if media < 0 || !strings.HasPrefix(css[media:], "@media (prefers-contrast: more) {") {
 				t.Errorf("%s: el bloque %q no va dentro de `@media (prefers-contrast: more)`", hoja, a)
 			}

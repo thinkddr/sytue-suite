@@ -54,7 +54,7 @@ func (l *lienzo) leerType3(fd pdfDict) *type3 {
 		codificacion: map[byte]pdfName{},
 	}
 	if fm, ok := l.d.resolver(fd["FontMatrix"]).(pdfArray); ok && len(fm) >= 6 {
-		for i := 0; i < 6; i++ {
+		for i := range 6 {
 			t.matriz[i] = comoReal(l.d.resolver(fm[i]))
 		}
 	}
@@ -86,7 +86,7 @@ func (l *lienzo) leerCodificacionType3(fd, procs pdfDict, codificacion map[byte]
 		return
 	}
 	if baseEnc != "" && procs != nil {
-		for c := 0; c < 256; c++ {
+		for c := range 256 {
 			nom := nombreGlifoCodificacionBase(baseEnc, byte(c))
 			if nom != "" && procs[pdfName(nom)] != nil {
 				codificacion[byte(c)] = pdfName(nom)

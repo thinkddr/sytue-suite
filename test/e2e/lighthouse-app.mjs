@@ -17,9 +17,8 @@
  * - y delante, un proxy que comprime como Traefik y pone la cookie de sesión en
  *   cada petición, porque Lighthouse arranca cada pasada con un perfil vacío.
  *
- * La bóveda se abre después de la marca y aquí no existe: falla contra los servicios
- * simulados y se queda en el candado, que es lo que pasa sin cifrado configurado. No
- * cuenta para el presupuesto.
+ * Desde el ADR 0095 Notes ya no abre bóveda propia en segundo plano: la página pinta
+ * sus cuadernos sin cargar el núcleo criptográfico ni pedir `/api/pq-vault/*`.
  *
  * Uso (desde la raíz del repositorio, tras `bun run --filter '@sytue/notes' build`):
  *   bun test/e2e/lighthouse-app.mjs        # escribe «lighthouse-app: listo …»
@@ -98,12 +97,6 @@ Bun.serve({
   hostname: '127.0.0.1',
   async fetch(req) {
     const { pathname } = new URL(req.url);
-    // La bóveda contesta tarde a propósito. Tras la marca, la puerta arranca el worker
-    // del núcleo a la vez que pide la bóveda; si la bóveda falla antes de que el
-    // worker reciba su manifiesto (otro 404), la puerta lo termina con esa petición a
-    // medias, Lighthouse la da por abierta para siempre y espera a la red hasta su
-    // tope en cada pasada.
-    if (pathname.includes('/pq-vault/')) await Bun.sleep(500);
     if (req.method === 'GET' && pathname === '/api/v1/notebooks')
       return Response.json({ notebooks: cuadernos });
     const pagina = /^\/api\/v1\/notebooks\/([^/]+)\/notes\/page$/.exec(pathname);

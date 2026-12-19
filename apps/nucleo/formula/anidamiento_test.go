@@ -18,7 +18,7 @@ func TestUnaCeldaHostilNoTumbaNiCongelaElMotor(t *testing.T) {
 	e.SetCellAt("Hoja1", 0, 0, "="+strings.Repeat("(", 100_000)+"1"+strings.Repeat(")", 100_000))
 	e.SetCellAt("Hoja1", 0, 1, "="+strings.Repeat("-", 16_000)+"1")
 	e.SetCellAt("Hoja1", 0, 2, "=SUM(B1:B99999999999)")
-	for fila := 0; fila < 3; fila++ {
+	for fila := range 3 {
 		_ = e.ValueAt("Hoja1", 0, fila)
 	}
 	if v := e.ValueAt("Hoja1", 0, 2); v != ErrRef {

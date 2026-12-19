@@ -107,7 +107,7 @@ func TestEscribirZipLimiteLongitudRuta(t *testing.T) {
 
 func TestEscribirZipLimiteFicheros(t *testing.T) {
 	archivos := make([]ArchivoZip, 2001)
-	for i := 0; i < 2001; i++ {
+	for i := range 2001 {
 		archivos[i] = ArchivoZip{
 			Ruta:      "f.txt",
 			Contenido: []byte("a"),

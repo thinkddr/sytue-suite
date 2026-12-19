@@ -6,6 +6,7 @@ package erp
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -130,8 +131,7 @@ func (f *fila) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		x += p.ancho + f.hueco
 	}
 	x = t.Width
-	for i := len(f.der) - 1; i >= 0; i-- {
-		p := f.der[i]
+	for _, p := range slices.Backward(f.der) {
 		x -= p.ancho
 		colocarPieza(p, x, (t.Height-p.alto)/2)
 		x -= f.hueco
@@ -576,8 +576,7 @@ func (f *filaDosLineas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	ui.ColocarTexto(f.a, tema.TextoSM, 0, 0)
 	ui.ColocarTexto(f.b, tema.TextoXS, 0, tema.TextoSM.Linea+(tema.TextoSM.Linea-tema.TextoXS.Linea)/2)
 	x := t.Width
-	for i := len(f.der) - 1; i >= 0; i-- {
-		p := f.der[i]
+	for _, p := range slices.Backward(f.der) {
 		x -= p.ancho
 		colocarPieza(p, x, (t.Height-p.alto)/2)
 		x -= HuecoCabecera
@@ -861,8 +860,7 @@ func (a *abajo) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		x += p.ancho + a.f.hueco
 	}
 	x = t.Width
-	for i := len(a.f.der) - 1; i >= 0; i-- {
-		p := a.f.der[i]
+	for _, p := range slices.Backward(a.f.der) {
 		x -= p.ancho
 		colocarPieza(p, x, t.Height-p.alto)
 	}

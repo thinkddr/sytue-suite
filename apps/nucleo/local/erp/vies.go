@@ -182,7 +182,7 @@ func (v VIES) Comprobar(ctx context.Context, nif, pais string) (ComprobacionVIES
 // y los saltos de línea de la dirección, comas.
 func limpiarVIES(s string) string {
 	var partes []string
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if l = strings.Join(strings.Fields(l), " "); l != "" {
 			partes = append(partes, l)
 		}

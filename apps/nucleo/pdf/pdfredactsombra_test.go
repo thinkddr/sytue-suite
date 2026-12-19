@@ -60,8 +60,8 @@ func redactarConInforme(t *testing.T, pdf []byte, opts OpcionesRedaccion, zonas 
 func igualFueraDeLaZona(a, b image.Image, z AreaRedaccion, margen int) (media, maxima float64) {
 	var suma float64
 	n := 0
-	for y := 0; y < 200; y++ {
-		for x := 0; x < 200; x++ {
+	for y := range 200 {
+		for x := range 200 {
 			// Del píxel de la imagen (Y hacia abajo) a la página (Y hacia arriba).
 			px, py := float64(x)+0.5, 200-float64(y)-0.5
 			m := float64(margen)
@@ -108,8 +108,8 @@ func comprobarImagenDeLaPagina(t *testing.T, out []byte, z AreaRedaccion) {
 	// La imagen cubre 0..200 en los dos ejes: el píxel (i, j) está en
 	// (i+0.5)·200/w, 200-(j+0.5)·200/h.
 	negros, fueraNegros, dentro, fuera := 0, 0, 0, 0
-	for j := 0; j < h; j++ {
-		for i := 0; i < w; i++ {
+	for j := range h {
+		for i := range w {
 			x, y := (float64(i)+0.5)*200/float64(w), 200-(float64(j)+0.5)*200/float64(h)
 			o := (j*w + i) * 3
 			negro := img.datos[o] == 0 && img.datos[o+1] == 0 && img.datos[o+2] == 0

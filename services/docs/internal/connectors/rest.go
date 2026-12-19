@@ -266,10 +266,7 @@ func jsonToResult(body []byte, rootPath string, maxRows int) (*Result, error) {
 		cols[i] = Column{Name: n, Type: inferColumnType(records, n)}
 	}
 
-	rowN := len(records)
-	if rowN > maxRows {
-		rowN = maxRows
-	}
+	rowN := min(len(records), maxRows)
 	rows := make([][]any, 0, rowN)
 	for _, r := range records[:rowN] {
 		row := make([]any, len(names))
@@ -285,7 +282,7 @@ func jsonToResult(body []byte, rootPath string, maxRows int) (*Result, error) {
 // de array como [n] o como segmento numérico (a.b, a.0.b, a[0].b).
 func walkPath(v any, path string) (any, error) {
 	norm := strings.NewReplacer("[", ".", "]", "").Replace(path)
-	for _, tok := range strings.Split(norm, ".") {
+	for tok := range strings.SplitSeq(norm, ".") {
 		if tok == "" {
 			continue
 		}
@@ -311,10 +308,7 @@ func walkPath(v any, path string) (any, error) {
 
 // scalarArrayResult materializa un array de escalares como una única columna.
 func scalarArrayResult(arr []any, maxRows int) *Result {
-	n := len(arr)
-	if n > maxRows {
-		n = maxRows
-	}
+	n := min(len(arr), maxRows)
 	rows := make([][]any, 0, n)
 	for _, el := range arr[:n] {
 		rows = append(rows, []any{normalizeJSON(el)})

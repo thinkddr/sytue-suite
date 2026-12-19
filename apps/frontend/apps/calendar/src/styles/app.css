@@ -5,3 +5,83 @@
 @import '@sytue/ui/styles.css';
 
 @source '../**/*.{astro,ts,tsx}';
+
+/* Bloques de evento en TimeGrid: superficie tintada suavemente con el color del
+   calendario de origen (`--cal-ev`), manteniendo contraste AA garantizado con
+   `var(--sytue-text)` tanto en claro como en oscuro. */
+.sytue-cal-event {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 13%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 30%, var(--sytue-border));
+}
+.sytue-cal-event:hover {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 18%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 48%, var(--sytue-border));
+}
+.sytue-cal-event--past {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 7%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 18%, var(--sytue-border));
+}
+.sytue-cal-event--free {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 6%, var(--sytue-surface));
+  border-style: dashed;
+}
+[data-theme='dark'] .sytue-cal-event {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 22%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 40%, var(--sytue-border));
+}
+[data-theme='dark'] .sytue-cal-event:hover {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 29%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 56%, var(--sytue-border));
+}
+[data-theme='dark'] .sytue-cal-event--past {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 12%, var(--sytue-surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-cal-event {
+    background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 22%, var(--sytue-surface));
+    border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 40%, var(--sytue-border));
+  }
+  :root:not([data-theme]) .sytue-cal-event:hover {
+    background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 29%, var(--sytue-surface));
+    border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 56%, var(--sytue-border));
+  }
+  :root:not([data-theme]) .sytue-cal-event--past {
+    background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 12%, var(--sytue-surface));
+  }
+}
+
+/* Ficha de evento con hora en la vista Mes: tinte suave del calendario. */
+.sytue-cal-chip {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 10%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 24%, var(--sytue-border));
+}
+.sytue-cal-chip:hover {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 16%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 42%, var(--sytue-border));
+}
+[data-theme='dark'] .sytue-cal-chip {
+  background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 18%, var(--sytue-surface));
+  border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 34%, var(--sytue-border));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-cal-chip {
+    background: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 18%, var(--sytue-surface));
+    border-color: color-mix(in srgb, var(--cal-ev, var(--sytue-primary)) 34%, var(--sytue-border));
+  }
+}
+
+/* Columna del día actual y de fines de semana: ritmo visual sin ruido. */
+.sytue-cal-today-col {
+  background-color: color-mix(in srgb, var(--sytue-primary) 3.2%, transparent);
+}
+[data-theme='dark'] .sytue-cal-today-col {
+  background-color: color-mix(in srgb, var(--sytue-primary) 6%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-cal-today-col {
+    background-color: color-mix(in srgb, var(--sytue-primary) 6%, transparent);
+  }
+}
+.sytue-cal-weekend-col {
+  background-color: color-mix(in srgb, var(--sytue-bg-subtle) 55%, transparent);
+}

@@ -23,7 +23,7 @@ import (
 func cuadernoDe(id, padre string, pos int, soloLectura bool) Cuaderno {
 	nb := api.Notebook{ID: id, Title: strings.ToUpper(id), Position: pos, ReadOnly: soloLectura, OwnerSub: "ada"}
 	if padre != "" {
-		nb.ParentID = ptr(padre)
+		nb.ParentID = new(padre)
 	}
 	return DeCuaderno(nb)
 }

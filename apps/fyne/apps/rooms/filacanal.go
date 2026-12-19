@@ -379,9 +379,11 @@ func (r *filaCanalRenderer) Refresh() {
 	}
 	if f.pastilla != nil {
 		// El `<Badge count>` dentro del carril: el primario de allí y su rótulo.
+		// En silenciado el número mantiene contraste pleno (`sidebar-fg`) sobre la
+		// pastilla atenuada, como `ChannelRow.tsx`.
 		relleno, cifra := con("sidebar-primary", 1), con("sidebar-on-primary", 1)
 		if f.Canal.Silenciado {
-			relleno, cifra = con("sidebar-active-bg", 0.5), con("sidebar-fg-muted", 1)
+			relleno, cifra = atenuado("sidebar-active-bg", v, 0.5), tema.Color("sidebar-fg", v)
 		}
 		f.pastilla.Pintar(relleno, color.NRGBA{})
 		f.numero.Tenir(cifra)

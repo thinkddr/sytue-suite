@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/xml"
+	"maps"
 	"math"
 	"regexp"
 	"strconv"
@@ -42,13 +43,9 @@ func importOdp(data []byte, p *presupuesto) (Kind, string, error) {
 	}
 	styles := map[string]odfStyleInfo{}
 	if styXML := files["styles.xml"]; len(styXML) > 0 {
-		for k, v := range parseODFStyles(styXML) {
-			styles[k] = v
-		}
+		maps.Copy(styles, parseODFStyles(styXML))
 	}
-	for k, v := range parseODFStyles(content) {
-		styles[k] = v
-	}
+	maps.Copy(styles, parseODFStyles(content))
 	ancho, alto := tamanoPaginaODP(content, files["styles.xml"])
 	look := odpLook{primaria: readOdpStyles(content), otra: readOdpStyles(files["styles.xml"])}
 	model := &slidesModel{}

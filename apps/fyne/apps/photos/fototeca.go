@@ -317,8 +317,8 @@ func (f *Fototeca) Tesela(id string, w, h int, radio float32) *image.RGBA {
 func (f *Fototeca) Pintada(id string) *image.RGBA {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for i := len(f.ordenP) - 1; i >= 0; i-- {
-		if k := f.ordenP[i]; k.id == id {
+	for _, k := range slices.Backward(f.ordenP) {
+		if k.id == id {
 			return f.pintadas[k]
 		}
 	}

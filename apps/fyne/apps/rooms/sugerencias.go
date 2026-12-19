@@ -6,6 +6,7 @@ package rooms
 import (
 	"image/color"
 	"regexp"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -94,12 +95,7 @@ func ParsearComando(s string, remotos []api.RoomsCommand) (tipo TipoComando, nom
 }
 
 func contiene(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, s)
 }
 
 // Encoger es `shrugBody`; Emote, `emoteBody`.

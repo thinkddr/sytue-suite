@@ -628,4 +628,9 @@ export const hu: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Kijelölés megszüntetése',
   'shortcuts.group.notes': 'Jegyzetek',
   'shortcuts.group.daily': 'Napló',
+  'agenda.createNote': 'Értekezleti jegyzet létrehozása',
+  'note.readingTime': '{count} perc olvasás',
+  'note.outline': 'Tartalomjegyzék',
+  'note.copyCode': 'Kód másolása',
+  'note.codeCopied': 'Másolva',
 };

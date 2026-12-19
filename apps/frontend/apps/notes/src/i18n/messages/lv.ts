@@ -656,4 +656,9 @@ export const lv: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Noņemt piezīmes atlasi',
   'shortcuts.group.notes': 'Piezīmes',
   'shortcuts.group.daily': 'Dienasgrāmata',
+  'agenda.createNote': 'Izveidot sapulces piezīmi',
+  'note.readingTime': '{count} min lasīšanai',
+  'note.outline': 'Saturs',
+  'note.copyCode': 'Kopēt kodu',
+  'note.codeCopied': 'Nokopēts',
 };

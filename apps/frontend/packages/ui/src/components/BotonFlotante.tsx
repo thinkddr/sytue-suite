@@ -27,7 +27,7 @@
  *
  * La pareja en Fyne es `ui.BotonFlotante` (apps/fyne/ui/botonflotante.go).
  */
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 import { Dropdown, type DropdownProps } from './Dropdown.js';
 import { Icon } from './Icon.js';
@@ -68,9 +68,9 @@ const ESQUINA = cx(
  * del dedo. Los colores de `Button primary`: es LA acción primaria, en otro sitio.
  */
 const BOTON = cx(
-  'bg-primary text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)]',
+  'sytue-btn-primary bg-primary text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)]',
   'grid h-14 w-14 place-items-center rounded-full',
-  'shadow-[var(--shadow-lg)] transition-transform duration-150 active:scale-95',
+  'shadow-[var(--shadow-lg)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[var(--shadow-xl)] active:translate-y-0 active:scale-95',
   'sytue-focus-ring disabled:pointer-events-none disabled:opacity-50',
 );
 
@@ -84,7 +84,7 @@ export function BotonFlotante({
 }: BotonFlotanteProps): JSX.Element {
   const boton = (
     extra: { class?: string } & Partial<
-      Pick<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'aria-expanded'>
+      Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'aria-expanded'>
     > & { 'aria-haspopup'?: 'menu' },
   ): JSX.Element => (
     <button

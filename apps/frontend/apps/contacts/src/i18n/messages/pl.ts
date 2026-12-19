@@ -248,6 +248,8 @@ export const pl: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Wybierz kontakt z listy, aby zobaczyć jego wizytówkę, lub utwórz nowy.',
   'detail.sendEmail': 'Wyślij e-mail',
+  'detail.call': 'Zadzwoń',
+  'detail.copy': 'Kopiuj',
   'detail.meeting': 'Utwórz spotkanie',
   'detail.meetingTitle': 'Spotkanie z: {name}',
   'detail.copyEmail': 'Kopiuj adres e-mail',

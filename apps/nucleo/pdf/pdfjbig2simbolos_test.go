@@ -46,7 +46,7 @@ func codificarEntero(enc *codificadorMQ, cx *[512]contextoMQ, v int, oob bool) {
 			return
 		}
 	}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		bit(1)
 	}
 	n(32, v-4436)
@@ -133,8 +133,8 @@ func TestJBIG2RegionDeRefinamiento(t *testing.T) {
 	enc := nuevoCodificadorMQ()
 	cx := make([]contextoMQ, 1<<13)
 	m := nuevoMapaBits(16, 8)
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 8 {
+		for x := range 16 {
 			v := quiero.px[y*16+x]
 			enc.codificar(&cx[contextoRefinamiento(m, ref, x, y, 0, 0, 1, nil)], v)
 			m.px[y*16+x] = v
@@ -165,7 +165,7 @@ func TestJBIG2RefinamientoConTPGRON(t *testing.T) {
 		quiero := nuevoMapaBits(16, 8)
 		copy(quiero.px, ref.px)
 		for _, y := range []int{3, 6} {
-			for x := 0; x < 16; x++ {
+			for x := range 16 {
 				if _, ok := vecindadUniforme(ref, x, y); !ok {
 					quiero.px[y*16+x] ^= 1
 					break
@@ -176,10 +176,10 @@ func TestJBIG2RefinamientoConTPGRON(t *testing.T) {
 		enc := nuevoCodificadorMQ()
 		cx := make([]contextoMQ, 1<<13)
 		m := nuevoMapaBits(16, 8)
-		for y := 0; y < 8; y++ {
+		for y := range 8 {
 			// Fila 0: LTP pasa a 1 y se queda así.
 			enc.codificar(&cx[contextoSLTPRefinamiento(plantilla)], map[bool]uint8{true: 1, false: 0}[y == 0])
-			for x := 0; x < 16; x++ {
+			for x := range 16 {
 				v := quiero.px[y*16+x]
 				if _, ok := vecindadUniforme(ref, x, y); !ok {
 					enc.codificar(&cx[contextoRefinamiento(m, ref, x, y, 0, 0, plantilla, at)], v)

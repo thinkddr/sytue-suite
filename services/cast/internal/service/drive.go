@@ -172,14 +172,12 @@ func (s *Servicio) SubirDeDrive(ctx context.Context, quien Quien, a DeDrive) (do
 		cerrar()
 		return domain.Video{}, err
 	}
-	s.copiando.Add(1)
-	go func() {
-		defer s.copiando.Done()
+	s.copiando.Go(func() {
 		defer cerrar()
 		s.turnoDeCopia <- struct{}{}
 		defer func() { <-s.turnoDeCopia }()
 		s.copiarDeDrive(fondo, v, cuerpo, tamano, tipo)
-	}()
+	})
 	return v, nil
 }
 

@@ -675,4 +675,9 @@ export const lt: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Atšaukti užrašo pasirinkimą',
   'shortcuts.group.notes': 'Užrašai',
   'shortcuts.group.daily': 'Dienoraštis',
+  'agenda.createNote': 'Sukurti susitikimo pastabą',
+  'note.readingTime': '{count} min. skaitymo',
+  'note.outline': 'Turinys',
+  'note.copyCode': 'Kopijuoti kodą',
+  'note.codeCopied': 'Nukopijuota',
 };

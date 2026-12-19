@@ -30,8 +30,8 @@ func (s *Store) Healthz(ctx context.Context) error { return s.pool.Healthz(ctx) 
 
 // uniqueViolation indica si el error es una violacion de unicidad (23505).
 func uniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 // isNoRows es un atajo para pgx.ErrNoRows.

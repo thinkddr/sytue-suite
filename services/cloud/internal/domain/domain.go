@@ -540,7 +540,7 @@ func ValidateProjectDir(dir string) error {
 			return fmt.Errorf("%w: directorio inválido: caracteres de control", ErrInvalidInput)
 		}
 	}
-	for _, seg := range strings.Split(dir, "/") {
+	for seg := range strings.SplitSeq(dir, "/") {
 		if seg == ".." {
 			return fmt.Errorf("%w: directorio inválido: no puede salir del repositorio", ErrInvalidInput)
 		}

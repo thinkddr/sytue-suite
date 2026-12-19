@@ -63,7 +63,7 @@ func TestLasAppsLocalesNoEnlazanCifradoNiMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatalf("go list %s: %v", dir, err)
 		}
-		for _, dep := range strings.Fields(string(out)) {
+		for dep := range strings.FieldsSeq(string(out)) {
 			for _, p := range prohibidos {
 				// El cliente de Matrix es el paquete exacto: `matrix/cierre` y
 				// `matrix/sessionproof` son tipos pequeños que arrastra `sesion` (ver arriba).
@@ -165,7 +165,7 @@ func importadoresDeAuth(t *testing.T, goos, goarch, etiquetas string, dirs ...st
 		t.Fatalf("go list (%s/%s%s): %v", goos, goarch, etiquetas, err)
 	}
 	var importadores []string
-	for _, linea := range strings.Split(string(out), "\n") {
+	for linea := range strings.SplitSeq(string(out), "\n") {
 		campos := strings.Fields(linea)
 		if len(campos) > 0 && slices.Contains(campos[1:], paqueteAuth) {
 			importadores = append(importadores, campos[0])

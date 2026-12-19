@@ -44,7 +44,7 @@ func (s *Store) PrivateStorageState(ctx context.Context, owner string) (storage.
 		if err != nil {
 			return err
 		}
-		result = storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: identity.scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs}, Shared: compat.Collaboration || compat.Resources, MaxBodyBytes: model.MaxRowBytes}
+		result = storage.AppMigrationState{Version: 1, Scope: identity.scope, Mode: state.Mode, Epoch: state.Epoch, StartedAt: state.StartedAt, Rows: state.Rows, Blobs: state.Blobs, Shared: compat.Collaboration || compat.Resources, MaxBodyBytes: model.MaxRowBytes}
 		return result.Validate(identity.scope)
 	})
 	return result, err

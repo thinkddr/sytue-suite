@@ -39,7 +39,7 @@ func TestResourceSourceControlHTTPPreservesSignedBodyAndErrors(t *testing.T) {
 	handlers := &Handlers{svc: svc}
 	router := chi.NewRouter()
 	router.Post("/matrix/resources/{product}/bootstrap/source", handlers.MatrixResourceBootstrapSource)
-	query := resource.SignedBootstrapSourceQuery{BootstrapSourceQuery: resource.BootstrapSourceQuery{Version: 1, Domain: "org.sytue.resource.bootstrap.source.v1"}}
+	query := resource.SignedBootstrapSourceQuery{Version: 1, Domain: "org.sytue.resource.bootstrap.source.v1"}
 	raw, _ := json.Marshal(query)
 	request := func(body []byte) int {
 		req := httptest.NewRequest(http.MethodPost, "/matrix/resources/docs/bootstrap/source", bytes.NewReader(body))

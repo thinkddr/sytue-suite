@@ -270,7 +270,8 @@ func (f *FilaContacto) CreateRenderer() fyne.WidgetRenderer {
 		avatar:    ui.NuevoAvatar(f.Nombre).Con(ui.AvatarSM),
 		nombre:    ui.Texto(f.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		subtitulo: ui.Texto(f.Subtitulo, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		cabecera:  ui.Texto(f.Cabecera, tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)),
+		cabecera:  ui.Texto(f.Cabecera, tema.TextoXS, ui.SemiNegrita, tema.Color("primary-text", v)),
+		fileteCab: canvas.NewRectangle(tema.Color("border-subtle", v)),
 		estrella:  GlifoRelleno(EstrellaD, LadoEstrellaFila, tema.Color("warning-text", v)),
 		boton:     nuevaEstrellaFila(),
 		// `sytue-focus-ring-inner`: el aro va DENTRO del botón, porque el `overflow` del
@@ -294,7 +295,7 @@ func (f *FilaContacto) CreateRenderer() fyne.WidgetRenderer {
 	})
 	r.casilla.SinEtiqueta = true
 	r.objetos = append([]fyne.CanvasObject{
-		r.base, r.velo, r.galon, r.casilla, r.avatar, r.nombre, r.subtitulo, r.estrella.Objeto(), r.boton,
+		r.base, r.velo, r.galon, r.fileteCab, r.casilla, r.avatar, r.nombre, r.subtitulo, r.estrella.Objeto(), r.boton,
 		r.cabecera,
 	}, r.aro.Objetos()...)
 	r.Refresh()
@@ -308,7 +309,8 @@ type filaContactoRenderer struct {
 	avatar            *ui.Avatar
 	nombre, subtitulo *canvas.Text
 	// cabecera es la letra del modo cabecera; oculta en una fila de contacto.
-	cabecera *canvas.Text
+	cabecera  *canvas.Text
+	fileteCab *canvas.Rectangle
 	// estrella es la que se ve sin red, sin botón; con red la pinta `boton`.
 	estrella *iconos.Dibujo
 	boton    *estrellaFila
@@ -331,8 +333,10 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	r.base.Resize(t)
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height)
 	if f.Cabecera != "" {
-		// Alineada con la casilla: el `border-l-2 px-3` de las filas de contacto.
-		ui.ColocarTexto(r.cabecera, tema.TextoXS, xCasilla(), RellenoArribaCabecera)
+		// Banda A–Z centrada en vertical con filete inferior sutil (28 px).
+		ui.ColocarTexto(r.cabecera, tema.TextoXS, xCasilla(), (t.Height-tema.TextoXS.Linea)/2)
+		r.fileteCab.Move(fyne.NewPos(0, max(t.Height-tema.Borde, 0)))
+		r.fileteCab.Resize(fyne.NewSize(t.Width, tema.Borde))
 		r.aro.Ver(false)
 		return
 	}
@@ -390,7 +394,7 @@ func (r *filaContactoRenderer) Refresh() {
 	// cabecera no se abre ni se ilumina.
 	switch {
 	case f.Cabecera != "":
-		r.velo.FillColor = color.NRGBA{}
+		r.velo.FillColor = tema.Color("bg-subtle", v)
 		r.galon.FillColor = color.NRGBA{}
 	case f.Abierta:
 		r.velo.FillColor = tema.Color("selected", v)
@@ -418,9 +422,11 @@ func (r *filaContactoRenderer) Refresh() {
 	r.boton.Nombre, r.boton.Activo, r.boton.FilaEncima = f.RotuloEstrella, f.Destacado, f.encima
 	r.aro.Pintar(v)
 	r.cabecera.Text = f.Cabecera
-	r.cabecera.Color = tema.Color("text-subtle", v)
+	r.cabecera.Color = tema.Color("primary-text", v)
+	r.fileteCab.FillColor = tema.Color("border-subtle", v)
 	cabecera := f.Cabecera != ""
 	r.cabecera.Hidden = !cabecera
+	r.fileteCab.Hidden = !cabecera
 	if cabecera {
 		for _, o := range []fyne.CanvasObject{r.casilla, r.avatar, r.nombre, r.subtitulo, r.estrella.Objeto(), r.boton} {
 			o.Hide()

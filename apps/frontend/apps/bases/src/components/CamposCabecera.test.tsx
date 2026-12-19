@@ -336,16 +336,10 @@ test('arrastrar una cabecera sobre otra mueve el campo a su sitio', () => {
   const { movidos } = montarConMover();
   const th = (id: string) => document.querySelector<HTMLElement>(`th[data-campo="${id}"]`)!;
   expect(th('pre').getAttribute('draggable')).toBe('true');
-  // Preact escucha `dragstart` si el elemento tiene `ondragstart`; happy-dom no lo
-  // tiene, y entonces el nombre va tal cual («DragStart»). Se manda el que escucha.
-  const NOMBRES: Record<string, string> = {
-    dragstart: 'DragStart',
-    dragover: 'DragOver',
-    drop: 'Drop',
-  };
-  const evento = (tipo: string) => {
-    const nombre = `on${tipo}` in th('pre') ? tipo : NOMBRES[tipo]!;
-    const e = new Event(nombre, { bubbles: true, cancelable: true });
+  // En Preact 11 los eventos estándar del DOM (`onDragStart`/`onDragOver`/`onDrop`)
+  // se registran siempre en minúsculas, también en happy-dom sin `ondragstart`.
+  const evento = (tipo: 'dragstart' | 'dragover' | 'drop') => {
+    const e = new Event(tipo, { bubbles: true, cancelable: true });
     Object.defineProperty(e, 'dataTransfer', {
       value: { setData: () => undefined, effectAllowed: '' },
     });

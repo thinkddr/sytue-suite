@@ -201,7 +201,7 @@ func medirEnProceso(t *testing.T, f string, soloContar bool) (medidaCorpus, map[
 	if cmd.ProcessState != nil {
 		mb = memoriaMaxMB(cmd.ProcessState)
 	}
-	for _, l := range strings.Split(out.String(), "\n") {
+	for l := range strings.SplitSeq(out.String(), "\n") {
 		if j, ok := strings.CutPrefix(l, "CORPUS:"); ok {
 			var r struct {
 				M medidaCorpus
@@ -231,7 +231,7 @@ func medirEnProceso(t *testing.T, f string, soloContar bool) (medidaCorpus, map[
 
 // lineaDeError es la primera línea de un pánico o un error fatal de la salida de un proceso.
 func lineaDeError(s string) string {
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if strings.HasPrefix(l, "panic:") || strings.HasPrefix(l, "fatal error:") {
 			return l
 		}
@@ -1440,7 +1440,7 @@ var prefijosCorpus = map[string]string{
 // estructura del paquete, la impresión, las vistas, las cachés y los identificadores.
 var censoSinInteres = func() map[string]bool {
 	m := map[string]bool{}
-	for _, k := range strings.Fields(`worksheet sheetViews sheetView sheetFormatPr pageMargins pageSetup
+	for k := range strings.FieldsSeq(`worksheet sheetViews sheetView sheetFormatPr pageMargins pageSetup
 		printOptions headerFooter selection phoneticPr workbook styleSheet cellStyleXfs cellStyles cellStyle
 		workbookPr calcPr bookViews workbookView fileVersion tableStyles diagonal scheme extLst ext absPath
 		wsDr clientData cNvGraphicFramePr spTree nvGrpSpPr cNvGrpSpPr sldLayout sldMaster sld spLocks

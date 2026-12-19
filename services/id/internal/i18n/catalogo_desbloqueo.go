@@ -3,14 +3,14 @@
 
 package i18n
 
+import "maps"
+
 // Las cadenas del relevo del desbloqueo del cifrado (ADR 0084, desbloqueo.go): la
 // pantalla breve que hay entre el inicio de sesión y la vuelta a la app. Se suman
 // al catálogo al arrancar, como las del consentimiento: TestCatalogoCompleto las
 // recorre igual.
 func init() {
-	for k, v := range catalogoDesbloqueo {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoDesbloqueo)
 }
 
 var catalogoDesbloqueo = map[string]map[string]string{

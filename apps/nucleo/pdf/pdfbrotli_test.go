@@ -73,7 +73,7 @@ type bitsLSB struct {
 }
 
 func (b *bitsLSB) poner(valor uint32, bits int) {
-	for i := 0; i < bits; i++ {
+	for i := range bits {
 		if b.n%8 == 0 {
 			b.out = append(b.out, 0)
 		}
@@ -128,7 +128,7 @@ func TestBrotliDecodeSeNiegaAHincharseSinFin(t *testing.T) {
 	var b bytes.Buffer
 	w := brotli.NewWriterLevel(&b, brotli.BestSpeed)
 	bloque := make([]byte, 1<<20)
-	for i := 0; i < maxFlujoInflado>>20+8; i++ {
+	for range maxFlujoInflado>>20 + 8 {
 		_, _ = w.Write(bloque)
 	}
 	_ = w.Close()

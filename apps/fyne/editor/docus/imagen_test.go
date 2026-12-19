@@ -126,7 +126,7 @@ func TestSeleccionarYTocarLaImagen(t *testing.T) {
 	ox, oy := f.pag.origen()
 	im := f.imagenes()[0]
 	en := func(x, y float32) fyne.Position { return fyne.NewPos(ox+x, oy+y) }
-	f.pag.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: en(im.x+5, im.y+5)}, Button: desktop.MouseButtonPrimary})
+	f.pag.MouseDown(&desktop.MouseEvent{Position: en(im.x+5, im.y+5), Button: desktop.MouseButtonPrimary})
 	if !f.ImagenSeleccionada() || f.cur != (punto{0, 2}) {
 		t.Fatalf("el clic no la selecciona: %v, cursor %v", f.sel, f.cur)
 	}
@@ -141,8 +141,8 @@ func TestSeleccionarYTocarLaImagen(t *testing.T) {
 	}
 	// El tirador de abajo a la derecha, 60 px a la derecha: 100 × 50.
 	esq := en(im.x+im.w, im.y+im.h)
-	f.pag.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: esq}, Button: desktop.MouseButtonPrimary})
-	f.pag.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: esq.AddXY(60, 0)}})
+	f.pag.MouseDown(&desktop.MouseEvent{Position: esq, Button: desktop.MouseButtonPrimary})
+	f.pag.Dragged(&fyne.DragEvent{Position: esq.AddXY(60, 0)})
 	f.pag.DragEnd()
 	if got := f.Serializar(); !strings.Contains(got, `data-w="100" data-h="50" data-sytue-image="" contenteditable="false"`) {
 		t.Errorf("el tirador: %s", got[min(len(got), 300):])
@@ -158,7 +158,7 @@ func TestSeleccionarYTocarLaImagen(t *testing.T) {
 		t.Errorf("el ajuste: %.200s", f.Serializar())
 	}
 	f.sel = &punto{0, 1}
-	f.pag.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: en(400, 400)}, Button: desktop.MouseButtonPrimary})
+	f.pag.MouseDown(&desktop.MouseEvent{Position: en(400, 400), Button: desktop.MouseButtonPrimary})
 	if f.ImagenSeleccionada() {
 		t.Error("un clic fuera suelta la imagen")
 	}

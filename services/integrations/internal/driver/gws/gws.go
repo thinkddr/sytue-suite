@@ -285,7 +285,7 @@ func (q gwsQuery) buildURL(base string, inst connector.Instance) string {
 func fetchAll(ctx context.Context, rt connector.Runtime, first, arrayKey, token string, maxRows int) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, 128)
 	pageToken := ""
-	for page := 0; page < maxPages; page++ {
+	for range maxPages {
 		u := first
 		if pageToken != "" {
 			u += "&pageToken=" + url.QueryEscape(pageToken)

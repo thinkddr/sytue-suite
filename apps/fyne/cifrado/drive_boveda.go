@@ -339,6 +339,7 @@ func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lis
 		return api.SoltarFuentePrivada(ctx, driveURL, session, scope, epoca)
 	}
 	puerta.cfg.AlVaciar = func(ctx context.Context, _ api.PQVaultExpect, vaciar func(context.Context) error) error {
+		InvalidarDriveCompartido(suite.Sesion, owner, driveURL)
 		return vaciarSoltando(ctx, servidor, scope, vaciar, suite.Reidentificar, misma)
 	}
 	// La época que enseñó la fuente retenida: Soltar suelta esa y no otra. Retenida y
@@ -365,6 +366,7 @@ func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lis
 		}, suite.Reidentificar, misma)
 	}
 	puerta.cfg.Soltar = func(ctx context.Context) (bool, error) {
+		InvalidarDriveCompartido(suite.Sesion, owner, driveURL)
 		return soltarDriveRetenido(ctx, soltarVista, func(ctx context.Context) error {
 			return olvidarMatrixDeDrive(ctx, func(ctx context.Context) error {
 				return suite.DescartarDiarioMatrix(ctx, owner, "drive")

@@ -97,8 +97,8 @@ func failConnector(w http.ResponseWriter, r *http.Request, err error) {
 func userMessageConnector(err error) string {
 	const marker = "entrada inválida: "
 	msg := err.Error()
-	if i := strings.Index(msg, marker); i >= 0 {
-		return msg[i+len(marker):]
+	if _, after, ok := strings.Cut(msg, marker); ok {
+		return after
 	}
 	return "Invalid request."
 }

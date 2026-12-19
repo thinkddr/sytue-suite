@@ -22,9 +22,7 @@ func (hooks PortRevocations) Revoke(ctx context.Context, port string) error {
 		if hook == nil {
 			continue
 		}
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			defer func() {
 				if recovered := recover(); recovered != nil {
 					results <- errors.New("port resource cleanup failed")
@@ -33,7 +31,7 @@ func (hooks PortRevocations) Revoke(ctx context.Context, port string) error {
 			if err := hook(ctx, port); err != nil {
 				results <- err
 			}
-		}()
+		})
 	}
 	wait.Wait()
 	close(results)

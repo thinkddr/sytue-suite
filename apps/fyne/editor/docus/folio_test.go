@@ -60,7 +60,7 @@ func muestraReal(t *testing.T) string {
 		t.Fatal("no se encuentra el final del documento de muestra en sembrar-demo.mjs")
 	}
 	var s strings.Builder
-	for _, l := range strings.Split(fuente[i:i+j], "\n") {
+	for l := range strings.SplitSeq(fuente[i:i+j], "\n") {
 		l = strings.TrimSpace(l)
 		if !strings.HasPrefix(l, `"<`) {
 			continue

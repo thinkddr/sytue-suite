@@ -6,6 +6,7 @@ package formula
 import (
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 )
 
@@ -441,8 +442,8 @@ var funcionesMathTrig = map[string]fn{
 			cuerpo = cuerpo[1:]
 		}
 		acc, mayor := 0.0, 0.0
-		for i := len(cuerpo) - 1; i >= 0; i-- {
-			v, ok := valorRomano[cuerpo[i]]
+		for _, c := range slices.Backward(cuerpo) {
+			v, ok := valorRomano[c]
 			switch {
 			case !ok:
 				return ErrValue

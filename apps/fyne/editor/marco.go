@@ -28,14 +28,16 @@ type Marco struct {
 
 	ctx *Contexto
 
-	cabecera *Cabecera
-	cinta    *Cinta
-	franja   *ui.FranjaSoloLectura
-	carril   *Carril
-	estado   *BarraEstado
-	panel    *PanelLateral
-	ajustes  *PanelLateral
-	centro   fyne.CanvasObject
+	cabecera  *Cabecera
+	cinta     *Cinta
+	franja    *ui.FranjaSoloLectura
+	carril    *Carril
+	estado    *BarraEstado
+	dock      *DockMovil
+	fabEditar *BotonEditarMovil
+	panel     *PanelLateral
+	ajustes   *PanelLateral
+	centro    fyne.CanvasObject
 	// cubre es la pantalla que ocupa el marco ENTERO mientras el documento carga (el
 	// esqueleto del cromo) o si no se pudo abrir (el error con sus dos salidas), como
 	// `EditorApp.tsx`, que en esos dos casos no monta el editor. nil: el editor.
@@ -120,10 +122,19 @@ func NuevoMarco(ctx *Contexto, r *Registro, alVolver func()) *Marco {
 	// —en (0,0), encima de la cabecera—. Se vio en la captura, no en un test: los
 	// guardianes de medida comprueban las bandas que sí se colocan.
 	m.estado = NuevaBarraEstado(ctx)
+	m.dock = NuevoDockMovil(ctx)
+	m.dock.Hide()
+	m.fabEditar = NuevoBotonEditarMovil(ctx.Traducir("mobile.editMode"), func() {
+		ctx.PonerModoLectura(false)
+	})
+	m.fabEditar.Hide()
 	ctx.RefrescarEstado = m.estado.Refresh
 	m.recomponer()
 	return m
 }
+
+// DockMovil devuelve la barra inferior móvil del editor (para pruebas y accesos directos).
+func (m *Marco) DockMovil() *DockMovil { return m.dock }
 
 // AccessibilityRole lo anuncia como contenedor.
 func (m *Marco) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
@@ -143,6 +154,8 @@ func (m *Marco) Recomponer() {
 	m.cabecera.Sincronizar()
 	m.cabecera.Refresh()
 	m.estado.Refresh()
+	m.dock.Reconstruir()
+	m.dock.Refresh()
 	m.ponerBarraApp()
 	m.Refresh()
 }
@@ -268,7 +281,7 @@ func (r *marcoRenderer) Objects() []fyne.CanvasObject {
 	if r.m.ajustes != nil {
 		objs = append(objs, r.m.ajustes)
 	}
-	return append(objs, r.m.estado)
+	return append(objs, r.m.dock, r.m.fabEditar, r.m.estado)
 }
 
 func (r *marcoRenderer) Destroy() {}
@@ -324,13 +337,25 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 		m.cabecera.Hide()
 		m.cinta.archivo.antes = m.opcionesBarraApp
 	}
+	// En teléfono vertical (armazón móvil + táctil + no apaisado compacto), la barra de
+	// estado de escritorio deja paso al dock inferior de formato rápido (o al FAB Editar
+	// en modo lectura de Docus), al estilo OnlyOffice Documents Mobile.
+	enMovilVertical := m.enBarra && ui.EsTactil() && !m.compacto
+	enLecturaMovil := enMovilVertical && m.ctx.Tipo == Documento && m.ctx.ModoLectura && !m.ctx.SoloLectura
+	panelAbierto := m.panel != nil || m.ajustes != nil
+
 	y := float32(0)
 	altoEstado := float32(0)
 	if !m.compacto {
 		if !m.enBarra {
 			y = banda(m.cabecera, 0, AltoCabecera)
 		}
-		altoEstado = AltoEstado
+		switch {
+		case enMovilVertical && !enLecturaMovil && !panelAbierto:
+			altoEstado = AltoDockMovil()
+		case !enMovilVertical:
+			altoEstado = AltoEstado
+		}
 	}
 	y = banda(m.cinta, y, m.cinta.Alto(t.Width))
 	if m.franja != nil {
@@ -338,11 +363,12 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 	}
 
 	altoCentro := max(t.Height-y-altoEstado, 0)
-	if !m.compacto {
-		m.estado.Move(fyne.NewPos(0, t.Height-altoEstado))
-		m.estado.Resize(fyne.NewSize(t.Width, altoEstado))
-	}
+	r.colocarPieYFab(t, enMovilVertical, enLecturaMovil, panelAbierto, altoEstado)
+	r.colocarCentro(t, y, altoCentro)
+}
 
+func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32) {
+	m := r.m
 	x := float32(0)
 	m.carril.Move(fyne.NewPos(x, y))
 	m.carril.Resize(fyne.NewSize(anchoCarril(), altoCentro))
@@ -364,6 +390,38 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 	if m.centro != nil {
 		m.centro.Move(fyne.NewPos(x, y))
 		m.centro.Resize(fyne.NewSize(max(der-x, 0), altoCentro))
+	}
+}
+
+func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovilVertical, enLecturaMovil, panelAbierto bool, altoEstado float32) {
+	m := r.m
+	switch {
+	case m.compacto:
+		m.dock.Hide()
+	case enMovilVertical:
+		m.estado.Hide()
+		if enLecturaMovil || panelAbierto {
+			m.dock.Hide()
+		} else {
+			m.dock.Show()
+			m.dock.Move(fyne.NewPos(0, t.Height-altoEstado))
+			m.dock.Resize(fyne.NewSize(t.Width, altoEstado))
+		}
+	default:
+		m.dock.Hide()
+		m.estado.Show()
+		m.estado.Move(fyne.NewPos(0, t.Height-altoEstado))
+		m.estado.Resize(fyne.NewSize(t.Width, altoEstado))
+	}
+
+	if enLecturaMovil && !panelAbierto {
+		lado := ui.LadoBotonFlotante
+		margen := ui.MargenBotonFlotante
+		m.fabEditar.Show()
+		m.fabEditar.Move(fyne.NewPos(max(t.Width-lado-margen, 0), max(t.Height-lado-margen, 0)))
+		m.fabEditar.Resize(fyne.NewSize(lado, lado))
+	} else {
+		m.fabEditar.Hide()
 	}
 }
 
@@ -469,12 +527,20 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 	return container.New(layout.NewCustomPaddedLayout(MargenPanel, MargenPanel, MargenPanel, MargenPanel), o)
 }
 
-// cuerpoAjustes es el panel derecho (§6.6): el del producto si lo da, y si no la
-// alineación del párrafo (Calcus, Diapos).
+// cuerpoAjustes es el panel derecho (§6.6): el del producto si lo da, el panel contextual
+// de Calcus/Diapos si el lienzo implementa ProveedorMovil (estilo OnlyOffice Desktop), y
+// si no la alineación del párrafo.
 func cuerpoAjustes(c *Contexto) fyne.CanvasObject {
 	if c.PanelAjustes != nil {
 		if o := c.PanelAjustes(); o != nil {
 			return o
+		}
+	}
+	if prov, ok := c.Lienzo.(ProveedorMovil); ok {
+		if o := prov.PanelContextoMovil(c, func() {}); o != nil {
+			return container.NewVScroll(
+				container.New(layout.NewCustomPaddedLayout(MargenPanel, MargenPanel, MargenPanel, MargenPanel), o),
+			)
 		}
 	}
 	f := c.formato()

@@ -299,7 +299,7 @@ func TestFirmarDibujarElRecuadroSinPerderElTrazo(t *testing.T) {
 	escala := float64(tam.Width) / 595
 	en := func(x, y float64) fyne.Position { return fyne.NewPos(float32(x*escala), float32(y*escala)) }
 	fyne.DoAndWait(func() {
-		area.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: en(340, 320)}, Dragged: fyne.NewDelta(float32(240*escala), float32(20*escala))})
+		area.Dragged(&fyne.DragEvent{Position: en(340, 320), Dragged: fyne.NewDelta(float32(240*escala), float32(20*escala))})
 		area.DragEnd()
 	})
 	r := d.rectVisible()

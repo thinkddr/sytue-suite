@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -43,49 +44,42 @@ func (e *espia) leer() (int, int) {
 // cifras justo cuando lo estaban matando, que es cuando ya no hay decisión que
 // tomar con ellas.
 func TestLasMetricasSalenSinEsperarAlCierre(t *testing.T) {
-	e := &espia{}
-	p, err := NewProvider(t.Context(), Config{
-		Service: "prueba", Exporter: e, ExportInterval: 20 * time.Millisecond,
+	synctest.Test(t, func(t *testing.T) {
+		e := &espia{}
+		p, err := NewProvider(t.Context(), Config{
+			Service: "prueba", Exporter: e, ExportInterval: 30 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("provider: %v", err)
+		}
+		defer func() { _ = p.Shutdown(context.Background()) }()
+
+		p.Meter("x").Counter("peticiones").Add(t.Context(), 1)
+
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if rondas, _ := e.leer(); rondas == 0 {
+			t.Fatal("cumplido el intervalo sin exportar: el bucle periódico no está funcionando")
+		}
 	})
-	if err != nil {
-		t.Fatalf("provider: %v", err)
-	}
-	t.Cleanup(func() { _ = p.Shutdown(context.Background()) })
-
-	p.Meter("x").Counter("peticiones").Add(t.Context(), 1)
-
-	plazo := time.After(2 * time.Second)
-	for {
-		if rondas, _ := e.leer(); rondas > 0 {
-			return // exportó sin que nadie cerrara nada
-		}
-		select {
-		case <-plazo:
-			t.Fatal("dos segundos sin exportar: el bucle periódico no está funcionando")
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
 }
 
 // Con exporter de descarte NO se monta el bucle: sería despertar un temporizador
 // cada treinta segundos, en cada servicio, para tirar el trabajo a la basura.
 func TestSinExporterNoSeMontaElBucle(t *testing.T) {
-	p, err := NewProvider(t.Context(), Config{Service: "prueba"})
-	if err != nil {
-		t.Fatalf("provider: %v", err)
-	}
-	if p.parar == nil {
-		t.Fatal("el canal de parada debe existir aunque no haya bucle")
-	}
-	// Si se hubiera montado, este Wait se quedaría colgado hasta el close.
-	hecho := make(chan struct{})
-	go func() { p.exportada.Wait(); close(hecho) }()
-	select {
-	case <-hecho:
-	case <-time.After(time.Second):
-		t.Fatal("hay un bucle de exportación corriendo con NopExporter")
-	}
-	_ = p.Shutdown(context.Background())
+	synctest.Test(t, func(t *testing.T) {
+		p, err := NewProvider(t.Context(), Config{Service: "prueba"})
+		if err != nil {
+			t.Fatalf("provider: %v", err)
+		}
+		if p.parar == nil {
+			t.Fatal("el canal de parada debe existir aunque no haya bucle")
+		}
+		// Si se hubiera montado, este Wait se quedaría colgado hasta el close y
+		// synctest lo detectaría como interbloqueo de la burbuja.
+		p.exportada.Wait()
+		_ = p.Shutdown(context.Background())
+	})
 }
 
 // Shutdown dos veces no panica. Pasa de verdad: un `defer` en main y un apagado

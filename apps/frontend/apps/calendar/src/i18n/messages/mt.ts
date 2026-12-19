@@ -600,4 +600,10 @@ export const mt: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Id-dettalji ġew ikkupjati',
   'popover.copyFailed': 'Id-dettalji ma setgħux jiġu kkupjati.',
   'popover.emailGuests': 'Ikteb lill-persuni mistiedna',
+  'agenda.filterAll': 'Kollha',
+  'agenda.filterVideo': 'Sejħa bil-vidjo',
+  'agenda.filterGuests': 'B’persuni mistiedna',
+  'sidebar.nextUp': 'Li jmiss',
+  'sidebar.happeningNow': 'Għaddej bħalissa',
+  'sidebar.inMinutes': 'Fi {count} min',
 };

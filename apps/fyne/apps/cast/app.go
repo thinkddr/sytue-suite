@@ -1157,10 +1157,8 @@ func EsEnlaceDeCast(u *url.URL) bool {
 		return false
 	}
 	partes := strings.Split(strings.Trim(u.Path, "/"), "/")
-	for _, p := range partes {
-		if esRutaDeCast(p) {
-			return true
-		}
+	if slices.ContainsFunc(partes, esRutaDeCast) {
+		return true
 	}
 	return len(partes) <= 1
 }

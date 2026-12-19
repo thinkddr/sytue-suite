@@ -131,7 +131,7 @@ func TestTagInputNormalizeEnElLimite(t *testing.T) {
 
 func nEstados(n int) []TagStateInput {
 	out := make([]TagStateInput, 0, n)
-	for i := 0; i < n; i++ {
+	for range n {
 		out = append(out, TagStateInput{Name: "e", Color: "#ff0000"})
 	}
 	return out

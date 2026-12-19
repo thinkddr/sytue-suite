@@ -24,7 +24,7 @@ import (
 // parte por `;` a secas; un `;` dentro de comillas daría una declaración rara que no se entiende.
 func declaracionesCSS(css string) [][2]string {
 	var out [][2]string
-	for _, d := range strings.Split(css, ";") {
+	for d := range strings.SplitSeq(css, ";") {
 		k, v, ok := strings.Cut(d, ":")
 		if !ok {
 			continue
@@ -265,7 +265,7 @@ func bordeDocx(nombre, css string) string {
 		return `<w:` + nombre + ` w:val="nil"/>`
 	}
 	val, ancho, color := "", 1.0, "000000"
-	for _, parte := range strings.Fields(css) {
+	for parte := range strings.FieldsSeq(css) {
 		switch {
 		case parte == "solid":
 			val = "single"
@@ -411,7 +411,7 @@ func pPrDocx(css string, lista bool) (medio, sangria string) {
 // sangría francesa no se escribe: es la implícita de Word, que el importador vuelve a poner.
 func tabsDocx(v string, izqPx float64, francesa bool) string {
 	var b strings.Builder
-	for _, parada := range strings.Split(v, ",") {
+	for parada := range strings.SplitSeq(v, ",") {
 		c := strings.Fields(parada)
 		if len(c) < 2 {
 			continue
@@ -553,7 +553,7 @@ func tcPrDocx(css string) (ancho, resto string) {
 // margenesCeldaDocx es un padding de CSS (uno a cuatro valores) como tcMar.
 func margenesCeldaDocx(v string) string {
 	var px []float64
-	for _, p := range strings.Fields(v) {
+	for p := range strings.FieldsSeq(v) {
 		n, ok := pxDeCSS(p, 12)
 		if !ok {
 			return ""

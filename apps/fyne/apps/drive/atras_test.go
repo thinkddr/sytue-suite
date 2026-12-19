@@ -53,7 +53,7 @@ func TestElAtrasDeCompartidosYEquiposUsaSuCarpetaSuperior(t *testing.T) {
 	p := NuevaPantalla(traductor(t), nil, nil, nil)
 	p.seccion = CompartidoConmigo
 	c := p.sec.compartido
-	c.Raiz, c.Subcamino = &api.Compartido{File: api.File{ID: "s1"}}, "Actas/2026"
+	c.Raiz, c.Subcamino = &api.Compartido{ID: "s1"}, "Actas/2026"
 	c.AlIr = func(ruta string) { c.Subcamino = ruta }
 	c.AlVolver = func() { c.Raiz = nil }
 	p.atras()

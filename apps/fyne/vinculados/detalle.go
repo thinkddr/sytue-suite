@@ -209,7 +209,7 @@ func cambio(antes, despues string) *string {
 
 func lineas(s string) []string {
 	var result []string
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			result = append(result, line)
 		}

@@ -1098,4 +1098,11 @@ export const mt: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'L-indirizz ma setax jiġi kkupjat',
   'reader.viewPlain': 'Uri bħala test sempliċi',
   'reader.viewFormatted': 'Uri bil-formattjar',
+  'list.group.today': 'Illum',
+  'list.group.yesterday': 'Ilbieraħ',
+  'list.group.thisWeek': 'Din il-ġimgħa',
+  'list.group.thisMonth': 'Dan ix-xahar',
+  'list.group.older': 'Eqdem',
+  'reader.quickReplyPlaceholder': 'Wieġeb lil {name}…',
+  'reader.quickReplyExpand': 'Iftaħ l-editur sħiħ',
 };

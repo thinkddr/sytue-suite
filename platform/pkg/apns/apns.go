@@ -254,8 +254,7 @@ func (e *Enviador) Despertar(ctx context.Context, topic, token string) error {
 // el error lo haría con el token del aparato en claro: el redactor de los registros
 // tapa por nombre de clave, no por contenido (security.md#apns-despertar).
 func sinURL(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		return fmt.Errorf("apns: %s: %w", ue.Op, ue.Err)
 	}
 	return err

@@ -267,7 +267,7 @@ func TestLasCabecerasSeleccionanLaColumnaYLaFila(t *testing.T) {
 	// desplazara, los puntos de abajo caerían en otras celdas).
 	r.Seleccionar(3, 5, false)
 	desde := fyne.NewPos(AnchoCabecera+AnchoCelda+10, AltoCelda*2+10)
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: desde.AddXY(AnchoCelda, AltoCelda)}, Dragged: fyne.NewDelta(AnchoCelda, AltoCelda)})
+	r.Dragged(&fyne.DragEvent{Position: desde.AddXY(AnchoCelda, AltoCelda), Dragged: fyne.NewDelta(AnchoCelda, AltoCelda)})
 	r.DragEnd()
 	if c1, f1, c2, f2 := r.Rango(); c1 != 1 || f1 != 1 || c2 != 2 || f2 != 2 {
 		t.Errorf("arrastrar de B2 a C3 marca %d,%d..%d,%d", c1, f1, c2, f2)

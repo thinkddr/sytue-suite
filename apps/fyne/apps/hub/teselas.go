@@ -418,11 +418,12 @@ func (r *teselaRenderer) Refresh() {
 // truncado las considere: sin esto, la última línea acabaría sin puntos suspensivos
 // aunque quede texto detrás.
 func juntar(lineas []string) string {
-	out := lineas[0]
+	var out strings.Builder
+	out.WriteString(lineas[0])
 	for _, l := range lineas[1:] {
-		out += " " + l
+		out.WriteString(" " + l)
 	}
-	return out
+	return out.String()
 }
 
 // ---- La tesela de una aplicación conectada ----

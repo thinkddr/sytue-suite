@@ -100,6 +100,33 @@ func (x *Lector) claveBarra(estrecha bool) string {
 	return b.String()
 }
 
+// barraMovilInferior monta el muelle de pulgar del lector en teléfono (`sytue-mail-mobile-dock`):
+// archivar, papelera, destacar y responder al alcance del pulgar. Nil fuera del teléfono o en solo lectura.
+func (x *Lector) barraMovilInferior() *fyne.Container {
+	if !x.telefono || x.SoloLectura {
+		return nil
+	}
+	t, a, c := x.T, x.Acciones, x.Conversacion
+	objs := make([]fyne.CanvasObject, 0, 5)
+	if a != nil && a.Archivar != nil {
+		objs = append(objs, botonIconoCabecera(t.T("action.archive", nil), ArchivarD, "", false, func() { a.Archivar(c) }))
+	}
+	if a != nil && a.Papelera != nil {
+		objs = append(objs, botonIconoCabecera(t.T("action.trash", nil), PapeleraD, "", false, func() { a.Papelera(c) }))
+	}
+	if a != nil && a.Destacar != nil {
+		rot, tono := t.T("action.star", nil), ""
+		if c.Destacada {
+			rot, tono = t.T("action.unstar", nil), "warning-text"
+		}
+		objs = append(objs, botonIconoCabecera(rot, EstrellaD, tono, c.Destacada, func() { a.Destacar(c) }))
+	}
+	responder := botonCabecera(t.T("reader.reply", nil), ResponderD, ui.Primario, "", false, false, iconos.Ninguno,
+		func() { x.responder(Responder) })
+	objs = append(objs, responder)
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: len(objs) - 1}, objs...)
+}
+
 // barra monta la fila de botones de la cabecera.
 func (x *Lector) barra(estrecha bool) *fyne.Container {
 	t := x.T

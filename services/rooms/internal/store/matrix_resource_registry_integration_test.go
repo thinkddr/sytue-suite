@@ -54,7 +54,7 @@ func registryRecipient(t testing.TB, f *matrixprooftest.Fixture, key *pqc.Identi
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed := resource.SignedRecipient{RecipientEnrollment: resource.RecipientEnrollment{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: f.Origin.Scope, UserID: f.Origin.UserID.String(), Recipient: key.Recipient().String(), KeyID: keyID, Issuer: resource.Actor{UserID: f.Origin.UserID.String(), DeviceID: f.Origin.DeviceID.String(), RootKey: f.Master.PublicKey().String()}}}
+	signed := resource.SignedRecipient{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: f.Origin.Scope, UserID: f.Origin.UserID.String(), Recipient: key.Recipient().String(), KeyID: keyID, Issuer: resource.Actor{UserID: f.Origin.UserID.String(), DeviceID: f.Origin.DeviceID.String(), RootKey: f.Master.PublicKey().String()}}
 	signed.Signatures = matrixprooftest.Sign(t, f.Device, signed, f.Origin.UserID, f.Origin.DeviceID.String())
 	return signed
 }

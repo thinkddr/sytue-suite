@@ -61,8 +61,8 @@ func newFakeOneDrive(t *testing.T) *fakeOneDrive {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&cuerpo)
 			padre := "root"
-			if strings.HasPrefix(p, "/v1.0/me/drive/items/") {
-				padre = strings.TrimSuffix(strings.TrimPrefix(p, "/v1.0/me/drive/items/"), "/children")
+			if after, ok := strings.CutPrefix(p, "/v1.0/me/drive/items/"); ok {
+				padre = strings.TrimSuffix(after, "/children")
 			}
 			clave := padre + "/" + cuerpo.Name
 			if _, ok := f.carpetas[clave]; ok {

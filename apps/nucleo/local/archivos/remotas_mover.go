@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -628,8 +629,7 @@ func motivoDe(err error) MotivoTraslado {
 
 // codigo es el estado HTTP de un error de la fachada, o 0.
 func codigo(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0
@@ -836,12 +836,7 @@ func retirarVacias(ctx context.Context, ld lado, destino string, pasos []paso) {
 		if pasos[i].cuenta() {
 			return pasos[i].creado
 		}
-		for _, h := range pasos[i].hijos {
-			if llegoAlgo(h) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(pasos[i].hijos, llegoAlgo)
 	}
 	for i := range pasos {
 		p := pasos[i]
@@ -905,10 +900,8 @@ func algunoRemoto(destino string, listas ...[]string) bool {
 		return true
 	}
 	for _, l := range listas {
-		for _, id := range l {
-			if EsRemoto(id) {
-				return true
-			}
+		if slices.ContainsFunc(l, EsRemoto) {
+			return true
 		}
 	}
 	return false

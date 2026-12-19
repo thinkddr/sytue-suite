@@ -53,7 +53,7 @@ func idwt53Linea(y []int32, i0 int) {
 	// Paso 1: las pares (baja) se corrigen con sus impares vecinas.
 	pares := make([]int32, n)
 	copy(pares, y)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 != 0 {
 			continue
 		}
@@ -61,7 +61,7 @@ func idwt53Linea(y []int32, i0 int) {
 	}
 	// Paso 2: las impares (alta) se corrigen con las pares YA corregidas.
 	enP := func(i int) int32 { return pares[reflejar(i, n)] }
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 == 0 {
 			continue
 		}
@@ -100,7 +100,7 @@ func idwt97Linea(y []float64, i0 int) {
 		return
 	}
 	// Escalado (F-11): las bajas por 1/K y las altas por K.
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 == 0 {
 			y[i] /= jpxK
 		} else {
@@ -122,7 +122,7 @@ func liftingInverso(y []float64, i0, paridad int, k float64) {
 	en := func(i int) float64 { return y[reflejar(i, n)] }
 	nuevo := make([]float64, n)
 	copy(nuevo, y)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 != paridad {
 			continue
 		}
@@ -161,16 +161,16 @@ func reflejar(i, n int) int {
 // deja la imagen con rayas.
 func idwt53(datos []int32, ancho, alto, x0, y0 int) {
 	col := make([]int32, alto)
-	for x := 0; x < ancho; x++ {
-		for y := 0; y < alto; y++ {
+	for x := range ancho {
+		for y := range alto {
 			col[y] = datos[y*ancho+x]
 		}
 		idwt53Linea(col, y0)
-		for y := 0; y < alto; y++ {
+		for y := range alto {
 			datos[y*ancho+x] = col[y]
 		}
 	}
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		idwt53Linea(datos[y*ancho:(y+1)*ancho], x0)
 	}
 }
@@ -178,16 +178,16 @@ func idwt53(datos []int32, ancho, alto, x0, y0 int) {
 // idwt97 hace lo mismo con la wavelet irreversible.
 func idwt97(datos []float64, ancho, alto, x0, y0 int) {
 	col := make([]float64, alto)
-	for x := 0; x < ancho; x++ {
-		for y := 0; y < alto; y++ {
+	for x := range ancho {
+		for y := range alto {
 			col[y] = datos[y*ancho+x]
 		}
 		idwt97Linea(col, y0)
-		for y := 0; y < alto; y++ {
+		for y := range alto {
 			datos[y*ancho+x] = col[y]
 		}
 	}
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		idwt97Linea(datos[y*ancho:(y+1)*ancho], x0)
 	}
 }

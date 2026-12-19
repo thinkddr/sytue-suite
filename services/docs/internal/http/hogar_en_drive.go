@@ -141,8 +141,7 @@ func errorDeDrive(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrInvalidKind):
 		fail(w, r, err)
 	default:
-		var apiErr *httpx.Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*httpx.Error](err); ok {
 			httpx.Fail(w, r, apiErr)
 			return
 		}

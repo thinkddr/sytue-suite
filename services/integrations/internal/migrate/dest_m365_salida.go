@@ -40,7 +40,7 @@ func (d *m365Dest) MailFolder(ctx context.Context, ruta, rol string) (string, er
 		return id, nil
 	}
 	padre := "msgfolderroot"
-	for _, nombre := range strings.Split(ruta, "/") {
+	for nombre := range strings.SplitSeq(ruta, "/") {
 		id, err := d.subcarpeta(ctx, "/mailFolders/"+url.PathEscape(padre)+"/childFolders", "displayName", nombre)
 		if err != nil {
 			return "", err
@@ -383,7 +383,7 @@ var ordinalesGraph = map[int]string{1: "first", 2: "second", 3: "third", 4: "fou
 //nolint:gocyclo // traductor de RRULE: un caso por parámetro de la gramática.
 func recurrenciaGraph(rrule string, inicio time.Time) (map[string]any, error) {
 	partes := map[string]string{}
-	for _, kv := range strings.Split(rrule, ";") {
+	for kv := range strings.SplitSeq(rrule, ";") {
 		k, v, _ := strings.Cut(kv, "=")
 		partes[strings.ToUpper(strings.TrimSpace(k))] = strings.ToUpper(strings.TrimSpace(v))
 	}
@@ -468,7 +468,7 @@ func diasDe(byday string, inicio time.Time) ([]string, string, error) {
 	}
 	var dias []string
 	ordinal := ""
-	for _, d := range strings.Split(byday, ",") {
+	for d := range strings.SplitSeq(byday, ",") {
 		cod := d[max(0, len(d)-2):]
 		nombre, ok := diasGraph[cod]
 		if !ok {

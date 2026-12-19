@@ -78,7 +78,7 @@ func claveOperacion(pedido, clave []byte) ([]byte, error) {
 	iv := make([]byte, des.BlockSize)
 	out := make([]byte, len(bloques))
 	for i := 0; i < len(bloques); i += des.BlockSize {
-		for j := 0; j < des.BlockSize; j++ {
+		for j := range des.BlockSize {
 			bloques[i+j] ^= iv[j]
 		}
 		c.Encrypt(out[i:i+des.BlockSize], bloques[i:i+des.BlockSize])

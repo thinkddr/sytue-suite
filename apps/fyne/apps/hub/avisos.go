@@ -1212,16 +1212,17 @@ func (f *FilaAviso) AccessibilityRole() fyne.AccessibleRole {
 // AccessibilityLabel es lo que se lee de corrido en la web: título, cuerpo, origen y
 // cuándo, y el «Sin leer» del punto.
 func (f *FilaAviso) AccessibilityLabel() string {
-	s := f.Titulo
+	var s strings.Builder
+	s.WriteString(f.Titulo)
 	for _, parte := range []string{f.Cuerpo, f.Meta} {
 		if parte != "" {
-			s += ". " + parte
+			s.WriteString(". " + parte)
 		}
 	}
 	if f.SinLeer && f.RotuloPunto != "" {
-		s += ". " + f.RotuloPunto
+		s.WriteString(". " + f.RotuloPunto)
 	}
-	return s
+	return s.String()
 }
 
 func (f *FilaAviso) peso() ui.Peso {

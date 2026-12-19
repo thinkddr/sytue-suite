@@ -61,12 +61,15 @@ anunciar() {
 # útil, que no existían las cabeceras de escritorio. Cambiar SOLO los orígenes
 # Debian a HTTPS mantiene el mismo repositorio y metadatos firmados; los tres
 # intentos cubren un corte transitorio sin ocultar una caída persistente.
+_APT_ACTUALIZADO=0
 apt_actualizar() {
+  [ "$_APT_ACTUALIZADO" -eq 0 ] || return 0
   local intento
   find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -exec \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g' {} +
   for intento in 1 2 3; do
     if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq; then
+      _APT_ACTUALIZADO=1
       return 0
     fi
     if [ "$intento" -lt 3 ]; then
@@ -230,25 +233,43 @@ instalar_go() {
     echo "go$quiere ya está en el runner: no se descarga"
     return 0
   fi
-  local fichero sha datos_tarball
+  local fichero sha datos_tarball base go_cache tmp_go
   datos_tarball="$(tarball_go "$quiere")" || return 1
   read -r fichero sha <<<"$datos_tarball"
-  echo "instalando Go $quiere ($fichero; la imagen del runner no lo trae)"
-  bajar_verificado "https://go.dev/dl/${fichero}" "$sha" /tmp/go.tar.gz
-  # DONDE SE PUEDA ESCRIBIR SIN PRIVILEGIOS, y no siempre en /usr/local.
-  #
-  # En el runner de Linux el job corre como root y /usr/local es suyo, así que
-  # sigue yendo ahí. En una VM de macOS NO: /usr/local es de root:wheel —
-  # comprobado en un Mac ARM, `drwxr-xr-x root wheel`— y ahí instalar exigiría
-  # `sudo`. Que el CI de un tercero lo conceda sin contraseña es una suposición,
-  # y cada suposición equivocada cuesta un build entero del cupo mensual de
-  # Codemagic. $HOME siempre es escribible y no necesita permisos especiales.
-  #
-  # `codemagic.yaml` pone las DOS rutas en el PATH por eso, sin tener que saber
-  # cuál se usó.
-  local base
   if [ -w /usr/local ]; then base=/usr/local; else base="$HOME/.sytue-toolchain"; fi
   mkdir -p "$base"
+  # En runners propios con caché compartida de descargas, desempaquetamos Go una
+  # sola vez bajo `$DESCARGAS/compilados/` (verificado por SHA-256) y lo enlazamos
+  # en `/usr/local/go` en milisegundos. En jobs CI-04 sin caché montada, baja y
+  # extrae en `/usr/local/go` de forma aislada.
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ]; then
+    go_cache="$DESCARGAS/compilados/go-${quiere}-${sha}"
+    if [ ! -x "$go_cache/bin/go" ] || [ "$("$go_cache/bin/go" env GOVERSION 2>/dev/null || true)" != "go$quiere" ]; then
+      echo "instalando Go $quiere ($fichero; poblando caché extraída del runner)"
+      bajar_verificado "https://go.dev/dl/${fichero}" "$sha" /tmp/go.tar.gz
+      mkdir -p "$DESCARGAS/compilados"
+      tmp_go="$DESCARGAS/compilados/.go-${quiere}-${sha}.$$"
+      rm -rf "$tmp_go"
+      mkdir -p "$tmp_go"
+      tar -C "$tmp_go" -xzf /tmp/go.tar.gz
+      rm -f /tmp/go.tar.gz
+      if [ ! -e "$go_cache" ] && mv "$tmp_go/go" "$go_cache" 2>/dev/null; then
+        rm -rf "$tmp_go"
+      else
+        rm -rf "$tmp_go"
+      fi
+    fi
+    if [ -x "$go_cache/bin/go" ] && [ "$("$go_cache/bin/go" env GOVERSION 2>/dev/null || true)" = "go$quiere" ]; then
+      rm -rf "$base/go"
+      ln -sfn "$go_cache" "$base/go"
+      anunciar "$base/go/bin"
+      echo "  go$quiere: de la caché extraída del runner"
+      go version
+      return 0
+    fi
+  fi
+  echo "instalando Go $quiere ($fichero; la imagen del runner no lo trae)"
+  bajar_verificado "https://go.dev/dl/${fichero}" "$sha" /tmp/go.tar.gz
   rm -rf "$base/go"
   tar -C "$base" -xzf /tmp/go.tar.gz
   rm -f /tmp/go.tar.gz
@@ -281,9 +302,21 @@ instalar_bun() {
     echo "bun $quiere ya está en el runner: no se descarga"
     return 0
   fi
-  local fichero directorio sha datos_tarball destino
+  local fichero directorio sha datos_tarball destino bin_cache
   datos_tarball="$(tarball_bun)" || return 1
   read -r fichero directorio sha <<<"$datos_tarball"
+  if [ -w /usr/local/bin ]; then destino=/usr/local/bin; else destino="$HOME/bin"; fi
+  mkdir -p "$destino"
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ]; then
+    bin_cache="$DESCARGAS/bin/bun-${quiere}-${sha}"
+    if [ -x "$bin_cache" ] && [ "$("$bin_cache" --version 2>/dev/null || true)" = "$quiere" ]; then
+      install -m 0755 "$bin_cache" "$destino/bun"
+      ln -sf "$destino/bun" "$destino/bunx"
+      anunciar "$destino"
+      echo "  bun $quiere: de la caché de binarios del runner"
+      return 0
+    fi
+  fi
   echo "instalando Bun $quiere ($fichero; la imagen del runner no lo trae)"
   bajar_verificado \
     "https://github.com/oven-sh/bun/releases/download/bun-v${quiere}/${fichero}" \
@@ -291,11 +324,15 @@ instalar_bun() {
     /tmp/bun.zip
   rm -rf /tmp/bun
   unzip -q /tmp/bun.zip -d /tmp/bun
-  if [ -w /usr/local/bin ]; then destino=/usr/local/bin; else destino="$HOME/bin"; fi
-  mkdir -p "$destino"
   install -m 0755 "/tmp/bun/$directorio/bun" "$destino/bun"
   ln -sf "$destino/bun" "$destino/bunx"
   rm -rf /tmp/bun /tmp/bun.zip
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ] && [ -w "$DESCARGAS" ]; then
+    mkdir -p "$DESCARGAS/bin"
+    cp "$destino/bun" "$DESCARGAS/bin/bun-${quiere}-${sha}.$$" &&
+      mv -f "$DESCARGAS/bin/bun-${quiere}-${sha}.$$" "$DESCARGAS/bin/bun-${quiere}-${sha}" ||
+      rm -f "$DESCARGAS/bin/bun-${quiere}-${sha}.$$"
+  fi
   anunciar "$destino"
   bun --version
 }
@@ -306,12 +343,23 @@ instalar_bun() {
 # osv-scanner llegó a imprimir «0 vulnerabilities» y aun así salió con 127.
 instalar_govulncheck() {
   local quiere="${GOVULNCHECK_VERSION:?falta GOVULNCHECK_VERSION en versions.env}"
-  local actual
+  local actual bin_cache=""
   if command -v govulncheck >/dev/null 2>&1 &&
     actual="$(govulncheck -version 2>/dev/null)" &&
     grep -Fxq "Scanner: govulncheck@v${quiere}" <<<"$actual"; then
     echo "govulncheck $quiere ya está en el runner: no se instala"
     return 0
+  fi
+  if [ -n "${DESCARGAS:-}" ] && [ -d "${DESCARGAS:-}" ] && [ -n "${GO_VERSION:-}" ]; then
+    bin_cache="$DESCARGAS/bin/govulncheck-v${quiere}-go${GO_VERSION}-$(uname -s)-$(uname -m)"
+    if [ -x "$bin_cache" ] &&
+      actual="$("$bin_cache" -version 2>/dev/null)" &&
+      grep -Fxq "Scanner: govulncheck@v${quiere}" <<<"$actual"; then
+      install -m 0755 "$bin_cache" /usr/local/bin/govulncheck
+      anunciar /usr/local/bin
+      echo "  govulncheck $quiere: de la caché de binarios del runner"
+      return 0
+    fi
   fi
   command -v go >/dev/null 2>&1 || instalar_go
   echo "instalando govulncheck $quiere (la imagen del runner no lo trae)"
@@ -339,21 +387,42 @@ instalar_govulncheck() {
     echo "✗ govulncheck instalado no coincide con $quiere." >&2
     return 1
   }
+  if [ -n "$bin_cache" ] && [ -w "$DESCARGAS" ] && [ -x /usr/local/bin/govulncheck ]; then
+    mkdir -p "$DESCARGAS/bin"
+    cp /usr/local/bin/govulncheck "$bin_cache.$$" && mv -f "$bin_cache.$$" "$bin_cache" || rm -f "$bin_cache.$$"
+  fi
   sed -n '1,3p' <<<"$actual"
 }
 
 instalar_go_licenses() {
   local quiere="${GO_LICENSES_VERSION:?falta GO_LICENSES_VERSION en versions.env}"
+  local version bin_cache=""
   command -v go >/dev/null 2>&1 || instalar_go
+  if [ -n "${DESCARGAS:-}" ] && [ -d "${DESCARGAS:-}" ] && [ -n "${GO_VERSION:-}" ]; then
+    bin_cache="$DESCARGAS/bin/go-licenses-v${quiere}-go${GO_VERSION}-$(uname -s)-$(uname -m)"
+    if [ -x "$bin_cache" ]; then
+      version="$(go version -m "$bin_cache" 2>/dev/null |
+        awk '$1 == "mod" && $2 == "github.com/google/go-licenses/v2" { print $3 }')"
+      if [ "$version" = "v$quiere" ]; then
+        install -m 0755 "$bin_cache" /usr/local/bin/go-licenses
+        anunciar /usr/local/bin
+        echo "  go-licenses $quiere: de la caché de binarios del runner"
+        return 0
+      fi
+    fi
+  fi
   GOBIN=/usr/local/bin go install "github.com/google/go-licenses/v2@v${quiere}"
   anunciar /usr/local/bin
-  local version
   version="$(go version -m /usr/local/bin/go-licenses |
     awk '$1 == "mod" && $2 == "github.com/google/go-licenses/v2" { print $3 }')"
   [ "$version" = "v$quiere" ] || {
     echo "✗ go-licenses instalado no coincide con $quiere." >&2
     return 1
   }
+  if [ -n "$bin_cache" ] && [ -w "$DESCARGAS" ] && [ -x /usr/local/bin/go-licenses ]; then
+    mkdir -p "$DESCARGAS/bin"
+    cp /usr/local/bin/go-licenses "$bin_cache.$$" && mv -f "$bin_cache.$$" "$bin_cache" || rm -f "$bin_cache.$$"
+  fi
 }
 
 instalar_syft() {
@@ -835,16 +904,54 @@ instalar_ventana() {
 # la caché de Go no acertó nunca.
 instalar_golangci_lint() {
   local quiere="${GOLANGCI_LINT_VERSION:?falta GOLANGCI_LINT_VERSION en versions.env}"
+  local bin_cache=""
   if command -v golangci-lint >/dev/null 2>&1 && grep -q "$quiere" <<<"$(golangci-lint version 2>/dev/null)"; then
     echo "golangci-lint $quiere ya está en el runner: no se instala"
     return 0
+  fi
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ] && [ -n "${GO_VERSION:-}" ]; then
+    bin_cache="$DESCARGAS/bin/golangci-lint-v${quiere}-go${GO_VERSION}-$(uname -s)-$(uname -m)"
+    if [ -x "$bin_cache" ] && grep -q "$quiere" <<<"$("$bin_cache" version 2>/dev/null)"; then
+      install -m 0755 "$bin_cache" /usr/local/bin/golangci-lint
+      anunciar /usr/local/bin
+      echo "  golangci-lint $quiere: de la caché de binarios del runner"
+      return 0
+    fi
   fi
   command -v go >/dev/null 2>&1 || instalar_go
   echo "instalando golangci-lint $quiere (la imagen del runner no lo trae)"
   GOBIN=/usr/local/bin go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v${quiere}"
   command -v golangci-lint >/dev/null 2>&1 || {
     echo "✗ golangci-lint se instaló pero no está en el PATH." >&2; exit 1; }
+  if [ -n "$bin_cache" ] && [ -w "$DESCARGAS" ] && [ -x /usr/local/bin/golangci-lint ]; then
+    mkdir -p "$DESCARGAS/bin"
+    cp /usr/local/bin/golangci-lint "$bin_cache.$$" && mv -f "$bin_cache.$$" "$bin_cache" || rm -f "$bin_cache.$$"
+  fi
   golangci-lint version
+}
+
+instalar_gitleaks() {
+  local quiere="${GITLEAKS_VERSION:?falta GITLEAKS_VERSION en versions.env}"
+  if command -v gitleaks >/dev/null 2>&1 && grep -q "$quiere" <<<"$(gitleaks version 2>/dev/null)"; then
+    echo "gitleaks $quiere ya está en el runner: no se descarga"
+    return 0
+  fi
+  local os arch sha archivo
+  read -r os arch <<<"$(os_arch)"
+  [ "$os" = linux ] || { echo "✗ gitleaks solo se instala desde esta acción en Linux." >&2; return 1; }
+  sha="$(sha_de GITLEAKS "$os" "$arch")" || return 1
+  case "$arch" in
+    amd64) archivo="gitleaks_${quiere}_linux_x64.tar.gz" ;;
+    arm64) archivo="gitleaks_${quiere}_linux_arm64.tar.gz" ;;
+  esac
+  echo "instalando gitleaks $quiere ($archivo; la imagen del runner no lo trae)"
+  bajar_verificado \
+    "https://github.com/gitleaks/gitleaks/releases/download/v${quiere}/${archivo}" \
+    "$sha" /tmp/gitleaks.tar.gz
+  tar -C /tmp -xzf /tmp/gitleaks.tar.gz gitleaks
+  install -D -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+  rm -f /tmp/gitleaks /tmp/gitleaks.tar.gz
+  gitleaks version
 }
 
 # osv-scanner. Lo piden dos jobs de security y hasta ahora cada uno se lo
@@ -915,7 +1022,7 @@ instalar_python_venv() {
     return 0
   fi
   apt_actualizar
-  apt-get install -y --no-install-recommends python3-venv
+  apt_instalar -y -qq --no-install-recommends python3-venv
 }
 
 # El ejecutor de pasos de Codemagic (.github/actions/apple/codemagic-pasos.py) lee el
@@ -926,7 +1033,7 @@ instalar_ruby() {
     return 0
   fi
   apt_actualizar
-  apt-get install -y --no-install-recommends ruby
+  apt_instalar -y -qq --no-install-recommends ruby
   ruby --version
 }
 
@@ -939,16 +1046,41 @@ instalar_zip() {
 }
 
 # La imagen fijada del CI es Debian 12: su paquete imagemagick sólo expone
-# convert (IM6). Se compila la fuente estable verificada en un prefijo del job,
-# sin cambiar de imagen ni sustituir las herramientas de la distribución.
+# convert (IM6). Se compila la fuente estable verificada una sola vez por
+# runner en /usr/local (o prefijo estable) y se cachea en $DESCARGAS/compilados
+# indexada por versión, arquitectura y sha256 de la fuente: evita recompilar 3-4 min
+# de C en cada job de frontend y security.
 instalar_imagemagick() {
   local quiere="${IMAGEMAGICK_VERSION:?falta IMAGEMAGICK_VERSION en versions.env}"
-  local base="$RAIZ/.deps/imagemagick/$quiere"
-  if [ -x "$base/bin/magick" ] && grep -q "ImageMagick $quiere " <<<"$("$base/bin/magick" -version)"; then
+  local src_sha="${IMAGEMAGICK_SOURCE_SHA256:?falta IMAGEMAGICK_SOURCE_SHA256 en versions.env}"
+  local base="/opt/sytue-imagemagick/$quiere"
+  if [ -x "$base/bin/magick" ] && grep -q "ImageMagick $quiere " <<<"$("$base/bin/magick" -version 2>/dev/null)"; then
     anunciar "$base/bin"
     return 0
   fi
   [ "$(uname -s)" = Linux ] || { echo "✗ ImageMagick se prepara en el contenedor Linux del CI." >&2; return 1; }
+  local os arch cache_tar="" cache_sha=""
+  read -r os arch <<<"$(os_arch)"
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ]; then
+    cache_tar="$DESCARGAS/compilados/imagemagick-${quiere}-${os}-${arch}-${src_sha}.tar.gz"
+    cache_sha="$cache_tar.sha256"
+    if [ -s "$cache_tar" ] && [ -s "$cache_sha" ] &&
+       comprobar_sha256 "$(cat "$cache_sha")" "$cache_tar"; then
+      mkdir -p "$base"
+      if tar -C "$base" -xzf "$cache_tar"; then
+        if ! dpkg -s libpng16-16 librsvg2-2 >/dev/null 2>&1 || ! "$base/bin/magick" -version >/dev/null 2>&1; then
+          apt_actualizar
+          apt_instalar -y -qq --no-install-recommends libpng16-16 librsvg2-2
+        fi
+        if grep -q "ImageMagick $quiere " <<<"$("$base/bin/magick" -version 2>/dev/null)"; then
+          anunciar "$base/bin"
+          echo "  ImageMagick $quiere: de la caché compilada del runner"
+          return 0
+        fi
+      fi
+      rm -rf "$base" "$cache_tar" "$cache_sha"
+    fi
+  fi
   if ! command -v make >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1 ||
      ! command -v xz >/dev/null 2>&1 || ! command -v pkg-config >/dev/null 2>&1 ||
      ! pkg-config --exists libpng librsvg-2.0; then
@@ -961,31 +1093,57 @@ instalar_imagemagick() {
     trap 'rm -rf "$trabajo"' EXIT
     bajar_verificado \
       "https://github.com/ImageMagick/ImageMagick/releases/download/${quiere}/ImageMagick-${quiere}.tar.xz" \
-      "${IMAGEMAGICK_SOURCE_SHA256:?falta IMAGEMAGICK_SOURCE_SHA256 en versions.env}" "$trabajo/fuente.tar.xz"
+      "$src_sha" "$trabajo/fuente.tar.xz"
     tar -C "$trabajo" -xf "$trabajo/fuente.tar.xz"
     cd "$trabajo/ImageMagick-$quiere"
     ./configure --prefix="$base" --disable-shared --disable-openmp --disable-docs \
       --without-magick-plus-plus --without-perl --without-x --with-rsvg=yes --with-png=yes
-    make -j2
+    make -j"$(nproc 2>/dev/null || echo 2)"
     make install
   )
+  if [ -n "$cache_tar" ] && [ -w "$DESCARGAS" ] && [ -x "$base/bin/magick" ]; then
+    mkdir -p "$DESCARGAS/compilados"
+    if tar -C "$base" -czf "$cache_tar.$$" .; then
+      sha_im="$(sha256_de "$cache_tar.$$")"
+      printf '%s\n' "$sha_im" >"$cache_sha.$$" &&
+        mv -f "$cache_tar.$$" "$cache_tar" &&
+        mv -f "$cache_sha.$$" "$cache_sha" ||
+        rm -f "$cache_tar.$$" "$cache_sha.$$"
+    else
+      rm -f "$cache_tar.$$"
+    fi
+  fi
   anunciar "$base/bin"
   "$base/bin/magick" -version
 }
 
 instalar_crane() {
   local quiere="${CRANE_VERSION:?falta CRANE_VERSION en versions.env}"
+  local bin_cache=""
   if command -v crane >/dev/null 2>&1 && grep -q "$quiere" <<<"$(crane version 2>/dev/null)"; then
     echo "crane $quiere ya está en el runner: no se descarga"
     return 0
   fi
+  if [ -n "${DESCARGAS:-}" ] && [ -d "$DESCARGAS" ] && [ -n "${GO_VERSION:-}" ]; then
+    bin_cache="$DESCARGAS/bin/crane-v${quiere}-go${GO_VERSION}-$(uname -s)-$(uname -m)"
+    if [ -x "$bin_cache" ] && grep -q "$quiere" <<<"$("$bin_cache" version 2>/dev/null)"; then
+      install -m 0755 "$bin_cache" /usr/local/bin/crane
+      anunciar /usr/local/bin
+      echo "  crane $quiere: de la caché de binarios del runner"
+      return 0
+    fi
+  fi
   command -v go >/dev/null 2>&1 || instalar_go
   echo "instalando crane $quiere (la imagen del runner no lo trae)"
   GOBIN=/usr/local/bin go install "github.com/google/go-containerregistry/cmd/crane@v${quiere}"
+  if [ -n "$bin_cache" ] && [ -w "$DESCARGAS" ] && [ -x /usr/local/bin/crane ]; then
+    mkdir -p "$DESCARGAS/bin"
+    cp /usr/local/bin/crane "$bin_cache.$$" && mv -f "$bin_cache.$$" "$bin_cache" || rm -f "$bin_cache.$$"
+  fi
   crane version
 }
 
-[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [docker] [syft] [govulncheck] [osv-scanner] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [ruby] [zip] [imagemagick]" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [gitleaks] [docker] [syft] [govulncheck] [go-licenses] [osv-scanner] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [ruby] [zip] [imagemagick]" >&2; exit 2; }
 
 # `/usr/local/bin` SE ANUNCIA SIEMPRE, aunque no se instale nada ahí en esta
 # llamada. Varias herramientas van a ese directorio con `GOBIN=/usr/local/bin go
@@ -1000,7 +1158,7 @@ for h in "$@"; do
     go)     instalar_go; avisar_cache_go_ajena
       if [ -f "$RAIZ/apps/fyne/scripts/preparar-livekit.sh" ]; then
         if ! command -v patch >/dev/null || ! command -v unzip >/dev/null; then
-          if [ "$(uname -s)" = Linux ]; then apt_actualizar; apt-get install -y --no-install-recommends patch unzip; fi
+          if [ "$(uname -s)" = Linux ]; then apt_actualizar; apt_instalar -y -qq --no-install-recommends patch unzip; fi
         fi
         bash "$RAIZ/apps/fyne/scripts/preparar-livekit.sh"
       fi ;;
@@ -1013,6 +1171,7 @@ for h in "$@"; do
     golangci-lint) instalar_golangci_lint ;;
     syft)   instalar_syft ;;
     osv-scanner) instalar_osv_scanner ;;
+    gitleaks) instalar_gitleaks ;;
     envsubst) instalar_envsubst ;;
     jq)     instalar_jq ;;
     zip)    instalar_zip ;;

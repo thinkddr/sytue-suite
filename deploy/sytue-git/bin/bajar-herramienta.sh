@@ -37,7 +37,20 @@ espejo="$FORJA/api/packages/$ORG/generic/$nombre/$version/$fichero"
 # tiempo— es la de `accion.sh`: una sola política para todo lo que baja el CI.
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/descarga-reanudable.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../../../.github/actions/toolchain/sha256.sh"
 comun=(--proto '=https' --tlsv1.2)
+
+# Reutiliza la caché verificada por sha256 del runner si está montada.
+# Sin los dos puntos en `${VAR-defecto}` para que `SYTUE_CACHE_DESCARGAS=""` desactive la caché.
+DESCARGAS="${SYTUE_CACHE_DESCARGAS-/github/home/.cache/sytue-descargas}"
+if [ -n "$DESCARGAS" ] && [ -d "$DESCARGAS" ]; then
+  guardada="$DESCARGAS/$sha"
+  if [ -s "$guardada" ] && cp "$guardada" "$destino" && comprobar_sha256 "$sha" "$destino"; then
+    echo "· $nombre $version desde la caché del runner"
+    exit 0
+  fi
+  [ ! -e "$guardada" ] || rm -f "$guardada"
+fi
 
 bajado=""
 if [ -n "$FORJA" ] && [ -n "${SYTUE_GIT_PACKAGES_TOKEN:-}" ]; then
@@ -62,6 +75,8 @@ fi
 
 # La verificación es la misma venga de donde venga: el espejo no se cree por ser
 # nuestro, se comprueba igual que lo de fuera.
-. "$(dirname "${BASH_SOURCE[0]}")/../../../.github/actions/toolchain/sha256.sh"
 comprobar_sha256 "$sha" "$destino"
+if [ -n "$DESCARGAS" ] && [ -d "$DESCARGAS" ] && [ -w "$DESCARGAS" ]; then
+  cp "$destino" "$DESCARGAS/$sha.$$" && mv -f "$DESCARGAS/$sha.$$" "$DESCARGAS/$sha" || rm -f "$DESCARGAS/$sha.$$"
+fi
 echo "· $nombre $version desde el $bajado"

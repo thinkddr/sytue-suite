@@ -339,7 +339,7 @@ func (g *dialogoVacaciones) repintarFormulario() {
 		// `text-sm leading-relaxed whitespace-pre-wrap`: un párrafo por línea, y la
 		// línea en blanco ocupa su caja de línea.
 		relajado := tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}
-		for _, linea := range strings.Split(texto, "\n") {
+		for linea := range strings.SplitSeq(texto, "\n") {
 			if strings.TrimSpace(linea) == "" {
 				hueco := canvas.NewRectangle(color.Transparent)
 				hueco.SetMinSize(fyne.NewSize(0, relajado.Linea))

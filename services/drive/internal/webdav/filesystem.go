@@ -340,10 +340,7 @@ func (d *dirFile) Readdir(count int) ([]os.FileInfo, error) {
 	if d.offset >= len(d.children) {
 		return nil, io.EOF
 	}
-	end := d.offset + count
-	if end > len(d.children) {
-		end = len(d.children)
-	}
+	end := min(d.offset+count, len(d.children))
 	batch := d.children[d.offset:end]
 	d.offset = end
 	return batch, nil

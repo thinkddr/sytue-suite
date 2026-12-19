@@ -17,6 +17,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"maps"
 	"math"
 )
 
@@ -129,9 +130,7 @@ func (a *ajustesCompresion) tratarFlujo(doc *PDFDoc, st *pdfStream, dict pdfDict
 	if sub, _ := doc.resolver(st.Dict["Subtype"]).(pdfName); sub == "Image" && a.nivel != CompresionSinPerdida {
 		if nuevos, nuevoDict, ok := a.recodificarImagen(doc, st); ok {
 			a.res.ImagenesTocadas++
-			for k, v := range nuevoDict {
-				dict[k] = v
-			}
+			maps.Copy(dict, nuevoDict)
 			for _, k := range []pdfName{"DecodeParms", "DP", "F"} {
 				delete(dict, k)
 			}
@@ -221,14 +220,11 @@ func reducir(src image.Image, maxAncho int) image.Image {
 	if b.Dx() <= maxAncho {
 		return src
 	}
-	alto := b.Dy() * maxAncho / b.Dx()
-	if alto < 1 {
-		alto = 1
-	}
+	alto := max(b.Dy()*maxAncho/b.Dx(), 1)
 	dst := image.NewRGBA(image.Rect(0, 0, maxAncho, alto))
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		sy := b.Min.Y + y*b.Dy()/alto
-		for x := 0; x < maxAncho; x++ {
+		for x := range maxAncho {
 			sx := b.Min.X + x*b.Dx()/maxAncho
 			dst.Set(x, y, src.At(sx, sy))
 		}
@@ -494,9 +490,9 @@ func (l *lienzo) imagenDeMuestras(st *pdfStream, datos []byte) (image.Image, boo
 	maxVal := float64(int(1)<<uint(bpc) - 1)
 	bytesPorFila := (ancho*nc*bpc + 7) / 8
 	comp := make([]float64, nc)
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		base := y * bytesPorFila * 8
-		for x := 0; x < ancho; x++ {
+		for x := range ancho {
 			for c := 0; c < nc; c++ {
 				v := float64(leerBits(datos, base+(x*nc+c)*bpc, bpc))
 				switch {

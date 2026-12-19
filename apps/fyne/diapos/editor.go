@@ -907,10 +907,14 @@ func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		}
 	}
 	if tira {
+		// Tira horizontal de diapositivas ABAJO en teléfono vertical (estilo OnlyOffice
+		// Presentations Mobile), dejando el escenario de la diapositiva centrado arriba.
 		alto := d.e.carril.altoTira()
+		altoEscena := max(t.Height-alto, 0)
+		objs[1].Move(fyne.NewPos(0, 0))
+		objs[1].Resize(fyne.NewSize(t.Width, altoEscena))
+		objs[0].Move(fyne.NewPos(0, altoEscena))
 		objs[0].Resize(fyne.NewSize(t.Width, alto))
-		objs[1].Move(fyne.NewPos(0, alto))
-		objs[1].Resize(fyne.NewSize(t.Width, max(t.Height-alto, 0)))
 		return
 	}
 	objs[0].Resize(fyne.NewSize(AnchoCarrilDiapos, t.Height))
@@ -1221,22 +1225,22 @@ func (r *carrilRenderer) Layout(t fyne.Size) {
 	}
 }
 
-// layoutTira es el carril en un teléfono: `max-sm:flex-row max-sm:border-b`, las
-// miniaturas deslizándose de lado y el pie a la derecha con `max-sm:border-l`, sus
-// botones centrados en el alto de la tira.
+// layoutTira es el carril en un teléfono: tira horizontal inferior (`border-t`), con las
+// miniaturas deslizándose de lado y el pie a la derecha (`border-l`), sus botones
+// centrados en el alto de la tira.
 func (r *carrilRenderer) layoutTira(t fyne.Size, lado, anchoPie float32) {
-	dentro := t.Height - tema.Borde
-	r.borde.Move(fyne.NewPos(0, dentro))
+	dentro := max(t.Height-tema.Borde, 0)
+	r.borde.Move(fyne.NewPos(0, 0))
 	r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
 	pie := anchoPie + 2*tema.Espacio(1) + tema.Borde
 	izq := max(t.Width-pie, 0)
-	r.c.desliz.Move(fyne.NewPos(0, 0))
+	r.c.desliz.Move(fyne.NewPos(0, tema.Borde))
 	r.c.desliz.Resize(fyne.NewSize(izq, dentro))
-	r.lineaP.Move(fyne.NewPos(izq, 0))
+	r.lineaP.Move(fyne.NewPos(izq, tema.Borde))
 	r.lineaP.Resize(fyne.NewSize(tema.Borde, dentro))
 	x := izq + tema.Borde + tema.Espacio(1)
 	for _, b := range r.c.pie {
-		b.Move(fyne.NewPos(x, (dentro-lado)/2))
+		b.Move(fyne.NewPos(x, tema.Borde+(dentro-lado)/2))
 		b.Resize(fyne.NewSize(lado, lado))
 		x += lado + tema.Espacio(1)
 	}

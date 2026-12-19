@@ -274,12 +274,7 @@ func conMesEscrito(orden []byte, conLetras bool) []byte {
 func esCampoDeHora(c byte) bool { return c == 'H' || c == 'h' || c == 'M' || c == 's' }
 
 func tieneHora(orden []byte) bool {
-	for _, c := range orden {
-		if esCampoDeHora(c) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(orden, esCampoDeHora)
 }
 
 // cuentasAdmitidas son cuántos números puede traer un valor para un patrón:
@@ -305,12 +300,7 @@ func cuentasAdmitidas(orden []byte) []int {
 }
 
 func cuentaAdmitida(n int, orden []byte) bool {
-	for _, c := range cuentasAdmitidas(orden) {
-		if n == c {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(cuentasAdmitidas(orden), n)
 }
 
 // sinLiterales quita las palabras que el patrón escribe tal cual («día» en

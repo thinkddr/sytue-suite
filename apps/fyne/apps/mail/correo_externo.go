@@ -388,8 +388,7 @@ func pedirCorreoConPlazo[T any](c *correoExterno, plazo time.Duration, llamada f
 // iCloud no acepta la contraseña del Apple ID: su LOGIN rechazado pide la
 // contraseña específica de app, como errorKey(err, icloud) en la web.
 func errorCorreo(err error, icloud bool) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Code() {
 		case "mail_tls":
 			return "externalMail.tlsError"
@@ -604,9 +603,8 @@ func (c *correoExterno) conectar() {
 	}
 	pedirCorreo(c, func(ctx context.Context) (string, error) { return c.b.CorreoExterno.MailConfigure(ctx, config) }, func(id string, err error) {
 		if c.errorClave == "externalMail.exists" {
-			var e *api.Error
 			instancia := ""
-			if errors.As(err, &e) {
+			if e, ok := errors.AsType[*api.Error](err); ok {
 				instancia = e.Param("instance_id")
 			}
 			c.yaConectada(instancia)

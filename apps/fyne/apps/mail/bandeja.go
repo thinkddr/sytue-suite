@@ -5,6 +5,7 @@ package mail
 
 import (
 	"image"
+	"image/color"
 	"slices"
 	"time"
 
@@ -281,6 +282,11 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.opciones.AlPulsar = func() { b.abrirOpcionesBusqueda(r.opciones) }
 	r.seleccion = nuevaBarraSeleccion(b.T, b.Lote)
 	r.filtros = b.botonesFiltro()
+	filtrosObjs := make([]fyne.CanvasObject, len(r.filtros))
+	for i, f := range r.filtros {
+		filtrosObjs[i] = f
+	}
+	r.tiraFiltros = ui.NuevaTiraDeslizable(ui.SueloTactil(ui.MedidaBoton("", ui.TallaXS, 0).Height), huecoFiltros, filtrosObjs...)
 
 	// Cada celda es una fila de conversación y, escondido, el pie de «Cargar más», que
 	// solo se ve en la celda de después de la última cuando quedan páginas (pielista.go).
@@ -328,10 +334,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.vacio = ui.NuevoVacio("", "")
 	b.r = r
 	r.objetos = []fyne.CanvasObject{
-		r.fondo, r.cabecera, r.busqueda, r.opciones, r.limpiar, r.lineaBusqueda, r.lineaFiltros,
-	}
-	for _, f := range r.filtros {
-		r.objetos = append(r.objetos, f)
+		r.fondo, r.cabecera, r.busqueda, r.opciones, r.limpiar, r.lineaBusqueda, r.lineaFiltros, r.tiraFiltros,
 	}
 	r.objetos = append(r.objetos, r.seleccion, r.cuerpo, r.esqueleto, r.vacio, r.filete)
 	r.Refresh()
@@ -423,6 +426,7 @@ type bandejaRenderer struct {
 	b                                          *Bandeja
 	fondo, filete, lineaBusqueda, lineaFiltros *canvas.Rectangle
 	filtros                                    []*ui.Boton
+	tiraFiltros                                *ui.TiraDeslizable
 	cabecera                                   *ui.CabeceraApp
 	conteo                                     *ui.Rotulo
 	busqueda                                   *ui.Entrada
@@ -515,8 +519,9 @@ func (r *bandejaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = tema.Color("surface", v)
 	r.filete.FillColor = tema.Color("border", v)
-	r.lineaBusqueda.FillColor = tema.Color("border", v)
-	r.lineaFiltros.FillColor = tema.Color("border", v)
+	// Sin raya intermedia bajo la búsqueda: una sola división bajo los filtros rápidos.
+	r.lineaBusqueda.FillColor = color.NRGBA{}
+	r.lineaFiltros.FillColor = tema.Color("border-subtle", v)
 	r.pintarFiltros()
 
 	r.cabecera.Titulo = b.encabezado()

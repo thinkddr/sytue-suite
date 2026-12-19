@@ -7,6 +7,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -535,8 +536,8 @@ func (r *filasEsqueletoRenderer) layoutCabecera(t fyne.Size) {
 	izq := r.f.Margen + MargenFila
 	xm := t.Width - r.f.Margen - MargenFila
 	hay := false
-	for j := len(c.Meta) - 1; j >= 0; j-- {
-		m, b := c.Meta[j], r.cabecera[1+j]
+	for j, v := range slices.Backward(c.Meta) {
+		m, b := v, r.cabecera[1+j]
 		b.CornerRadius = tema.RadioMD
 		if m.Oculta {
 			b.Hide()
@@ -560,8 +561,8 @@ func (r *filasEsqueletoRenderer) layoutCabecera(t fyne.Size) {
 func (r *filasEsqueletoRenderer) colocarMeta(fila filaEsq, der float32, centro func(float32) float32) float32 {
 	xm := der
 	hayMeta := false
-	for j := len(fila.meta) - 1; j >= 0; j-- {
-		m, b := r.f.Meta[j], fila.meta[j]
+	for j, v := range slices.Backward(fila.meta) {
+		m, b := r.f.Meta[j], v
 		b.CornerRadius = tema.RadioMD
 		if m.Oculta {
 			b.Hide()

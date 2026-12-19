@@ -311,8 +311,8 @@ func (s *Servidor) crearCalendario(w http.ResponseWriter, ruta string, cuerpo []
 	valor := func(etiqueta string) string {
 		if i := bytes.Index(cuerpo, []byte(etiqueta+">")); i >= 0 {
 			resto := cuerpo[i+len(etiqueta)+1:]
-			if j := bytes.Index(resto, []byte("</")); j >= 0 {
-				return string(resto[:j])
+			if before, _, ok := bytes.Cut(resto, []byte("</")); ok {
+				return string(before)
 			}
 		}
 		return ""
@@ -510,10 +510,10 @@ func (s *Servidor) sincronizar(w http.ResponseWriter, ruta string, cuerpo []byte
 		return
 	}
 	token := ""
-	if i := bytes.Index(cuerpo, []byte("<d:sync-token>")); i >= 0 {
-		resto := cuerpo[i+len("<d:sync-token>"):]
-		if j := bytes.Index(resto, []byte("</d:sync-token>")); j >= 0 {
-			token = string(resto[:j])
+	if _, after, ok := bytes.Cut(cuerpo, []byte("<d:sync-token>")); ok {
+		resto := after
+		if before, _, ok := bytes.Cut(resto, []byte("</d:sync-token>")); ok {
+			token = string(before)
 		}
 	}
 	var desde int64

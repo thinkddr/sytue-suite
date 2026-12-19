@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -199,8 +200,8 @@ func (l *App) Cerrar() {
 	pendientes := l.cerrar
 	l.cerrar = nil
 	l.mu.Unlock()
-	for i := len(pendientes) - 1; i >= 0; i-- {
-		pendientes[i]()
+	for _, pendiente := range slices.Backward(pendientes) {
+		pendiente()
 	}
 }
 
@@ -324,7 +325,7 @@ func (l *App) entregar(ap api.Apertura) {
 // se entiende siempre, porque es el que el sistema da al programa de correo.
 func esquemasExtra(a fyne.App) map[string]bool {
 	extra := map[string]bool{"mailto": true}
-	for _, e := range strings.Split(a.Metadata().Custom["esquemas_extra"], ",") {
+	for e := range strings.SplitSeq(a.Metadata().Custom["esquemas_extra"], ",") {
 		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
 			extra[e] = true
 		}

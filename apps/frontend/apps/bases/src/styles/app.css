@@ -47,6 +47,32 @@
   border-block-end: 0;
 }
 
+/* Tablero y galería: tarjetas con relieve sobrio y desplazamiento cómodo en móvil. */
+.bases-board-scroll {
+  scroll-padding-inline: 0.75rem;
+  scrollbar-gutter: stable;
+}
+.bases-kanban-card,
+.bases-gallery-card {
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard);
+}
+@media (hover: hover) {
+  .bases-kanban-card:hover,
+  .bases-gallery-card:hover {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-sm);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bases-kanban-card,
+  .bases-gallery-card {
+    transition: none;
+  }
+}
+
 /*
  * Objetivos táctiles (WCAG 2.5.5): con puntero grueso —dedo— cada control de Bases mide al
  * menos 44 × 44 px. Con ratón no cambia nada. Lo vigila test/e2e/accesibilidad-bases.mjs a

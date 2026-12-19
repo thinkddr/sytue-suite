@@ -6,8 +6,8 @@
  * ejecute nada en el DOM del compositor; el envío se vuelve a sanear. Sobrio y
  * denso (anti AI-slop), WCAG AA. docs/design.md §5.
  */
-import type { JSX } from 'preact';
-import { useEffect, useRef, useState, type MutableRef } from 'preact/hooks';
+import type { JSX, RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   BARRA_DE_EDICION,
   BOTON_DE_BARRA,
@@ -85,7 +85,7 @@ interface Props {
    */
   mostrarBarra?: boolean;
   /** Se rellena con el control del editor mientras está montado (ver EditorControl). */
-  controlRef?: MutableRef<EditorControl | null>;
+  controlRef?: RefObject<EditorControl | null>;
 }
 
 /**

@@ -81,8 +81,8 @@ func TestLaFormulaSeEscribeComoEnLaWeb(t *testing.T) {
 	// Señalar: pulsar B2 escribe su referencia y la fórmula sigue abierta; arrastrar a
 	// C3 la extiende.
 	b2 := fyne.NewPos(AnchoCabecera+AnchoCelda+10, 2*AltoCelda+10)
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: b2}})
-	r.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: b2.AddXY(AnchoCelda, AltoCelda)}})
+	r.MouseDown(&desktop.MouseEvent{Position: b2})
+	r.Dragged(&fyne.DragEvent{Position: b2.AddXY(AnchoCelda, AltoCelda)})
 	r.DragEnd()
 	if got := r.ed.Texto(); got != "=SUM(B2:C3" || !r.Editando() {
 		t.Fatalf("señalar B2 y arrastrar a C3 deja %q (editando: %v)", got, r.Editando())

@@ -192,7 +192,7 @@ type pagedPlannedControl struct {
 
 func TestPagedPreflightMissingRecoveryCapabilityLeavesBackendUnfrozen(t *testing.T) {
 	source, backend, _, authority, plan := plannedSourceFixture(t)
-	backend.state = SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: plan.Scope, Mode: "legacy"}}
+	backend.state = SnapshotState{Version: 1, Scope: plan.Scope, Mode: "legacy"}
 	rows := []model.Row{}
 	for _, row := range backend.rows {
 		if row.Kind != "variant" {

@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -102,9 +103,7 @@ func (m mundo) completo(rec api.BasesRecord) api.BasesRecord {
 	}
 	calculado := dominio.EvaluarFormulas(campos, datos, enlaces, agregados)
 	nuevo := make(map[string]any, len(rec.Data)+len(calculado))
-	for k, v := range rec.Data {
-		nuevo[k] = v
-	}
+	maps.Copy(nuevo, rec.Data)
 	for k, v := range valoresConNulos(calculado) {
 		if v == nil {
 			delete(nuevo, k)

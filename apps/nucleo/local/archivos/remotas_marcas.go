@@ -341,10 +341,10 @@ func (r *Remotas) Favorites(ctx context.Context) (api.Compartidos, error) {
 	for _, k := range r.marcadas(func(m marca) bool { return m.Favorito }) {
 		if k.E.Carpeta {
 			c := r.carpetaRemota(k)
-			out = append(out, api.Compartido{File: api.File{
+			out = append(out, api.Compartido{
 				ID: c.ID, FolderID: *c.ParentID, Name: c.Name, UpdatedAt: c.UpdatedAt,
-				Path: r.rutaVista(k),
-			}, IsDir: true})
+				Path: r.rutaVista(k), IsDir: true,
+			})
 			continue
 		}
 		f := r.ficheroRemoto(k)

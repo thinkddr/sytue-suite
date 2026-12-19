@@ -6,6 +6,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -740,23 +741,13 @@ func validateAppResources(a CatalogApp) error {
 }
 
 func licenseAllowed(spdx string) bool {
-	for _, ok := range AllowedAppLicenses {
-		if ok == spdx {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllowedAppLicenses, spdx)
 }
 
 // LicenseIsCopyleft dice si la licencia obliga a poner el fuente a disposición de
 // quien usa el servicio.
 func LicenseIsCopyleft(spdx string) bool {
-	for _, c := range CopyleftAppLicenses {
-		if c == spdx {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(CopyleftAppLicenses, spdx)
 }
 
 // validateAppSource exige el repositorio de fuentes cuando la licencia lo obliga.

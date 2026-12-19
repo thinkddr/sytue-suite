@@ -231,6 +231,8 @@ export const en = {
   'detail.emptyTitle': 'Select a contact',
   'detail.emptyDescription': 'Choose a contact from the list to see its card, or create a new one.',
   'detail.sendEmail': 'Send email',
+  'detail.call': 'Call',
+  'detail.copy': 'Copy',
   'detail.meeting': 'Create a meeting',
   'detail.meetingTitle': 'Meeting with {name}',
   'detail.copyEmail': 'Copy the email',

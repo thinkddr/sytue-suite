@@ -58,7 +58,7 @@ export function Galeria({
       {registros.length === 0 ? (
         <EmptyState compact title={t('grid.empty')} />
       ) : (
-        <ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-4">
           {registros.map((r) => {
             const nombre = etiquetaDeRegistro(campos, r);
             const quienes = enTarjeta(r.id);
@@ -68,7 +68,7 @@ export function Galeria({
               <li
                 key={r.id}
                 data-bases-card={r.id}
-                class="border-border bg-surface relative flex min-w-0 flex-col rounded-lg border"
+                class="bases-gallery-card border-border bg-surface relative flex min-w-0 flex-col rounded-lg border"
               >
                 {/* Sin `overflow-hidden` en la tarjeta: recortaría el aro de foco del botón,
                     que se pinta por fuera. Las esquinas las redondean el botón y la portada. */}

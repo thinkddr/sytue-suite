@@ -128,7 +128,7 @@ func (c *censor) bboxDeDegradado(d pdfDict) ([4]float64, bool) {
 		return [4]float64{}, false
 	}
 	var v [4]float64
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		v[i] = comoReal(c.doc.resolver(bb[i]))
 	}
 	if !finitos(v[:]...) {
@@ -219,7 +219,7 @@ func sinPremultiplicar(img *image.RGBA) *image.NRGBA {
 		if a == 0 || a == 255 {
 			continue
 		}
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			p[i+k] = uint8(min(255, (uint32(p[i+k])*255+a/2)/a))
 		}
 	}
@@ -232,8 +232,8 @@ func estarcidoDeAlfa(alfa []byte, w, h int) *xobjNuevo {
 	porFila := (w + 7) / 8
 	bits := make([]byte, porFila*h)
 	tapa := false
-	for j := 0; j < h; j++ {
-		for i := 0; i < w; i++ {
+	for j := range h {
+		for i := range w {
 			if alfa[j*w+i] < 128 {
 				escribirBits(bits[j*porFila:], i, 1, 1)
 				tapa = true

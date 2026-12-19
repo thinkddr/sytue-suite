@@ -17,7 +17,7 @@
  */
 import type { JSX } from 'preact';
 import { colorDeUsuario } from '@sytue/config';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Badge,
   Dropdown,
@@ -240,6 +240,7 @@ export function NoteCard({
   const estirada = llenar || (editando && ancha);
   const [renombrando, setRenombrando] = useState(false);
   const [tituloBorrador, setTituloBorrador] = useState('');
+  const [indiceAbierto, setIndiceAbierto] = useState(false);
   const [borrador, setBorrador] = useState('');
 
   const titulo = claro ? claro.title : (note.title ?? '');
@@ -506,6 +507,12 @@ export function NoteCard({
       ok ? { tone: 'success', title: t(hecho) } : { tone: 'danger', title: t('note.copyFailed') },
     );
   };
+  // En la hoja de un cuaderno en árbol, el lector tiene contexto inmediato: palabras,
+  // tiempo de lectura, avance de tareas internas e índice clicable si hay varios títulos.
+  const statsHoja = useMemo(
+    () => (hoja && !bloqueado && !editando && contenido ? analizarNota(contenido) : null),
+    [hoja, bloqueado, editando, contenido],
+  );
   // Un separador (`---`) es solo su raya: sin viñeta y sin editor que abrir.
   const separador = enLinea && !editando && /^\s*<hr\s*\/?>\s*$/i.test(contenido);
   const cuerpo = bloqueado ? (
@@ -853,6 +860,75 @@ export function NoteCard({
         ) : null}
       </header>
 
+      {statsHoja && statsHoja.palabras > 0 ? (
+        <div class="flex flex-col">
+          <div class="notes-sheet-meta">
+            <span>{t('editor.words', { count: statsHoja.palabras })}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('note.readingTime', { count: statsHoja.minutos })}</span>
+            {statsHoja.tareasTotal > 0 ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  class={cx(
+                    'inline-flex items-center gap-1.5 font-medium',
+                    statsHoja.tareasHechas === statsHoja.tareasTotal && 'text-success-text',
+                  )}
+                >
+                  <Icon name="check" size={12} aria-hidden="true" />
+                  {statsHoja.tareasHechas}/{statsHoja.tareasTotal}
+                </span>
+              </>
+            ) : null}
+            {statsHoja.encabezados.length >= 2 ? (
+              <button
+                type="button"
+                aria-expanded={indiceAbierto}
+                onClick={() => setIndiceAbierto((v) => !v)}
+                class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2.5"
+              >
+                <Icon name="list" size={12} aria-hidden="true" />
+                <span>{t('note.outline')}</span>
+                <span class="text-text-subtle">({statsHoja.encabezados.length})</span>
+              </button>
+            ) : null}
+            {!soloLectura ? (
+              <button
+                type="button"
+                onClick={alternarAnchoLectura}
+                class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring ms-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2.5"
+              >
+                <Icon
+                  name={anchoLectura ? 'maximizar' : 'minimizar'}
+                  size={12}
+                  aria-hidden="true"
+                />
+                <span>{t(anchoLectura ? 'note.fullWidth' : 'note.readingWidth')}</span>
+              </button>
+            ) : null}
+          </div>
+          {indiceAbierto && statsHoja.encabezados.length >= 2 ? (
+            <nav class="notes-sheet-outline" aria-label={t('note.outline')}>
+              {statsHoja.encabezados.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById(h.id)
+                      ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                  }
+                  style={{ paddingLeft: `${Math.max(0, h.nivel - 1) * 0.75 + 0.375}rem` }}
+                  class="text-text-muted hover:bg-surface hover:text-text sytue-focus-ring flex w-full min-w-0 items-center truncate rounded-sm py-1 pr-2 text-left transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
+                >
+                  <span class="truncate">{h.texto}</span>
+                </button>
+              ))}
+            </nav>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* CUERPO — lo único que cambia entre tipos. */}
       {enLinea ? null : diario && cuerpo ? <div class="notes-stream-body">{cuerpo}</div> : cuerpo}
       <input
@@ -876,12 +952,9 @@ export function NoteCard({
                 key={adj.id}
                 class="border-border bg-bg-subtle/50 flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs"
               >
-                <div class="flex min-w-0 items-center gap-1.5">
+                <div class="flex min-w-0 flex-1 items-center gap-1.5">
                   <Glyph name="file" size={13} class="text-text-subtle shrink-0" />
-                  <span
-                    class="text-text max-w-44 truncate font-medium sm:max-w-64"
-                    title={adj.name}
-                  >
+                  <span class="text-text min-w-0 truncate font-medium sm:max-w-64" title={adj.name}>
                     {adj.name}
                   </span>
                   <span class="text-text-muted shrink-0 text-[10px]">
@@ -889,25 +962,31 @@ export function NoteCard({
                   </span>
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
-                  <a
-                    href={
-                      typeof adj.dataUrl === 'string' &&
-                      /^data:[^,;]*;base64,[A-Za-z0-9+/\r\n]*={0,2}$/.test(adj.dataUrl)
-                        ? adj.dataUrl
-                        : undefined
-                    }
-                    download={adj.name}
-                    class="text-primary-text hover:text-primary sytue-focus-ring flex h-6 w-6 items-center justify-center rounded"
-                    title={t('note.downloadAttachment')}
-                    aria-label={t('note.downloadAttachment')}
-                  >
-                    <Glyph name="download" size={13} />
-                  </a>
+                  {typeof adj.dataUrl === 'string' &&
+                  /^data:[^,;]*;base64,[A-Za-z0-9+/\r\n]*={0,2}$/.test(adj.dataUrl) ? (
+                    <a
+                      href={adj.dataUrl}
+                      download={adj.name}
+                      class="text-primary-text hover:text-primary sytue-focus-ring flex h-6 w-6 items-center justify-center rounded pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                      title={t('note.downloadAttachment')}
+                      aria-label={t('note.downloadAttachment')}
+                    >
+                      <Glyph name="download" size={13} />
+                    </a>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      class="text-primary-text flex h-6 w-6 items-center justify-center rounded opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                      title={t('note.downloadAttachment')}
+                    >
+                      <Glyph name="download" size={13} />
+                    </span>
+                  )}
                   {!soloLectura ? (
                     <button
                       type="button"
                       onClick={() => eliminarAdjunto(adj.id)}
-                      class="text-text-muted hover:text-danger-text sytue-focus-ring flex h-6 w-6 items-center justify-center rounded"
+                      class="text-text-muted hover:text-danger-text sytue-focus-ring flex h-6 w-6 items-center justify-center rounded pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                       title={t('note.deleteAttachment')}
                       aria-label={t('note.deleteAttachment')}
                     >
@@ -1085,6 +1164,9 @@ function Cuerpo({
           else objetivo.classList.toggle('plegada');
           return true;
         }
+        // Botón «Copiar código» inyectado en los bloques `<pre>` de lectura: copiar
+        // el fragmento no debe abrir el editor de la nota.
+        if ((e.target as HTMLElement | null)?.closest('.notes-code-copy')) return true;
         // El título de una sección que se pliega (`<details data-expandir>`) la abre o la
         // cierra, como en Confluence: no es pulsar la nota para escribir.
         if ((e.target as HTMLElement | null)?.closest('summary')) return true;
@@ -1149,8 +1231,9 @@ function CuerpoEditable({
   const ficha = useVistaPreviaEnlaces(ref, t, publicBase, previa);
   useLayoutEffect(() => {
     numerarCodigo(ref.current);
+    decorarBotonesCopiarCodigo(ref.current, t('note.copyCode'), t('note.codeCopied'));
     pintarAdjuntos(ref.current, adjuntos, true);
-  }, [html, adjuntos]);
+  }, [html, adjuntos, t]);
   return (
     <>
       <div
@@ -1229,8 +1312,9 @@ function CuerpoLectura({
   const ficha = useVistaPreviaEnlaces(ref, t, publicBase, previa);
   useLayoutEffect(() => {
     numerarCodigo(ref.current);
+    decorarBotonesCopiarCodigo(ref.current, t('note.copyCode'), t('note.codeCopied'));
     pintarAdjuntos(ref.current, adjuntos, true);
-  }, [html, adjuntos]);
+  }, [html, adjuntos, t]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -1322,4 +1406,69 @@ export function RecordatorioEnFila({
       {dentro}
     </span>
   );
+}
+
+/** Estadísticas de lectura e índice de encabezados de una nota HTML (con sus anclas). */
+export interface ResumenLecturaNota {
+  palabras: number;
+  minutos: number;
+  tareasHechas: number;
+  tareasTotal: number;
+  encabezados: { id: string; nivel: number; texto: string }[];
+}
+
+export function analizarNota(html: string): ResumenLecturaNota {
+  const conIds = conAnclas(html);
+  const texto = textoDeNota(conIds).trim();
+  const palabras = texto ? texto.split(/\s+/).filter(Boolean).length : 0;
+  const minutos = palabras > 0 ? Math.max(1, Math.round(palabras / 200)) : 0;
+  if (typeof DOMParser === 'undefined') {
+    return { palabras, minutos, tareasHechas: 0, tareasTotal: 0, encabezados: [] };
+  }
+  const doc = new DOMParser().parseFromString(conIds, 'text/html');
+  const casillas = [...doc.querySelectorAll<HTMLInputElement>('.task-row input[type="checkbox"]')];
+  const tareasTotal = casillas.length;
+  const tareasHechas = casillas.filter((c) => c.hasAttribute('checked') || c.checked).length;
+  const encabezados = [...doc.querySelectorAll('h1, h2, h3')]
+    .map((el) => ({
+      id: el.id,
+      nivel: Number(el.tagName.slice(1)),
+      texto: (el.textContent ?? '').trim(),
+    }))
+    .filter((h) => Boolean(h.id && h.texto));
+  return { palabras, minutos, tareasHechas, tareasTotal, encabezados };
+}
+
+/**
+ * Añade un botón discreto «Copiar código» a cada `<pre>` en modo lectura (fuera del
+ * HTML guardado), para copiar fragmentos en un clic sin abrir el editor.
+ */
+function decorarBotonesCopiarCodigo(
+  root: HTMLElement | null,
+  labelCopiar: string,
+  labelCopiado: string,
+): void {
+  if (!root) return;
+  for (const pre of root.querySelectorAll<HTMLElement>('pre')) {
+    if (pre.querySelector('.notes-code-copy')) continue;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'notes-code-copy sytue-focus-ring';
+    btn.textContent = labelCopiar;
+    btn.setAttribute('aria-label', labelCopiar);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const codigo = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+      void copiarAlPortapapeles(codigo).then((ok) => {
+        if (!ok) return;
+        btn.dataset.copied = 'true';
+        btn.textContent = labelCopiado;
+        window.setTimeout(() => {
+          delete btn.dataset.copied;
+          btn.textContent = labelCopiar;
+        }, 1600);
+      });
+    });
+    pre.appendChild(btn);
+  }
 }

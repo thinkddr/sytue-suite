@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 //go:build integration
-// +build integration
 
 package store_test
 

@@ -259,8 +259,8 @@ func (s *saneador) cierra(z *html.Tokenizer) {
 	// <p>— se descarta: emitirlo dejaría el HTML desbalanceado y el navegador
 	// lo «arregla» tragándose lo que viene detrás.
 	idx := -1
-	for i := len(s.abiertas) - 1; i >= 0; i-- {
-		if s.abiertas[i] == tag {
+	for i, v := range slices.Backward(s.abiertas) {
+		if v == tag {
 			idx = i
 			break
 		}
@@ -276,8 +276,8 @@ func (s *saneador) cierra(z *html.Tokenizer) {
 
 // termina cierra lo que quedara abierto y devuelve el resultado.
 func (s *saneador) termina() string {
-	for i := len(s.abiertas) - 1; i >= 0; i-- {
-		s.out.WriteString("</" + s.abiertas[i] + ">")
+	for _, v := range slices.Backward(s.abiertas) {
+		s.out.WriteString("</" + v + ">")
 	}
 	return strings.TrimSpace(s.out.String())
 }
@@ -416,16 +416,17 @@ func atributosDeImagen(z *html.Tokenizer) string {
 	if !ok || !imagenPermitida(src) {
 		return ""
 	}
-	b := ` src="` + html.EscapeString(src) + `"`
+	var b strings.Builder
+	b.WriteString(` src="` + html.EscapeString(src) + `"`)
 	if alt, ok := valores["alt"]; ok && utf8.RuneCountInString(alt) <= MaxAltImagen {
-		b += ` alt="` + html.EscapeString(alt) + `"`
+		b.WriteString(` alt="` + html.EscapeString(alt) + `"`)
 	}
 	for _, lado := range []string{"width", "height"} {
 		if n, err := strconv.Atoi(valores[lado]); err == nil && n >= 1 && n <= MaxLadoImagen && strconv.Itoa(n) == valores[lado] {
-			b += ` ` + lado + `="` + valores[lado] + `"`
+			b.WriteString(` ` + lado + `="` + valores[lado] + `"`)
 		}
 	}
-	return b
+	return b.String()
 }
 
 // clasePermitida dice si una clase sobrevive: la fila y la casilla de una tarea, y
@@ -441,7 +442,7 @@ func clasePermitida(tag, valor string) bool {
 // `expression`) se cae por no estar en la lista, no por filtrarse.
 func estiloPermitido(raw string) string {
 	var partes []string
-	for _, decl := range strings.Split(raw, ";") {
+	for decl := range strings.SplitSeq(raw, ";") {
 		prop, valor, ok := strings.Cut(decl, ":")
 		if !ok {
 			continue

@@ -63,8 +63,8 @@ func TestSinReceptorNoHayNadaQueParar(t *testing.T) {
 }
 
 func TestLaEpocaDeLaFuente(t *testing.T) {
-	legacy := storage.AppMigrationState{LegacyMigrationState: storage.LegacyMigrationState{Mode: "legacy"}}
-	congelada := storage.AppMigrationState{LegacyMigrationState: storage.LegacyMigrationState{Mode: "frozen", Epoch: "0b5c7c2e-1f7a-4d43-8d0e-5a3c9b1e2f40"}}
+	legacy := storage.AppMigrationState{Mode: "legacy"}
+	congelada := storage.AppMigrationState{Mode: "frozen", Epoch: "0b5c7c2e-1f7a-4d43-8d0e-5a3c9b1e2f40"}
 	if hubEpoch(legacy) != "" || hubEpoch(congelada) != congelada.Epoch {
 		t.Fatal(hubEpoch(legacy), hubEpoch(congelada))
 	}

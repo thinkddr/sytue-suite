@@ -13,6 +13,7 @@ package event
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,12 +79,7 @@ func (r Resource) IsManager(sub string) bool {
 	if sub == r.CreatedBy {
 		return true
 	}
-	for _, m := range r.Managers {
-		if m == sub {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.Managers, sub)
 }
 
 // ValidResource valida los datos de un recurso en el borde de confianza: tipo

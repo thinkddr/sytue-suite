@@ -4,7 +4,7 @@
  * el disco lleno, ausente una media luna, no molestar el disco con una raya y
  * desconectado un aro hueco. docs/design.md §9.
  */
-import type { JSX } from 'preact';
+import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
 import type { PresenceStatus } from '@sytue/config';
@@ -37,7 +37,7 @@ const sizePx: Record<AvatarSize, number> = { xs: 24, sm: 32, md: 40, lg: 48, xl:
  * que lo separa del avatar): la muesca de la luna, la raya y el hueco del aro. Las
  * medidas son fracciones del disco, las mismas que pinta `ui.Avatar` en Fyne.
  */
-const FORMA: Record<PresenceStatus, JSX.CSSProperties | null> = {
+const FORMA: Record<PresenceStatus, CSSProperties | null> = {
   online: null,
   // Media luna: un disco del 70 % desplazado arriba a la derecha tapa el resto.
   away: { width: '70%', height: '70%', left: '35%', top: '-5%', borderRadius: '9999px' },
@@ -114,7 +114,7 @@ export function Avatar({
   return (
     <span
       class={cx('relative inline-flex shrink-0 select-none', cls)}
-      style={{ width: px, height: px }}
+      style={{ width: `${px}px`, height: `${px}px` }}
     >
       {src && rota !== src ? (
         <img
@@ -149,7 +149,7 @@ export function Avatar({
         // «Cuenta de Demo». La persona se anuncia por el `role="img"` con su nombre.
         <span
           class="flex h-full w-full items-center justify-center rounded-full font-semibold text-white before:content-[attr(data-iniciales)]"
-          style={{ backgroundColor: bgFor(name), fontSize: Math.round(px * 0.4) }}
+          style={{ backgroundColor: bgFor(name), fontSize: `${Math.round(px * 0.4)}px` }}
           aria-label={name}
           role="img"
           data-iniciales={initials(name)}
@@ -158,7 +158,11 @@ export function Avatar({
       {presence ? (
         <span
           class="border-surface absolute -right-0.5 -bottom-0.5 overflow-hidden rounded-full border-2"
-          style={{ width: dot, height: dot, backgroundColor: `var(--sytue-presence-${presence})` }}
+          style={{
+            width: `${dot}px`,
+            height: `${dot}px`,
+            backgroundColor: `var(--sytue-presence-${presence})`,
+          }}
           role="img"
           aria-label={t(`presence.${presence}`)}
           title={t(`presence.${presence}`)}

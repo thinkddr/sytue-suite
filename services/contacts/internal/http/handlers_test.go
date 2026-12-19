@@ -204,10 +204,7 @@ func (f *fakeStore) ListOwnerContactsPage(_ context.Context, subject string, lim
 	if offset >= len(f.contacts) {
 		return nil, nil
 	}
-	end := offset + limit
-	if end > len(f.contacts) {
-		end = len(f.contacts)
-	}
+	end := min(offset+limit, len(f.contacts))
 	return f.contacts[offset:end], nil
 }
 

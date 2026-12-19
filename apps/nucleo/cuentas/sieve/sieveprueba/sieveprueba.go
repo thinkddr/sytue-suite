@@ -104,11 +104,9 @@ func (s *Servidor) Escuchar() error {
 			if err != nil {
 				return
 			}
-			s.abiertas.Add(1)
-			go func() {
-				defer s.abiertas.Done()
+			s.abiertas.Go(func() {
 				s.atender(c)
-			}()
+			})
 		}
 	}()
 	return nil
@@ -498,7 +496,7 @@ func (s *Servidor) credenciales(mec string, inicial []byte) (usuario string, bie
 			bien = partes[1] == s.Usuario && partes[2] == s.Contrasena && s.Contrasena != ""
 		}
 	case "XOAUTH2":
-		for _, p := range strings.Split(string(inicial), "\x01") {
+		for p := range strings.SplitSeq(string(inicial), "\x01") {
 			if v, ok := strings.CutPrefix(p, "user="); ok {
 				usuario = v
 			}
@@ -512,7 +510,7 @@ func (s *Servidor) credenciales(mec string, inicial []byte) (usuario string, bie
 		if v, ok := strings.CutPrefix(cab, "n,a="); ok {
 			usuario = strings.NewReplacer("=2C", ",", "=3D", "=").Replace(strings.TrimSuffix(v, ","))
 		}
-		for _, p := range strings.Split(resto, "\x01") {
+		for p := range strings.SplitSeq(resto, "\x01") {
 			if v, ok := strings.CutPrefix(p, "auth=Bearer "); ok {
 				bien = v == s.Token && s.Token != ""
 			}
@@ -626,10 +624,10 @@ func (s *Servidor) validar(texto string) error {
 	if ext == nil {
 		ext = ExtensionesDeSerie
 	}
-	for _, linea := range strings.Split(texto, "\n") {
+	for linea := range strings.SplitSeq(texto, "\n") {
 		linea = strings.TrimSpace(linea)
 		if resto, ok := strings.CutPrefix(linea, "require "); ok {
-			for _, x := range strings.Split(strings.Trim(resto, "[];"), ",") {
+			for x := range strings.SplitSeq(strings.Trim(resto, "[];"), ",") {
 				x = strings.Trim(strings.TrimSpace(x), `"`)
 				if x != "" && !slices.Contains(ext, x) {
 					return fmt.Errorf("require: extensión desconocida %q", x)

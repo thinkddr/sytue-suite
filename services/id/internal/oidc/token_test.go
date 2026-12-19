@@ -4,6 +4,7 @@
 package oidc
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -211,12 +212,7 @@ func toStrings(v any) []string {
 }
 
 func contains(ss []string, v string) bool {
-	for _, s := range ss {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss, v)
 }
 
 // La audiencia de las APIs de Google va DETRÁS del client: quien busca el client en

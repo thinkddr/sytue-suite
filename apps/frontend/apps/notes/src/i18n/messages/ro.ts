@@ -653,4 +653,9 @@ export const ro: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Deselectează notița',
   'shortcuts.group.notes': 'Notițe',
   'shortcuts.group.daily': 'Jurnal',
+  'agenda.createNote': 'Creează notă de ședință',
+  'note.readingTime': '{count} min de citit',
+  'note.outline': 'Cuprins',
+  'note.copyCode': 'Copiază codul',
+  'note.codeCopied': 'Copiat',
 };

@@ -13,6 +13,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"math"
 	"regexp"
 	"sort"
@@ -56,10 +57,7 @@ const (
 )
 
 func emu(pct float64, dim int) int {
-	v := int(math.Round(pct / 100 * float64(dim)))
-	if v < 1 {
-		v = 1
-	}
+	v := max(int(math.Round(pct/100*float64(dim))), 1)
 	return v
 }
 
@@ -236,9 +234,7 @@ func buildPptx(title string, s *State) ([]byte, error) {
 
 	files["ppt/_rels/presentation.xml.rels"] = []byte(presRels.xml())
 
-	for name, blob := range pb.media {
-		files[name] = blob
-	}
+	maps.Copy(files, pb.media)
 
 	var defaults strings.Builder
 	for _, ext := range sortedKeys(pb.types) {
@@ -809,7 +805,7 @@ func decodeDataURL(src string) (ext string, data []byte, ok bool) {
 	if !strings.Contains(header, ";base64") {
 		return "", nil, false
 	}
-	mime := strings.SplitN(header, ";", 2)[0]
+	mime, _, _ := strings.Cut(header, ";")
 	switch mime {
 	case "image/png":
 		ext = "png"

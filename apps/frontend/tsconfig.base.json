@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "display": "Sytue base (TypeScript estricto, Preact 10)",
+  "display": "Sytue base (TypeScript estricto, Preact 11)",
   "compilerOptions": {
     "types": ["bun", "node"],
     "target": "ES2022",

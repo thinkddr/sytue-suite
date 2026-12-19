@@ -124,8 +124,7 @@ func textoVIES(clave string, tr *i18n.Translator) string {
 
 // falloVIESDe es el fallo de un error de quien pregunta.
 func falloVIESDe(err error) FalloVIES {
-	var f FalloVIES
-	if errors.As(err, &f) {
+	if f, ok := errors.AsType[FalloVIES](err); ok {
 		if _, ok := claveFalloVIES[f]; ok {
 			return f
 		}

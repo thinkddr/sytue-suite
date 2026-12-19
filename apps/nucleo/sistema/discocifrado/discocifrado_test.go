@@ -21,7 +21,7 @@ type sysFalso struct {
 // resolver sigue los enlaces de la primera parte de la ruta que lo sea
 // (`/sys/dev/block/254:1` → `/sys/devices/virtual/block/dm-1`).
 func (s sysFalso) resolver(r string) (string, error) {
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		cambiado := false
 		for de, a := range s.enlaces {
 			if r == de || strings.HasPrefix(r, de+"/") {
@@ -74,8 +74,8 @@ type ordenes map[string]string
 func (o ordenes) orden(_ context.Context, nombre string, args ...string) (string, error) {
 	clave := strings.Join(append([]string{nombre}, args...), " ")
 	if s, ok := o[clave]; ok {
-		if strings.HasPrefix(s, "ERROR:") {
-			return strings.TrimPrefix(s, "ERROR:"), errors.New("exit status 1")
+		if after, ok0 := strings.CutPrefix(s, "ERROR:"); ok0 {
+			return after, errors.New("exit status 1")
 		}
 		return s, nil
 	}

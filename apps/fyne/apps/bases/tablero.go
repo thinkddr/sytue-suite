@@ -24,9 +24,6 @@ var (
 	// anchoColumna es el `w-72` de una columna y margenTablero el `p-3` de columnas y tarjetas.
 	anchoColumna  = 18 * float32(tema.Rem)
 	margenTablero = tema.Espacio(3)
-	// anchoTarjeta es lo que queda dentro de una tarjeta: la columna sin su `p-3` y su
-	// borde, y la tarjeta sin los suyos.
-	anchoTarjeta = anchoColumna - 4*margenTablero - 4*tema.Borde
 )
 
 // caja es `border-border rounded-* border` con su fondo y margen interior.
@@ -78,6 +75,14 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	arrastre := &arrastreTablero{p: p, campo: agrupar, columnas: columnas}
 	arrastre.valores = make([]string, len(cols))
 	arrastre.aros = make([]*canvas.Rectangle, len(cols))
+	// En teléfono (< 420 dp), cada columna cede al 82 % del ancho visible para que la
+	// siguiente asome al borde derecho como pista de desplazamiento horizontal (igual que
+	// `max-sm:w-[min(82vw,18rem)]` en Tablero.tsx).
+	colAncho := anchoColumna
+	if disponible := p.anchoContenido(); disponible > 0 && disponible < 420 {
+		colAncho = min(anchoColumna, max(240, disponible*0.82))
+	}
+	tarjetaAncho := colAncho - 4*margenTablero - 4*tema.Borde
 	// `bg-bg-subtle/50`: el gris a medias.
 	fondoColumna := tema.Color("bg-subtle", v)
 	fondoColumna.A /= 2
@@ -86,13 +91,13 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 		hijos := make([]fyne.CanvasObject, 0, 1+len(col.registros))
 		hijos = append(hijos, container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, SaltoFila: tema.Espacio(1)},
 			ui.NuevaInsignia(nombres[i], tonoDeOpcion(agrupar, col.valor)),
-			ui.NuevoRotulo("("+strconv.Itoa(len(col.registros))+")", tema.TextoXS, ui.Normal, "text-muted")))
+			contadorColumnaTablero(len(col.registros), v)))
 		for _, r := range col.registros {
 			var asa *ui.AsaArrastre
 			if puedeEditar {
 				asa = arrastre.asa(r, i)
 			}
-			hijos = append(hijos, p.tarjetaDeTablero(v, r, agrupar, otros, nombres, i, puedeEditar, asa))
+			hijos = append(hijos, p.tarjetaDeTablero(v, r, agrupar, otros, nombres, i, puedeEditar, asa, tarjetaAncho))
 		}
 		if puedeEditar {
 			if len(col.registros) == 0 {
@@ -108,7 +113,7 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 		aro.StrokeColor, aro.StrokeWidth, aro.CornerRadius = tema.Color("indicator", v), tema.AnilloFoco, tema.RadioLG
 		aro.Hide()
 		arrastre.aros[i] = aro
-		columnas[i] = container.New(anchoFijo{Ancho: anchoColumna},
+		columnas[i] = container.New(anchoFijo{Ancho: colAncho},
 			container.NewStack(caja(fondoColumna, tema.RadioLG, margenTablero, v, container.New(ui.Columna{Hueco: tema.Espacio(3)}, hijos...)), aro))
 	}
 	// `overflow-x-auto`: las columnas se desplazan de lado y la rueda sigue bajando la página.
@@ -139,10 +144,18 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
 }
 
+// contadorColumnaTablero es la etiqueta numérica compacta junto al título de la columna.
+func contadorColumnaTablero(n int, v tema.Variante) fyne.CanvasObject {
+	r := canvas.NewRectangle(tema.Color("surface", v))
+	r.CornerRadius, r.StrokeWidth, r.StrokeColor = tema.RadioSM, tema.Borde, tema.Color("border-subtle", v)
+	t := ui.NuevoRotulo(strconv.Itoa(n), tema.TextoXS, ui.Medio, "text-muted")
+	return container.NewStack(r, container.New(ui.Margen{Izq: 6, Arr: 2, Der: 6, Abj: 2}, t))
+}
+
 // tarjetaDeTablero es la tarjeta de un registro: su nombre, que se pulsa para abrir la
 // ficha, dos campos más y el menú «⋯» con «Abrir» y, si se puede editar, «Mover a» cada
 // una de las otras columnas.
-func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar api.BasesField, otros []api.BasesField, columnas []string, actual int, puedeEditar bool, asa *ui.AsaArrastre) fyne.CanvasObject {
+func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar api.BasesField, otros []api.BasesField, columnas []string, actual int, puedeEditar bool, asa *ui.AsaArrastre, interior float32) fyne.CanvasObject {
 	b := p.abierta
 	nombre := etiquetaDeRegistro(b.Campos, r)
 	abrir := func() { p.abrirRegistro(r, false) }
@@ -156,7 +169,7 @@ func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar 
 	menu.Lado = ui.LadoIconoSM
 	// El título es el botón de la tarjeta: lo que se pulsa con el ratón y lo que alcanza
 	// el teclado, con su nombre accesible de «Abrir …».
-	ancho := anchoTarjeta - menu.MinSize().Width - tema.Espacio(2)
+	ancho := interior - menu.MinSize().Width - tema.Espacio(2)
 	partes := []fyne.CanvasObject{}
 	if asa != nil {
 		// Pulsar el asa sin arrastrar abre el menú, donde está «Mover a».
@@ -186,7 +199,7 @@ func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar 
 		if conValor > 3 {
 			break
 		}
-		hijos = append(hijos, ui.NuevoParrafo(c.Name+": "+texto, tema.TextoXS, ui.Normal, "text-muted", v).A(anchoTarjeta).Recortado(1))
+		hijos = append(hijos, ui.NuevoParrafo(c.Name+": "+texto, tema.TextoXS, ui.Normal, "text-muted", v).A(interior).Recortado(1))
 	}
 	return caja(tema.Color("surface", v), tema.RadioMD, margenTablero, v, container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...))
 }

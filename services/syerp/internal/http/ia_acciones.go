@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -294,9 +295,7 @@ func tareaFactura(m *catalogo.Modelo) string {
 func jsonDe(partes ...map[string]any) json.RawMessage {
 	todo := map[string]any{}
 	for _, p := range partes {
-		for k, v := range p {
-			todo[k] = v
-		}
+		maps.Copy(todo, p)
 	}
 	crudo, _ := json.Marshal(todo)
 	return crudo
@@ -355,10 +354,11 @@ func (h *Handlers) CrearAcciones(w http.ResponseWriter, r *http.Request) {
 		indices[p.Ref] = len(nuevos)
 		nuevos = append(nuevos, store.Nuevo{Modelo: m, Data: data, Enlaces: enlaces, Etiqueta: etiqueta})
 		if llevaFactura(m) {
-			tareas = append(tareas, store.ActividadDe{Indice: len(nuevos) - 1, Actividad: store.Actividad{
-				Tipo: "subir_documento", Resumen: tareaFactura(m), Vence: hoy,
+			tareas = append(tareas, store.ActividadDe{
+				Indice: len(nuevos) - 1,
+				Tipo:   "subir_documento", Resumen: tareaFactura(m), Vence: hoy,
 				ResponsableSub: claims.Subject, ResponsableNombre: cmp.Or(claims.Name, claims.Email),
-			}})
+			})
 		}
 	}
 	if len(nuevos) == 0 {
@@ -480,9 +480,8 @@ func (h *Handlers) comprobarPistas(ctx context.Context, pistas []ia.Pista) {
 	var wg sync.WaitGroup
 	turno := make(chan struct{}, 6)
 	for i := range pistas {
-		wg.Add(1)
-		go func(p *ia.Pista) {
-			defer wg.Done()
+		p := &pistas[i]
+		wg.Go(func() {
 			turno <- struct{}{}
 			defer func() { <-turno }()
 			if p.URLFactura != "" && !h.web.URL(ctx, p.URLFactura) {
@@ -494,7 +493,7 @@ func (h *Handlers) comprobarPistas(ctx context.Context, pistas []ia.Pista) {
 			if p.Email != "" && !h.web.Correo(ctx, p.Email) {
 				p.Email = ""
 			}
-		}(&pistas[i])
+		})
 	}
 	wg.Wait()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {

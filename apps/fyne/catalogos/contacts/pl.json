@@ -75,6 +75,8 @@
   "detail.addLabel": "Dodaj etykietę",
   "detail.addressCopied": "Skopiowano adres",
   "detail.allLabelsAssigned": "Ten kontakt ma już wszystkie etykiety.",
+  "detail.call": "Zadzwoń",
+  "detail.copy": "Kopiuj",
   "detail.copyEmail": "Kopiuj adres e-mail",
   "detail.copyFailed": "Nie udało się skopiować",
   "detail.copyValue": "Kopiuj {value}",

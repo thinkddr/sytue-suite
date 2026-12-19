@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Ni prihajajočih dogodkov",
+  "agenda.filterAll": "Vsi",
+  "agenda.filterGuests": "Z gosti",
+  "agenda.filterVideo": "Videoklic",
   "agenda.noMatches": "Ni zadetkov",
   "agenda.search": "Išči dogodke",
   "availability.copied": "Razpoložljivost kopirana",
@@ -501,6 +504,9 @@
   "shortcuts.prev": "Prejšnje obdobje",
   "shortcuts.title": "Bližnjice na tipkovnici",
   "shortcuts.today": "Pojdi na danes",
+  "sidebar.happeningNow": "Trenutno poteka",
+  "sidebar.inMinutes": "Čez {count} min",
+  "sidebar.nextUp": "Naslednji",
   "subscribe.aria": "Naroči se na koledar prek URL-ja",
   "subscribe.byUrl": "Naročnina prek URL-ja (.ics)",
   "subscribe.defaultName": "Naročeni koledar",

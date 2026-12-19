@@ -161,7 +161,7 @@ func TestWriterMarkDoesNotLeakThroughPoolCommitOrRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	book, err := store.New(pool).CreateNotebook(ctx, "ada", domain.NotebookInput{Title: "Pool", Visibility: domain.VisPersonal, Indexable: boolPointer(true), Color: "#86198f", Layout: domain.LayoutTree})
+	book, err := store.New(pool).CreateNotebook(ctx, "ada", domain.NotebookInput{Title: "Pool", Visibility: domain.VisPersonal, Indexable: new(true), Color: "#86198f", Layout: domain.LayoutTree})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,13 +196,11 @@ func TestWriterMarkDoesNotLeakThroughPoolCommitOrRollback(t *testing.T) {
 	}
 }
 
-func boolPointer(value bool) *bool { return &value }
-
 func TestWriteFloorIsMonotonicAndMalformedMarkersFailClosed(t *testing.T) {
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := writerContext(t)
 	st := store.New(h.Pool)
-	in := domain.NotebookInput{Title: "Floor", Visibility: domain.VisPersonal, Indexable: boolPointer(true), Color: "#86198f", Layout: domain.LayoutTree}
+	in := domain.NotebookInput{Title: "Floor", Visibility: domain.VisPersonal, Indexable: new(true), Color: "#86198f", Layout: domain.LayoutTree}
 	book, err := st.CreateNotebook(ctx, "ada", in)
 	if err != nil {
 		t.Fatal(err)

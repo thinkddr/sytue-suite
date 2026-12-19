@@ -352,7 +352,7 @@ func derivarClave(pwd, o, id0 []byte, permisos int32, r, longitud int, cifrarMet
 	if r >= 3 {
 		// Cincuenta vueltas de MD5 sobre los primeros n bytes: es lo que encarece
 		// la fuerza bruta en las revisiones 3 y 4.
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			s := md5.Sum(clave[:n]) //nolint:gosec // G401: ídem
 			clave = s[:]
 		}
@@ -398,7 +398,7 @@ func usuarioDesdeDueno(pwd, o []byte, r, longitud int) ([]byte, bool) {
 		n = 16
 	}
 	if r >= 3 {
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			s := md5.Sum(clave) //nolint:gosec // G401: ídem
 			clave = s[:]
 		}
@@ -534,7 +534,7 @@ func hashV5(pwd, sal, datosU []byte, r int) []byte {
 	k1 := make([]byte, 0, 64*(maxContrasenaV5+sha512.Size+maxDatosUV5))
 	for vuelta := 0; ; vuelta++ {
 		k1 = k1[:0]
-		for i := 0; i < 64; i++ {
+		for range 64 {
 			k1 = append(k1, pwd...)
 			k1 = append(k1, k...)
 			k1 = append(k1, datosU...)
@@ -662,10 +662,7 @@ func (c *criptoPDF) claveDeObjeto(num, gen int, modo modoCifrado) []byte {
 		h.Write([]byte{0x73, 0x41, 0x6C, 0x54})
 	}
 	k := h.Sum(nil)
-	n := len(c.clave) + 5
-	if n > 16 {
-		n = 16
-	}
+	n := min(len(c.clave)+5, 16)
 	return k[:n]
 }
 

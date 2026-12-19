@@ -211,6 +211,10 @@ func crearClave(ruta string, sustituir bool) error {
 	return nil
 }
 
+// leerMachineID permite sustituir la lectura del machine-id en pruebas dentro de
+// contenedores Linux mínimos sin systemd ni D-Bus.
+var leerMachineID = machineID
+
 // machineID es el de systemd, o el de D-Bus donde no lo hay.
 func machineID() ([]byte, error) {
 	id, err := os.ReadFile("/etc/machine-id")
@@ -243,7 +247,7 @@ func claveDelFichero(rutaClave string, crear bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	maquina, err := machineID()
+	maquina, err := leerMachineID()
 	if err != nil {
 		return nil, err
 	}

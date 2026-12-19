@@ -227,14 +227,18 @@ import {
   SLIDE_SHAPES,
   SMARTART_LAYOUTS,
   esManejadorDeDiapos,
+  esManejadorMovilDeDiapos,
   publicarDisenos,
+  publicarMetaDiapos,
   publicarSeleccion,
   publicarTamano,
   publicarDiapositivas,
+  registrarAccionesMovilDeDiapos,
   registrarComandosDeDiapos,
   safeMediaSrc,
   type SlideLayoutId,
   type SlidesCommand,
+  type SlidesMobileAction,
 } from './mando';
 /* El mando de las diapositivas vive en `./mando`: lo importan la cinta y los paneles de
  * cualquier documento sin bajar este lienzo. Se reexporta tal cual. */
@@ -2363,7 +2367,7 @@ export function PresenterView(props: {
         <div
           key={props.cur}
           data-presenter-notes
-          style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto', marginTop: '6px' }}
+          style={{ flex: '1 1 auto', minHeight: '0px', overflow: 'auto', marginTop: '6px' }}
         >
           {slide.notes && slide.notes.trim() !== '' ? (
             <p
@@ -4684,6 +4688,28 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     return () => publicarDisenos([]);
   }, [layoutDefs]);
 
+  /* Metadatos ligeros de la diapositiva activa para la hoja de formato móvil. */
+  const activeSlideMeta = model.slides[active];
+  useEffect(() => {
+    publicarMetaDiapos({
+      theme: model.theme ?? '',
+      background: activeSlideMeta?.bg ?? 'transparent',
+      transition: activeSlideMeta?.transition ?? 'none',
+      hidden: activeSlideMeta?.hidden === true,
+      notesOpen: bottom === 'notes',
+      slideCount: model.slides.length,
+      activeIndex: active,
+    });
+  }, [
+    model.theme,
+    model.slides.length,
+    active,
+    activeSlideMeta?.bg,
+    activeSlideMeta?.transition,
+    activeSlideMeta?.hidden,
+    bottom,
+  ]);
+
   /* ----- registro de comandos de la pestaña InicioSlides ----- */
 
   // El ribbon conserva un único handler global. La ref evita reinstalarlo en
@@ -4695,6 +4721,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     addMediaBox,
     addShapeBox,
     addSlide,
+    addTextBox,
+    deleteSlide,
+    duplicateSlide,
     iaFill,
     insertarBloque,
     addSmartArtBox,
@@ -4702,8 +4731,13 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     bloqueadoPorDiseno,
     enterMaster,
     organize,
+    setBottom,
+    setSlideBg,
     setSlideSize,
+    setTheme,
+    setTransition,
     startPresentation,
+    toggleHidden,
   });
 
   useEffect(() => {
@@ -4743,9 +4777,22 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (cmd === 'conector') addConnector(value ?? 'straight');
       else if (cmd === 'disposicion' && value) applyLayout(value);
     };
+    const runMobile = (action: SlidesMobileAction, value?: string): void => {
+      const a = commandActionsRef.current;
+      if (action === 'duplicar') a.duplicateSlide();
+      else if (action === 'ocultar') a.toggleHidden();
+      else if (action === 'eliminar') void a.deleteSlide();
+      else if (action === 'cajaTexto') a.addTextBox();
+      else if (action === 'notas') a.setBottom((b) => (b === 'notes' ? null : 'notes'));
+      else if (action === 'tema' && value !== undefined) a.setTheme(value);
+      else if (action === 'fondo' && value !== undefined) a.setSlideBg(value);
+      else if (action === 'transicion' && value) a.setTransition(value as SlideTransition);
+    };
     registrarComandosDeDiapos(run);
+    registrarAccionesMovilDeDiapos(runMobile);
     return () => {
       if (esManejadorDeDiapos(run)) registrarComandosDeDiapos(null);
+      if (esManejadorMovilDeDiapos(runMobile)) registrarAccionesMovilDeDiapos(null);
     };
   }, [commandActionsRef]);
 
@@ -5224,36 +5271,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   ];
 
   return (
-    <div class="flex h-full min-h-0 flex-1 max-sm:flex-col">
+    <div class="flex h-full min-h-0 flex-1 max-md:flex-col-reverse">
       <style>{BOX_CSS}</style>
 
       {/* Carril de miniaturas (§7.2): 16:9 escaladas 128/960, activa con anillo de acento.
-
-          EN PÍXELES Y NO EN `rem`, igual que la miniatura: lo que va dentro se
-          escala a THUMB_W píxeles, así que medir su caja en rem la ata al tamaño
-          de letra de la raíz. Con la base de letra en
-          14 px —un ajuste de accesibilidad corriente, y el que tuvo la suite—
-          `w-40` daba 139px y `w-32` 112, mientras el contenido seguía
-          midiendo 128: cada miniatura recortaba
-          16px del lado derecho de su diapositiva, medido en las tres ventanas de
-          escritorio. Con la raíz en 16 esto vale exactamente lo mismo que antes.
-
-          EN UN TELÉFONO, TIRA HORIZONTAL ARRIBA (`max-sm:`). En columna se comía la
-          mitad de la pantalla: en un iPhone SE quedaban 80px para el lienzo, la
-          diapositiva no pasaba de 77px y aun así se salía por la derecha —el barrido
-          móvil lo marcaba—. Ocultarla no valía: es la ÚNICA forma de cambiar de
-          diapositiva. Medido en producción con este CSS: iPhone SE, lienzo 80→240px y
-          diapositiva 77→176px; iPhone 12, 150→310 y 86→246. El ancho va en una
-          variable y no en `style.width` para que la variante estrecha pueda soltarlo:
-          un ancho en línea no lo pisa ninguna clase. */}
+          En escritorio va a la izquierda; en móvil (<768px) baja a tira horizontal inferior
+          bajo el escenario centrado (estilo OnlyOffice Presentations Mobile), con pastilla
+          de número y botón `+` siempre al alcance del pulgar. */}
       <div
-        class="border-border bg-surface flex w-[var(--carril-diapos-w)] shrink-0 flex-col border-r max-sm:w-auto max-sm:flex-row max-sm:border-r-0 max-sm:border-b"
+        class="border-border bg-surface flex w-[var(--carril-diapos-w)] shrink-0 flex-col border-r max-md:w-auto max-md:flex-row max-md:border-t max-md:border-r-0"
         style={{ '--carril-diapos-w': `${THUMB_W + 32}px` }}
       >
         <div
           ref={slideOrderPanel}
           data-scroll-x
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto p-2 max-sm:flex-row max-sm:overflow-x-auto max-sm:overflow-y-hidden"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto p-2 max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-2.5 max-md:py-2"
         >
           {model.slides.map((s, i) => {
             const vis = slideVisuals(model, s);
@@ -5367,48 +5399,40 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             );
           })}
         </div>
-        <div class="border-border flex shrink-0 items-center justify-center gap-1 border-t p-1 max-sm:border-t-0 max-sm:border-l">
+        <div class="border-border flex shrink-0 items-center justify-center gap-1 border-t p-1 max-md:border-t-0 max-md:border-l max-md:px-1.5">
           <RibbonButton icon="plus" label={t('slides.new')} onAction={() => addSlide()} />
-          <RibbonButton
-            icon="slideAdd"
-            label={t('slides.duplicate')}
-            onAction={() => duplicateSlide()}
-          />
-          <RibbonButton
-            icon="eyeOff"
-            label={t('slides.hideSlide')}
-            keys={HIDE_SLIDE_KEYS}
-            active={model.slides[active]?.hidden === true}
-            disabled={editingMaster || ctx.soloLectura}
-            onAction={() => toggleHidden()}
-          />
-          <RibbonButton
-            icon="trash"
-            label={t('slides.delete')}
-            disabled={model.slides.length <= 1}
-            onAction={() => void deleteSlide()}
-          />
+          <span class="hidden md:contents">
+            <RibbonButton
+              icon="slideAdd"
+              label={t('slides.duplicate')}
+              onAction={() => duplicateSlide()}
+            />
+            <RibbonButton
+              icon="eyeOff"
+              label={t('slides.hideSlide')}
+              keys={HIDE_SLIDE_KEYS}
+              active={model.slides[active]?.hidden === true}
+              disabled={editingMaster || ctx.soloLectura}
+              onAction={() => toggleHidden()}
+            />
+            <RibbonButton
+              icon="trash"
+              label={t('slides.delete')}
+              disabled={model.slides.length <= 1}
+              onAction={() => void deleteSlide()}
+            />
+          </span>
         </div>
       </div>
 
       {/* Zona del escenario. */}
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Mini-barra sobre el escenario (§7.2). Con una forma seleccionada
-         * aparecen sus muestras de relleno/borde (paleta de contenido, §5). */}
-        {/* `data-scroll-x`: la mini-barra se desplaza de lado A PROPÓSITO. Sus
-            controles suman ~483px fijos —tema, fondo, transición, patrón…—, así
-            que no caben en ningún teléfono: medido +55px en el iPhone 14 Pro Max
-            (428), +75 en el iPhone 12 (390). Encogerlos más los dejaría sin
-            rótulo; que se deslice es la decisión, y esto la declara para que el
-            barrido no la cuente como defecto de maquetación.
-            Para que de verdad se deslice: `*:shrink-0`, porque sin él los botones se
-            aplastaban a 18 px de ancho y los desplegables se quedaban en «F» y «Si»
-            (medido en producción a 390, 2026-09-21); y `justify-center-safe`, porque
-            un `justify-center` que desborda reparte el sobrante a los DOS lados y lo
-            de la izquierda queda fuera, donde el desplazamiento no llega. */}
+        {/* Mini-barra sobre el escenario (§7.2): en móvil (<768px) se retira porque sus
+            herramientas viven en las hojas inferiores de Formato/Insertar, dejando el
+            escenario de la diapositiva limpio y centrado sobre el lienzo. */}
         <div
           data-scroll-x
-          class="border-border bg-surface flex h-9 shrink-0 items-center justify-center-safe gap-1 overflow-x-auto border-b px-1 *:shrink-0 pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]"
+          class="border-border bg-surface flex h-9 shrink-0 items-center justify-center-safe gap-1 overflow-x-auto border-b px-1 *:shrink-0 max-md:hidden pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <RibbonButton icon="textBox" label={t('slides.textBox')} onAction={addTextBox} />
           {!editingLayout && (

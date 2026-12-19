@@ -258,7 +258,7 @@ func (p *Pantalla) convertir(id string) {
 	c := convertirNota(n.Tipo, n.Titulo, contenido)
 	pa := Parche{Tipo: &c.tipo, Titulo: &c.titulo, Contenido: &c.contenido}
 	if c.desmarcar {
-		pa.Marcada, pa.Cancelada = ptr(false), ptr(false)
+		pa.Marcada, pa.Cancelada = new(false), new(false)
 	}
 	// El texto cambia, y con él los enlaces a otras notas que hay en él (`sincronizarEnlaces`
 	// de editarNota). En un cuaderno cifrado se quedan los que había.

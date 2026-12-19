@@ -1093,4 +1093,11 @@ export const ro: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adresa nu a putut fi copiată',
   'reader.viewPlain': 'Afișează ca text simplu',
   'reader.viewFormatted': 'Afișează cu formatare',
+  'list.group.today': 'Astăzi',
+  'list.group.yesterday': 'Ieri',
+  'list.group.thisWeek': 'Săptămâna aceasta',
+  'list.group.thisMonth': 'Luna aceasta',
+  'list.group.older': 'Mai vechi',
+  'reader.quickReplyPlaceholder': 'Răspunde lui {name}…',
+  'reader.quickReplyExpand': 'Deschide editorul complet',
 };

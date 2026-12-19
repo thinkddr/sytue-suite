@@ -540,8 +540,7 @@ func Fecha(l i18n.Locale, t time.Time) string {
 // Motivo es lo que el servicio dijo, si dijo algo útil. No se enseña la URL ni el
 // cuerpo entero: un error de API no es un mensaje para una persona.
 func Motivo(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Code()
 	}
 	return ""

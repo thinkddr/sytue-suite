@@ -4,6 +4,7 @@
 package calendario
 
 import (
+	"slices"
 	"unicode"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -66,10 +67,8 @@ func accionDeTecla(r rune) accionAtajo {
 	r = unicode.ToLower(r)
 	for _, g := range gruposAtajos {
 		for _, a := range g.atajos {
-			for _, k := range a.teclas {
-				if k == r {
-					return a.accion
-				}
+			if slices.Contains(a.teclas, r) {
+				return a.accion
 			}
 		}
 	}

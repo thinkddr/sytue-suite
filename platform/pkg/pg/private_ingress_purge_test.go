@@ -237,7 +237,7 @@ func TestCadaEntradaPrivadaLaVeLaPurga(t *testing.T) {
 // montaLaEntrada dice si una migración expande alguna pieza de la DDL de la entrada
 // privada que no sea la de la purga.
 func montaLaEntrada(sql []byte) bool {
-	for _, linea := range bytes.Split(sql, []byte("\n")) {
+	for linea := range bytes.SplitSeq(sql, []byte("\n")) {
 		linea = bytes.TrimSpace(linea)
 		if bytes.HasPrefix(linea, []byte("-- sytue:private-ingress-")) &&
 			!bytes.Equal(linea, []byte(privateIngressPurgeMarkerV1)) && !bytes.Equal(linea, []byte(privateIngressPurgeDownMarkerV1)) {

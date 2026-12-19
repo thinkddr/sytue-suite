@@ -32,7 +32,7 @@ func (a *App) reanudarImportaciones() {
 			if len(completed) > 0 && (a.ruta == RutaFotos || a.ruta == RutaFavoritas) {
 				aviso := a.v.T.T("gallery.uploaded", i18n.Vars{"count": len(completed)})
 				a.gen++
-				a.g = estadoGaleria{estadoCarga: estadoCarga{aviso: aviso, error: a.g.error}}
+				a.g = estadoGaleria{aviso: aviso, error: a.g.error}
 				a.cerrarVisor()
 				a.cargarMas()
 			}

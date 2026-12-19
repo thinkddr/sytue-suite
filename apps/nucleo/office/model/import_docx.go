@@ -773,7 +773,7 @@ func baseUsada(base docxRPr, runs []xrun) docxRPr {
 }
 
 func tienePropCSS(css, prop string) bool {
-	for _, d := range strings.Split(css, ";") {
+	for d := range strings.SplitSeq(css, ";") {
 		if k, _, ok := strings.Cut(d, ":"); ok && k == prop {
 			return true
 		}
@@ -2082,7 +2082,7 @@ func subirComun(p *xpara) {
 			continue
 		}
 		decl := map[string]string{}
-		for _, d := range strings.Split(r.css, ";") {
+		for d := range strings.SplitSeq(r.css, ";") {
 			if k, v, ok := strings.Cut(d, ":"); ok && heredables[k] {
 				decl[k] = v
 			}
@@ -2106,7 +2106,7 @@ func subirComun(p *xpara) {
 			continue
 		}
 		var quedan []string
-		for _, d := range strings.Split(r.css, ";") {
+		for d := range strings.SplitSeq(r.css, ";") {
 			if k, _, _ := strings.Cut(d, ":"); d != "" && comun[k] == "" {
 				quedan = append(quedan, d)
 			}

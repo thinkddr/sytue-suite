@@ -27,15 +27,15 @@ func TestElMesConservaLasSeisSemanasAlGirar(t *testing.T) {
 			dias := Dias(p.Cursor, time.UTC)
 			for semana := range 6 {
 				inicio := dias[semana*7].Add(10 * time.Hour)
-				p.Eventos = append(p.Eventos, Ocurrencia{Instance: api.Instance{
+				p.Eventos = append(p.Eventos, Ocurrencia{
 					Event: api.Event{ID: fmt.Sprintf("s%d-b", semana), Summary: "Entrega de proyecto", AllDay: true, DTStart: dias[semana*7]},
-					Start: dias[semana*7], End: dias[semana*7].AddDate(0, 0, 3),
-				}, Color: AcentoPorDefecto})
+					Start: dias[semana*7], End: dias[semana*7].AddDate(0, 0, 3), Color: AcentoPorDefecto,
+				})
 				for i := range porDia {
-					p.Eventos = append(p.Eventos, Ocurrencia{Instance: api.Instance{
+					p.Eventos = append(p.Eventos, Ocurrencia{
 						Event: api.Event{ID: fmt.Sprintf("s%d-e%d", semana, i), Summary: "Revisión del proyecto", DTStart: inicio},
-						Start: inicio, End: inicio.Add(time.Hour),
-					}, Color: AcentoPorDefecto})
+						Start: inicio, End: inicio.Add(time.Hour), Color: AcentoPorDefecto,
+					})
 				}
 			}
 			var creado time.Time

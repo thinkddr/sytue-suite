@@ -5,6 +5,7 @@ package domain
 
 import (
 	"net/netip"
+	"slices"
 	"sort"
 	"time"
 )
@@ -271,12 +272,7 @@ func containsStr(ss []string, v string) bool {
 	if v == "" {
 		return false
 	}
-	for _, s := range ss {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss, v)
 }
 
 // intersects indica si a y b comparten algún elemento no vacío.
@@ -285,10 +281,8 @@ func intersects(a, b []string) bool {
 		if x == "" {
 			continue
 		}
-		for _, y := range b {
-			if x == y {
-				return true
-			}
+		if slices.Contains(b, x) {
+			return true
 		}
 	}
 	return false

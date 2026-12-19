@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -247,9 +248,7 @@ func (h *Handlers) oauthClientIDFor(ctx context.Context, inst connector.Instance
 // siendo válido y se devuelve igual; solo se pierde el atajo.
 func (h *Handlers) rememberDiscovery(ctx context.Context, inst connector.Instance, disc migrate.Discovery) {
 	cfg := map[string]string{}
-	for k, v := range inst.Config {
-		cfg[k] = v
-	}
+	maps.Copy(cfg, inst.Config)
 	changed := false
 	if disc.ConnectedAs != "" && cfg[migrate.ConfigConnectedAs] != disc.ConnectedAs {
 		cfg[migrate.ConfigConnectedAs] = disc.ConnectedAs

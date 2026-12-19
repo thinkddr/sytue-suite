@@ -522,4 +522,10 @@ export const hu: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Részletek kimásolva',
   'popover.copyFailed': 'Nem sikerült kimásolni a részleteket.',
   'popover.emailGuests': 'Levél a vendégeknek',
+  'agenda.filterAll': 'Összes',
+  'agenda.filterVideo': 'Videohívás',
+  'agenda.filterGuests': 'Vendégekkel',
+  'sidebar.nextUp': 'Következő',
+  'sidebar.happeningNow': 'Most zajlik',
+  'sidebar.inMinutes': '{count} perc múlva',
 };

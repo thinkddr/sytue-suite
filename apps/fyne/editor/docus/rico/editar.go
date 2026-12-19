@@ -427,7 +427,7 @@ func unaDeclaracion(n *html.Node) ([2]string, bool) {
 // los vacíos. ponytail: parte por `;` a secas, como `Estilo.declarar`.
 func declaraciones(css string) [][2]string {
 	var out [][2]string
-	for _, d := range strings.Split(css, ";") {
+	for d := range strings.SplitSeq(css, ";") {
 		prop, valor, _ := strings.Cut(d, ":")
 		if prop, valor = strings.TrimSpace(prop), strings.TrimSpace(valor); prop != "" {
 			out = append(out, [2]string{prop, valor})
@@ -625,7 +625,7 @@ func (e *Edicion) Partir(pos int) (Lugar, bool) {
 	if e.Tipo() == Titulo && pos == len(e.runas) {
 		nuevo = elemento("p") // tras un título se sigue en texto corriente
 	}
-	resto := &Edicion{runas: slices.Clone(e.runas[pos:]), cadenas: slices.Clone(e.cadenas[pos:]), base: e.base, Lugar: Lugar{cont: nuevo}}
+	resto := &Edicion{runas: slices.Clone(e.runas[pos:]), cadenas: slices.Clone(e.cadenas[pos:]), base: e.base, cont: nuevo}
 	e.runas, e.cadenas = e.runas[:pos], e.cadenas[:pos]
 	e.reescribir()
 	viejo.Parent.InsertBefore(nuevo, viejo.NextSibling)

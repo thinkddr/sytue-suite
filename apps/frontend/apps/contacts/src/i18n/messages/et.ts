@@ -200,6 +200,8 @@ export const et: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Valige kontakt',
   'detail.emptyDescription': 'Valige loendist kontakt, et näha selle kaarti, või looge uus.',
   'detail.sendEmail': 'Saada e-kiri',
+  'detail.call': 'Helista',
+  'detail.copy': 'Kopeeri',
   'detail.meeting': 'Loo koosolek',
   'detail.meetingTitle': 'Koosolek: {name}',
   'detail.copyEmail': 'Kopeeri e-posti aadress',

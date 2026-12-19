@@ -282,7 +282,7 @@ func TestTemaEnPresentacion(t *testing.T) {
 	}
 	// Con el tope de temas propios llenos, no cabe la marca y se dice.
 	lleno := map[string]any{"slides": []any{}, "themes": []any{}}
-	for i := 0; i < maxTemasPropios; i++ {
+	for i := range maxTemasPropios {
 		lleno["themes"] = append(lleno["themes"].([]any), map[string]any{"id": "custom-x" + string(rune('a'+i))})
 	}
 	b, _ := json.Marshal(lleno)

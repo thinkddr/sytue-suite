@@ -6,8 +6,11 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { leerFuentes } from '@sytue/config/guardianes';
 import { expect, test } from 'bun:test';
-import { render } from 'preact';
+import { createRef, render } from 'preact';
 import type { VNode } from 'preact';
+import { Button } from './Button.js';
+import { Card } from './Card.js';
+import { Input, Select, Textarea } from './Form.js';
 import { Toolbar } from './Toolbar.js';
 
 // Idempotente: otro fichero de test puede haber registrado ya happy-dom.
@@ -177,4 +180,60 @@ test('`data-toolbar-skip`: una región con scroll enfocable no entra en el rovin
   expect(region.tabIndex).toBe(0);
   const [uno, ficha, dos] = botones(host);
   expect([uno!.tabIndex, ficha!.tabIndex, dos!.tabIndex]).toEqual([0, -1, -1]);
+});
+
+test('reenvío nativo de `ref` en Preact 11: RefObject y RefCallback con limpieza', () => {
+  const objRef = createRef<HTMLDivElement>();
+  const host = mount(
+    <Toolbar ref={objRef} aria-label="Acciones">
+      <button type="button">Uno</button>
+    </Toolbar>,
+  );
+  expect(objRef.current).toBe(host.querySelector('[role="toolbar"]') as HTMLDivElement);
+  render(null, host);
+  expect(objRef.current).toBeNull();
+
+  let visto: HTMLDivElement | null = null;
+  let limpiado = 0;
+  const hostCb = mount(
+    <Toolbar
+      ref={(el) => {
+        visto = el;
+        return () => {
+          limpiado += 1;
+        };
+      }}
+      aria-label="Con limpieza"
+    >
+      <button type="button">Uno</button>
+    </Toolbar>,
+  );
+  expect(visto).toBe(hostCb.querySelector('[role="toolbar"]') as HTMLDivElement);
+  expect(limpiado).toBe(0);
+  render(null, hostCb);
+  expect(limpiado).toBe(1);
+});
+
+test('las primitivas de @sytue/ui reenvían `ref` nativamente en Preact 11', () => {
+  const btnRef = createRef<HTMLButtonElement>();
+  const inpRef = createRef<HTMLInputElement>();
+  const txtRef = createRef<HTMLTextAreaElement>();
+  const selRef = createRef<HTMLSelectElement>();
+  const cardRef = createRef<HTMLDivElement>();
+  const host = mount(
+    <Card ref={cardRef}>
+      <Button ref={btnRef}>Guardar</Button>
+      <Input ref={inpRef} aria-label="Nombre" />
+      <Textarea ref={txtRef} aria-label="Notas" />
+      <Select ref={selRef} aria-label="Tipo">
+        <option value="a">A</option>
+      </Select>
+    </Card>,
+  );
+  expect(cardRef.current?.tagName).toBe('DIV');
+  expect(btnRef.current?.tagName).toBe('BUTTON');
+  expect(inpRef.current?.tagName).toBe('INPUT');
+  expect(txtRef.current?.tagName).toBe('TEXTAREA');
+  expect(selRef.current?.tagName).toBe('SELECT');
+  render(null, host);
 });

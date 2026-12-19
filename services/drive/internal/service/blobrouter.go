@@ -96,8 +96,8 @@ func (r *blobRouter) pick(ctx context.Context, t tenancy.Tenant, key string) (bl
 		return r.base, nil
 	}
 	location := "legacy"
-	if strings.HasPrefix(key, store.ExternalPrefix+"v1/") {
-		parts := strings.SplitN(strings.TrimPrefix(key, store.ExternalPrefix+"v1/"), "/", 2)
+	if after, ok := strings.CutPrefix(key, store.ExternalPrefix+"v1/"); ok {
+		parts := strings.SplitN(after, "/", 2)
 		if len(parts) != 2 || parts[1] == "" {
 			return nil, ErrExternalStorageOff
 		}

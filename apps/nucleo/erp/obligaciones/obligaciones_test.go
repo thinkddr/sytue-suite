@@ -332,7 +332,7 @@ func TestICS(t *testing.T) {
 			t.Errorf("falta %q en:\n%s", quiero, out)
 		}
 	}
-	for _, l := range strings.Split(out, "\r\n") {
+	for l := range strings.SplitSeq(out, "\r\n") {
 		if len(l) > 75 {
 			t.Errorf("línea de %d octetos sin plegar: %q", len(l), l)
 		}

@@ -96,16 +96,17 @@ func (c *celdaMes) CreateRenderer() fyne.WidgetRenderer {
 		peso = ui.SemiNegrita
 	}
 	r := &celdaRenderer{
-		c:       c,
-		peso:    peso,
-		fondo:   canvas.NewRectangle(color.NRGBA{}),
-		der:     canvas.NewRectangle(tema.Color("border", v)),
-		abajo:   canvas.NewRectangle(tema.Color("border", v)),
-		circulo: canvas.NewRectangle(color.NRGBA{}),
-		numero:  ui.Texto(strconv.Itoa(c.dia.Day()), tema.TextoSM, peso, tema.Color("text-muted", v)),
+		c:         c,
+		peso:      peso,
+		fondo:     canvas.NewRectangle(color.NRGBA{}),
+		arribaHoy: canvas.NewRectangle(color.NRGBA{}),
+		der:       canvas.NewRectangle(tema.Color("border", v)),
+		abajo:     canvas.NewRectangle(tema.Color("border", v)),
+		circulo:   canvas.NewRectangle(color.NRGBA{}),
+		numero:    ui.Texto(strconv.Itoa(c.dia.Day()), tema.TextoSM, peso, tema.Color("text-muted", v)),
 	}
 	r.circulo.CornerRadius = LadoNumeroDia / 2
-	r.objetos = []fyne.CanvasObject{r.fondo, r.der, r.abajo, r.circulo}
+	r.objetos = []fyne.CanvasObject{r.fondo, r.arribaHoy, r.der, r.abajo, r.circulo}
 	// El número abre el día (`NumeroDia`): un botón redondo bajo la cifra, con el
 	// `hover:bg-surface-sunken` y, el de hoy, `hover:brightness-95` sobre el primario.
 	if m := c.m; m.AlAbrirDia != nil && m.RotuloAbrirDia != nil {
@@ -131,15 +132,16 @@ func (c *celdaMes) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type celdaRenderer struct {
-	c                 *celdaMes
-	peso              ui.Peso
-	fondo, der, abajo *canvas.Rectangle
-	circulo           *canvas.Rectangle
-	abre              *abreDia // el número como botón; nil si el mes no abre días
-	numero            *canvas.Text
-	pildoras          []*pildora
-	mas               *masDia
-	objetos           []fyne.CanvasObject
+	c                *celdaMes
+	peso             ui.Peso
+	fondo, arribaHoy *canvas.Rectangle
+	der, abajo       *canvas.Rectangle
+	circulo          *canvas.Rectangle
+	abre             *abreDia // el número como botón; nil si el mes no abre días
+	numero           *canvas.Text
+	pildoras         []*pildora
+	mas              *masDia
+	objetos          []fyne.CanvasObject
 }
 
 func (r *celdaRenderer) MinSize() fyne.Size {
@@ -163,12 +165,20 @@ func (r *celdaRenderer) pintar(v tema.Variante) {
 		// `hover:bg-bg-subtle focus-visible:bg-bg-subtle`, que gana al tinte de
 		// «fuera del mes» igual que en la hoja (va después en la cascada).
 		r.fondo.FillColor = tema.Color("bg-subtle", v)
+	case c.hoy:
+		r.fondo.FillColor = colorColumnaHoy(v)
 	case !c.delMes:
 		// `bg-bg-subtle/40`: el mismo token al 40 %, aplanado contra la superficie
 		// porque Fyne no tiene opacidad de grupo (hueco conocido del catálogo).
 		r.fondo.FillColor = mezclar(tema.Color("surface", v), tema.Color("bg-subtle", v), 0.4)
+	case esFinDeSemana(c.dia):
+		r.fondo.FillColor = colorFinDeSemana(v)
 	default:
 		r.fondo.FillColor = tema.Color("surface", v)
+	}
+	r.arribaHoy.Hidden = !c.hoy
+	if c.hoy {
+		r.arribaHoy.FillColor = tema.Color("primary", v)
 	}
 	r.der.FillColor = tema.Color("border", v)
 	r.abajo.FillColor = tema.Color("border", v)
@@ -193,6 +203,8 @@ func mezclar(a, b color.NRGBA, p float32) color.NRGBA { return tokens.Aplanar(b,
 // Layout coloca número, píldoras y «+N más» dentro del `p-[6px]`.
 func (r *celdaRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
+	r.arribaHoy.Move(fyne.NewPos(0, 0))
+	r.arribaHoy.Resize(fyne.NewSize(t.Width, 2))
 	r.der.Move(fyne.NewPos(t.Width-tema.Borde, 0))
 	r.der.Resize(fyne.NewSize(tema.Borde, t.Height))
 	r.abajo.Move(fyne.NewPos(0, t.Height-tema.Borde))

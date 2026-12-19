@@ -5,6 +5,7 @@ package erp
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -1046,12 +1047,8 @@ func unirPaginas(pag, mas Pagina) Pagina {
 		Etiquetas: make(map[string]string, len(pag.Etiquetas)+len(mas.Etiquetas)),
 		Siguiente: mas.Siguiente,
 	}
-	for k, v := range pag.Etiquetas {
-		out.Etiquetas[k] = v
-	}
-	for k, v := range mas.Etiquetas {
-		out.Etiquetas[k] = v
-	}
+	maps.Copy(out.Etiquetas, pag.Etiquetas)
+	maps.Copy(out.Etiquetas, mas.Etiquetas)
 	return out
 }
 

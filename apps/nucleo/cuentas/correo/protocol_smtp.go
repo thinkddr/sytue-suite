@@ -119,8 +119,7 @@ func (p *protocolClient) Send(ctx context.Context, out Outgoing) (SendResult, er
 		return SendResult{}, ErrSendUnknown
 	}
 	if err := w.Close(); err != nil {
-		var rejected *smtp.SMTPError
-		if errors.As(err, &rejected) {
+		if _, ok := errors.AsType[*smtp.SMTPError](err); ok {
 			return SendResult{}, ErrUnavailable
 		}
 		return SendResult{}, ErrSendUnknown

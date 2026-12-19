@@ -126,7 +126,7 @@ func TestMailDomainCommandsCannotBecomeAnHTTPFallbackOrCarryMIMEInReadOperations
 }
 
 func TestMailSessionNeverExposesItsRepositoryOrAnUnboundRunner(t *testing.T) {
-	typ := reflect.TypeOf((*Session)(nil))
+	typ := reflect.TypeFor[*Session]()
 	for _, name := range []string{"Repository", "Value", "Run", "Product", "Resources", "Ports"} {
 		if _, exists := typ.MethodByName(name); exists {
 			t.Fatal("Mail host retained raw domain capability", name)

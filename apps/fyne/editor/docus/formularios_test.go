@@ -51,8 +51,8 @@ func enCampo(t *testing.T, f *Folio, i int) fyne.Position {
 }
 
 func clic(f *Folio, pos fyne.Position) {
-	f.pag.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pos}, Button: desktop.MouseButtonPrimary})
-	f.pag.MouseUp(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pos}, Button: desktop.MouseButtonPrimary})
+	f.pag.MouseDown(&desktop.MouseEvent{Position: pos, Button: desktop.MouseButtonPrimary})
+	f.pag.MouseUp(&desktop.MouseEvent{Position: pos, Button: desktop.MouseButtonPrimary})
 }
 
 // TestLosCamposDeFormularioSePintanComoFichas: un documento con los tres tipos se abre

@@ -573,4 +573,10 @@ export const ro: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Detalii copiate',
   'popover.copyFailed': 'Detaliile nu au putut fi copiate.',
   'popover.emailGuests': 'Scrie persoanelor invitate',
+  'agenda.filterAll': 'Toate',
+  'agenda.filterVideo': 'Apel video',
+  'agenda.filterGuests': 'Cu invitați',
+  'sidebar.nextUp': 'Urmează',
+  'sidebar.happeningNow': 'În desfășurare',
+  'sidebar.inMinutes': 'În {count} min',
 };

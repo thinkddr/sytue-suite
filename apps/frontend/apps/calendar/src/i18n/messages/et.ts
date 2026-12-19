@@ -517,4 +517,10 @@ export const et: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Üksikasjad kopeeritud',
   'popover.copyFailed': 'Üksikasju ei õnnestunud kopeerida.',
   'popover.emailGuests': 'Kirjuta külalistele',
+  'agenda.filterAll': 'Kõik',
+  'agenda.filterVideo': 'Videokõne',
+  'agenda.filterGuests': 'Külalistega',
+  'sidebar.nextUp': 'Järgmine',
+  'sidebar.happeningNow': 'Praegu käib',
+  'sidebar.inMinutes': '{count} min pärast',
 };

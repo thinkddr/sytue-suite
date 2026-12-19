@@ -164,7 +164,7 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
     <>
       <div
         class={cx(
-          'mx-auto grid w-full max-w-[1440px] gap-6 px-4 py-4 sm:px-6 sm:py-6',
+          'mx-auto grid w-full max-w-[1440px] gap-6 px-4 pt-4 pb-[max(1rem,var(--sytue-safe-bottom))] sm:px-6 sm:py-6',
           enDirecto && 'lg:grid-cols-[minmax(0,1fr)_22rem]',
         )}
       >
@@ -481,7 +481,7 @@ function Descripcion({
   const larga = texto.length > 280 || texto.split('\n').length > 4;
   const capitulos = saltar ? capitulosDe(texto) : [];
   return (
-    <div class="bg-bg-subtle rounded-card px-4 py-3">
+    <div class="bg-bg-subtle border-border-subtle rounded-card border px-4 py-3">
       <p
         class={cx(
           'text-text text-sm break-words whitespace-pre-wrap',
@@ -493,7 +493,7 @@ function Descripcion({
       {larga ? (
         <button
           type="button"
-          class="sytue-focus-ring text-text mt-1 rounded-sm text-sm font-semibold hover:underline"
+          class="sytue-focus-ring text-text mt-1 inline-flex items-center rounded-sm text-sm font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
           aria-expanded={abierta}
           onClick={() => setAbierta(!abierta)}
         >

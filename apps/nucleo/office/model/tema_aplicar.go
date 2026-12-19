@@ -189,7 +189,7 @@ func fuenteCSS(f string) string {
 // tiene «:» (la cola de un `url(data:…;base64,…)` partido por su «;») se conserva tal cual.
 func splitEstilo(style string) []string {
 	var out []string
-	for _, p := range strings.Split(style, ";") {
+	for p := range strings.SplitSeq(style, ";") {
 		if strings.TrimSpace(p) != "" {
 			out = append(out, strings.TrimSpace(p))
 		}

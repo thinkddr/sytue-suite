@@ -66,8 +66,7 @@ func sesionAutenticada(t *testing.T, direccion string, maxDest int) *submissionS
 // no es un *SMTPError: un fallo sin código es un 451 genérico de cara al cliente
 // y en un test es una señal de que se rompió otra cosa.
 func codigoSMTP(err error) int {
-	var e *gosmtp.SMTPError
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*gosmtp.SMTPError](err); ok {
 		return e.Code
 	}
 	return 0

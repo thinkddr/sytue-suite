@@ -17,8 +17,7 @@ func FailValidation(w http.ResponseWriter, r *http.Request, err error) {
 	if err == nil {
 		return
 	}
-	var verrs *validation.Errors
-	if errors.As(err, &verrs) {
+	if verrs, ok := errors.AsType[*validation.Errors](err); ok {
 		Fail(w, r, ErrUnprocessable.WithDetails(verrs).Wrap(err))
 		return
 	}

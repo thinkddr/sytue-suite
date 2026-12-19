@@ -31,17 +31,21 @@
  * guardar. El ancla se crea en el primer «Guardar en Drive», que es explícito.
  */
 import type { DocKind } from '@sytue/api-clients';
+import { registerLogoutCleanup, rutaDeLogin } from '@sytue/auth/client';
 import { PrivateDriveError, type PrivateDriveRepository } from '@sytue/offline/matrix';
-import type { PqVault, PqVaultOpenOptions } from '@sytue/offline/vault';
+import { bridgeHandoffKey, type PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
 import {
+  closeSharedConsumerPrivateDrives,
   consumerPrivateDriveFailure,
   freePrivateDriveName,
   openConsumerPrivateDrive,
+  openSharedConsumerPrivateDrive,
   privateDriveFolderEntries,
   privateDriveRootFolder,
   type ConsumerPrivateDrive,
   type PrivateDriveSource,
 } from '@sytue/offline/vault/drive';
+import { withBase } from '@sytue/ui';
 import type { ExportFormat } from '../types';
 import { exportFilename } from '../exportName';
 import { anclaDeBoveda, leerAncla, sePuedeAnclarEnBoveda } from './anclaDrive';
@@ -245,7 +249,40 @@ export async function guardarDocumentoEnBoveda(options: {
 
 /* --- Lo del navegador: el BFF de la ofimática y la apertura de la bóveda --- */
 
-/** Abre el Drive de la bóveda (solo si existe y tiene el recibo de la migración). */
+let limpiezaAlSalirRegistrada = false;
+
+function asegurarLimpiezaAlSalir(): void {
+  if (limpiezaAlSalirRegistrada) return;
+  limpiezaAlSalirRegistrada = true;
+  registerLogoutCleanup(() => closeSharedConsumerPrivateDrives());
+}
+
+/** Cierra las sesiones compartidas de Drive cifrado abiertas en esta página. */
+export const cerrarDriveCifradoCompartido = closeSharedConsumerPrivateDrives;
+
+/**
+ * URL de Sytue ID para traer la clave de desbloqueo al puente de esta app, con la
+ * clave efímera del puente (`clavePuente: bridgeHandoffKey()`): en Safari permite
+ * `entregaSinTeclear` en un solo salto sin volver a teclear la contraseña.
+ */
+export function urlDeDesbloqueo(): string {
+  const returnTo = window.location.pathname + window.location.search;
+  return withBase(
+    import.meta.env.BASE_URL ?? '/',
+    rutaDeLogin(returnTo, {
+      desbloquear: true,
+      clavePuente: bridgeHandoffKey(),
+    }),
+  );
+}
+
+/**
+ * Abre el Drive de la bóveda (solo si existe y tiene el recibo de la migración).
+ * En el navegador reutiliza la sesión compartida de la pestaña (ADR 0095) para que
+ * pulsar «Guardar en Drive» o trabajar con PDFs cifrados no vuelva a arrancar el
+ * worker `pqc-wasm` ni a reabrir el puente en cada acción; con dobles de prueba
+ * (`abrir` o `fuente`) abre una instancia aislada.
+ */
 export async function abrirDriveCifrado(options: {
   actor: string;
   tenant?: string | undefined;
@@ -255,14 +292,24 @@ export async function abrirDriveCifrado(options: {
   fuente?: () => PrivateDriveSource;
   base?: string;
 }): Promise<DriveCifradoAbierto> {
-  const drive = await openConsumerPrivateDrive({
-    actor: options.actor,
-    tenant: options.tenant,
-    basePath: options.base ?? baseDelBff(),
-    source: options.fuente ?? fuenteDelNavegador,
-    signal: options.signal,
-    open: options.abrir,
-  });
+  const usarCompartido = options.abrir === undefined && options.fuente === undefined;
+  if (usarCompartido) asegurarLimpiezaAlSalir();
+  const drive = usarCompartido
+    ? await openSharedConsumerPrivateDrive({
+        actor: options.actor,
+        tenant: options.tenant,
+        basePath: options.base ?? baseDelBff(),
+        source: fuenteDelNavegador,
+        signal: options.signal,
+      })
+    : await openConsumerPrivateDrive({
+        actor: options.actor,
+        tenant: options.tenant,
+        basePath: options.base ?? baseDelBff(),
+        source: options.fuente ?? fuenteDelNavegador,
+        signal: options.signal,
+        open: options.abrir,
+      });
   return { repositorio: drive.repository, signal: drive.signal, cerrar: drive.close };
 }
 
@@ -275,7 +322,8 @@ export function abrirRepositorioCifrado(options: {
   tenant?: string | undefined;
   signal?: AbortSignal | undefined;
 }): Promise<ConsumerPrivateDrive> {
-  return openConsumerPrivateDrive({
+  asegurarLimpiezaAlSalir();
+  return openSharedConsumerPrivateDrive({
     actor: options.actor,
     tenant: options.tenant,
     basePath: baseDelBff(),

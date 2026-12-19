@@ -298,7 +298,7 @@ func TestReconcileDeploymentBYOImageSkipsBuild(t *testing.T) {
 		Target: domain.TargetPreview, Status: domain.DeployQueued,
 		URL:      "https://web-pr-7.preview.sytue.eu",
 		ImageRef: "rg.fr-par.scw.cloud/sytue/web@sha256:beef", // BYO, sin BuildID
-		PRNumber: intptr(7),
+		PRNumber: new(7),
 	}
 	fs := &fakeCtrlStore{}
 	plat := &recPlatform{applyReady: true}
@@ -319,8 +319,6 @@ func TestReconcileDeploymentBYOImageSkipsBuild(t *testing.T) {
 		t.Errorf("BYO no debe marcar error (imagen ya provista, sin build)")
 	}
 }
-
-func intptr(n int) *int { return &n }
 
 // Gap 3: reconcileServices asegura el namespace del tenant ANTES de aprovisionar
 // (si no, Secret/PVC nacerían sin ResourceQuota/LimitRange).

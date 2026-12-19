@@ -44,9 +44,9 @@ func atomicPayload(t *testing.T, value any) []byte {
 func atomicTestPort(t *testing.T, count int, commit bool) *atomicCatalogPort {
 	t.Helper()
 	p := &atomicCatalogPort{catalogPort: &catalogPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: "!private:test", DeviceID: "DEVICE"}, Rooms: []string{"!private:test"}}, pages: map[string]map[string]ObjectPage{}}, records: map[Reference]Record{}}
-	entries := []RecordEntry{}
-	members := []AtomicMember{}
-	for i := 0; i < count; i++ {
+	entries := make([]RecordEntry, 0, count)
+	members := make([]AtomicMember, 0, count)
+	for i := range count {
 		old := catalogEntry(fmt.Sprint("old", i), "r0", "live")
 		old.Record.ObjectID = fmt.Sprint("object", i)
 		entries = append(entries, old)

@@ -180,7 +180,7 @@ func TestPrivateStorageFencesLegacyMetadataWithoutBlockingCiphertextOrOtherOwner
 		t.Fatal("unrelated owner blocked", err)
 	}
 	seedFile(bob, t, st, bobRoot.ID, "other private source.txt", 4)
-	blob := domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: strings.Repeat("A", 26), Product: "drive", SizeBytes: 2, SHA256: strings.Repeat("a", 64)}, OwnerSub: "alice", StorageKey: "cipher/migration-fixture"}
+	blob := domain.CipherBlob{ID: strings.Repeat("A", 26), Product: "drive", SizeBytes: 2, SHA256: strings.Repeat("a", 64), OwnerSub: "alice", StorageKey: "cipher/migration-fixture"}
 	if err := st.ReservarSubida(ctx, blob.StorageKey, blob.SizeBytes, time.Now().Add(time.Minute), true); err != nil {
 		t.Fatal(err)
 	}

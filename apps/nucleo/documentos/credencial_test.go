@@ -32,7 +32,7 @@ func (c *cuentaDoble) CreateAppPassword(_ context.Context, etiqueta string) (api
 	}
 	id := c.prefijo + "ap" + string(rune('1'+len(c.creadas)))
 	c.creadas = append(c.creadas, id)
-	return api.AppPasswordNueva{AppPassword: api.AppPassword{ID: id, Label: etiqueta, OrgID: "uuid-" + c.org, Tenant: c.org}, Password: "clave-" + id}, nil
+	return api.AppPasswordNueva{ID: id, Label: etiqueta, OrgID: "uuid-" + c.org, Tenant: c.org, Password: "clave-" + id}, nil
 }
 
 func (c *cuentaDoble) RevokeAppPassword(_ context.Context, id string) error {

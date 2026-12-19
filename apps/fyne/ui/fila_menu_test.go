@@ -33,7 +33,7 @@ func TestElMenuDeLaFilaSeAbreEnSuBotonYNoAbreLaFila(t *testing.T) {
 	if f.GlifoMas.Objeto().Visible() {
 		t.Error("el «⋯» se ve sin pasar por encima: es `opacity-0 group-hover:opacity-100`")
 	}
-	f.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 20)}})
+	f.MouseIn(&desktop.MouseEvent{Position: fyne.NewPos(100, 20)})
 	if !f.GlifoMas.Objeto().Visible() {
 		t.Error("al pasar por encima de la fila el «⋯» no aparece")
 	}
@@ -69,7 +69,7 @@ func TestLaCasillaDeLaFilaSoloSeVeAlPasarOConSeleccion(t *testing.T) {
 	if r.casilla.Visible() {
 		t.Error("la casilla se ve sin pasar por encima y sin nada marcado")
 	}
-	f.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 20)}})
+	f.MouseIn(&desktop.MouseEvent{Position: fyne.NewPos(100, 20)})
 	if !r.casilla.Visible() {
 		t.Error("al pasar por encima la casilla no aparece")
 	}

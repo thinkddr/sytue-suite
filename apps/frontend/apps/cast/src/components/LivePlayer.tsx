@@ -187,7 +187,7 @@ export function LivePlayer({
       ) : null}
 
       <div class="absolute top-3 left-3 z-10 flex items-center gap-2">
-        <span class="bg-danger inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-semibold text-white">
+        <span class="bg-danger inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-semibold text-white shadow-[var(--shadow-xs)] ring-1 ring-white/20">
           <span
             class="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none"
             aria-hidden="true"
@@ -195,7 +195,7 @@ export function LivePlayer({
           {t('live.badge')}
         </span>
         {espectadores !== null ? (
-          <span class="inline-flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5 text-xs font-medium text-white tabular-nums">
+          <span class="inline-flex items-center gap-1 rounded-sm bg-black/75 px-2 py-0.5 text-xs font-medium text-white tabular-nums ring-1 ring-white/15">
             <Icon name="ojo" size={12} />
             {t('live.viewers', { count: espectadores })}
           </span>
@@ -217,7 +217,7 @@ export function LivePlayer({
           type="button"
           onClick={alternarCompleta}
           aria-label={completa ? t('player.exitFullscreen') : t('player.fullscreen')}
-          class="sytue-focus-ring rounded-control inline-flex h-9 w-9 items-center justify-center bg-black/60 text-white hover:bg-black/75"
+          class="sytue-focus-ring rounded-control inline-flex h-9 w-9 items-center justify-center border border-white/15 bg-black/75 text-white hover:bg-black/90 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
         >
           <Icon name={completa ? 'minimizar' : 'maximizar'} size={18} />
         </button>

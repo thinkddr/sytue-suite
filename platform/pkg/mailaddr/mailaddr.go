@@ -21,7 +21,7 @@ import "strings"
 var reservados = map[string]struct{}{}
 
 func init() {
-	for _, p := range strings.Fields(`
+	for p := range strings.FieldsSeq(`
 		admin administrator administrador administracion administration
 		postmaster hostmaster webmaster abuse root sysadmin system sistema
 		security seguridad noreply donotreply mailerdaemon

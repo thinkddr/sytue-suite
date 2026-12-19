@@ -9,7 +9,45 @@ import type { T } from '../i18n/index.js';
 import { correoDeDestino, enlazarTexto } from '../lib/enlaces.js';
 import { separarCita } from './utils.js';
 
-const PARRAFO = 'text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap';
+const PARRAFO =
+  'max-w-[68ch] text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap';
+
+/** Separa la firma RFC 3676 (`-- \n`) para pintarla con menor protagonismo. */
+function separarFirma(texto: string): { principal: string; firma: string | null } {
+  const m = /\r?\n-- \r?\n/.exec(texto);
+  if (!m) return { principal: texto, firma: null };
+  return {
+    principal: texto.slice(0, m.index),
+    firma: texto.slice(m.index + 1),
+  };
+}
+
+function CuerpoConFirma({
+  texto,
+  alEscribirA,
+}: {
+  texto: string;
+  alEscribirA?: ((direccion: string) => void) | undefined;
+}): JSX.Element {
+  const { principal, firma } = useMemo(() => separarFirma(texto), [texto]);
+  if (!firma) {
+    return (
+      <p class={`text-text ${PARRAFO}`}>
+        <TextoEnlazado texto={texto} alEscribirA={alEscribirA} />
+      </p>
+    );
+  }
+  return (
+    <div class="max-w-[68ch]">
+      <p class={`text-text ${PARRAFO}`}>
+        <TextoEnlazado texto={principal} alEscribirA={alEscribirA} />
+      </p>
+      <p class="text-text-subtle mt-3 text-[13px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+        <TextoEnlazado texto={firma} alEscribirA={alEscribirA} />
+      </p>
+    </div>
+  );
+}
 
 /**
  * El cuerpo de texto de un mensaje del hilo, con el historial que arrastra plegado.
@@ -35,17 +73,10 @@ export function TextoConCita({
 }): JSX.Element {
   const { cuerpo, cita } = useMemo(() => separarCita(texto), [texto]);
   const [abierta, setAbierta] = useState(false);
-  if (!cita)
-    return (
-      <p class={`text-text ${PARRAFO}`}>
-        <TextoEnlazado texto={texto} alEscribirA={alEscribirA} />
-      </p>
-    );
+  if (!cita) return <CuerpoConFirma texto={texto} alEscribirA={alEscribirA} />;
   return (
     <div>
-      <p class={`text-text ${PARRAFO}`}>
-        <TextoEnlazado texto={cuerpo} alEscribirA={alEscribirA} />
-      </p>
+      <CuerpoConFirma texto={cuerpo} alEscribirA={alEscribirA} />
       <div class="mt-2">
         <Button
           size="sm"
@@ -58,9 +89,9 @@ export function TextoConCita({
         </Button>
       </div>
       {abierta ? (
-        <p class={`text-text-muted mt-2 ${PARRAFO}`}>
+        <blockquote class={`border-border text-text-muted mt-2.5 border-l-2 pl-3.5 ${PARRAFO}`}>
           <TextoEnlazado texto={cita} alEscribirA={alEscribirA} />
-        </p>
+        </blockquote>
       ) : null}
     </div>
   );

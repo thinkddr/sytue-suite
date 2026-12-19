@@ -182,7 +182,7 @@ func markdownDelRepo(raiz string) ([]string, error) {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
 	var out []string
-	for _, b := range bytes.Split(salida, []byte{0}) {
+	for b := range bytes.SplitSeq(salida, []byte{0}) {
 		if len(b) == 0 {
 			continue
 		}
@@ -213,8 +213,8 @@ func esExterno(destino string) bool {
 }
 
 func partir(destino string) (ruta, frag string) {
-	if i := strings.IndexByte(destino, '#'); i >= 0 {
-		return destino[:i], destino[i+1:]
+	if before, after, ok := strings.Cut(destino, "#"); ok {
+		return before, after
 	}
 	return destino, ""
 }

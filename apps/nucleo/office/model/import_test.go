@@ -410,7 +410,7 @@ func sheetForImport() sheetData {
 
 func TestImportXlsxRoundTrip(t *testing.T) {
 	src := sheetForImport()
-	src.Formats = map[string]numFmtSpec{"B2": {ID: "currency", Decimals: ptr(2)}}
+	src.Formats = map[string]numFmtSpec{"B2": {ID: "currency", Decimals: new(2)}}
 	mj, _ := json.Marshal(sheetModel{Sheets: []sheetData{src}})
 	s := stateWithContent(t, "doc:sheet", string(mj))
 

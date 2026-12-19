@@ -25,9 +25,7 @@ func routerBordeTest(hosts map[string]string) *chi.Mux {
 	_ = lector.Refrescar(context.Background())
 
 	h := &Handlers{
-		Deps: Deps{
-			Lector: lector,
-		},
+		Lector: lector,
 	}
 
 	r := chi.NewRouter()
@@ -98,7 +96,7 @@ func TestElAskNoSeAgotaConDominiosInventados(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()
-	montarBorde(grupos{borde: r}, &Handlers{Deps: Deps{Lector: lector, Store: store.New(nil)}})
+	montarBorde(grupos{borde: r}, &Handlers{Lector: lector, Store: store.New(nil)})
 	pedir := func(dominio string) int {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_borde/permitido?domain="+dominio, http.NoBody))
@@ -106,7 +104,7 @@ func TestElAskNoSeAgotaConDominiosInventados(t *testing.T) {
 	}
 
 	limitados := 0
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		if pedir(fmt.Sprintf("inventado-%d.example.org", i)) == http.StatusTooManyRequests {
 			limitados++
 		}

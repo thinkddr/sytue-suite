@@ -112,7 +112,7 @@ func leerZipMarkdown(datos []byte, titulo string) (Notebook, []Note, error) {
 			continue
 		}
 		oculto := false
-		for _, parte := range strings.Split(nombre, "/") {
+		for parte := range strings.SplitSeq(nombre, "/") {
 			if strings.HasPrefix(parte, ".") || parte == "__MACOSX" {
 				oculto = true
 				break
@@ -204,8 +204,8 @@ func quitarFrontMatter(md string) string {
 	}
 	if i := strings.Index(md[4:], "\n---"); i >= 0 {
 		resto := md[4+i+4:]
-		if j := strings.IndexByte(resto, '\n'); j >= 0 {
-			return resto[j+1:]
+		if _, after, ok := strings.Cut(resto, "\n"); ok {
+			return after
 		}
 		return ""
 	}

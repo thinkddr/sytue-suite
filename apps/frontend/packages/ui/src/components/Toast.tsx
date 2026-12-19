@@ -14,8 +14,7 @@
  *   estaba. Con un diálogo abierto van dentro de él, porque `aria-modal` deja fuera del
  *   árbol accesible lo que hay en `body`.
  */
-import { createContext, type ComponentChildren, type JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createContext, createPortal, type ComponentChildren, type JSX } from 'preact';
 import { useT } from '@sytue/i18n/preact';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
@@ -262,7 +261,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
               <div class="flex-1 py-3">
                 <p class="text-text text-base font-semibold">{t.title}</p>
                 {t.description ? (
-                  <p class="text-text-muted mt-0.5 text-sm">{t.description}</p>
+                  <p class="text-text-muted mt-0.5 text-sm text-pretty">{t.description}</p>
                 ) : null}
                 {t.action ? (
                   <button
@@ -281,7 +280,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label={tr('ui.dismissNotification')}
-                class="text-text-subtle hover:text-text sytue-focus-ring mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-sm"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-sm transition-colors"
               >
                 <Icon name="close" size={16} />
               </button>

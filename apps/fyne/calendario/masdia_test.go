@@ -23,16 +23,16 @@ import (
 func TestElMasDelMesDespliegaElDiaYNoCrea(t *testing.T) {
 	p := pantallaDeMuestra(t)
 	dia := time.Date(2026, 9, 16, 0, 0, 0, 0, time.UTC)
-	p.Eventos = []Ocurrencia{{Instance: api.Instance{
+	p.Eventos = []Ocurrencia{{
 		Event: api.Event{ID: "congreso", Summary: "Congreso", AllDay: true, DTStart: dia.AddDate(0, 0, -1)},
-		Start: dia.AddDate(0, 0, -1), End: dia.AddDate(0, 0, 2),
-	}, Color: AcentoPorDefecto}}
+		Start: dia.AddDate(0, 0, -1), End: dia.AddDate(0, 0, 2), Color: AcentoPorDefecto,
+	}}
 	for i := range 6 {
 		inicio := dia.Add(time.Duration(9+i) * time.Hour)
-		p.Eventos = append(p.Eventos, Ocurrencia{Instance: api.Instance{
+		p.Eventos = append(p.Eventos, Ocurrencia{
 			Event: api.Event{ID: fmt.Sprintf("r%d", i), Summary: fmt.Sprintf("Reunión %d", i), DTStart: inicio},
-			Start: inicio, End: inicio.Add(30 * time.Minute),
-		}, Color: AcentoPorDefecto})
+			Start: inicio, End: inicio.Add(30 * time.Minute), Color: AcentoPorDefecto,
+		})
 	}
 	var creado time.Time
 	var abierto string

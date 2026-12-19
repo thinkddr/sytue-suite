@@ -35,8 +35,8 @@ func decodificarPapelera(t *testing.T, r map[string]any) (dias int, notas []map[
 func TestLaPapeleraDiceCuandoSeVaciaCadaNota(t *testing.T) {
 	hoy := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
 	notas := []domain.TrashedNote{
-		{Note: domain.Note{ID: uuid.New(), Title: "billetes"}, DeletedAt: hoy, NotebookTitle: "Viaje"},
-		{Note: domain.Note{ID: uuid.New(), Title: "contrato"}, DeletedAt: hoy, NotebookTitle: "Legal", Held: true},
+		{ID: uuid.New(), Title: "billetes", DeletedAt: hoy, NotebookTitle: "Viaje"},
+		{ID: uuid.New(), Title: "contrato", DeletedAt: hoy, NotebookTitle: "Legal", Held: true},
 	}
 	dias, out, crudo := decodificarPapelera(t, respuestaPapelera(notas, 30*24*time.Hour))
 	if dias != 30 || len(out) != 2 {
@@ -58,7 +58,7 @@ func TestLaPapeleraDiceCuandoSeVaciaCadaNota(t *testing.T) {
 }
 
 func TestLaPapeleraSinPurgaNoPoneFecha(t *testing.T) {
-	notas := []domain.TrashedNote{{Note: domain.Note{ID: uuid.New()}, DeletedAt: time.Now()}}
+	notas := []domain.TrashedNote{{ID: uuid.New(), DeletedAt: time.Now()}}
 	dias, out, _ := decodificarPapelera(t, respuestaPapelera(notas, 0))
 	if dias != 0 {
 		t.Fatalf("retention_days = %d con la purga apagada", dias)

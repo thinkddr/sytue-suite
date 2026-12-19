@@ -81,11 +81,7 @@ func (b *Buzon) ajustarVigias(ctx context.Context) {
 		}
 		vctx, parar := context.WithCancel(ctx)
 		b.vigias[c.ID] = parar
-		b.vigiando.Add(1)
-		go func(id string) {
-			defer b.vigiando.Done()
-			b.vigilar(vctx, id)
-		}(c.ID)
+		b.vigiando.Go(func() { b.vigilar(vctx, c.ID) })
 	}
 	for id, parar := range b.vigias {
 		if !vivas[id] {

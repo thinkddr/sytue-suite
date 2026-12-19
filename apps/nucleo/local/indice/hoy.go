@@ -157,10 +157,8 @@ func ocurrencias(c calendarioLeido, desde, hasta time.Time) []Ocurrencia {
 			continue
 		}
 		out = append(out, Ocurrencia{
-			Elemento: Elemento{
-				Producto: "calendar", Clase: Evento, ID: i.Event.ID.String(), Titulo: i.Event.Summary,
-				Detalle: i.Event.Location, Fecha: i.Start,
-			},
+			Producto: "calendar", Clase: Evento, ID: i.Event.ID.String(), Titulo: i.Event.Summary,
+			Detalle: i.Event.Location, Fecha: i.Start,
 			Fin: i.End, TodoElDia: i.Event.AllDay,
 		})
 	}

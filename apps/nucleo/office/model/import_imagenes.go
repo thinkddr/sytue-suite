@@ -53,9 +53,9 @@ func achicarImagen(src image.Image, maxLado int) image.Image {
 	nw := max(1, int(math.Round(float64(w)*escala)))
 	nh := max(1, int(math.Round(float64(h)*escala)))
 	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
-	for y := 0; y < nh; y++ {
+	for y := range nh {
 		sy := b.Min.Y + (y*h)/nh
-		for x := 0; x < nw; x++ {
+		for x := range nw {
 			sx := b.Min.X + (x*w)/nw
 			dst.Set(x, y, src.At(sx, sy))
 		}
@@ -470,7 +470,7 @@ func emfADataURL(raw []byte) string {
 				} else {
 					cx, cy := (l+r)*0.5, (t+b)*0.5
 					rx, ry := (r-l)*0.5, (b-t)*0.5
-					for k := 0; k < 24; k++ {
+					for k := range 24 {
 						ang := float64(k) * 2 * math.Pi / 24
 						pts = append(pts, aLienzo(cx+rx*math.Cos(ang), cy+ry*math.Sin(ang)))
 					}
@@ -510,7 +510,7 @@ func emfADataURL(raw []byte) string {
 			switch tipo {
 			case 3, 86, 4, 87: // POLYGON / POLYLINE
 				pts := make([]emfPunto, 0, n)
-				for k := 0; k < n; k++ {
+				for k := range n {
 					x, y := leerPt(k)
 					pts = append(pts, aLienzo(x, y))
 				}
@@ -527,7 +527,7 @@ func emfADataURL(raw []byte) string {
 			case 6, 89: // POLYLINETO
 				if enCamino {
 					idx := asegurarSub()
-					for k := 0; k < n; k++ {
+					for k := range n {
 						x, y := leerPt(k)
 						camino[idx].pts = append(camino[idx].pts, aLienzo(x, y))
 						dc.curX, dc.curY = x, y
@@ -535,7 +535,7 @@ func emfADataURL(raw []byte) string {
 				} else {
 					pts := make([]emfPunto, 0, n+1)
 					pts = append(pts, aLienzo(dc.curX, dc.curY))
-					for k := 0; k < n; k++ {
+					for k := range n {
 						x, y := leerPt(k)
 						pts = append(pts, aLienzo(x, y))
 						dc.curX, dc.curY = x, y
@@ -604,13 +604,13 @@ func emfADataURL(raw []byte) string {
 			cerrado := tipo == 8 || tipo == 91
 			var subs []emfSubcamino
 			posPt := offPts
-			for p := 0; p < nPolys; p++ {
+			for p := range nPolys {
 				cnt := int(u32(32 + p*4))
 				if cnt <= 0 || posPt+cnt*paso > tam {
 					break
 				}
 				pts := make([]emfPunto, 0, cnt)
-				for k := 0; k < cnt; k++ {
+				for range cnt {
 					var x, y float64
 					if es16 {
 						x, y = float64(i16(posPt)), float64(i16(posPt+2))
@@ -700,7 +700,7 @@ func decodificarDIB(bmi, bits []byte) image.Image {
 			dy = h - 1 - y
 		}
 		fila := bits[y*stride:]
-		for x := 0; x < w; x++ {
+		for x := range w {
 			px := fila[x*bytesPx:]
 			a := uint8(255)
 			if bpp == 32 && px[3] != 0 {

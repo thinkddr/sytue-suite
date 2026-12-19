@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Nav gaidāmu notikumu",
+  "agenda.filterAll": "Visi",
+  "agenda.filterGuests": "Ar viesiem",
+  "agenda.filterVideo": "Videozvans",
   "agenda.noMatches": "Nav atbilstību",
   "agenda.search": "Meklēt notikumus",
   "availability.copied": "Pieejamība nokopēta",
@@ -484,6 +487,9 @@
   "shortcuts.prev": "Iepriekšējais periods",
   "shortcuts.title": "Īsinājumtaustiņi",
   "shortcuts.today": "Pāriet uz šodienu",
+  "sidebar.happeningNow": "Notiek tagad",
+  "sidebar.inMinutes": "Pēc {count} min",
+  "sidebar.nextUp": "Nākamais",
   "subscribe.aria": "Abonēt kalendāru pēc URL",
   "subscribe.byUrl": "Abonēt pēc URL (.ics)",
   "subscribe.defaultName": "Abonēts kalendārs",

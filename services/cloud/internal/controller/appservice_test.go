@@ -280,7 +280,7 @@ func TestElSecretoGeneradoNoCambiaAlREAPROVISIONAR(t *testing.T) {
 
 	// Se persiste como lo haría provisionApp…
 	_, err = cs.CoreV1().Secrets("tenant-acme").Create(ctx, &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "svc-abc-app-env", Namespace: "tenant-acme"},
+		Name: "svc-abc-app-env", Namespace: "tenant-acme",
 		StringData: primera,
 		Data:       map[string][]byte{"MEILI_MASTER_KEY": []byte(primera["MEILI_MASTER_KEY"])},
 	}, metav1.CreateOptions{})
@@ -359,11 +359,9 @@ func catalogoConIntegracion() domain.AppCatalog {
 func servicioDeCache(t *testing.T, p *KubeProvisioner, ns, nombre, projectID string) {
 	t.Helper()
 	_, err := p.cs.CoreV1().Services(ns).Create(context.Background(), &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      nombre,
-			Namespace: ns,
-			Labels:    map[string]string{appIDLabel: "cache", projectLabel: projectID},
-		},
+		Name:      nombre,
+		Namespace: ns,
+		Labels:    map[string]string{appIDLabel: "cache", projectLabel: projectID},
 	}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("crear Service de la caché: %v", err)

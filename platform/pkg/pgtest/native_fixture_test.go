@@ -3,6 +3,7 @@ package pgtest
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -116,9 +117,7 @@ func TestNativeFixtureExtendedTimeoutIsExclusiveToMailWebComposite(t *testing.T)
 		t.Run(field, func(t *testing.T) {
 			f := composite
 			f.Env = make(map[string]string, len(composite.Env))
-			for key, value := range composite.Env {
-				f.Env[key] = value
-			}
+			maps.Copy(f.Env, composite.Env)
 			switch field {
 			case "module":
 				f.Module = "apps/nucleo"
@@ -145,9 +144,7 @@ func TestNativeFixtureExtendedTimeoutIsExclusiveToMailWebComposite(t *testing.T)
 	for _, value := range []string{"true", " 1", "1\n", ""} {
 		f := composite
 		f.Env = make(map[string]string, len(composite.Env))
-		for key, entry := range composite.Env {
-			f.Env[key] = entry
-		}
+		maps.Copy(f.Env, composite.Env)
 		f.Env["SYTUE_MAIL_WEB_PROOF"] = value
 		if f.validate() == nil {
 			t.Fatal("malformed composite flag admitted")
@@ -169,9 +166,7 @@ func TestNativeFixtureBrowserFullSourceRequiresExactTestMarkerAndParent(t *testi
 		t.Run(field, func(t *testing.T) {
 			value := original
 			value.Env = make(map[string]string, len(original.Env))
-			for k, v := range original.Env {
-				value.Env[k] = v
-			}
+			maps.Copy(value.Env, original.Env)
 			switch field {
 			case "test":
 				value.Test = "TestNativeMailApplicationAgainstAuthorityQueueAndSynapse"

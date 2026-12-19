@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -378,11 +379,9 @@ func (s *Server) requireRole(roles ...string) func(http.Handler) http.Handler {
 				return
 			}
 			for _, want := range roles {
-				for _, have := range c.Roles {
-					if want == have {
-						next.ServeHTTP(w, r)
-						return
-					}
+				if slices.Contains(c.Roles, want) {
+					next.ServeHTTP(w, r)
+					return
 				}
 			}
 			httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Rol insuficiente."))
@@ -419,11 +418,9 @@ func (s *Server) requireOrgKind(kinds ...domain.OrgKind) func(http.Handler) http
 			if kind == "" {
 				kind = domain.OrgKindOrg
 			}
-			for _, k := range kinds {
-				if k == kind {
-					next.ServeHTTP(w, r)
-					return
-				}
+			if slices.Contains(kinds, kind) {
+				next.ServeHTTP(w, r)
+				return
 			}
 			httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Not available for personal accounts."))
 		})

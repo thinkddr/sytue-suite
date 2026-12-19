@@ -6,9 +6,8 @@
 // tienen algo, y la captura es una sola fila. Poco cromo: los controles son
 // fantasma y lo que se lee es el texto. Todo lo que no es escribir va en dos líneas:
 // la del título (con ir de un día a otro) y la del año (con la vista).
-import type { JSX } from 'preact';
-import { createPortal } from 'preact/compat';
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks';
+import { createPortal, type JSX, type RefObject } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Dropdown,
@@ -39,7 +38,7 @@ import {
   MAX_TITULO_TAREA,
   type Enfoque,
 } from '../client/diario.js';
-import { PLANTILLAS, type Plantilla } from '../client/plantillas.js';
+import { PLANTILLAS, contenidoPlantilla, type Plantilla } from '../client/plantillas.js';
 import { dailyRange } from '../client/notesApi.js';
 import { AgendaDia, VISTAS_DIARIO, zonaDeDia, type VistaDiario } from './DiasVista.js';
 import type { CapturaPendiente } from '../client/cola.js';
@@ -90,15 +89,22 @@ interface Props {
    * Lo que se pega con varias líneas sobre el cuaderno (NoteCanvas) entra por aquí, como
    * si se pegara en la captura. Devuelve si lo ha tomado: deshabilitada, no.
    */
-  pegarRef?: MutableRef<((texto: string) => boolean) | null>;
+  pegarRef?: RefObject<((texto: string) => boolean) | null>;
 }
 
 /** El progreso del día: un aro pequeño y «2/5»; la frase entera, para quien no ve. */
 function Aro({ hechas, total, rotulo }: { hechas: number; total: number; rotulo: string }) {
   const r = 6;
   const c = 2 * Math.PI * r;
+  const completo = total > 0 && hechas >= total;
   return (
-    <span class="notes-ring text-text-subtle text-xs tabular-nums" title={rotulo}>
+    <span
+      class={cx(
+        'notes-ring text-text-subtle text-xs font-medium tabular-nums',
+        completo && 'notes-ring--done',
+      )}
+      title={rotulo}
+    >
       <svg viewBox="0 0 16 16" fill="none" stroke-width="2.5" aria-hidden="true">
         <circle class="notes-ring-track" cx="8" cy="8" r={r} />
         <circle
@@ -404,7 +410,7 @@ export function NotebookDashboard({
                 ) : null}
               </p>
               {onVista ? (
-                <div class="notes-seg -mr-2" role="group" aria-label={t('daily.view')}>
+                <div class="notes-seg sm:-mr-2" role="group" aria-label={t('daily.view')}>
                   {VISTAS_DIARIO.map((v) => (
                     <button
                       type="button"
@@ -652,7 +658,23 @@ export function NotebookDashboard({
         </div>
       ) : null}
       {date && vista === 'day' ? (
-        <AgendaDia t={t} locale={locale} date={date} version={version} />
+        <AgendaDia
+          t={t}
+          locale={locale}
+          date={date}
+          version={version}
+          onCrearNotaReunion={
+            disabled
+              ? undefined
+              : (ev) => {
+                  void onCapture({
+                    kind: 'text',
+                    title: ev.name,
+                    content: contenidoPlantilla('meeting', t),
+                  });
+                }
+          }
+        />
       ) : null}
     </section>
   );

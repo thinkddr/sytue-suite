@@ -9,3 +9,74 @@
 @source './';
 @source '../../../../packages/ui/src';
 @source '../../../../packages/shell/src';
+
+/* Tesela de tipo de archivo: tinte suave por categoría + borde de precisión,
+   manteniendo contraste AA garantizado en modo claro y oscuro (sin HEX crudos). */
+.sytue-drive-tile {
+  background: color-mix(
+    in srgb,
+    var(--drive-tile-accent, var(--sytue-border-strong)) 11%,
+    var(--sytue-surface)
+  );
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--drive-tile-accent, var(--sytue-border-strong)) 26%,
+      var(--sytue-border)
+    );
+}
+[data-theme='dark'] .sytue-drive-tile {
+  background: color-mix(
+    in srgb,
+    var(--drive-tile-accent, var(--sytue-border-strong)) 20%,
+    var(--sytue-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--drive-tile-accent, var(--sytue-border-strong)) 34%,
+    var(--sytue-border)
+  );
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-drive-tile {
+    background: color-mix(
+      in srgb,
+      var(--drive-tile-accent, var(--sytue-border-strong)) 20%,
+      var(--sytue-surface)
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--drive-tile-accent, var(--sytue-border-strong)) 34%,
+      var(--sytue-border)
+    );
+  }
+}
+
+/* Fila y tarjeta seleccionadas: indicador lateral nítido y tinte suave del primario. */
+.sytue-drive-row-selected {
+  box-shadow: inset 3px 0 0 var(--sytue-primary);
+}
+.sytue-drive-card-selected {
+  background: color-mix(in srgb, var(--sytue-primary) 5%, var(--sytue-surface));
+}
+[data-theme='dark'] .sytue-drive-card-selected {
+  background: color-mix(in srgb, var(--sytue-primary) 11%, var(--sytue-surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-drive-card-selected {
+    background: color-mix(in srgb, var(--sytue-primary) 11%, var(--sytue-surface));
+  }
+}
+
+/* Zona de soltar ficheros: velo tintado con el primario, sin backdrop-filter. */
+.sytue-drive-dropzone {
+  background: color-mix(in srgb, var(--sytue-primary) 8%, var(--sytue-bg));
+}
+[data-theme='dark'] .sytue-drive-dropzone {
+  background: color-mix(in srgb, var(--sytue-primary) 14%, var(--sytue-bg));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-drive-dropzone {
+    background: color-mix(in srgb, var(--sytue-primary) 14%, var(--sytue-bg));
+  }
+}

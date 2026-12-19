@@ -15,6 +15,7 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"mime/multipart"
 	"net/http"
@@ -162,9 +163,7 @@ func preparar(t *testing.T, h *Handler, sub string, cert *x509.Certificate) firm
 func completar(t *testing.T, h *Handler, sub string, p firmaPreparadaJSON, pdf, firma []byte, extra map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	campos := map[string]string{"id": p.ID, "firma": base64.StdEncoding.EncodeToString(firma)}
-	for k, v := range extra {
-		campos[k] = v
-	}
+	maps.Copy(campos, extra)
 	rec := httptest.NewRecorder()
 	h.pdfFirmaCompletar(rec, multipartFirma(t, sub, "/api/v1/pdf/sign/complete", campos, pdf, nil))
 	return rec

@@ -379,7 +379,7 @@ func (h *Handlers) whatsAppNumbers(ctx context.Context, conn connector.Instance)
 func listWhatsAppNumbers(ctx context.Context, rt connector.Runtime, base, waba string, registered []string) ([]whatsAppNumber, error) {
 	items := make([]whatsAppNumber, 0, 20)
 	after := ""
-	for page := 0; page < 10; page++ {
+	for range 10 {
 		var out struct {
 			Data []struct {
 				ID      string `json:"id"`

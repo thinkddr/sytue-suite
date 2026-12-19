@@ -309,8 +309,7 @@ func mapDomainErr(err error) error {
 	// recibía «Internal server error» en los tres. La verja funcionaba (el estado
 	// no cambiaba); lo que se perdía era el motivo, que es justo lo que hace falta
 	// para no volver a intentarlo.
-	var yaHTTP *httpx.Error
-	if errors.As(err, &yaHTTP) {
+	if _, ok := errors.AsType[*httpx.Error](err); ok {
 		return err
 	}
 	switch {

@@ -27,7 +27,7 @@ func (w *retainedFixture) Close()                      { w.closed = true }
 func TestResourcesRetainRealWorkWitnessUntilExplicitReleaseOrPortCleanup(t *testing.T) {
 	identity := fixtureIdentity()
 	checks, acquired, released := 0, 0, 0
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 		switch method {
 		case Authorize:
 			checks++
@@ -85,7 +85,7 @@ func TestResourcesRetainRealWorkWitnessUntilExplicitReleaseOrPortCleanup(t *test
 
 func TestResourcesRejectMissingLeaseAndForeignOrTypedNilWork(t *testing.T) {
 	identity := fixtureIdentity()
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		if method == Authorize {
 			return nil, nil
 		}
@@ -116,7 +116,7 @@ func TestResourcesRejectMissingLeaseAndForeignOrTypedNilWork(t *testing.T) {
 func TestResourcesConstructionCancellationDoesNotReplaceThePersistentWorkLifetime(t *testing.T) {
 	identity := fixtureIdentity()
 	released := 0
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		switch method {
 		case Authorize:
 			return nil, nil

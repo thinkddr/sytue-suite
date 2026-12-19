@@ -274,7 +274,7 @@ func TestEventPatchPreservesRichBodyGuestsRecurrenceAndExactETag(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"items":[]}`))
 	})
-	p.evento = api.RemoteEvent{RemoteResource: api.RemoteResource{ID: "event/?&", ETag: "revision-1"}, Summary: "Original", Description: "Rendered body", Start: time.Date(2026, 10, 20, 10, 0, 37, 0, time.UTC), End: time.Date(2026, 10, 20, 11, 0, 37, 0, time.UTC), Attendees: []api.RemoteAttendee{{Email: "guest@example.eu"}}}
+	p.evento = api.RemoteEvent{ID: "event/?&", ETag: "revision-1", Summary: "Original", Description: "Rendered body", Start: time.Date(2026, 10, 20, 10, 0, 37, 0, time.UTC), End: time.Date(2026, 10, 20, 11, 0, 37, 0, time.UTC), Attendees: []api.RemoteAttendee{{Email: "guest@example.eu"}}}
 	p.paso = "detalle"
 	p.formulario = p.construirDetalle()
 	p.campos["title"].PonerTexto("Changed")
@@ -364,8 +364,8 @@ func TestOnlyExplicitNewResourceCanOmitItsVersion(t *testing.T) {
 	for _, service := range []string{"calendar", "contacts"} {
 		t.Run(service, func(t *testing.T) {
 			p := panelPrueba(t, service, func(_ http.ResponseWriter, _ *http.Request) { t.Error("unversioned existing record reached provider") })
-			p.evento = api.RemoteEvent{RemoteResource: api.RemoteResource{ID: "existing"}, Summary: "Existing", Start: time.Now(), End: time.Now().Add(time.Hour)}
-			p.contacto = api.RemoteContact{RemoteResource: api.RemoteResource{ID: "existing"}, Name: "Existing"}
+			p.evento = api.RemoteEvent{ID: "existing", Summary: "Existing", Start: time.Now(), End: time.Now().Add(time.Hour)}
+			p.contacto = api.RemoteContact{ID: "existing", Name: "Existing"}
 			p.formulario = p.construirDetalle()
 			p.guardar()
 			if p.guardarBoton != nil {
@@ -398,7 +398,7 @@ func TestExistingTimedEventCanBecomeAllDayWithoutLosingItsVersion(t *testing.T) 
 		}
 		_, _ = w.Write([]byte(`{"id":"existing"}`))
 	})
-	p.evento = api.RemoteEvent{RemoteResource: api.RemoteResource{ID: "existing", ETag: "v1"}, Summary: "Existing", Start: time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC), TimeZone: "UTC"}
+	p.evento = api.RemoteEvent{ID: "existing", ETag: "v1", Summary: "Existing", Start: time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC), TimeZone: "UTC"}
 	p.formulario = p.construirDetalle()
 	test.Tap(p.diaCompleto)
 	p.guardar()
@@ -408,7 +408,7 @@ func TestExistingTimedEventCanBecomeAllDayWithoutLosingItsVersion(t *testing.T) 
 }
 
 func TestRecurringAndReadonlyEventsCannotBeWritten(t *testing.T) {
-	for _, resource := range []api.RemoteEvent{{RemoteResource: api.RemoteResource{ID: "series", ETag: "version"}, Recurrence: []string{"RRULE:FREQ=WEEKLY"}}, {RemoteResource: api.RemoteResource{ID: "occurrence", ETag: "version", ReadOnly: true}}} {
+	for _, resource := range []api.RemoteEvent{{ID: "series", ETag: "version", Recurrence: []string{"RRULE:FREQ=WEEKLY"}}, {ID: "occurrence", ETag: "version", ReadOnly: true}} {
 		p := panelPrueba(t, "calendar", func(w http.ResponseWriter, r *http.Request) {
 			t.Errorf("read-only event sent %s", r.URL)
 			w.WriteHeader(http.StatusBadRequest)
@@ -449,7 +449,7 @@ func TestAllDayEditsSendCompleteTimeGroupInTheSelectedZone(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(`{"id":"day"}`))
 			})
-			p.evento = api.RemoteEvent{RemoteResource: api.RemoteResource{ID: "day", ETag: "v1"}, Summary: "All day", Start: time.Date(2026, 10, 20, 0, 0, 0, 0, zone), End: time.Date(2026, 10, 21, 0, 0, 0, 0, zone), AllDay: true, TimeZone: name}
+			p.evento = api.RemoteEvent{ID: "day", ETag: "v1", Summary: "All day", Start: time.Date(2026, 10, 20, 0, 0, 0, 0, zone), End: time.Date(2026, 10, 21, 0, 0, 0, 0, zone), AllDay: true, TimeZone: name}
 			p.paso = "detalle"
 			p.formulario = p.construirDetalle()
 			p.inicio.Fecha.PonerTexto("21/10/2026")
@@ -481,7 +481,7 @@ func TestTimedEditPreservesTheUnchangedEndAndSendsPair(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"id":"timed"}`))
 	})
-	p.evento = api.RemoteEvent{RemoteResource: api.RemoteResource{ID: "timed", ETag: "v1"}, Summary: "Timed", Start: time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC), End: end, TimeZone: "UTC"}
+	p.evento = api.RemoteEvent{ID: "timed", ETag: "v1", Summary: "Timed", Start: time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC), End: end, TimeZone: "UTC"}
 	p.paso = "detalle"
 	p.formulario = p.construirDetalle()
 	p.inicio.Hora.PonerTexto("10:30")
@@ -498,7 +498,7 @@ func TestChangedProviderVersionRequiresFreshReadAndUsesConflictMessage(t *testin
 		w.WriteHeader(http.StatusConflict)
 		_, _ = w.Write([]byte(`{"error":{"code":"external_resource_changed"}}`))
 	})
-	p.contacto = api.RemoteContact{RemoteResource: api.RemoteResource{ID: "person", ETag: "old"}, Name: "Before"}
+	p.contacto = api.RemoteContact{ID: "person", ETag: "old", Name: "Before"}
 	p.paso = "detalle"
 	p.formulario = p.construirDetalle()
 	p.campos["name"].PonerTexto("After")
@@ -549,7 +549,7 @@ func TestContactPatchPreservesTypedPhonesAddressesAndOpaqueIDs(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"items":[]}`))
 	})
-	p.contacto = api.RemoteContact{RemoteResource: api.RemoteResource{ID: "people/opaque?&", ETag: "version-a"}, Name: "Before", Emails: []string{"one@example.eu"}, Phones: []string{"+1234567"}, Addresses: []string{"Existing structured address"}}
+	p.contacto = api.RemoteContact{ID: "people/opaque?&", ETag: "version-a", Name: "Before", Emails: []string{"one@example.eu"}, Phones: []string{"+1234567"}, Addresses: []string{"Existing structured address"}}
 	p.paso = "detalle"
 	p.formulario = p.construirDetalle()
 	p.campos["name"].PonerTexto("Renamed")
@@ -570,7 +570,7 @@ func TestOneNoteAppendUnknownDoesNotReplayOrReplaceRichPage(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusBadGateway)
 	})
-	p.nota = api.RemoteNote{RemoteResource: api.RemoteResource{ID: "page/?&"}, Title: "Title", Text: "Original rich page", CanAppend: true}
+	p.nota = api.RemoteNote{ID: "page/?&", Title: "Title", Text: "Original rich page", CanAppend: true}
 	p.paso = "detalle"
 	p.formulario = p.construirDetalle()
 	p.campos["text"].PonerTexto("New paragraph")

@@ -128,8 +128,7 @@ func (s *Service) AcceptPendingMember(ctx context.Context, sub, email string) (b
 }
 
 func identityDomainError(err error) error {
-	var apiErr *identity.APIError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*identity.APIError](err); ok {
 		switch apiErr.Status {
 		case http.StatusBadRequest:
 			return domain.ErrInvalidInput

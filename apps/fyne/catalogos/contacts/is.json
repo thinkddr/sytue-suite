@@ -67,6 +67,8 @@
   "detail.addLabel": "Bæta við merki",
   "detail.addressCopied": "Heimilisfang afritað",
   "detail.allLabelsAssigned": "Þessi tengiliður hefur þegar öll merkin.",
+  "detail.call": "Hringja",
+  "detail.copy": "Afrita",
   "detail.copyEmail": "Afrita netfangið",
   "detail.copyFailed": "Ekki tókst að afrita",
   "detail.copyValue": "Afrita {value}",

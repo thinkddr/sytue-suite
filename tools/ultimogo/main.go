@@ -55,7 +55,7 @@ func numeros(m []string) version {
 func ultimaEstable(lista string) (version, bool) {
 	var mejor version
 	hay := false
-	for _, campo := range strings.Fields(lista) {
+	for campo := range strings.FieldsSeq(lista) {
 		m := estable.FindStringSubmatch(campo)
 		if m == nil {
 			continue

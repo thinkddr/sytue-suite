@@ -157,12 +157,11 @@ func TestElMenuDeUnElementoEsElDeLaWeb(t *testing.T) {
 // TestRutaHastaSubeHastaLaRaiz: una carpeta abierta desde una búsqueda entra con su ruta
 // verdadera en las migas, no colgada de la carpeta que se estaba mirando.
 func TestRutaHastaSubeHastaLaRaiz(t *testing.T) {
-	padre := func(id string) *string { return &id }
 	arbol := map[string]api.Folder{
 		"raiz": {ID: "raiz", IsRoot: true},
-		"c1":   {ID: "c1", Name: "Contabilidad", ParentID: padre("raiz")},
-		"c2":   {ID: "c2", Name: "2026", ParentID: padre("c1")},
-		"c3":   {ID: "c3", Name: "IVA", ParentID: padre("c2")},
+		"c1":   {ID: "c1", Name: "Contabilidad", ParentID: new("raiz")},
+		"c2":   {ID: "c2", Name: "2026", ParentID: new("c1")},
+		"c3":   {ID: "c3", Name: "IVA", ParentID: new("c2")},
 	}
 	pedir := func(_ context.Context, id string) (api.Folder, error) {
 		f, ok := arbol[id]

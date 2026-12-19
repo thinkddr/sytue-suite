@@ -177,6 +177,7 @@
   --color-danger: var(--sytue-danger);
   --color-danger-text: var(--sytue-danger-text);
   --color-danger-bg: var(--sytue-danger-bg);
+  --color-danger-bg-active: var(--sytue-danger-bg-active);
   --color-info: var(--sytue-info);
   --color-info-text: var(--sytue-info-text);
   --color-info-bg: var(--sytue-info-bg);
@@ -200,6 +201,7 @@
 
   /* Seleccion (fila/ítem seleccionado): tinte translúcido del primario. */
   --color-selected: var(--sytue-selected);
+  --color-selected-active: var(--sytue-selected-active);
 
   --color-presence-online: var(--sytue-presence-online);
   --color-presence-away: var(--sytue-presence-away);
@@ -492,6 +494,7 @@ html:lang(bg) {
   color: var(--sytue-text);
   background-color: var(--sytue-bg);
   -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
   text-rendering: optimizeLegibility;
   /* Sin inflación de texto del navegador móvil. Al girar el teléfono, Safari y
      Chrome Android suben el tamaño del texto «para ayudar» y una app de marco

@@ -8,6 +8,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -200,11 +201,12 @@ func (b *Barras) AccessibilityLabel() string {
 	for _, p := range b.Puntos {
 		total += p.Valor
 	}
-	s := b.Serie + ": " + b.formato(total)
+	var s strings.Builder
+	s.WriteString(b.Serie + ": " + b.formato(total))
 	for _, p := range b.Puntos {
-		s += "; " + p.Rotulo + " " + b.formato(p.Valor)
+		s.WriteString("; " + p.Rotulo + " " + b.formato(p.Valor))
 	}
-	return s
+	return s.String()
 }
 
 // AccessibilityRole es el de una imagen con texto alternativo.

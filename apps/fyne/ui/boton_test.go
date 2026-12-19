@@ -401,7 +401,7 @@ func TestElGalonDeDetrasCambiaDeDibujo(t *testing.T) {
 // y aquí se ata su cadena: si cambia de tokens, este botón cambia con ella.
 func TestElFantasmaDestructivoVaEnLaTintaDePeligro(t *testing.T) {
 	web := webref.Read(t, "apps/frontend/packages/ui/src/components/Button.tsx")
-	if !strings.Contains(web, `'danger-ghost': 'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg'`) {
+	if !strings.Contains(web, `'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg-active'`) {
 		t.Fatal("la variante `danger-ghost` de Button.tsx cambió: revisad `Boton.Destructivo`")
 	}
 	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro} {
@@ -424,6 +424,14 @@ func TestElFantasmaDestructivoVaEnLaTintaDePeligro(t *testing.T) {
 		}
 		if c := contraste(tinta, encima); c < 4.5 {
 			t.Errorf("tema %v: con el puntero el rótulo queda a %.2f:1", v, c)
+		}
+		b.pulsado = true
+		pulsado, tinta, _ := b.colores(v)
+		if pulsado != tema.Color("danger-bg-active", v) {
+			t.Errorf("tema %v: apretado pinta %v y tocaba `danger-bg-active`", v, pulsado)
+		}
+		if c := contraste(tinta, pulsado); c < 4.5 {
+			t.Errorf("tema %v: apretado el rótulo queda a %.2f:1", v, c)
 		}
 	}
 }

@@ -234,7 +234,7 @@ func metaPlana(tr *i18n.Translator, l i18n.Locale, el Elemento, conUbicacion boo
 // unidad» si cuelga de la raíz.
 func UbicacionDe(tr *i18n.Translator, ruta string) string {
 	var partes []string
-	for _, s := range strings.Split(ruta, "/") {
+	for s := range strings.SplitSeq(ruta, "/") {
 		if s != "" {
 			partes = append(partes, s)
 		}

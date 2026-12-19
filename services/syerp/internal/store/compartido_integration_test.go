@@ -81,9 +81,10 @@ func TestPermisosTareasYDocumentos(t *testing.T) {
 		t.Fatal("y el proveedor tampoco se queda suelto")
 	}
 	roto[1].Enlaces = map[string]int{"proveedor": 0}
-	creados, tareas, err := st.CrearVarios(ctx, roto, []store.ActividadDe{{Indice: 1, Actividad: store.Actividad{
-		Tipo: "subir_documento", Resumen: "Sube la factura en PDF", Vence: "2026-09-15", ResponsableSub: "ana",
-	}}}, "ana")
+	creados, tareas, err := st.CrearVarios(ctx, roto, []store.ActividadDe{{
+		Indice: 1,
+		Tipo:   "subir_documento", Resumen: "Sube la factura en PDF", Vence: "2026-09-15", ResponsableSub: "ana",
+	}}, "ana")
 	if err != nil || len(creados) != 2 || creados[1].Data["proveedor"] != creados[0].ID || len(tareas) != 1 || tareas[0].Registro != creados[1].ID {
 		t.Fatalf("proveedor, factura y su tarea: %+v %+v %v", creados, tareas, err)
 	}

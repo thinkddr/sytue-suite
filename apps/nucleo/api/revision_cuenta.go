@@ -258,25 +258,21 @@ func (a *Account) PrimerosPasos(ctx context.Context, instalada bool) (pasos []Pa
 		passkeys       []Passkey
 		contrasenasApp []AppPassword
 	)
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		if p, err := a.Me(ctx); err == nil {
 			me = PerfilDe(p)
 		}
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	wg.Go(func() {
 		if l, err := a.Passkeys(ctx); err == nil {
 			passkeys = llegada(l)
 		}
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	wg.Go(func() {
 		if l, err := a.AppPasswords(ctx); err == nil {
 			contrasenasApp = llegada(l)
 		}
-	}()
+	})
 	wg.Wait()
 	if me == nil && passkeys == nil && contrasenasApp == nil {
 		return nil, false

@@ -29,18 +29,18 @@ func TestElMesCabeEnLaVentanaYElMasSalta(t *testing.T) {
 	for dia := 1; dia <= 30; dia++ {
 		for k := range 5 {
 			inicio := time.Date(2026, 9, dia, 8+k, 0, 0, 0, time.UTC)
-			p.Eventos = append(p.Eventos, Ocurrencia{Instance: api.Instance{
+			p.Eventos = append(p.Eventos, Ocurrencia{
 				Event: api.Event{ID: fmt.Sprintf("d%d-%d", dia, k), Summary: "Reunión", DTStart: inicio},
-				Start: inicio, End: inicio.Add(30 * time.Minute),
-			}, Color: AcentoPorDefecto})
+				Start: inicio, End: inicio.Add(30 * time.Minute), Color: AcentoPorDefecto,
+			})
 		}
 	}
 	// Y un congreso de tres días, que es una barra encima de las píldoras.
 	congreso := time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)
-	p.Eventos = append(p.Eventos, Ocurrencia{Instance: api.Instance{
+	p.Eventos = append(p.Eventos, Ocurrencia{
 		Event: api.Event{ID: "congreso", Summary: "Congreso", AllDay: true, DTStart: congreso},
-		Start: congreso, End: congreso.AddDate(0, 0, 3),
-	}, Color: AcentoPorDefecto})
+		Start: congreso, End: congreso.AddDate(0, 0, 3), Color: AcentoPorDefecto,
+	})
 
 	vista := p.vista()
 	w := test.NewWindow(vista)

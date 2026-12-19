@@ -6,6 +6,7 @@ package calcus
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -324,12 +325,7 @@ func fusionar(base Estilo, p Parche) (Estilo, bool) {
 // ---- utilidades ----
 
 func contiene(lista []string, s string) bool {
-	for _, x := range lista {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(lista, s)
 }
 
 // cortarUTF16 es `s.slice(0, n)` de JavaScript: n unidades UTF-16, no bytes. Sin

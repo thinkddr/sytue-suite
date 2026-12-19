@@ -32,7 +32,7 @@ func TestLaPestanaElegidaLlevaSuSubrayado(t *testing.T) {
 		t.Fatal("la pestaña no usa su renderer")
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	if got, want := r.indicador.FillColor, tema.Color("indicator", v); got != want {
+	if got, want := r.indicador.FillColor, tema.Color(c.ctx.Tipo.TokenAcento(), v); got != want {
 		t.Fatalf("indicador de la pestaña elegida = %v, quiero %v", got, want)
 	}
 }

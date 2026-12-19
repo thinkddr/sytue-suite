@@ -243,13 +243,40 @@ func partirEnDos(s string, cabe float32) (primera, resto string) {
 	return strings.Join(palabras[:n], " "), strings.Join(palabras[n:], " ")
 }
 
-// Refresh pinta el hover de la web: `hover:border-border-strong hover:bg-surface`.
+// pinturaPildora calcula el tinte suave de una ficha del mes (`.sytue-cal-chip` en
+// app.css), mezclando el color del calendario contra `surface` y `border` para mantener
+// contraste AA garantizado con `text` en claro, translúcido y oscuro.
+func pinturaPildora(o Ocurrencia, encima bool, v tema.Variante) (relleno, borde color.NRGBA) {
+	sup, bor := tema.Color("surface", v), tema.Color("border", v)
+	oscuro := v == tema.Oscuro
+	var pFondo, pBorde float32
+	switch {
+	case o.Pasada:
+		if oscuro {
+			pFondo, pBorde = 0.10, 0.24
+		} else {
+			pFondo, pBorde = 0.06, 0.18
+		}
+	default:
+		if oscuro {
+			pFondo, pBorde = 0.18, 0.34
+			if encima {
+				pFondo, pBorde = 0.25, 0.48
+			}
+		} else {
+			pFondo, pBorde = 0.10, 0.24
+			if encima {
+				pFondo, pBorde = 0.16, 0.42
+			}
+		}
+	}
+	return mezclar(sup, o.Color, pFondo), mezclar(bor, o.Color, pBorde)
+}
+
+// Refresh pinta el tinte suave del calendario y el hover de `.sytue-cal-chip`.
 func (r *pildoraRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	relleno, borde := tema.Color("bg-subtle", v), tema.Color("border", v)
-	if r.p.Encima() {
-		relleno, borde = tema.Color("surface", v), tema.Color("border-strong", v)
-	}
+	relleno, borde := pinturaPildora(r.p.o, r.p.Encima(), v)
 	r.caja.Pintar(relleno, borde)
 	// Lo que ya pasó, en tenue, y lo rechazado, tachado (`apagados.go`).
 	r.punto.FillColor = tintaPunto(r.p.o, relleno)

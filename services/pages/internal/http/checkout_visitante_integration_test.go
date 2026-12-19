@@ -60,10 +60,10 @@ func tiendaPublica(t *testing.T) (http.Handler, *pg.Pool, uuid.UUID) {
 	}
 	st := store.New(super)
 	r := chi.NewRouter()
-	montarPublicoTienda(grupos{publico: r}, &Handlers{Deps: Deps{
+	montarPublicoTienda(grupos{publico: r}, &Handlers{
 		Store:  st,
 		Tienda: tienda.Nuevo(st, kc, "https://web.example.test", "sites.example.test", nil, nil),
-	}})
+	})
 	return r, super, sitio
 }
 

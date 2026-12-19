@@ -266,7 +266,7 @@ func TestExecuteREST_OAuth2(t *testing.T) {
 		srv, rec := newOAuthServer(func(int) int { return http.StatusOK })
 		defer srv.Close()
 		ex := NewExecutor(Limits{}, "")
-		for i := 0; i < 2; i++ {
+		for i := range 2 {
 			if _, err := ex.Execute(context.Background(), KindREST, mustJSONRaw(t, oauthCfg(srv, "body")), Credentials{Secret: "secret"}, restQ); err != nil {
 				t.Fatalf("ejecución %d: %v", i, err)
 			}

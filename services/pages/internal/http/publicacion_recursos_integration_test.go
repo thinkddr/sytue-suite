@@ -86,7 +86,7 @@ func TestPublicacionInicialConRecursosReales(t *testing.T) {
 		almacen.Escribir("shared/sitios/"+id.String()+"/recursos/"+nombre, asset.Contenido)
 	}
 	st := store.New(pg.Pool)
-	h := &Handlers{Deps: Deps{Cfg: config.Config{Sitios: config.Sitios{SitesDomain: "sites.example.test"}}, Store: st, Objetos: almacen.Objetos, Catalogo: cat, Publicar: publicar.Nuevo(), Mapa: mapa.NuevoEscritor(st, almacen.Objetos, "sites.example.test")}}
+	h := &Handlers{Cfg: config.Config{Sitios: config.Sitios{SitesDomain: "sites.example.test"}}, Store: st, Objetos: almacen.Objetos, Catalogo: cat, Publicar: publicar.Nuevo(), Mapa: mapa.NuevoEscritor(st, almacen.Objetos, "sites.example.test")}
 	router := chi.NewRouter()
 	router.Post("/sites/{id}/publications", h.subirPublicacion)
 	router.Get("/sites/{id}/files/{nombre}", h.sitioFichero)

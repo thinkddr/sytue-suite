@@ -38,7 +38,7 @@ func claseCon(t *testing.T, fuente, ancla string) string {
 func paso(t *testing.T, clase, prefijo string) float32 {
 	t.Helper()
 	var hallado []float32
-	for _, u := range strings.Fields(clase) {
+	for u := range strings.FieldsSeq(clase) {
 		if n, ok := strings.CutPrefix(u, prefijo+"-"); ok {
 			v, err := strconv.ParseFloat(n, 32)
 			if err != nil {

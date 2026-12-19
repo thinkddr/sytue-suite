@@ -313,13 +313,8 @@ export interface ConsumerPrivateDrive {
   close: () => Promise<void>;
 }
 
-/**
- * Abre el Drive de la bóveda para una app que solo lo CONSUME: la bóveda solo si
- * ya existe (`existing`: nunca se crea, se vacía ni se vuelve a sellar desde aquí)
- * y el repositorio solo con el recibo de la migración (`importar: false`). Lanza lo
- * que haya que contar (`consumerPrivateDriveFailure`).
- */
-export async function openConsumerPrivateDrive(options: {
+/** Opciones para abrir el Drive de la bóveda desde una app consumidora. */
+export interface OpenConsumerPrivateDriveOptions {
   actor: string;
   tenant?: string | undefined;
   /** Las rutas del BFF de la app para la bóveda de `drive`. */
@@ -328,7 +323,17 @@ export async function openConsumerPrivateDrive(options: {
   signal?: AbortSignal | undefined;
   /** Sustituible en pruebas. */
   open?: ((options: PqVaultOpenOptions) => Promise<PqVault>) | undefined;
-}): Promise<ConsumerPrivateDrive> {
+}
+
+/**
+ * Abre el Drive de la bóveda para una app que solo lo CONSUME: la bóveda solo si
+ * ya existe (`existing`: nunca se crea, se vacía ni se vuelve a sellar desde aquí)
+ * y el repositorio solo con el recibo de la migración (`importar: false`). Lanza lo
+ * que haya que contar (`consumerPrivateDriveFailure`).
+ */
+export async function openConsumerPrivateDrive(
+  options: OpenConsumerPrivateDriveOptions,
+): Promise<ConsumerPrivateDrive> {
   const open = options.open ?? ((o: PqVaultOpenOptions) => PqVault.open(o));
   const vault = await open({
     actor: options.actor,
@@ -356,7 +361,10 @@ export async function openConsumerPrivateDrive(options: {
   };
   try {
     if (vault.scope.product !== 'drive') throw new PqVaultError('identity');
-    const signal = options.signal ? AbortSignal.any([life.signal, options.signal]) : life.signal;
+    const signals: AbortSignal[] = [life.signal];
+    if (vault.signal) signals.push(vault.signal);
+    if (options.signal) signals.push(options.signal);
+    const signal = signals.length === 1 ? life.signal : AbortSignal.any(signals);
     await gate.host.prepare(vault, signal);
     // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda.
     gate.host.activate(vault);
@@ -365,6 +373,208 @@ export async function openConsumerPrivateDrive(options: {
     await close().catch(() => {});
     throw error;
   }
+}
+
+interface SharedConsumerEntry {
+  readonly key: string;
+  readonly identity: string;
+  readonly opener: Promise<ConsumerPrivateDrive>;
+  drive: ConsumerPrivateDrive | null;
+  closed: boolean;
+  evicting: Promise<void> | null;
+}
+
+function normalizeSharedBase(basePath: string): string {
+  if (!basePath || basePath === '/') return '';
+  let end = basePath.length;
+  while (end > 0 && basePath.charCodeAt(end - 1) === 47) end--;
+  return basePath.slice(0, end);
+}
+
+function sharedIdentityKey(actor: string, tenant: string | undefined): string {
+  return JSON.stringify([actor, tenant ?? '']);
+}
+
+function sharedConsumerKey(actor: string, tenant: string | undefined, basePath: string): string {
+  return JSON.stringify([actor, tenant ?? '', normalizeSharedBase(basePath)]);
+}
+
+function abortError(signal: AbortSignal): Error {
+  return signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+}
+
+async function waitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) throw abortError(signal);
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(abortError(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([promise, aborted]);
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/**
+ * Pool de sesión para el Drive de la bóveda en apps consumidoras (ADR 0095),
+ * indexado por `(actor, tenant, basePath)`:
+ *
+ * - Agrupa aperturas concurrentes en la misma pestaña para no arrancar varios
+ *   workers `pqc-wasm` ni repetir el viaje al puente `id.<dominio>/e2e/bridge`.
+ * - Mantiene vivo el repositorio abierto entre acciones repetidas («Guardar en
+ *   Drive», abrir/firmar PDFs) devolviendo un préstamo ligero cuyo `close()`
+ *   aborta solo ese préstamo.
+ * - Expulsa y cierra automáticamente cualquier entrada si la bóveda se cierra o
+ *   falla, si cambia la identidad `(actor, tenant)` o al cerrar sesión (`closeAll`).
+ */
+export class SharedConsumerPrivateDrive {
+  private readonly entries = new Map<string, SharedConsumerEntry>();
+  private readonly openImpl: (
+    options: OpenConsumerPrivateDriveOptions,
+  ) => Promise<ConsumerPrivateDrive>;
+
+  constructor(
+    openImpl: (
+      options: OpenConsumerPrivateDriveOptions,
+    ) => Promise<ConsumerPrivateDrive> = openConsumerPrivateDrive,
+  ) {
+    this.openImpl = openImpl;
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  async open(options: OpenConsumerPrivateDriveOptions): Promise<ConsumerPrivateDrive> {
+    options.signal?.throwIfAborted();
+    const identity = sharedIdentityKey(options.actor, options.tenant);
+    const key = sharedConsumerKey(options.actor, options.tenant, options.basePath);
+
+    // Aislamiento estricto por identidad: si cambia la cuenta en la misma pestaña,
+    // se cierran y vacían de inmediato las bóvedas de la anterior.
+    for (const existing of this.entries.values()) {
+      if (existing.identity !== identity) void this.evict(existing);
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let entry = this.entries.get(key);
+      if (entry && (entry.closed || entry.drive?.signal.aborted)) {
+        await this.evict(entry);
+        entry = undefined;
+      }
+      if (!entry) {
+        const created: SharedConsumerEntry = {
+          key,
+          identity,
+          opener: undefined as unknown as Promise<ConsumerPrivateDrive>,
+          drive: null,
+          closed: false,
+          evicting: null,
+        };
+        const opener = this.openImpl({
+          actor: options.actor,
+          tenant: options.tenant,
+          basePath: options.basePath,
+          source: options.source,
+          open: options.open,
+        }).then(
+          async (drive) => {
+            if (created.closed || this.entries.get(key) !== created || drive.signal.aborted) {
+              await drive.close().catch(() => {});
+              throw new PqVaultError('closed');
+            }
+            created.drive = drive;
+            drive.signal.addEventListener(
+              'abort',
+              () => {
+                void this.evict(created);
+              },
+              { once: true },
+            );
+            return drive;
+          },
+          (error: unknown) => {
+            created.closed = true;
+            if (this.entries.get(key) === created) this.entries.delete(key);
+            throw error;
+          },
+        );
+        // Evita rechazos sin capturar si el llamante abortó antes de que la apertura fallara.
+        void opener.catch(() => {});
+        (created as { opener: Promise<ConsumerPrivateDrive> }).opener = opener;
+        this.entries.set(key, created);
+        entry = created;
+      }
+
+      const shared = await waitWithSignal(entry.opener, options.signal);
+      if (entry.closed || shared.signal.aborted || this.entries.get(key) !== entry) {
+        await this.evict(entry);
+        if (attempt === 0) continue;
+        throw new PqVaultError('closed');
+      }
+
+      const lease = new AbortController();
+      const signals: AbortSignal[] = [lease.signal, shared.signal];
+      if (options.signal) signals.push(options.signal);
+      return {
+        repository: shared.repository,
+        signal: AbortSignal.any(signals),
+        close: () => {
+          lease.abort();
+          return Promise.resolve();
+        },
+      };
+    }
+    throw new PqVaultError('closed');
+  }
+
+  private evict(entry: SharedConsumerEntry): Promise<void> {
+    if (entry.evicting) return entry.evicting;
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
+    entry.closed = true;
+    const readyDrive = entry.drive;
+    entry.drive = null;
+    let resolveDone!: () => void;
+    // Se asigna antes de invocar `close()` porque `close()` dispara `signal` de forma
+    // síncrona y su listener volvería a llamar a `evict` antes de salir del IIFE.
+    const task = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    entry.evicting = task;
+    void (async () => {
+      try {
+        const drive = readyDrive ?? (await entry.opener.catch(() => null));
+        if (drive) await drive.close().catch(() => {});
+      } finally {
+        resolveDone();
+      }
+    })();
+    return task;
+  }
+
+  async closeAll(): Promise<void> {
+    const all = [...this.entries.values()];
+    this.entries.clear();
+    for (const entry of all) entry.closed = true;
+    await Promise.all(all.map((entry) => this.evict(entry)));
+  }
+}
+
+const sharedConsumerPrivateDrives = new SharedConsumerPrivateDrive();
+
+/** Abre (o reutiliza) el Drive de la bóveda compartido en la sesión de la página. */
+export function openSharedConsumerPrivateDrive(
+  options: OpenConsumerPrivateDriveOptions,
+): Promise<ConsumerPrivateDrive> {
+  return sharedConsumerPrivateDrives.open(options);
+}
+
+/** Cierra todas las sesiones compartidas de Drive consumidor y borra sus claves de memoria. */
+export function closeSharedConsumerPrivateDrives(): Promise<void> {
+  return sharedConsumerPrivateDrives.closeAll();
 }
 
 /** `name`, o «name (2).ext» y siguientes si ya está cogido (como `nombreLibre` en Go). */

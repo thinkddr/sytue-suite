@@ -55,8 +55,8 @@ func (g *rejilla) colocar(x xcell, r, c int) int {
 	g.budget -= cs*rs - 1
 	x.colspan, x.rowspan = cs, rs
 	g.cells[tablePos{r, c}] = x
-	for i := 0; i < rs; i++ {
-		for j := 0; j < cs; j++ {
+	for i := range rs {
+		for j := range cs {
 			if i+j > 0 {
 				g.owner[tablePos{r + i, c + j}] = tablePos{r, c}
 			}

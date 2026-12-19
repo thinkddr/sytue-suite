@@ -36,8 +36,7 @@ func mailIngressError(err error) *httpx.Error {
 	case errors.Is(err, pg.ErrPrivateStorageScope):
 		return httpx.ErrConflict.WithCode("storage_identity_changed")
 	default:
-		var failure *httpx.Error
-		if errors.As(privateMailError(err), &failure) {
+		if failure, ok := errors.AsType[*httpx.Error](privateMailError(err)); ok {
 			return failure
 		}
 		return httpx.ErrInternal

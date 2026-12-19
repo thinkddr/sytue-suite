@@ -102,11 +102,12 @@ func (p *Pantalla) ficha() fyne.CanvasObject {
 		return container.NewVScroll(x)
 	}
 	c := *p.Seleccionado
-	cuerpo := ui.EnColumna(0,
-		p.identidad(c, v),
-		ui.Espaciador(MargenTarjetaFicha),
-		p.tarjetaDatos(c, v),
-	)
+	piezas := []fyne.CanvasObject{p.identidad(c, v)}
+	if franja := p.barraAccionesRapidas(c, v); franja != nil {
+		piezas = append(piezas, ui.Espaciador(tema.Espacio(4)), franja)
+	}
+	piezas = append(piezas, ui.Espaciador(MargenTarjetaFicha), p.tarjetaDatos(c, v))
+	cuerpo := ui.EnColumna(0, piezas...)
 	// `mx-auto w-full max-w-3xl p-*`: la ficha se centra y se acota. Con el hueco del «+»
 	// al final (`sytue-reserva-flotante` en ContactDetail.tsx): en escritorio flota sobre
 	// la ficha, y sin él el final de la ficha se quedaba debajo.
@@ -219,13 +220,6 @@ func (p *Pantalla) accionesFicha(c api.Contact) fyne.CanvasObject {
 		}))
 	}
 	correo := correoPrincipal(c)
-	if correo != "" {
-		acciones = append(acciones, ui.NuevoBoton(p.t("detail.sendEmail", nil), func() {
-			if p.AlEnviarCorreo != nil {
-				p.AlEnviarCorreo(correo)
-			}
-		}).Con(ui.Secundario, ui.TallaSM))
-	}
 	if p.escribe() {
 		acciones = append(acciones, ui.NuevoBoton(p.t("common.edit", nil), func() {
 			if p.AlEditar != nil {
@@ -242,6 +236,71 @@ func (p *Pantalla) accionesFicha(c api.Contact) fyne.CanvasObject {
 	}
 	acciones = append(acciones, mas)
 	return ui.EnFila(tema.Espacio(2), acciones...)
+}
+
+// barraAccionesRapidas es la franja de 1 clic bajo la identidad (`ContactDetail.tsx`):
+// Enviar correo, Llamar y Copiar el dato principal. Envuelve en flujo acotado al ancho
+// de la tarjeta para no sacar la ficha de la pantalla en el teléfono.
+func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.CanvasObject {
+	correo := correoPrincipal(c)
+	tel := telefonoPrincipal(c)
+	if correo == "" && tel == "" {
+		return nil
+	}
+	var botones []fyne.CanvasObject
+	if correo != "" {
+		botones = append(botones, ui.NuevoBoton(p.t("detail.sendEmail", nil), func() {
+			if p.AlEnviarCorreo != nil {
+				p.AlEnviarCorreo(correo)
+			}
+		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Correo, 16))
+	}
+	if tel != "" {
+		llamar := ui.NuevoBoton(p.t("detail.call", nil), func() {
+			if p.AlAbrirEnlace != nil {
+				p.AlAbrirEnlace("tel:" + tel)
+			}
+		}).Con(ui.Secundario, ui.TallaSM)
+		llamar.Glifo, llamar.TamIcono = Glifo(TelefonoD, 16, "text", v), 16
+		botones = append(botones, llamar)
+	}
+	botones = append(botones, ui.NuevoBoton(p.t("detail.copy", nil), func() {
+		if p.AlCopiar == nil {
+			return
+		}
+		if correo != "" {
+			p.AlCopiar(correo, "detail.emailCopied")
+		} else {
+			p.AlCopiar(tel, "detail.phoneCopied")
+		}
+	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Copias, 16))
+
+	relleno := tema.Espacio(2)
+	anchoFlujo := func() float32 { return max(p.anchoTarjeta()-2*relleno, 0) }
+	flujo := container.New(ui.Flujo{Hueco: tema.Espacio(2), Ancho: anchoFlujo()}, botones...)
+	p.alAnchoFicha = append(p.alAnchoFicha, func(float32) {
+		flujo.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: anchoFlujo()}
+		flujo.Refresh()
+	})
+	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), tema.Forma("radius-card"))
+	return container.New(&cajaFranja{caja: caja, relleno: relleno}, append(caja.Objetos(), flujo)...)
+}
+
+type cajaFranja struct {
+	caja    *ui.Caja
+	relleno float32
+}
+
+func (c *cajaFranja) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	m := objs[len(objs)-1].MinSize()
+	return fyne.NewSize(m.Width+2*c.relleno, m.Height+2*c.relleno)
+}
+
+func (c *cajaFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	c.caja.Redimensionar(t)
+	h := objs[len(objs)-1]
+	h.Move(fyne.NewPos(c.relleno, c.relleno))
+	h.Resize(fyne.NewSize(max(t.Width-2*c.relleno, 0), max(t.Height-2*c.relleno, 0)))
 }
 
 // elementosMas es el menú «⋯»: reunión y copiar correo si hay correo, exportar
@@ -380,6 +439,14 @@ func sitiosTipados(c api.Contact) []valorTipado {
 // primero.
 func correoPrincipal(c api.Contact) string {
 	if vs := correosTipados(c); len(vs) > 0 {
+		return vs[0].valor
+	}
+	return ""
+}
+
+// telefonoPrincipal es el que marca «Llamar» en la franja rápida: el principal o el primero.
+func telefonoPrincipal(c api.Contact) string {
+	if vs := telefonosTipados(c); len(vs) > 0 {
 		return vs[0].valor
 	}
 	return ""
@@ -550,7 +617,7 @@ func (p *Pantalla) nota(n string, v tema.Variante) fyne.CanvasObject {
 	ancho := p.anchoValor()
 	var lineas []fyne.CanvasObject
 	var parrafos []*ui.Parrafo
-	for _, l := range strings.Split(strings.TrimSpace(n), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSpace(n), "\n") {
 		if strings.TrimSpace(l) == "" {
 			lineas = append(lineas, ui.Espaciador(tema.TextoBase.Linea))
 			continue

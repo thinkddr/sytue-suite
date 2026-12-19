@@ -303,7 +303,7 @@ func runLivePrivateIngressDeviceProof(t *testing.T, mode string) {
 	inTx := func(ctx context.Context, operation func(pgx.Tx) error) error {
 		return h.Pool.InTenantTx(ctx, operation)
 	}
-	queue := &lostLiveIngressACK{lose: mode == "" || nativeMailMode, loseRejection: mode == "renewal", PrivateIngressQueue: pg.PrivateIngressQueue{Transaction: func(ctx context.Context, selected storage.Scope, selectedEpoch, _ string, operation func(pgx.Tx, pg.AuthorizedPrivateIngressConfig) error) error {
+	queue := &lostLiveIngressACK{lose: mode == "" || nativeMailMode, loseRejection: mode == "renewal", Transaction: func(ctx context.Context, selected storage.Scope, selectedEpoch, _ string, operation func(pgx.Tx, pg.AuthorizedPrivateIngressConfig) error) error {
 		if selected != scope || selectedEpoch != epoch.String() {
 			return ingress.ErrContract
 		}
@@ -321,7 +321,7 @@ func runLivePrivateIngressDeviceProof(t *testing.T, mode string) {
 			return err
 		})
 		return body, err
-	}}}
+	}}
 	rootHandlers := storageAuthorityHandlers{svc: authority}
 	ingressHandlers := httpx.NewPrivateIngressHandlers(httpx.PrivateIngressHTTPConfig{Product: scope.Product, Port: queue, MaxBodyBytes: 2 << 20, Identity: authn.PrivateStorageIdentity, MapError: func(err error) *httpx.Error {
 		if shared := httpx.PrivateIngressError(err); shared != nil {

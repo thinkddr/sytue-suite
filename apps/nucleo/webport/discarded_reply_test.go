@@ -197,7 +197,7 @@ func TestMalformedHostDescriptorClosesItsUnadoptedCapability(t *testing.T) {
 	id := strings.Repeat("b", 64)
 	raw, _ := json.Marshal(map[string]string{"stream": id})
 	closed := false
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, input []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, input []byte) ([]byte, error) {
 		switch method {
 		case SourceOpen:
 			return raw, nil

@@ -5,6 +5,7 @@ package analisis
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"os"
 	"reflect"
@@ -126,9 +127,7 @@ func igualCasilla(a, b map[string]any) bool {
 
 func copia(m map[string]any) map[string]any {
 	o := make(map[string]any, len(m))
-	for k, v := range m {
-		o[k] = v
-	}
+	maps.Copy(o, m)
 	return o
 }
 

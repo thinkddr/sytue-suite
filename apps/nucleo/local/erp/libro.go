@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -264,11 +265,11 @@ func (a *Almacen) lineasDeFactura(ctx context.Context, q consultor, facturaID st
 		return nil, err
 	}
 	var out []dominio.LineaFactura
-	for i := len(regs) - 1; i >= 0; i-- {
-		if regs[i].Data["factura"] != facturaID {
+	for _, reg := range slices.Backward(regs) {
+		if reg.Data["factura"] != facturaID {
 			continue
 		}
-		l, err := dominio.LineaDe(regs[i].Data)
+		l, err := dominio.LineaDe(reg.Data)
 		if err != nil {
 			return nil, err
 		}

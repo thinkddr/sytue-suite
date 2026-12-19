@@ -157,11 +157,11 @@ func base(identidad string) string {
 
 // version es la fecha de la versión que tiene el disco, o 0 si la identidad no la lleva.
 func version(identidad string) int64 {
-	i := strings.IndexByte(identidad, '@')
-	if i < 0 {
+	_, after, ok := strings.Cut(identidad, "@")
+	if !ok {
 		return 0
 	}
-	v, _ := strconv.ParseInt(identidad[i+1:], 10, 64)
+	v, _ := strconv.ParseInt(after, 10, 64)
 	return v
 }
 

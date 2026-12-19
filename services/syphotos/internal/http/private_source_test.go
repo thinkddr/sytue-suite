@@ -41,7 +41,7 @@ func (f *photoControlFixture) State(_ context.Context, scope storage.Scope) (sto
 	if f.wrong {
 		scope.Subject = "other"
 	}
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, f.err
+	return storage.AppMigrationState{Version: 1, Scope: scope, Mode: "legacy"}, f.err
 }
 
 func (f *photoControlFixture) PlanRouting(_ context.Context, scope storage.Scope) (model.SourcePlanRouting, error) {
@@ -143,7 +143,7 @@ func (f *photoFrozenFixture) row() storage.StreamSourceRow {
 func (f *photoFrozenFixture) State(_ context.Context, scope storage.Scope) (storage.AppMigrationState, error) {
 	f.calls++
 	started := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: f.epoch.String(), StartedAt: &started, Rows: 1}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: scope, Mode: "frozen", Epoch: f.epoch.String(), StartedAt: &started, Rows: 1}, nil
 }
 
 func (f *photoFrozenFixture) PlanRouting(_ context.Context, scope storage.Scope) (model.SourcePlanRouting, error) {

@@ -13,9 +13,10 @@
  * Límite: NO se lee durante el render (ahí devolvería el valor del render anterior).
  * Para eso está el propio valor.
  */
-import { useLayoutEffect, useRef, type MutableRef } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
-export function useUltimo<T>(valor: T): MutableRef<T> {
+export function useUltimo<T>(valor: T): RefObject<T> {
   const ref = useRef(valor);
   useLayoutEffect(() => {
     ref.current = valor;

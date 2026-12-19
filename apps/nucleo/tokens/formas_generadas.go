@@ -5,7 +5,7 @@
 
 package tokens
 
-const huellaFormasGenerada uint64 = 0x0f39bbda673ba49e
+const huellaFormasGenerada uint64 = 0xd2f7a9ab90ee6e63
 
 var formasGeneradas = [2]map[string]Medida{
 	{

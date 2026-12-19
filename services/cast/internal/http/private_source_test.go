@@ -25,7 +25,7 @@ type castSourceFixture struct{ calls int }
 
 func (f *castSourceFixture) State(context.Context, storage.Scope) (storage.AppMigrationState, error) {
 	f.calls++
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: castSourceScope, Mode: "legacy"}}, nil
+	return storage.AppMigrationState{Version: 1, Scope: castSourceScope, Mode: "legacy"}, nil
 }
 
 func (f *castSourceFixture) Page(context.Context, storage.Scope, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {

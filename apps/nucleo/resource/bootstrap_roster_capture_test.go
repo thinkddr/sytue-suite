@@ -198,10 +198,10 @@ func TestBootstrapRosterStreamIsCanonicalWithoutTotalMemberCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var inputs []resource.BootstrapRosterInput
+	inputs := make([]resource.BootstrapRosterInput, 0, 1025)
 	// This is a structural digest vector, deliberately NOT a verified roster or
 	// fake SDK permission. Signature verification remains mandatory at completion.
-	for i := 0; i < 1025; i++ {
+	for i := range 1025 {
 		input := c.inputs[0]
 		input.Member.Scope.Subject = fmt.Sprintf("member-%04d", i)
 		input.Member.UserID = "@" + input.Member.Scope.Subject + ":matrix.test"

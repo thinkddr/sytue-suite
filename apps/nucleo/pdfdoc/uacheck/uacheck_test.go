@@ -34,7 +34,7 @@ func cabecera(s string, cs, rs int) pdfdoc.Celda {
 func png8(t *testing.T) []byte {
 	t.Helper()
 	im := image.NewNRGBA(image.Rect(0, 0, 16, 8))
-	for x := 0; x < 16; x++ {
+	for x := range 16 {
 		im.SetNRGBA(x, 3, color.NRGBA{R: uint8(16 * x), G: 90, B: 200, A: 255})
 	}
 	var b bytes.Buffer
@@ -106,7 +106,7 @@ func bateria(t *testing.T) map[string]*pdfdoc.Doc {
 	out["idiomas"] = d
 
 	d = nuevo("Largo", "bg")
-	for i := 0; i < 120; i++ {
+	for range 120 {
 		d.Parrafo(pdfdoc.Parrafo{Fragmentos: txt(strings.Repeat("Дълъг текст на няколко страници. ", 6)), Despues: 6})
 	}
 	out["largo"] = d

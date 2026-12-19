@@ -56,8 +56,7 @@ func comoApp(t *testing.T, dir, papel string) (string, int) {
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	cmd.Env = append(os.Environ(), entornoCarpeta+"="+dir, entornoPapel+"="+papel)
 	salida, err := cmd.Output()
-	var fin *exec.ExitError
-	if errors.As(err, &fin) {
+	if fin, ok := errors.AsType[*exec.ExitError](err); ok {
 		return string(salida), fin.ExitCode()
 	}
 	if err != nil {

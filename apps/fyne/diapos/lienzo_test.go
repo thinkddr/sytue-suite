@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -254,12 +255,7 @@ func TestLoQueNoSePintaSaleDicho(t *testing.T) {
 }
 
 func contiene(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, v)
 }
 
 // TestUnTemaPropioSePintaConSusColoresYSuFuente es `slideVisuals` con un tema de la

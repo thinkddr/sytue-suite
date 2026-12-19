@@ -12,11 +12,11 @@
 import type { CSSProperties, JSX, TargetedPointerEvent } from 'preact';
 import type { Locale } from '@sytue/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { cx, usePointerDrag, useToast } from '@sytue/ui';
+import { Icon, cx, usePointerDrag, useToast } from '@sytue/ui';
 import type { GridEvent } from './CalendarGrid.js';
 import { dayMonthLabel, eventInstant, parseTzid, isToday, isoWeek, timeLabel } from './dates.js';
 import { DiaDeSemana } from './DiaDeSemana.js';
-import { tieneRepeticion } from '../lib/ical.js';
+import { parseTransp, tieneRepeticion } from '../lib/ical.js';
 import {
   dayMinutes,
   layoutTimed,
@@ -394,7 +394,7 @@ export function TimeGrid({
                 aria-label={t('grid.snapAria', { count: snap })}
                 title={t('grid.snapTitle', { count: snap })}
                 class={cx(
-                  'sytue-meta-dense hover:text-text hover:bg-bg-subtle rounded px-1.5 py-0.5 font-medium tabular-nums transition-colors',
+                  'sytue-meta-dense hover:text-text hover:bg-bg-subtle inline-flex items-center justify-center rounded px-1.5 py-0.5 font-medium tabular-nums transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
                   'sytue-focus-ring',
                 )}
               >
@@ -411,60 +411,71 @@ export function TimeGrid({
               class="grid flex-1"
               style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
             >
-              {days.map((day) => (
-                // LA CABECERA SIGUE AL ANCHO DE SU COLUMNA (consulta de contenedor), no al
-                // de la ventana: una semana mide 38 px por día en un móvil, 63 en una
-                // tableta con el menú puesto y 137 en un portátil; un día suelto, todo el
-                // ancho. Con sitio (≥110 px), «LUN 5» en una línea. Con menos, apilada: el
-                // día encima del número —en una línea, el número del último día se salía
-                // de la rejilla y toda la semana desplazaba de lado—. Y si ni apilada cabe
-                // la abreviatura, la inicial (ver `DiaDeSemana`).
-                <div
-                  key={day.getTime()}
-                  class={cx(
-                    'border-border @container min-w-0 border-l first:border-l-0',
-                    isToday(day) && 'bg-selected',
-                  )}
-                >
-                  {/* En la semana, pulsar la cabecera abre ESE día, como el número del
+              {days.map((day) => {
+                const hoy = isToday(day);
+                const finDeSemana = day.getDay() === 0 || day.getDay() === 6;
+                return (
+                  // LA CABECERA SIGUE AL ANCHO DE SU COLUMNA (consulta de contenedor), no al
+                  // de la ventana: una semana mide 38 px por día en un móvil, 63 en una
+                  // tableta con el menú puesto y 137 en un portátil; un día suelto, todo el
+                  // ancho. Con sitio (≥110 px), «LUN 5» en una línea. Con menos, apilada: el
+                  // día encima del número —en una línea, el número del último día se salía
+                  // de la rejilla y toda la semana desplazaba de lado—. Y si ni apilada cabe
+                  // la abreviatura, la inicial (ver `DiaDeSemana`).
+                  <div
+                    key={day.getTime()}
+                    class={cx(
+                      'border-border @container min-w-0 border-l first:border-l-0',
+                      hoy ? 'bg-selected/70' : finDeSemana && 'sytue-cal-weekend-col',
+                    )}
+                  >
+                    {/* En la semana, pulsar la cabecera abre ESE día, como el número del
                       día en el mes. El día suelto no se abre a sí mismo. */}
-                  {(() => {
-                    const clase =
-                      'flex items-baseline gap-1.5 px-3 py-2 @max-[110px]:flex-col @max-[110px]:items-center @max-[110px]:gap-0 @max-[110px]:px-0.5';
-                    const dentro = (
-                      <>
-                        <span class="text-text-subtle sytue-overline max-w-full truncate">
-                          <DiaDeSemana locale={locale} dia={(day.getDay() + 6) % 7} />
-                        </span>
-                        <span
+                    {(() => {
+                      const clase =
+                        'flex items-center gap-1.5 px-3 py-2 @max-[110px]:flex-col @max-[110px]:items-center @max-[110px]:gap-0.5 @max-[110px]:px-0.5';
+                      const dentro = (
+                        <>
+                          <span
+                            class={cx(
+                              'sytue-overline max-w-full truncate',
+                              hoy ? 'text-primary-text' : 'text-text-subtle',
+                            )}
+                          >
+                            <DiaDeSemana locale={locale} dia={(day.getDay() + 6) % 7} />
+                          </span>
+                          <span
+                            class={cx(
+                              'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums',
+                              hoy
+                                ? 'bg-primary text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]'
+                                : 'text-text',
+                            )}
+                          >
+                            {day.getDate()}
+                          </span>
+                        </>
+                      );
+                      return onOpenDay && days.length > 1 ? (
+                        <button
+                          type="button"
+                          data-abre-dia=""
+                          aria-label={t('grid.openDay', { date: dayMonthLabel(locale, day) })}
+                          onClick={() => onOpenDay(day)}
                           class={cx(
-                            'text-sm font-semibold tabular-nums',
-                            isToday(day) ? 'text-primary-text' : 'text-text',
+                            clase,
+                            'sytue-focus-ring hover:bg-surface-sunken w-full text-left transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
                           )}
                         >
-                          {day.getDate()}
-                        </span>
-                      </>
-                    );
-                    return onOpenDay && days.length > 1 ? (
-                      <button
-                        type="button"
-                        data-abre-dia=""
-                        aria-label={t('grid.openDay', { date: dayMonthLabel(locale, day) })}
-                        onClick={() => onOpenDay(day)}
-                        class={cx(
-                          clase,
-                          'sytue-focus-ring hover:bg-surface-sunken w-full text-left transition-colors duration-150',
-                        )}
-                      >
-                        {dentro}
-                      </button>
-                    ) : (
-                      <div class={clase}>{dentro}</div>
-                    );
-                  })()}
-                </div>
-              ))}
+                          {dentro}
+                        </button>
+                      ) : (
+                        <div class={clase}>{dentro}</div>
+                      );
+                    })()}
+                  </div>
+                );
+              })}
             </div>
           </div>
           {hasAllDay ? (
@@ -507,6 +518,16 @@ export function TimeGrid({
                 </span>
               ),
             )}
+            {/* Etiqueta viva de la hora actual en el margen de horas, alineada con la línea roja. */}
+            {mounted && days.some(isToday) ? (
+              <span
+                aria-hidden="true"
+                class="bg-danger absolute right-1 z-20 max-w-[calc(100%-4px)] -translate-y-1/2 truncate rounded-full px-1.5 py-px text-[10px] leading-tight font-semibold text-white tabular-nums shadow-[var(--shadow-xs)]"
+                style={{ top: `${nowMin * PX_PER_MIN}px` }}
+              >
+                {timeLabel(locale, dateAtMinute(days.find(isToday)!, nowMin))}
+              </span>
+            ) : null}
           </div>
           <div
             ref={regionRef}
@@ -523,113 +544,120 @@ export function TimeGrid({
             onPointerCancel={arrastre.onPointerCancel}
             onLostPointerCapture={arrastre.onLostPointerCapture}
           >
-            {layout.map(({ day, timed }, di) => (
-              <div
-                key={day.getTime()}
-                class="border-border relative border-l first:border-l-0"
-                style={{
-                  // Hairline por hora sin DOM extra (crisp, 1px).
-                  backgroundImage: `repeating-linear-gradient(to bottom, var(--sytue-border) 0, var(--sytue-border) 1px, transparent 1px, transparent ${HOUR_PX}px)`,
-                }}
-                onPointerDown={(e) => startCreate(e, di)}
-              >
-                {/* Fuera de la jornada, la columna se atenúa: no se puede pulsar
+            {layout.map(({ day, timed }, di) => {
+              const hoyCol = isToday(day);
+              const finDeSemanaCol = day.getDay() === 0 || day.getDay() === 6;
+              return (
+                <div
+                  key={day.getTime()}
+                  class={cx(
+                    'border-border relative border-l first:border-l-0',
+                    hoyCol ? 'sytue-cal-today-col' : finDeSemanaCol && 'sytue-cal-weekend-col',
+                  )}
+                  style={{
+                    // Hairline sólido por hora + guía tenue de media hora sin DOM extra.
+                    backgroundImage: `repeating-linear-gradient(to bottom, var(--sytue-border) 0, var(--sytue-border) 1px, transparent 1px, transparent ${HOUR_PX / 2}px, color-mix(in srgb, var(--sytue-border) 42%, transparent) ${HOUR_PX / 2}px, color-mix(in srgb, var(--sytue-border) 42%, transparent) ${HOUR_PX / 2 + 1}px, transparent ${HOUR_PX / 2 + 1}px, transparent ${HOUR_PX}px)`,
+                  }}
+                  onPointerDown={(e) => startCreate(e, di)}
+                >
+                  {/* Fuera de la jornada, la columna se atenúa: no se puede pulsar
                     distinto, solo se lee qué horas son de trabajo. */}
-                {jornada[0] > 0 ? (
-                  <div
-                    aria-hidden="true"
-                    data-fuera-de-jornada=""
-                    class="bg-bg-subtle/50 pointer-events-none absolute inset-x-0 top-0"
-                    style={{ height: `${jornada[0] * HOUR_PX}px` }}
-                  />
-                ) : null}
-                {jornada[1] < 24 ? (
-                  <div
-                    aria-hidden="true"
-                    data-fuera-de-jornada=""
-                    class="bg-bg-subtle/50 pointer-events-none absolute inset-x-0 bottom-0"
-                    style={{ top: `${jornada[1] * HOUR_PX}px` }}
-                  />
-                ) : null}
-                {timed.map((block) =>
-                  block.event.href === activeHref ? null : (
-                    <EventBlock
-                      locale={locale}
-                      key={block.event.href}
-                      block={block}
-                      day={day}
-                      color={accentColor}
-                      onSelect={(rect) => onSelectEvent(block.event, rect)}
-                      onPointerDownBlock={(e) => startMove(e, block, di)}
-                      onPointerDownResize={(e) => startResize(e, block, di)}
+                  {jornada[0] > 0 ? (
+                    <div
+                      aria-hidden="true"
+                      data-fuera-de-jornada=""
+                      class="bg-bg-subtle/50 pointer-events-none absolute inset-x-0 top-0"
+                      style={{ height: `${jornada[0] * HOUR_PX}px` }}
                     />
-                  ),
-                )}
+                  ) : null}
+                  {jornada[1] < 24 ? (
+                    <div
+                      aria-hidden="true"
+                      data-fuera-de-jornada=""
+                      class="bg-bg-subtle/50 pointer-events-none absolute inset-x-0 bottom-0"
+                      style={{ top: `${jornada[1] * HOUR_PX}px` }}
+                    />
+                  ) : null}
+                  {timed.map((block) =>
+                    block.event.href === activeHref ? null : (
+                      <EventBlock
+                        locale={locale}
+                        key={block.event.href}
+                        block={block}
+                        day={day}
+                        color={accentColor}
+                        onSelect={(rect) => onSelectEvent(block.event, rect)}
+                        onPointerDownBlock={(e) => startMove(e, block, di)}
+                        onPointerDownResize={(e) => startResize(e, block, di)}
+                      />
+                    ),
+                  )}
 
-                {/* Bloque en arrastre (mover/redimensionar) en su columna activa. */}
-                {drag && drag.kind === 'move' && drag.dayIdx === di ? (
-                  <DragBlock
-                    locale={locale}
-                    startMin={drag.startMin}
-                    endMin={drag.startMin + drag.durMin}
-                    col={drag.col}
-                    cols={drag.cols}
-                    color={accentColor}
-                    label={drag.event.summary}
-                    day={day}
-                  />
-                ) : null}
-                {drag && drag.kind === 'resize' && drag.dayIdx === di ? (
-                  <DragBlock
-                    locale={locale}
-                    startMin={drag.startMin}
-                    endMin={drag.endMin}
-                    col={drag.col}
-                    cols={drag.cols}
-                    color={accentColor}
-                    label={drag.event.summary}
-                    day={day}
-                  />
-                ) : null}
+                  {/* Bloque en arrastre (mover/redimensionar) en su columna activa. */}
+                  {drag && drag.kind === 'move' && drag.dayIdx === di ? (
+                    <DragBlock
+                      locale={locale}
+                      startMin={drag.startMin}
+                      endMin={drag.startMin + drag.durMin}
+                      col={drag.col}
+                      cols={drag.cols}
+                      color={accentColor}
+                      label={drag.event.summary}
+                      day={day}
+                    />
+                  ) : null}
+                  {drag && drag.kind === 'resize' && drag.dayIdx === di ? (
+                    <DragBlock
+                      locale={locale}
+                      startMin={drag.startMin}
+                      endMin={drag.endMin}
+                      col={drag.col}
+                      cols={drag.cols}
+                      color={accentColor}
+                      label={drag.event.summary}
+                      day={day}
+                    />
+                  ) : null}
 
-                {/* Persistencia optimista tras soltar (atenuado mientras guarda). */}
-                {pending && pending.dayIdx === di ? (
-                  <DragBlock
-                    locale={locale}
-                    startMin={pending.startMin}
-                    endMin={pending.endMin}
-                    col={pending.col}
-                    cols={pending.cols}
-                    color={accentColor}
-                    label={pending.event.summary}
-                    day={day}
-                    saving
-                  />
-                ) : null}
+                  {/* Persistencia optimista tras soltar (atenuado mientras guarda). */}
+                  {pending && pending.dayIdx === di ? (
+                    <DragBlock
+                      locale={locale}
+                      startMin={pending.startMin}
+                      endMin={pending.endMin}
+                      col={pending.col}
+                      cols={pending.cols}
+                      color={accentColor}
+                      label={pending.event.summary}
+                      day={day}
+                      saving
+                    />
+                  ) : null}
 
-                {/* Rango pintado al crear. */}
-                {drag && drag.kind === 'create' && drag.dayIdx === di ? (
-                  <CreateDraft
-                    locale={locale}
-                    anchorMin={drag.anchorMin}
-                    curMin={drag.curMin}
-                    day={day}
-                  />
-                ) : null}
+                  {/* Rango pintado al crear. */}
+                  {drag && drag.kind === 'create' && drag.dayIdx === di ? (
+                    <CreateDraft
+                      locale={locale}
+                      anchorMin={drag.anchorMin}
+                      curMin={drag.curMin}
+                      day={day}
+                    />
+                  ) : null}
 
-                {/* Línea de hora actual. */}
-                {mounted && isToday(day) ? (
-                  <div
-                    class="pointer-events-none absolute inset-x-0 z-10"
-                    style={{ top: `${nowMin * PX_PER_MIN}px` }}
-                    aria-hidden="true"
-                  >
-                    <div class="bg-danger absolute top-0 -left-[3px] h-2 w-2 -translate-y-1/2 rounded-full" />
-                    <div class="bg-danger h-[2px] w-full" />
-                  </div>
-                ) : null}
-              </div>
-            ))}
+                  {/* Línea de hora actual. */}
+                  {mounted && isToday(day) ? (
+                    <div
+                      class="pointer-events-none absolute inset-x-0 z-10"
+                      style={{ top: `${nowMin * PX_PER_MIN}px` }}
+                      aria-hidden="true"
+                    >
+                      <div class="bg-danger absolute top-0 -left-[4px] h-2 w-2 -translate-y-1/2 rounded-full ring-2 ring-[var(--sytue-surface)]" />
+                      <div class="bg-danger h-[2px] w-full" />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -674,6 +702,8 @@ function EventBlock({
   const t = useT(locale);
   const { event, startMin, endMin, col, cols } = block;
   const height = Math.max(MIN_EVENT_MIN, endMin - startMin) * PX_PER_MIN;
+  const evColor = event.color ?? color;
+  const libre = parseTransp(event.ical) === 'TRANSPARENT';
   // Instante resuelto a la zona de visualización (honra TZID) para las etiquetas.
   const startAt = eventInstant(event.start, parseTzid(event.ical)) ?? dateAtMinute(day, startMin);
   return (
@@ -695,28 +725,43 @@ function EventBlock({
         }
       }}
       class={cx(
-        'border-border bg-bg-subtle text-text absolute overflow-hidden rounded-sm border select-none',
-        'transition-shadow duration-150 hover:z-10 hover:border-[color:var(--sytue-border-strong)] hover:shadow-[var(--shadow-xs)]',
+        'group sytue-cal-event text-text absolute overflow-hidden rounded-md border select-none',
+        'transition-[background-color,border-color,box-shadow] duration-150 hover:z-10 hover:shadow-[var(--shadow-sm)]',
         'sytue-focus-ring focus-visible:z-10',
+        event.pasado && 'sytue-cal-event--past',
+        libre && 'sytue-cal-event--free',
         // Suscripción ICS (solo lectura): no se arrastra; cursor de solo apertura.
         event.readOnly ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
       )}
-      style={blockStyle(startMin, endMin, col, cols)}
+      style={{
+        ...blockStyle(startMin, endMin, col, cols),
+        '--cal-ev': evColor,
+      }}
     >
       <span
-        class={cx('absolute inset-y-0 left-0 w-[3px]', event.pasado && 'opacity-50')}
-        style={{ backgroundColor: event.color ?? color }}
+        class={cx('absolute inset-y-0 left-0 w-[3.5px]', event.pasado && 'opacity-50')}
+        style={{ backgroundColor: evColor }}
         aria-hidden="true"
       />
-      <div class="min-w-0 py-0.5 pr-1 pl-2">
-        <div
-          class={cx(
-            'truncate text-xs leading-tight font-medium',
-            event.pasado && 'text-text-muted',
-            event.rechazado && 'line-through',
-          )}
-        >
-          {event.summary || t('event.untitled')}
+      <div class="min-w-0 py-0.5 pr-1.5 pl-2.5">
+        <div class="flex min-w-0 items-center gap-1">
+          <div
+            class={cx(
+              'min-w-0 flex-1 truncate text-xs leading-tight font-semibold',
+              event.pasado && 'text-text-muted font-medium',
+              event.rechazado && 'line-through',
+            )}
+          >
+            {event.summary || t('event.untitled')}
+          </div>
+          {event.conferenceUrl ? (
+            <Icon
+              name="video"
+              size={11}
+              class="text-text-muted shrink-0 opacity-80"
+              aria-hidden="true"
+            />
+          ) : null}
         </div>
         {height >= 34 ? (
           <div class="text-text-muted text-2xs truncate leading-tight tabular-nums">
@@ -734,9 +779,11 @@ function EventBlock({
       {height >= 24 && !event.readOnly ? (
         <div
           onPointerDown={onPointerDownResize}
-          class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+          class="absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize items-end justify-center pb-0.5"
           aria-hidden="true"
-        />
+        >
+          <span class="bg-text-subtle/50 h-[2.5px] w-7 rounded-full opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+        </div>
       ) : null}
     </div>
   );

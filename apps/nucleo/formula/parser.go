@@ -6,6 +6,7 @@ package formula
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -401,12 +402,7 @@ func (a *analizador) esOp(ops ...string) bool {
 	if t.t != tOp {
 		return false
 	}
-	for _, o := range ops {
-		if t.v == o {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ops, t.v)
 }
 
 // nivel es un escalón de precedencia de operadores binarios asociativos por la

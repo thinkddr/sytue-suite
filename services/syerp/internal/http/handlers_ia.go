@@ -617,7 +617,7 @@ func pedirListado(ctx context.Context, u, token string) (map[string]any, string)
 
 // enRuta saca un valor anidado: "emails.0.email" es el correo del primer email.
 func enRuta(v any, ruta string) any {
-	for _, paso := range strings.Split(ruta, ".") {
+	for paso := range strings.SplitSeq(ruta, ".") {
 		switch x := v.(type) {
 		case map[string]any:
 			v = x[paso]

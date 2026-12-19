@@ -41,6 +41,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime"
 	"net/http"
 	"os"
@@ -927,7 +928,7 @@ func (a *Archivos) Favorites(context.Context) (api.Compartidos, error) {
 		case err != nil:
 		case fi.IsDir():
 			c := a.carpeta(r, fi)
-			out = append(out, api.Compartido{File: api.File{ID: c.ID, Name: c.Name, UpdatedAt: c.UpdatedAt, Path: r}, IsDir: true})
+			out = append(out, api.Compartido{ID: c.ID, Name: c.Name, UpdatedAt: c.UpdatedAt, Path: r, IsDir: true})
 		case fi.Mode().IsRegular():
 			out = append(out, api.Compartido{File: a.fichero(r, fi)})
 		}
@@ -1013,9 +1014,7 @@ func (a *Archivos) Restore(_ context.Context, _ api.DriveKind, id string) error 
 		if a.ind.Etiquetas == nil {
 			a.ind.Etiquetas = map[string][]string{}
 		}
-		for k, ls := range x.Etiquetas {
-			a.ind.Etiquetas[k] = ls
-		}
+		maps.Copy(a.ind.Etiquetas, x.Etiquetas)
 	}
 	return a.guardarIndice()
 }

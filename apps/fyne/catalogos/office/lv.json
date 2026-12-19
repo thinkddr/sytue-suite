@@ -122,9 +122,9 @@
   "bib.type.web": "Tīmekļa lapa",
   "bib.update": "Ievietot vai atjaunināt bibliogrāfiju",
   "bib.updated": {
-    "zero": "Bibliogrāfija atjaunināta ({count} avotu)",
     "one": "Bibliogrāfija atjaunināta ({count} avots)",
-    "other": "Bibliogrāfija atjaunināta ({count} avoti)"
+    "other": "Bibliogrāfija atjaunināta ({count} avoti)",
+    "zero": "Bibliogrāfija atjaunināta ({count} avotu)"
   },
   "bib.updated.none": "Bibliogrāfija bez citētiem avotiem",
   "blocks.chart": "Diagramma",
@@ -694,9 +694,9 @@
   "extdata.bases.tokenHint": "Tā sākas ar sbc_. Tā tiek glabāta šifrēta un vairs netiek rādīta.",
   "extdata.bringOutside": "Iegūt datus no ārpuses",
   "extdata.columns": {
-    "zero": "{count} kolonnu",
     "one": "{count} kolonna",
-    "other": "{count} kolonnas"
+    "other": "{count} kolonnas",
+    "zero": "{count} kolonnu"
   },
   "extdata.conn.gatewayGeneric": "Jūsu organizācijas pievienota lietojumprogramma",
   "extdata.conn.restGeneric": "REST API",
@@ -803,9 +803,9 @@
   "extdata.param.value.label": "Parametra {n} vērtība",
   "extdata.param.value.placeholder": "vērtība",
   "extdata.paramCount": {
-    "zero": "{count} parametru",
     "one": "{count} parametrs",
-    "other": "{count} parametri"
+    "other": "{count} parametri",
+    "zero": "{count} parametru"
   },
   "extdata.params": "Parametri",
   "extdata.params.hint": "Filtri, ko API gaida URL: piemēram, from = 2026-01-01.",
@@ -849,9 +849,9 @@
   "extdata.review.target": "Šūna, kurā sākas tabula",
   "extdata.review.targetError": "Ierakstiet šūnu, piem., A1 vai C7",
   "extdata.rows": {
-    "zero": "{count} rindu",
     "one": "{count} rinda",
-    "other": "{count} rindas"
+    "other": "{count} rindas",
+    "zero": "{count} rindu"
   },
   "extdata.savedWithTable": "Saglabāts kopā ar tabulu",
   "extdata.secret.apiKey": "API atslēga",
@@ -1221,14 +1221,14 @@
   "list.bullet": "Aizzīmju saraksts",
   "list.check": "Kontrolsaraksts",
   "list.count": {
-    "zero": "{count} dokumentu",
     "one": "{count} dokuments",
-    "other": "{count} dokumenti"
+    "other": "{count} dokumenti",
+    "zero": "{count} dokumentu"
   },
   "list.countMore": {
-    "zero": "{count} vai vairāk dokumentu",
     "one": "{count} vai vairāk dokumentu",
-    "other": "{count} vai vairāk dokumentu"
+    "other": "{count} vai vairāk dokumentu",
+    "zero": "{count} vai vairāk dokumentu"
   },
   "list.empty.action": "Izveidot dokumentu",
   "list.empty.description": "Izveidojiet savu pirmo dokumentu, izklājlapu vai prezentāciju, un tā parādīsies šeit.",
@@ -1308,14 +1308,14 @@
   "macros.saved.label": "Saglabātie makro",
   "macros.savedToast": "Makro saglabāts",
   "macros.savedToast.description": {
-    "zero": "“{name}” · {count} darbību.",
     "one": "“{name}” · {count} darbība.",
-    "other": "“{name}” · {count} darbības."
+    "other": "“{name}” · {count} darbības.",
+    "zero": "“{name}” · {count} darbību."
   },
   "macros.steps": {
-    "zero": "{count} darbību",
     "one": "{count} darbība",
-    "other": "{count} darbības"
+    "other": "{count} darbības",
+    "zero": "{count} darbību"
   },
   "macros.stop": "Apturēt ierakstīšanu",
   "mail.finishMerge": "Pabeigt un sapludināt",
@@ -1337,6 +1337,19 @@
   "merge.source.noColumns": "Kolonnas netika noteiktas.",
   "merge.source.save": "Saglabāt avotu",
   "merge.source.summary": "Lauki: {fields} · ieraksti: {records}",
+  "mobile.cell": "Šūna",
+  "mobile.confirm": "Apstiprināt",
+  "mobile.editMode": "Rediģēt dokumentu",
+  "mobile.export": "Eksportēt",
+  "mobile.format": "Formatēšana",
+  "mobile.formatBar": "Ātrā formatēšana",
+  "mobile.more": "Vairāk opciju",
+  "mobile.pageLayout": "Lapas izkārtojums",
+  "mobile.panels": "Paneļi",
+  "mobile.readMode": "Lasīšanas režīms",
+  "mobile.text": "Teksts",
+  "mobile.tools": "Rīki",
+  "mobile.viewMode": "Mobilais skats",
   "names.comment": "Komentārs",
   "names.deleteNamed": "Dzēst {name}",
   "names.editNamed": "Rediģēt {name}",
@@ -1934,9 +1947,9 @@
   "pdf.saved.pdfa.lost": "Dokuments vairs nav PDF/A: šīs izmaiņas neatbilst arhivēšanas standartam, tāpēc atzīme ir noņemta",
   "pdf.saved.replied": "Atbilde pievienota.",
   "pdf.search.count": {
-    "zero": "{count} atbilstību",
     "one": "{count} atbilstība",
-    "other": "{count} atbilstības"
+    "other": "{count} atbilstības",
+    "zero": "{count} atbilstību"
   },
   "pdf.search.placeholder": "Meklēt dokumentā",
   "pdf.search.scanned": "Šis dokuments ir skenējums: tajā ir attēli, nevis teksts, tāpēc pagaidām tajā nav ko meklēt.",
@@ -2643,9 +2656,9 @@
     "other": "Noņemtas {count} dublētas rindas."
   },
   "sheet.msg.extDetail": {
-    "zero": "“{name}”: {count} rindu diapazonā {range}.",
     "one": "“{name}”: {count} rinda diapazonā {range}.",
-    "other": "“{name}”: {count} rindas diapazonā {range}."
+    "other": "“{name}”: {count} rindas diapazonā {range}.",
+    "zero": "“{name}”: {count} rindu diapazonā {range}."
   },
   "sheet.msg.extImported": "Ārējie dati importēti",
   "sheet.msg.extRefreshed": "Ārējie dati atsvaidzināti",
@@ -2699,9 +2712,9 @@
   "sheet.msg.slicerPivotProtected": "Šis datu griezums filtrē rakurstabulu pēc lauka, kura tajā nav, un tā noņemšana pārraksta tabulu. Lai to noņemtu, noņemiet lapas aizsardzību.",
   "sheet.msg.subtotalsCreated": "Starpsummas izveidotas",
   "sheet.msg.subtotalsCreated.detail": {
-    "zero": "{count} grupu pēc “{col}”.",
     "one": "{count} grupa pēc “{col}”.",
-    "other": "{count} grupas pēc “{col}”."
+    "other": "{count} grupas pēc “{col}”.",
+    "zero": "{count} grupu pēc “{col}”."
   },
   "sheet.msg.tableCreated": "Tabula izveidota",
   "sheet.msg.tableCreated.detail": "“{name}” diapazonā {range}.",

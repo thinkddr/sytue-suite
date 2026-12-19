@@ -68,7 +68,7 @@ func (b *Buzon) cabecera(ctx context.Context, id string) (sobre, mail.Header, er
 func leerBaja(h mail.Header) metodosBaja {
 	var out metodosBaja
 	unClic := strings.EqualFold(strings.TrimSpace(h.Get("List-Unsubscribe-Post")), "List-Unsubscribe=One-Click")
-	for _, trozo := range strings.Split(h.Get("List-Unsubscribe"), ",") {
+	for trozo := range strings.SplitSeq(h.Get("List-Unsubscribe"), ",") {
 		trozo = strings.TrimSpace(trozo)
 		if !strings.HasPrefix(trozo, "<") || !strings.HasSuffix(trozo, ">") {
 			continue

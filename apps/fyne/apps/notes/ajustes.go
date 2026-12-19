@@ -105,7 +105,7 @@ func entradaAjustes(orig *Cuaderno, padre, titulo, emoji string, f formAjustes) 
 	if orig != nil {
 		in = orig.Crudo.Input()
 	} else if padre != "" {
-		in.ParentID = ptr(padre)
+		in.ParentID = new(padre)
 	}
 	in.Title, in.Emoji, in.Color = strings.TrimSpace(titulo), emoji, f.color
 	in.Layout, in.Visibility = f.disposicion, f.visibilidad
@@ -114,7 +114,7 @@ func entradaAjustes(orig *Cuaderno, padre, titulo, emoji string, f formAjustes) 
 		in.Crypto = f.crypto
 	}
 	// Cifrado y en el índice a la vez no existe: el índice guarda el texto en claro.
-	in.Indexable = ptr(f.indexable && !f.cifrado)
+	in.Indexable = new(f.indexable && !f.cifrado)
 	if !f.cifrado {
 		in.Crypto = nil
 	}

@@ -84,7 +84,7 @@ func posCelda(c, f int) fyne.Position {
 
 func pulsarCelda(r *Rejilla, c, f int, mod fyne.KeyModifier) {
 	p := posCelda(c, f)
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: p}, Modifier: mod})
+	r.MouseDown(&desktop.MouseEvent{Position: p, Modifier: mod})
 	r.Tapped(&fyne.PointEvent{Position: p})
 }
 

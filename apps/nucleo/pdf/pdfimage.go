@@ -36,6 +36,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"maps"
 	"math"
 	"strings"
 )
@@ -139,9 +140,7 @@ func (l *lienzo) muestrasDe(st *pdfStream) ([]byte, bool) {
 // omitir /ColorSpace justo porque el códec lo sabe—. Manda el fichero.
 func streamJPXComoCrudo(st *pdfStream, comps, bits int) *pdfStream {
 	d := pdfDict{}
-	for k, v := range st.Dict {
-		d[k] = v
-	}
+	maps.Copy(d, st.Dict)
 	d["BitsPerComponent"] = int64(bits)
 	delete(d, "Filter")
 	delete(d, "DecodeParms")
@@ -211,8 +210,8 @@ func (l *lienzo) dibujarEstarcido(e *ejecucion, st *pdfStream, m matriz) {
 		deg = e.estado.patRelleno.deg
 	}
 	porFila := (ancho + 7) / 8
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			idx := y*porFila + x/8
 			if idx >= len(datos) {
 				break
@@ -390,9 +389,9 @@ func (l *lienzo) muestrasComoPNG(st *pdfStream, datos []byte, recursos pdfDict) 
 	bytesPorFila := (bitsPorFila + 7) / 8
 	comp := make([]float64, nc)
 
-	for y := 0; y < alto; y++ {
+	for y := range alto {
 		base := y * bytesPorFila
-		for x := 0; x < ancho; x++ {
+		for x := range ancho {
 			for c := 0; c < nc; c++ {
 				bit := (x*nc + c) * bpc
 				v := float64(leerBits(datos, base*8+bit, bpc))
@@ -469,7 +468,7 @@ func leerBits(datos []byte, bitOff, n int) uint32 {
 		return uint32(datos[i])
 	}
 	var v uint32
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (bitOff + i) / 8
 		if idx >= len(datos) {
 			return v << uint(n-i)
@@ -543,8 +542,8 @@ func (l *lienzo) mascaraDeGris(sm *pdfStream) *mascaraAlfa {
 	maxVal := float64(int(1)<<uint(bpc) - 1)
 	bytesPorFila := (ancho*bpc + 7) / 8
 	out := make([]byte, ancho*alto)
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			v := float64(leerBits(datos, y*bytesPorFila*8+x*bpc, bpc)) / maxVal
 			if len(dec) >= 2 {
 				v = dec[0] + v*(dec[1]-dec[0])
@@ -573,8 +572,8 @@ func (l *lienzo) mascaraDeEstarcido(mk *pdfStream) *mascaraAlfa {
 	}
 	porFila := (ancho + 7) / 8
 	out := make([]byte, ancho*alto)
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			idx := y*porFila + x/8
 			bit := byte(0)
 			if idx < len(datos) {

@@ -60,7 +60,7 @@ func TestRedactarEscaneoDeUnBitQueNoCabeComoRGBA(t *testing.T) {
 			}
 		}
 	}
-	for b := 0; b < porFila; b++ {
+	for b := range porFila {
 		if got[b] != 0xFF {
 			t.Fatalf("la primera fila, fuera de la zona, cambió en el byte %d", b)
 		}
@@ -86,8 +86,8 @@ func TestRedactarImagenConMascaraPorColor(t *testing.T) {
 		t.Fatalf("la imagen nueva debe conservar la máscara por color: %v", imgs[0].dict["Mask"])
 	}
 	got := imgs[0].datos
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			o := (y*8 + x) * 3
 			if x < 3 && y < 3 {
 				if got[o] <= 20 && got[o+1] <= 40 {
@@ -162,8 +162,8 @@ func TestRedactarImagenEnLineaJPEGConBlancoDeMas(t *testing.T) {
 	// «ID» va seguido de UN blanco; el generador puso «\r\n», así que el JPEG
 	// empieza con un salto de línea delante del SOI.
 	src := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 16 {
+		for x := range 16 {
 			src.SetNRGBA(x, y, color.NRGBA{R: 230, G: byte(100 + x*8), B: byte(60 + y*8), A: 255})
 		}
 	}
@@ -218,8 +218,8 @@ func TestRedactarFormularioSinRecursosCensuraConLosDeLaPagina(t *testing.T) {
 	if len(imgs) != 1 {
 		t.Fatalf("debería quedar solo la imagen censurada: %d", len(imgs))
 	}
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			o := (y*8 + x) * 3
 			want := pix[o : o+3]
 			if x < 3 && y < 2 {

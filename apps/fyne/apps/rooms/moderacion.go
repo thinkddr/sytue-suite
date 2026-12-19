@@ -207,8 +207,7 @@ func (sa *Sala) AbrirDenuncia(mensaje, canal, persona, nombre string) {
 
 // estadoHTTP es el código con que contestó el servicio, o 0.
 func estadoHTTP(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0

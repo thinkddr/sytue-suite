@@ -206,6 +206,19 @@ async function pixelesNavegacion(page, png, datos) {
   );
 }
 
+const CONCURRENCIA = Math.max(1, Number(process.env.MENUS_CONCURRENCIA) || 3);
+
+async function ejecutarPool(items, concurrencia, fn) {
+  let idx = 0;
+  async function trabajador() {
+    while (idx < items.length) {
+      const actual = idx++;
+      await fn(items[actual], actual);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrencia, items.length) }, trabajador));
+}
+
 async function navegacion() {
   const modos = ['light', 'dark', 'translucent'].map((tema) => ({ tema, forma: 'marco' }));
   modos.push({ tema: 'dark', forma: 'carril' });
@@ -222,8 +235,8 @@ async function navegacion() {
     height: 320,
     safe: { left: 44, right: 44, bottom: 21 },
   });
-  const resultados = [];
-  for (const caso of casos) {
+  const resultados = new Array(casos.length);
+  await ejecutarPool(casos, CONCURRENCIA, async (caso, i) => {
     const id = `nav-${caso.tipo}-${caso.tema}-${caso.forma}-${caso.width}`;
     const resultado = { id, ...caso, ok: false };
     let page;
@@ -365,10 +378,10 @@ async function navegacion() {
       if (page)
         await page.screenshot({ path: join(out, `${id}-fallo.png`) }).catch(() => undefined);
     } finally {
-      resultados.push(resultado);
+      resultados[i] = resultado;
       if (page) await page.close();
     }
-  }
+  });
   writeReport(join(out, 'results.json'), JSON.stringify({ results: resultados }, null, 2));
   const fallos = resultados.filter((r) => !r.ok);
   exigir(fallos.length === 0, `navegación: ${fallos.map((r) => `${r.id}: ${r.error}`).join('; ')}`);
@@ -459,109 +472,115 @@ try {
   }
   await feedback.close();
 
+  const combinaciones = [];
   for (const tema of ['light', 'dark', 'translucent']) {
     for (const forma of ['marco', 'carril']) {
       for (const { color, app } of paletas) {
-        const nombre = `${tema}/${forma}/${color}/${app}`;
-        const page = await abrir(css, tema, forma, color, app);
-        await paneles(page, nombre);
-        // El panel REAL de Modal (no un menú con role=dialog) debe tapar lo de
-        // detrás también cuando se convierte en hoja táctil.
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.getByRole('button', { name: 'Abrir formulario', exact: true }).click();
-          const modal = page.getByRole('dialog', { name: 'Formulario de prueba' });
-          await modal.waitFor();
-          await legible(modal, `${nombre}/${width}, modal`, true);
-          for (const texto of await modal.locator('.text-text, .text-text-muted').all()) {
-            await legible(texto, `${nombre}/${width}, texto de modal`);
-          }
-          await modal.getByRole('textbox', { name: 'Nombre' }).fill('Cuenta personal');
-          await page.keyboard.press('Escape');
-          await modal.waitFor({ state: 'hidden' });
-        }
-        await page.setViewportSize({ width: 1280, height: 900 });
-        for (const opcion of await page.locator('select option, select optgroup').all()) {
-          await legible(opcion, `${nombre}, opción nativa`, true);
-        }
-        for (const select of await page.getByRole('combobox').all()) {
-          const opciones = await opcionesDeshabilitadas(select);
-          exigir(
-            opciones.length === 3 &&
-              opciones.every((opcion) => opcion.deshabilitada && opcion.tintaDistinta),
-            `${nombre}: una opción deshabilitada o su grupo pierde la distinción visual`,
-          );
-        }
-        // Todas las rampas pasan por los menús anidados y su selección real. Los
-        // caminos de apertura, foco, hover y portales se repiten con los tres colores
-        // base; el comportamiento de esos componentes es común a cada producto.
-        if (color === 'app' && app !== 'cast') {
-          await page.getByRole('button', { name: 'Opciones de contenido', exact: true }).click();
-          await page.getByRole('dialog', { name: 'Opciones de contenido' }).waitFor();
-          // El enlace usa primary-text: cambia con la rampa de CADA producto.
-          await paneles(page, nombre);
-          await page.close();
-          console.log(`✓ ${nombre}`);
-          continue;
-        }
-        for (const contexto of ['contenido', 'cromo', 'tarjeta']) {
-          const select = page.getByRole('combobox', { name: `Idioma de ${contexto}` });
-          await select.press('Home');
-          await select.press('ArrowDown');
-          exigir(
-            (await select.inputValue()) === 'de',
-            `${nombre}: el teclado no salta la opción deshabilitada de ${contexto}`,
-          );
-          await select.press('ArrowDown');
-          exigir(
-            (await select.inputValue()) === 'en',
-            `${nombre}: el teclado no salta el grupo deshabilitado de ${contexto}`,
-          );
-          await page.getByRole('button', { name: `Acciones de ${contexto}`, exact: true }).click();
-          const menu = page.getByRole('menu', { name: `Acciones de ${contexto}` });
-          await menu.waitFor();
-          await legible(menu, `${nombre}, menú de ${contexto}`, true);
-          for (const opcion of await menu.getByRole('menuitem').all()) {
-            await opcion.hover();
-            // Espera a que termine la transición real del estado bajo el puntero.
-            await page.waitForTimeout(180);
-            await legible(opcion, `${nombre}, acción bajo el puntero de ${contexto}`);
-          }
-          await page.keyboard.press('Escape');
-          await menu.waitFor({ state: 'detached' });
-          await page.getByRole('button', { name: `Opciones de ${contexto}`, exact: true }).click();
-          const panel = page.getByRole('dialog', { name: `Opciones de ${contexto}` });
-          await panel.waitFor();
-          await paneles(page, nombre);
-          await page.keyboard.press('Escape');
-          await panel.waitFor({ state: 'detached' });
-          const ayudas =
-            contexto === 'tarjeta' ? ['tarjeta', 'diálogo en tarjeta'] : [contexto];
-          for (const lugar of ayudas) {
-            await page.getByRole('button', { name: `Ayuda de ${lugar}`, exact: true }).hover();
-            const ayuda = page.getByRole('tooltip', { name: `Ayuda de ${lugar}` });
-            await ayuda.waitFor();
-            await legible(ayuda, `${nombre}, ayuda de ${lugar}`, true);
-            const flecha = await medir(ayuda.locator('.sytue-tooltip-arrow'));
-            const caja = await medir(ayuda);
-            exigir(flecha.fondo === caja.fondo, `${nombre}: la flecha hereda el color de ${lugar}`);
-            if (
-              color === 'petroleo' &&
-              forma === 'marco' &&
-              lugar === 'diálogo en tarjeta' &&
-              tema !== 'light'
-            ) {
-              await page.screenshot({ path: join(out, `${tema}-marco.png`) });
-            }
-            await page.mouse.move(0, 0);
-            await ayuda.waitFor({ state: 'detached' });
-          }
-        }
-        await page.close();
-        console.log(`✓ ${nombre}`);
+        combinaciones.push({ tema, forma, color, app });
       }
     }
   }
+  await ejecutarPool(combinaciones, CONCURRENCIA, async ({ tema, forma, color, app }) => {
+    const nombre = `${tema}/${forma}/${color}/${app}`;
+    const page = await abrir(css, tema, forma, color, app);
+    try {
+      await paneles(page, nombre);
+      // El panel REAL de Modal (no un menú con role=dialog) debe tapar lo de
+      // detrás también cuando se convierte en hoja táctil.
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.getByRole('button', { name: 'Abrir formulario', exact: true }).click();
+        const modal = page.getByRole('dialog', { name: 'Formulario de prueba' });
+        await modal.waitFor();
+        await legible(modal, `${nombre}/${width}, modal`, true);
+        for (const texto of await modal.locator('.text-text, .text-text-muted').all()) {
+          await legible(texto, `${nombre}/${width}, texto de modal`);
+        }
+        await modal.getByRole('textbox', { name: 'Nombre' }).fill('Cuenta personal');
+        await page.keyboard.press('Escape');
+        await modal.waitFor({ state: 'hidden' });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      for (const opcion of await page.locator('select option, select optgroup').all()) {
+        await legible(opcion, `${nombre}, opción nativa`, true);
+      }
+      for (const select of await page.getByRole('combobox').all()) {
+        const opciones = await opcionesDeshabilitadas(select);
+        exigir(
+          opciones.length === 3 &&
+            opciones.every((opcion) => opcion.deshabilitada && opcion.tintaDistinta),
+          `${nombre}: una opción deshabilitada o su grupo pierde la distinción visual`,
+        );
+      }
+      // Todas las rampas pasan por los menús anidados y su selección real. Los
+      // caminos de apertura, foco, hover y portales se repiten con los tres colores
+      // base; el comportamiento de esos componentes es común a cada producto.
+      if (color === 'app' && app !== 'cast') {
+        await page.getByRole('button', { name: 'Opciones de contenido', exact: true }).click();
+        await page.getByRole('dialog', { name: 'Opciones de contenido' }).waitFor();
+        // El enlace usa primary-text: cambia con la rampa de CADA producto.
+        await paneles(page, nombre);
+        console.log(`✓ ${nombre}`);
+        return;
+      }
+      for (const contexto of ['contenido', 'cromo', 'tarjeta']) {
+        const select = page.getByRole('combobox', { name: `Idioma de ${contexto}` });
+        await select.press('Home');
+        await select.press('ArrowDown');
+        exigir(
+          (await select.inputValue()) === 'de',
+          `${nombre}: el teclado no salta la opción deshabilitada de ${contexto}`,
+        );
+        await select.press('ArrowDown');
+        exigir(
+          (await select.inputValue()) === 'en',
+          `${nombre}: el teclado no salta el grupo deshabilitado de ${contexto}`,
+        );
+        await page.getByRole('button', { name: `Acciones de ${contexto}`, exact: true }).click();
+        const menu = page.getByRole('menu', { name: `Acciones de ${contexto}` });
+        await menu.waitFor();
+        await legible(menu, `${nombre}, menú de ${contexto}`, true);
+        for (const opcion of await menu.getByRole('menuitem').all()) {
+          await opcion.hover();
+          // Espera a que termine la transición real del estado bajo el puntero.
+          await page.waitForTimeout(180);
+          await legible(opcion, `${nombre}, acción bajo el puntero de ${contexto}`);
+        }
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'detached' });
+        await page.getByRole('button', { name: `Opciones de ${contexto}`, exact: true }).click();
+        const panel = page.getByRole('dialog', { name: `Opciones de ${contexto}` });
+        await panel.waitFor();
+        await paneles(page, nombre);
+        await page.keyboard.press('Escape');
+        await panel.waitFor({ state: 'detached' });
+        const ayudas =
+          contexto === 'tarjeta' ? ['tarjeta', 'diálogo en tarjeta'] : [contexto];
+        for (const lugar of ayudas) {
+          await page.getByRole('button', { name: `Ayuda de ${lugar}`, exact: true }).hover();
+          const ayuda = page.getByRole('tooltip', { name: `Ayuda de ${lugar}` });
+          await ayuda.waitFor();
+          await legible(ayuda, `${nombre}, ayuda de ${lugar}`, true);
+          const flecha = await medir(ayuda.locator('.sytue-tooltip-arrow'));
+          const caja = await medir(ayuda);
+          exigir(flecha.fondo === caja.fondo, `${nombre}: la flecha hereda el color de ${lugar}`);
+          if (
+            color === 'petroleo' &&
+            forma === 'marco' &&
+            lugar === 'diálogo en tarjeta' &&
+            tema !== 'light'
+          ) {
+            await page.screenshot({ path: join(out, `${tema}-marco.png`) });
+          }
+          await page.mouse.move(0, 0);
+          await ayuda.waitFor({ state: 'detached' });
+        }
+      }
+      console.log(`✓ ${nombre}`);
+    } finally {
+      await page.close();
+    }
+  });
   await navegacion();
   console.log(`✓ ${comprobaciones} comprobaciones de contraste, opacidad y herencia`);
 } finally {

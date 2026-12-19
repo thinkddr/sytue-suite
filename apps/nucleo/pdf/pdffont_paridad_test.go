@@ -587,7 +587,7 @@ func quitarTablaSfntTest(t *testing.T, fuente []byte, quitar string) []byte {
 	be := binary.BigEndian
 	n := int(be.Uint16(fuente[4:6]))
 	var out []byte
-	for i := 0; i < n; i++ {
+	for i := range n {
 		rec := fuente[12+i*16 : 12+i*16+16]
 		tag := string(rec[0:4])
 		if tag == quitar {
@@ -616,7 +616,7 @@ func sfntConDesajusteYBasuraTest(fuente []byte) []byte {
 	out := make([]byte, cab, len(fuente)+64)
 	copy(out[0:4], "true")
 	be.PutUint16(out[4:6], uint16(nuevoN)) //nolint:gosec // prueba controlada
-	for i := 0; i < n; i++ {
+	for i := range n {
 		rec := fuente[12+i*16 : 12+i*16+16]
 		off, lon := be.Uint32(rec[8:12]), be.Uint32(rec[12:16])
 		if i == 1 {
@@ -648,7 +648,7 @@ func envolverEnTTCTest(ttf []byte) []byte {
 	be.PutUint32(out[12:16], uint32(cabTTC))
 	copy(out[cabTTC:], ttf)
 	n := int(be.Uint16(ttf[4:6]))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		pos := cabTTC + 12 + i*16
 		be.PutUint32(out[pos+8:pos+12], be.Uint32(out[pos+8:pos+12])+uint32(cabTTC))
 	}

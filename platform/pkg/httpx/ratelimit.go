@@ -71,10 +71,7 @@ func RateLimit(cfg RateLimitConfig) func(http.Handler) http.Handler {
 			}
 			if !res.Allowed {
 				if res.RetryAfter > 0 {
-					secs := int(res.RetryAfter.Seconds())
-					if secs < 1 {
-						secs = 1
-					}
+					secs := max(int(res.RetryAfter.Seconds()), 1)
 					w.Header().Set("Retry-After", strconv.Itoa(secs))
 				}
 				Fail(w, r, ErrTooManyRequests)

@@ -89,7 +89,7 @@ func TrozosDe(linea string) []Trozo {
 func BloquesDe(texto string) []Bloque {
 	var bloques []Bloque
 	texto = strings.ReplaceAll(strings.ReplaceAll(texto, "\r\n", "\n"), "\r", "\n")
-	for _, cruda := range strings.Split(texto, "\n") {
+	for cruda := range strings.SplitSeq(texto, "\n") {
 		linea := strings.TrimRightFunc(cruda, unicode.IsSpace)
 		if strings.TrimSpace(linea) == "" {
 			continue

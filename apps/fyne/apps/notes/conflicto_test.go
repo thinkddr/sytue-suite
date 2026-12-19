@@ -124,7 +124,7 @@ func TestSiElOtroSoloLaMovioSeGuardaSinPreguntar(t *testing.T) {
 	movida := notaLeche()
 	movida.X, movida.UpdatedAt = 400, v0.Add(time.Minute)
 	p, falso := pantallaConVersion(t, notaLeche(), movida)
-	if err := p.editar("n1", Parche{Fijada: ptr(true)}, true); err != nil {
+	if err := p.editar("n1", Parche{Fijada: new(true)}, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(falso.versionesEnviadas()); got != 2 {

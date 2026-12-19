@@ -261,8 +261,8 @@ func TestLaMarcaDeComentarioEnseñaElPrimeroAlPasarElPuntero(t *testing.T) {
 	if !r.hayPista {
 		t.Fatal("al volver a B2 no se pone la pista")
 	}
-	r.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: enB2}, Button: desktop.MouseButtonPrimary})
-	r.MouseUp(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: enB2}, Button: desktop.MouseButtonPrimary})
+	r.MouseDown(&desktop.MouseEvent{Position: enB2, Button: desktop.MouseButtonPrimary})
+	r.MouseUp(&desktop.MouseEvent{Position: enB2, Button: desktop.MouseButtonPrimary})
 	if p.Abierta() || r.hayPista {
 		t.Error("al pulsar, la pista sigue")
 	}

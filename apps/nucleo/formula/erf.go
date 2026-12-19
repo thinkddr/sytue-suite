@@ -26,7 +26,7 @@ func erf(x float64) float64 {
 		return r
 	}
 	term, sum := z, z
-	for n := 0; n < 200; n++ {
+	for n := range 200 {
 		term *= (2 * z * z) / float64(2*n+3)
 		sum += term
 		if term < sum*1e-17 {

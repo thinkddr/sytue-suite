@@ -99,13 +99,12 @@ func NewProvider(ctx context.Context, cfg Config) (*Provider, error) {
 	// Con NopExporter no se monta el bucle: sería despertar un temporizador cada
 	// treinta segundos, en cada servicio, para tirar el resultado a la basura.
 	if intervalo > 0 && !esNoop(exp) {
-		p.exportada.Add(1)
 		// El ctx del proceso entra en el bucle: así el exportador se para por las
 		// DOS vías que tiene un servicio para terminar —Shutdown, que cierra
 		// `parar`, y la señal de apagado, que cancela este contexto—. Sin él,
 		// una cancelación dejaba la goroutine dando vueltas hasta que alguien se
 		// acordara de llamar a Shutdown.
-		go p.exportarCada(ctx, intervalo)
+		p.exportada.Go(func() { p.exportarCada(ctx, intervalo) })
 	}
 	return p, nil
 }
@@ -124,7 +123,6 @@ func esNoop(e Exporter) bool {
 // puede estar reiniciándose, y perder una ventana de métricas es infinitamente
 // preferible a que la telemetría se lleve por delante al servicio que observa.
 func (p *Provider) exportarCada(ctx context.Context, intervalo time.Duration) {
-	defer p.exportada.Done()
 	t := time.NewTicker(intervalo)
 	defer t.Stop()
 	for {

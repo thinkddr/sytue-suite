@@ -25,7 +25,7 @@ func TestLasFuentesNoImportanFyne(t *testing.T) {
 	if err != nil {
 		t.Skipf("sin `go list` aquí: %v %s", err, salida)
 	}
-	for _, dep := range strings.Fields(string(salida)) {
+	for dep := range strings.FieldsSeq(string(salida)) {
 		if strings.HasPrefix(dep, "fyne.io/") || strings.Contains(dep, "/apps/fyne/") {
 			t.Fatalf("widgets/fuentes depende de la interfaz: %s", dep)
 		}

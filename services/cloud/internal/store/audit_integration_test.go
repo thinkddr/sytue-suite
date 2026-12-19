@@ -118,8 +118,8 @@ func TestAuditVisorIntegration(t *testing.T) {
 			{"actor ignora mayúsculas", AuditFilter{Actor: "BRUNO@ACME.EU"}, 2},
 			{"prefijo de acción", AuditFilter{Action: "token."}, 11},
 			{"acción exacta", AuditFilter{Action: "token.revoke"}, 1},
-			{"desde", AuditFilter{Since: ptr(base.Add(-time.Hour))}, 10},
-			{"hasta", AuditFilter{Until: ptr(base.Add(-time.Hour))}, 2},
+			{"desde", AuditFilter{Since: new(base.Add(-time.Hour))}, 10},
+			{"hasta", AuditFilter{Until: new(base.Add(-time.Hour))}, 2},
 			{"combinado", AuditFilter{Actor: "bruno", Action: "token."}, 1},
 			// Un '%' es TEXTO: si se colara como comodín, este filtro devolvería
 			// los 12 eventos en vez de ninguno (fuga de la tabla entera).
@@ -197,5 +197,3 @@ func TestAuditVisorIntegration(t *testing.T) {
 		}
 	})
 }
-
-func ptr[T any](v T) *T { return &v }

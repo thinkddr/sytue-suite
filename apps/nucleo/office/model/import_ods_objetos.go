@@ -224,8 +224,8 @@ func tablaDeODS(se xml.StartElement) (sheetTable, string, bool) {
 		return sheetTable{}, "", false
 	}
 	hoja := destino
-	if i := strings.Index(destino, "."); i >= 0 {
-		hoja = strings.ReplaceAll(strings.Trim(destino[:i], "'$"), "''", "'")
+	if before, _, ok := strings.Cut(destino, "."); ok {
+		hoja = strings.ReplaceAll(strings.Trim(before, "'$"), "''", "'")
 	}
 	t := sheetTable{Name: nombre, Range: r.a1()}
 	if attrLocal(se, "contains-header") == "false" {

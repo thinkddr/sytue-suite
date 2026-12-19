@@ -67,6 +67,8 @@
   "detail.addLabel": "Label toevoegen",
   "detail.addressCopied": "Adres gekopieerd",
   "detail.allLabelsAssigned": "Dit contact heeft al alle labels.",
+  "detail.call": "Bellen",
+  "detail.copy": "Kopiëren",
   "detail.copyEmail": "E-mailadres kopiëren",
   "detail.copyFailed": "Kon niet kopiëren",
   "detail.copyValue": "{value} kopiëren",

@@ -3,13 +3,13 @@
 
 package i18n
 
+import "maps"
+
 // Las cadenas de «Borrar mi cuenta» (/account/delete, ADR 0054). Van en su
 // propio fichero para que la página se lea entera en un sitio, y se suman al
 // catálogo al arrancar: TestCatalogoCompleto las recorre igual que al resto.
 func init() {
-	for k, v := range catalogoBorrarCuenta {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoBorrarCuenta)
 }
 
 var catalogoBorrarCuenta = map[string]map[string]string{

@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 )
@@ -255,9 +256,7 @@ func escribirAnexo(doc *PDFDoc, nuevos map[int]objetoSalida, siguiente int,
 	if info, ok := doc.trailer["Info"]; ok {
 		trailer["Info"] = info
 	}
-	for k, v := range extrasTrailer {
-		trailer[k] = v
-	}
+	maps.Copy(trailer, extrasTrailer)
 	if enTabla {
 		escribirXrefClasica(&buf, nums, offsets, trailer)
 	} else {
@@ -318,9 +317,7 @@ func escribirXrefEnFlujo(buf *bytes.Buffer, numXref int, nums []int, offsets map
 		"W":     pdfArray{int64(1), int64(4), int64(2)},
 		"Index": indice,
 	}
-	for k, v := range trailer {
-		dict[k] = v
-	}
+	maps.Copy(dict, trailer)
 	buf.WriteString(strconv.Itoa(numXref) + " 0 obj\n")
 	buf.Write(serializarSinCifrar(objetoSalida{valor: dict, flujo: datos.Bytes(), esFlujo: true}))
 	buf.WriteString("\nendobj\n")
@@ -388,9 +385,7 @@ func xrefEsTablaClasica(buf []byte, off int) bool {
 // no se toca, y las referencias siguen apuntando a los objetos originales.
 func copiaLlana(d pdfDict) pdfDict {
 	out := make(pdfDict, len(d)+1)
-	for k, v := range d {
-		out[k] = v
-	}
+	maps.Copy(out, d)
 	return out
 }
 

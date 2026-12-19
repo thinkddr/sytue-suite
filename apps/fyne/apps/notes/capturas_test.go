@@ -139,9 +139,9 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 			en30, en2 := hoy.Add(30*24*time.Hour), hoy.Add(2*24*time.Hour)
 			p.papelera.Ahora = func() time.Time { return hoy }
 			p.papelera.Notas = DeNotasPapelera([]api.TrashedNote{
-				{Note: api.Note{ID: "x1", Title: "Borrador viejo"}, NotebookTitle: "Trabajo", PurgeAt: &en30},
-				{Note: api.Note{ID: "x2"}, NotebookTitle: "Casa", PurgeAt: &en2},
-				{Note: api.Note{ID: "x3", Title: "Contrato"}, NotebookTitle: "Legal"},
+				{ID: "x1", Title: "Borrador viejo", NotebookTitle: "Trabajo", PurgeAt: &en30},
+				{ID: "x2", NotebookTitle: "Casa", PurgeAt: &en2},
+				{ID: "x3", Title: "Contrato", NotebookTitle: "Legal"},
 			})
 		}},
 		{"escritorio-busqueda", 1280, 800, "list", func(p *Pantalla) {

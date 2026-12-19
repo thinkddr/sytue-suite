@@ -2066,6 +2066,65 @@ describe('direct post-quantum vault (ADR 0086)', () => {
     });
   });
 
+  test('Mail, en su host, abre la bóveda de Drive para guardar y adjuntar ficheros, pero no la crea ni abre otras', async () => {
+    const reglas = load(fakeWindow(), 'comun.js', 'bridge.js');
+    const origen = 'https://mail.sytue.eu';
+    // Abre (solo abre) la de Drive: «Guardar en Drive» y «Adjuntar de Drive» (ADR 0095).
+    expect(reglas.productOpenAllowed(origen, 'drive')).toBe(true);
+    // Crearla, vaciarla o volver a sellarla sigue siendo solo de Drive.
+    expect(reglas.productAllowed(origen, 'drive')).toBe(false);
+    // Su propia bóveda (`mail`) sí, como siempre; ninguna otra.
+    expect(reglas.productAllowed(origen, 'mail')).toBe(true);
+    expect(reglas.productOpenAllowed(origen, 'photos')).toBe(false);
+    expect(reglas.productOpenAllowed(origen, 'notes')).toBe(false);
+
+    const sent: { msg: Record<string, unknown> }[] = [];
+    const parent = { postMessage: (msg: Record<string, unknown>) => sent.push({ msg }) };
+    const win = fakeWindow({ parent });
+    const e2e = load(win, 'comun.js', 'bridge.js');
+    await e2e.saveUnlock(pqVector.subject, unb64(pqVector.unlock_key).slice());
+    e2e.bridge({ origin: origen }, win);
+    for (const fn of win.listeners.message ?? []) {
+      fn({
+        data: {
+          type: 'sytue-e2e-vault-unwrap',
+          id: 'abre',
+          sub: pqVector.subject,
+          tenant: pqVector.tenant,
+          product: 'drive',
+          wrappers: [pqVector.wrapper],
+        },
+        origin: origen,
+        source: parent,
+      });
+      fn({
+        data: {
+          type: 'sytue-e2e-vault-wrap',
+          id: 'crea',
+          sub: pqVector.subject,
+          tenant: pqVector.tenant,
+          product: 'drive',
+          profile: pqVector.wrapper.profile,
+          key_id: pqVector.wrapper.key_id,
+          recipient: pqVector.wrapper.recipient,
+          secret: pqVector.secret,
+        },
+        origin: origen,
+        source: parent,
+      });
+    }
+    for (let i = 0; i < 100 && !sent.some((s) => s.msg.id === 'abre'); i++)
+      await new Promise((r) => setTimeout(r, 10));
+    expect(sent.find((s) => s.msg.id === 'crea')?.msg).toMatchObject({
+      ok: false,
+      error: 'account',
+    });
+    expect(sent.find((s) => s.msg.id === 'abre')?.msg).toMatchObject({
+      ok: true,
+      key_id: pqVector.wrapper.key_id,
+    });
+  });
+
   test('a pre-ADR-0086 record that cannot be upgraded asks to sign in, never «unavailable» forever', async () => {
     const e2e = load(fakeWindow(), 'comun.js', 'bridge.js');
     const auk = unb64(pqVector.unlock_key);

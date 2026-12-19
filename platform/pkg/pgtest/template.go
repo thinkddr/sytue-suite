@@ -181,9 +181,8 @@ func clonarBase(ctx context.Context, dsnBase, base string, tpl *templateEntry) (
 		if createErr == nil {
 			break
 		}
-		var pgErr *pgconn.PgError
 		// 55006: source database is being accessed by other users (sesión recién cerrada).
-		if !errors.As(createErr, &pgErr) || pgErr.Code != "55006" || intento == 7 {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](createErr); !ok || pgErr.Code != "55006" || intento == 7 {
 			break
 		}
 		time.Sleep(time.Duration(intento+1) * 25 * time.Millisecond)

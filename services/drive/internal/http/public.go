@@ -132,10 +132,7 @@ func (h *Handlers) PublicUnlock(w http.ResponseWriter, r *http.Request) {
 	// Anti-fuerza-bruta: rate-limit por token antes de tocar Argon2id.
 	if res, _ := publicUnlockLimiter.Allow(r.Context(), claveDelLimitador(token)); !res.Allowed {
 		if res.RetryAfter > 0 {
-			secs := int(res.RetryAfter.Seconds())
-			if secs < 1 {
-				secs = 1
-			}
+			secs := max(int(res.RetryAfter.Seconds()), 1)
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
 		}
 		h.renderPublicError(w, http.StatusTooManyRequests)
@@ -279,7 +276,7 @@ func (h *Handlers) renderPublicError(w http.ResponseWriter, status int) {
 // publicSegments parte una subruta (ya URL-decodificada por el router) en nombres.
 func publicSegments(subpath string) []string {
 	out := []string{}
-	for _, s := range strings.Split(subpath, "/") {
+	for s := range strings.SplitSeq(subpath, "/") {
 		if s = strings.TrimSpace(s); s != "" {
 			out = append(out, s)
 		}

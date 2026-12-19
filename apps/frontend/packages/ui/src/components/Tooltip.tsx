@@ -17,8 +17,7 @@
  *     icono.
  */
 import type { ComponentChildren, JSX, VNode } from 'preact';
-import { cloneElement, isValidElement } from 'preact';
-import { createPortal } from 'preact/compat';
+import { cloneElement, createPortal, isValidElement } from 'preact';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
 import { useFitInViewport } from '../lib/useFitInViewport.js';
@@ -236,9 +235,9 @@ export function Tooltip({ label, children, placement = 'top' }: TooltipProps): J
   if (isValidElement(children)) {
     const hijo = children as VNode<Record<string, unknown>>;
     const p = hijo.props;
-    // `preact/compat` (que carga cualquier página con un Popover) reescribe `onFocus` y
-    // `onBlur` del hijo como `onfocusin`/`onfocusout`: hay que leer los dos nombres o el
-    // manejador propio se perdería al inyectar el nuestro.
+    // Si la página carga `preact/compat` (p. ej. `lazy`/`Suspense`), este reescribe
+    // `onFocus` y `onBlur` del hijo como `onfocusin`/`onfocusout`: leemos los dos nombres
+    // para que el manejador propio no se pierda con o sin `preact/compat`.
     const extra: Record<string, unknown> = {
       onMouseEnter: (e: Event) => {
         llamar(p.onMouseEnter, e);

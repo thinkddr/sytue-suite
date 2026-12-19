@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // Lo que gestiona «Apps e integraciones» (IntegrationsModal.tsx y /api/integrations):
@@ -68,14 +69,14 @@ type RoomsWhatsApp struct {
 }
 
 func ruta(partes ...string) string {
-	s := ""
+	var s strings.Builder
 	for i, p := range partes {
 		if i%2 == 1 {
 			p = url.PathEscape(p)
 		}
-		s += p
+		s.WriteString(p)
 	}
-	return s
+	return s.String()
 }
 
 // IncomingWebhooks son los del canal.

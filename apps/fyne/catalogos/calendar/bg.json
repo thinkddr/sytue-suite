@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Няма предстоящи събития",
+  "agenda.filterAll": "Всички",
+  "agenda.filterGuests": "С поканени",
+  "agenda.filterVideo": "Видеообаждане",
   "agenda.noMatches": "Няма съвпадения",
   "agenda.search": "Търсене на събития",
   "availability.copied": "Наличността е копирана",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Предишен период",
   "shortcuts.title": "Клавишни комбинации",
   "shortcuts.today": "Към днес",
+  "sidebar.happeningNow": "В ход",
+  "sidebar.inMinutes": "След {count} мин",
+  "sidebar.nextUp": "Следващо",
   "subscribe.aria": "Абониране за календар чрез URL",
   "subscribe.byUrl": "Абониране чрез URL (.ics)",
   "subscribe.defaultName": "Абониран календар",

@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Ingen kommende begivenheder",
+  "agenda.filterAll": "Alle",
+  "agenda.filterGuests": "Med gæster",
+  "agenda.filterVideo": "Videoopkald",
   "agenda.noMatches": "Ingen resultater",
   "agenda.search": "Søg i begivenheder",
   "availability.copied": "Tilgængelighed kopieret",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Forrige periode",
   "shortcuts.title": "Tastaturgenveje",
   "shortcuts.today": "Gå til i dag",
+  "sidebar.happeningNow": "I gang nu",
+  "sidebar.inMinutes": "Om {count} min",
+  "sidebar.nextUp": "Næste",
   "subscribe.aria": "Abonner på en kalender via URL",
   "subscribe.byUrl": "Abonner via URL (.ics)",
   "subscribe.defaultName": "Abonneret kalender",

@@ -76,7 +76,7 @@ func itemsDeContactos(lista []api.Contact) []widgets.Item {
 // monograma son las iniciales de las dos primeras palabras.
 func monograma(s string) string {
 	var r []rune
-	for _, p := range strings.Fields(s) {
+	for p := range strings.FieldsSeq(s) {
 		for _, ch := range p {
 			if unicode.IsLetter(ch) || unicode.IsDigit(ch) {
 				r = append(r, unicode.ToUpper(ch))

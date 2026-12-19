@@ -35,8 +35,8 @@ func seedLegacyPostgres(t *testing.T, p *KubeProvisioner, cs *fake.Clientset, ns
 		Tenant: tenant, ProjectID: uuid.New(), Kind: domain.ServicePostgres,
 	})
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-creds", Namespace: ns, Labels: labels},
-		Type:       corev1.SecretTypeOpaque,
+		Name: name + "-creds", Namespace: ns, Labels: labels,
+		Type: corev1.SecretTypeOpaque,
 		Data: map[string][]byte{
 			"POSTGRES_DB":       []byte("svc_deadbeef"),
 			"POSTGRES_USER":     []byte("app"),

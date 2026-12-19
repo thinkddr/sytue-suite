@@ -11,6 +11,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -144,12 +145,7 @@ var transiciones = map[Status][]Status{
 
 // PuedePasar dice si el vídeo puede ir de `de` a `a`.
 func PuedePasar(de, a Status) bool {
-	for _, s := range transiciones[de] {
-		if s == a {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(transiciones[de], a)
 }
 
 // EstadoInicial es con el que nace un vídeo de esa clase.

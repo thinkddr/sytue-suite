@@ -5,6 +5,7 @@ package store
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -103,10 +104,5 @@ func TestConstruirConsultaBusqueda(t *testing.T) {
 }
 
 func slicesContiene(xs []any, v any) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, v)
 }

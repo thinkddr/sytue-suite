@@ -174,7 +174,7 @@ export function useOpcionesDeEnlace(
   const [remotas, setRemotas] = useState<Opcion[]>([]);
   const [driveOpciones, setDriveOpciones] = useState<Opcion[]>([]);
   const [buscando, setBuscando] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const q = consulta?.trim() ?? null;
   const locales = fuentes && q !== null ? opcionesLocales(q, fuentes) : [];
 

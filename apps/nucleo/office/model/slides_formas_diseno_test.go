@@ -186,8 +186,8 @@ func TestDisenosDeOtroPatron(t *testing.T) {
 func tiffBytes(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
+	for y := range 4 {
+		for x := range 4 {
 			img.SetRGBA(x, y, color.RGBA{R: 0x1F, G: 0x38, B: 0x64, A: 0xFF})
 		}
 	}

@@ -217,7 +217,7 @@ func TestResourceNewMemberHistoryRequiresSignedFullGrantAndJoinedRotation(t *tes
 				t.Fatal(err)
 			}
 			keyID, _ := pqc.RecipientID(key.Recipient())
-			enrolled := resource.SignedRecipient{RecipientEnrollment: resource.RecipientEnrollment{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}}
+			enrolled := resource.SignedRecipient{Version: 1, Domain: "org.sytue.resource.recipient.v1", Scope: scope, UserID: actor.UserID, Recipient: key.Recipient().String(), KeyID: keyID, Issuer: actor}
 			enrolled.Signatures = matrixprooftest.Sign(t, peer.Device, enrolled, peer.Origin.UserID, actor.DeviceID)
 			verifiedRecipient, err := resource.VerifyRecipient(t.Context(), enrolled, peerDevice, storage.PublicationTarget{RoomID: f.epoch.Value().RoomID, DeviceID: actor.DeviceID})
 			if err != nil {

@@ -160,7 +160,7 @@ func TestSinVistaPreviaNiContrasenaNuncaFalla(t *testing.T) {
 // trata como paquete, y una «vista previa» que descomprime de más no se lee.
 func TestTopesDelPaqueteIWork(t *testing.T) {
 	muchas := map[string][]byte{"Index/Document.iwa": {0}}
-	for i := 0; i < maxEntradasIWork; i++ {
+	for i := range maxEntradasIWork {
 		muchas["Data/"+strconv.Itoa(i)] = nil
 	}
 	if p := abrirPaqueteIWork(zipDe(t, muchas)); p != nil {
@@ -195,7 +195,7 @@ func TestLosAvisosEstanEnLosVeintiseisIdiomas(t *testing.T) {
 	if len(todos) != len(strings.Fields(idiomas)) {
 		t.Errorf("hay %d idiomas, quiero los %d de la plataforma", len(todos), len(strings.Fields(idiomas)))
 	}
-	for _, l := range strings.Fields(idiomas) {
+	for l := range strings.FieldsSeq(idiomas) {
 		m, ok := todos[l]
 		if !ok {
 			t.Errorf("falta el idioma %q", l)

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -291,9 +292,7 @@ func (c *Client) una(ctx context.Context, r Request) (*http.Response, string, er
 	if err != nil {
 		return nil, "", err
 	}
-	for k, v := range r.Header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, r.Header)
 	var token string
 	if !r.Anonymous && c.session == nil && autorizacion.RequestAuthorizationIntent(ctx) != nil {
 		return nil, "", autorizacion.ErrAuthorizationChanged
@@ -319,9 +318,7 @@ func (c *Client) Stream(ctx context.Context, metodo, path string, query url.Valu
 		return nil, err
 	}
 	req.ContentLength = tamano
-	for k, v := range cabeceras {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, cabeceras)
 	if c.session == nil && autorizacion.RequestAuthorizationIntent(ctx) != nil {
 		return nil, autorizacion.ErrAuthorizationChanged
 	}

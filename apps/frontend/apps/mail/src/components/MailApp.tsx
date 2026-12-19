@@ -7,9 +7,8 @@
  * Toda la UI proviene de @sytue/ui; la integracion cross-app, de @sytue/shell +
  * Sytue Hub. docs/CONVENTIONS.md §1, §5, §11.
  */
-import type { JSX } from 'preact';
+import type { JSX, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { MutableRef } from 'preact/hooks';
 import {
   SytueShell,
   ImportData,
@@ -82,6 +81,7 @@ import {
   mailboxGlyph,
   sortMailboxes,
   buildReplyDraft,
+  parseAddresses,
   conversacionAbierta,
   groupByThread,
   mergeThread,
@@ -127,7 +127,8 @@ import { Glyph } from './glyphs.js';
 import { bajarAncla } from '../lib/ancla.js';
 import { bloquearRemitente, deshacerBloqueo, reglaDeBloqueo } from '../lib/bloqueoRemitente.js';
 import { ExternalMail } from './ExternalMail.js';
-import { valorExterno } from './remitentes.js';
+import { enviarPorCuenta, valorExterno } from './remitentes.js';
+import { textToHtml } from '../client/richtext.js';
 import {
   ExternalAccountsSection,
   MailboxesSection,
@@ -237,7 +238,7 @@ type ToastApi = ReturnType<typeof useToast>;
  * bajo la shell, captura el API en un ref para que los handlers de triaje
  * avisen cuando una acción optimista se revierte.
  */
-function ToastBridge({ apiRef }: { apiRef: MutableRef<ToastApi | null> }): null {
+function ToastBridge({ apiRef }: { apiRef: RefObject<ToastApi | null> }): null {
   const api = useToast();
   // Al confirmar y no en el render; los manejadores que lo leen solo corren después.
   useLayoutEffect(() => {
@@ -299,6 +300,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     purgeEmails,
     fetchChanges,
     readDraft,
+    sendEmail,
     cancelScheduled,
     listLabels,
     listLabelEmails,
@@ -737,6 +739,17 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     () => filtrarConversaciones(todas, filtro, selectedThreadId),
     [todas, filtro, selectedThreadId],
   );
+  const filterCounts = useMemo(() => {
+    let noLeidas = 0;
+    let destacadas = 0;
+    let conAdjuntos = 0;
+    for (const c of todas) {
+      if (c.unread) noLeidas += 1;
+      if (c.flagged) destacadas += 1;
+      if (c.hasAttachment) conAdjuntos += 1;
+    }
+    return { noLeidas, destacadas, conAdjuntos };
+  }, [todas]);
   // Otra vista empieza sin filtro: heredar «No leídos» la haría parecer vacía. Solo al
   // cambiar de vista, no al recargarla (deshacer un triaje recarga la misma).
   useEffect(() => setFiltro('todas'), [viewKind, viewId]);
@@ -1795,21 +1808,139 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       .finally(limpiar);
   }, [t]);
 
-  function handleReply(email: EmailSummary, mode: ReplyMode, bodyText?: string): void {
+  function handleReply(
+    email: EmailSummary,
+    mode: ReplyMode,
+    bodyText?: string,
+    prefix?: string,
+  ): void {
+    const conPrefijo = (draft: ComposeDraft): ComposeDraft => {
+      const p = prefix?.trim();
+      if (!p) return draft;
+      return { ...draft, body: draft.body ? `${p}\n\n${draft.body}` : p };
+    };
     // Lo de una cuenta externa se contesta desde ella, que es a quien escribieron.
     const origen = origenExterno(email.id);
     const cuenta = origen ? cuentasExternas.get(origen.cuenta) : undefined;
     if (cuenta?.capabilities.send) {
-      const draft = buildReplyDraft(t, locale, email, mode, cuenta.address, bodyText);
+      const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, cuenta.address, bodyText));
       setCompose({ open: true, draft: { ...draft, from: valorExterno(cuenta.instance_id) } });
       return;
     }
-    const draft = buildReplyDraft(t, locale, email, mode, user.email, bodyText);
+    const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, user.email, bodyText));
     if (selectedShared && selectedShared.permission !== 'read') draft.from = selectedShared.address;
     // El original de un buzón compartido es de otra cuenta: la marca en lote solo
     // toca las propias (filtro owner) y la flecha saldría aquí sin llegar al servidor.
     if (selectedShared) delete draft.answers;
     setCompose({ open: true, draft });
+  }
+
+  async function handleQuickReply(
+    email: EmailSummary,
+    mode: 'reply' | 'replyAll',
+    replyText: string,
+    bodyText?: string,
+  ): Promise<boolean> {
+    const origen = origenExterno(email.id);
+    const cuenta = origen ? cuentasExternas.get(origen.cuenta) : undefined;
+    const base = buildReplyDraft(
+      t,
+      locale,
+      email,
+      mode,
+      cuenta?.capabilities.send ? cuenta.address : user.email,
+      bodyText,
+    );
+    const firma = signature.trim() ? `\n\n-- \n${signature.trim()}` : '';
+    const cuerpoTexto = `${replyText.trim()}${firma}${base.body ? `\n\n${base.body}` : ''}`;
+    const to = parseAddresses(base.to ?? '');
+    const cc = parseAddresses(base.cc ?? '');
+    if (to.length === 0) {
+      handleReply(email, mode, bodyText, replyText);
+      return false;
+    }
+    try {
+      if (cuenta?.capabilities.send) {
+        const r = await enviarPorCuenta(externalApi, cuenta, {
+          to,
+          cc,
+          bcc: [],
+          subject: base.subject ?? '',
+          text: cuerpoTexto,
+          html: textToHtml(cuerpoTexto),
+          files: [],
+        });
+        if (r.tipo !== 'enviado') {
+          toastRef.current?.notify(
+            r.clave === 'externalMail.sendUnknown'
+              ? { tone: 'warning', title: t(r.clave) }
+              : { tone: 'danger', title: t('compose.sendFailed'), description: t(r.clave) },
+          );
+          return false;
+        }
+        toastRef.current?.notify(
+          r.copiaGuardada
+            ? { tone: 'success', title: t('externalMail.sent') }
+            : { tone: 'warning', title: t('externalMail.sentNoCopy') },
+        );
+        refreshList();
+        return true;
+      }
+      const fromAddr =
+        selectedShared && selectedShared.permission !== 'read' ? selectedShared.address : undefined;
+      const undoSecs = undoSend ?? DEFAULT_UNDO_SEND;
+      const res = await sendEmail({
+        to,
+        ...(cc.length ? { cc } : {}),
+        subject: base.subject ?? '',
+        textBody: cuerpoTexto,
+        htmlBody: textToHtml(cuerpoTexto),
+        draftMailboxId: draftsMailboxId ?? '',
+        ...(fromAddr ? { from: fromAddr } : {}),
+        ...(undoSecs > 0 ? { undoSeconds: undoSecs } : {}),
+      });
+      const outboundId = res.id;
+      const reopen: ComposeDraft = {
+        ...base,
+        body: cuerpoTexto,
+        ...(fromAddr ? { from: fromAddr } : {}),
+      };
+      if (base.answers && !selectedShared) {
+        handleAnswered(base.answers, outboundId, undoSecs);
+      }
+      if (outboundId && undoSecs > 0) {
+        toastRef.current?.notify({
+          tone: 'success',
+          title: t('compose.sent'),
+          duration: undoSecs * 1000,
+          action: {
+            label: t('compose.undo'),
+            onClick: () => handleUndoSend(outboundId, reopen),
+          },
+        });
+      } else {
+        toastRef.current?.notify({ tone: 'success', title: t('compose.sent') });
+      }
+      refreshList();
+      if (selectedThreadId && !selectedThreadId.startsWith('msg:') && !selectedShared) {
+        void listThreadEmails(selectedThreadId)
+          .then(({ emails: msgs, muted, snoozedUntil }) => {
+            if (msgs.length > 0) {
+              setFullThread({
+                id: selectedThreadId,
+                messages: msgs,
+                muted: muted === true,
+                snoozedUntil: snoozedUntil ?? null,
+              });
+            }
+          })
+          .catch(() => undefined);
+      }
+      return true;
+    } catch (error: unknown) {
+      avisarFallo(error, { tone: 'danger', title: t('compose.sendFailed') });
+      return false;
+    }
   }
 
   // ---- Multiselección ----
@@ -3326,6 +3457,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               locale={locale}
               conversations={conversations}
               filtro={filtro}
+              filterCounts={filterCounts}
               onFiltro={(f) => {
                 setFiltro(f);
                 clearSelection();
@@ -3410,6 +3542,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             conversation={selectedConversation}
             threadMessages={threadMessages}
             onReply={handleReply}
+            onQuickReply={handleQuickReply}
             onCompose={openCompose}
             onWriteTo={abrirRedactorPara}
             onToggleFlag={handleToggleFlag}

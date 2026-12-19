@@ -130,7 +130,7 @@ interface Props {
    *  el canal vacío, ocupa el lugar del estado vacío. */
   inicio?: ComponentChildren;
   /** Handle imperativo de la lista (ChatApp lo usa para el cap con isAtBottom). */
-  handleRef?: RefObject<VirtualListHandle>;
+  handleRef?: RefObject<VirtualListHandle | null>;
   /** Tarjeta de persona al pulsar el avatar o el nombre del autor (D-ROOM-04). */
   tarjeta?: TarjetaContexto;
   /** Idioma activo (fechas y reloj) y traductor ya atado a él. */
@@ -157,11 +157,11 @@ function fullDateLabel(locale: Locale, iso: string): string {
 function dayDivider(locale: Locale, t: T, iso: string): JSX.Element {
   return (
     <div class="my-4 flex items-center gap-3" role="separator">
-      <span class="bg-border h-px flex-1" />
-      <span class="border-border bg-surface text-text-muted rounded-sm border px-3 py-0.5 text-xs font-semibold">
+      <span class="bg-border-subtle h-px flex-1" />
+      <span class="border-border bg-surface-raised text-text-muted rounded-full border px-3 py-0.5 text-xs font-semibold shadow-[var(--shadow-xs)]">
         {dayLabel(locale, t, iso)}
       </span>
-      <span class="bg-border h-px flex-1" />
+      <span class="bg-border-subtle h-px flex-1" />
     </div>
   );
 }
@@ -189,12 +189,13 @@ function priorityBadge(t: T, priority: 'important' | 'urgent'): JSX.Element {
 function unreadDivider(t: T): JSX.Element {
   return (
     <div
-      class="my-3 flex items-center gap-3"
+      class="my-3.5 flex items-center gap-3"
       role="separator"
       aria-label={t('message.newMessages')}
     >
       <span class="bg-primary h-px flex-1" />
-      <span class="bg-primary rounded-sm px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)]">
+      <span class="bg-primary inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]">
+        <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
         {t('message.newMessages')}
       </span>
       <span class="bg-primary h-px flex-1" />
@@ -656,10 +657,11 @@ export function MessageView({
           class={cx(
             // `flex-wrap`: la barra desplegada con el dedo cae a su renglón (BARRA_EN_LINEA).
             'group hover:bg-bg-subtle relative flex flex-wrap gap-x-3 rounded-md px-2 transition-colors duration-150',
-            grouped ? 'py-0.5' : 'mt-2 py-1',
+            grouped ? 'py-0.5' : 'mt-2.5 py-1',
             // Con el dedo no hay `hover`: la fila tocada lleva su fondo, que es lo que
             // dice de qué mensaje son las acciones de debajo.
             m.id === tocado && 'bg-bg-subtle',
+            m.id === tocado && 'sytue-rooms-msg-tocado',
             // Resalte transitorio del mensaje enlazado (permalink / búsqueda): anillo +
             // tinte, se desvanece cuando el padre limpia highlightId (~2,5 s).
             m.id === highlightId && 'bg-selected ring-primary ring-2',

@@ -622,4 +622,10 @@ export const ga: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Cóipeáladh na sonraí',
   'popover.copyFailed': 'Níorbh fhéidir na sonraí a chóipeáil.',
   'popover.emailGuests': 'Scríobh chuig na haíonna',
+  'agenda.filterAll': 'Uile',
+  'agenda.filterVideo': 'Físchlao',
+  'agenda.filterGuests': 'Le haíonna',
+  'sidebar.nextUp': 'Ar aghaidh',
+  'sidebar.happeningNow': 'Ar siúl anois',
+  'sidebar.inMinutes': 'I gceann {count} nóim.',
 };

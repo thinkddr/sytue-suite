@@ -6,6 +6,7 @@ package wopi
 import (
 	"encoding/xml"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -148,10 +149,8 @@ func Descubrimiento(base string) ([]byte, error) {
 func Soporta(ext string) (ver, editar bool) {
 	ext = strings.ToLower(strings.TrimPrefix(ext, "."))
 	for _, a := range apps {
-		for _, e := range a.exts {
-			if e == ext {
-				return true, a.editable
-			}
+		if slices.Contains(a.exts, ext) {
+			return true, a.editable
 		}
 	}
 	return false, false

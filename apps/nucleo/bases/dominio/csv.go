@@ -108,8 +108,8 @@ func LeerCSV(r io.Reader) (TablaCSV, error) {
 
 func separadorProbable(datos []byte) rune {
 	linea := datos
-	if i := bytes.IndexByte(datos, '\n'); i >= 0 {
-		linea = datos[:i]
+	if before, _, ok := bytes.Cut(datos, []byte{'\n'}); ok {
+		linea = before
 	}
 	if bytes.Count(linea, []byte(";")) > bytes.Count(linea, []byte(",")) {
 		return ';'

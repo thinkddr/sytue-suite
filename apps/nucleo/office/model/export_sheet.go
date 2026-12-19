@@ -6,6 +6,7 @@ package model
 import (
 	"encoding/json"
 	"html"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -276,9 +277,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 		// orden del esquema.
 		proteccion := sheetProtectionXlsx(sd.Protect)
 		files[part] = strings.Replace(xlsxSheet(sd, styles), `</sheetData></worksheet>`, `</sheetData>`+proteccion+escenariosXlsx(sd)+filtroHoja+formatoHojaXlsx(sd, styles)+obj.colaHoja.String()+`</worksheet>`, 1)
-		for ruta, contenido := range obj.partes {
-			files[ruta] = contenido
-		}
+		maps.Copy(files, obj.partes)
 		for _, o := range obj.overrides {
 			overrides.WriteString(o)
 		}
@@ -393,13 +392,7 @@ func xlsxCell(c cellVal, styles *xlsxStyles) string {
 // defaultDecimals refleja los presets del editor (sheets/format.ts).
 func fmtDecimals(spec numFmtSpec) int {
 	if spec.Decimals != nil {
-		d := *spec.Decimals
-		if d < 0 {
-			d = 0
-		}
-		if d > 8 {
-			d = 8
-		}
+		d := min(max(*spec.Decimals, 0), 8)
 		return d
 	}
 	switch spec.ID {

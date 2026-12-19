@@ -46,10 +46,12 @@
 @source './**/*.{ts,tsx}';
 @source '../../shell/src/**/*.{ts,tsx}';
 
-/* Controles nativos (select, scrollbars, date pickers) acordes al tema:
-   sin esto, en modo oscuro el navegador los pinta claros. */
+/* Controles nativos (select, scrollbars, date pickers, casillas, rangos) acordes al tema:
+   sin esto, en modo oscuro el navegador los pinta claros y los controles nativos heredan
+   el azul del sistema operativo en vez del primario de la suite. */
 :root {
   color-scheme: light;
+  accent-color: var(--sytue-primary);
 }
 [data-theme='dark'] {
   color-scheme: dark;
@@ -140,12 +142,17 @@ select optgroup:disabled {
   scrollbar-width: thin;
   scrollbar-color: var(--sytue-border-strong) transparent;
 }
+/* En alto contraste, el pulgar sube a la tinta del texto sobre pista visible (WCAG 1.4.11). */
+@media (prefers-contrast: more) {
+  * {
+    scrollbar-color: var(--sytue-text) var(--sytue-bg-subtle);
+  }
+}
 
-/* La selección de texto lleva el azul de la casa, diluido: es el mismo color que
-   ya marca el foco y la fila elegida. Solo el fondo: el texto conserva su color para
-   que lo seleccionado siga leyéndose igual en claro y en oscuro. */
+/* La selección de texto lleva el color de marca, diluido en espacio oklab para no virar
+   el matiz en grises ni en oscuro. Solo el fondo: el texto conserva su tinta. */
 ::selection {
-  background-color: color-mix(in srgb, var(--sytue-focus-ring) 26%, transparent);
+  background-color: color-mix(in oklab, var(--sytue-focus-ring) 26%, transparent);
 }
 
 /* -----------------------------------------------------------------------------
@@ -281,6 +288,53 @@ dialog::backdrop {
 @media (width < 48rem) {
   .sytue-hoja-movil:focus-visible {
     box-shadow: none;
+  }
+}
+
+/* El panel de `Popover` recibe el foco por código al abrirse con el teclado: no es un
+   control y no debe perder su elevación (`--shadow-md`) sustituida por el aro global
+   (design.md §4). Mismo criterio que `.sytue-hoja-movil`. */
+.sytue-popover-surface:focus-visible {
+  box-shadow: var(--shadow-md);
+}
+
+/* En modo oscuro, las superficies elevadas (menús, popovers, modales, avisos) llevan un
+   bisel especular superior de 1 px que recorta su canto con precisión sobre grafito —
+   sin cristal, sin desenfoque y sin degradados decorativos. */
+[data-theme='dark'] :is(.sytue-menu-surface, .sytue-popover-surface):not(:focus-visible) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    var(--shadow-md);
+}
+[data-theme='dark'] [data-toast] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    var(--shadow-lg);
+}
+@media (min-width: 48rem) {
+  [data-theme='dark'] .sytue-hoja-movil {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      var(--shadow-xl);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) :is(.sytue-menu-surface, .sytue-popover-surface):not(:focus-visible) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      var(--shadow-md);
+  }
+  :root:not([data-theme]) [data-toast] {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      var(--shadow-lg);
+  }
+  @media (min-width: 48rem) {
+    :root:not([data-theme]) .sytue-hoja-movil {
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        var(--shadow-xl);
+    }
   }
 }
 
@@ -453,36 +507,66 @@ dialog::backdrop {
        mano solo deja en el fuente una línea que no llega a salir. */
     hyphens: auto;
     overflow-wrap: break-word;
+    text-wrap: balance;
   }
   .sytue-display {
     font-size: var(--text-4xl);
     line-height: var(--text-4xl--line-height);
     font-weight: var(--font-weight-bold);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.025em;
   }
   /* Peso y cuerpo son tokens de FORMA (theme.css, «Tokens de forma»). Desde el ADR 0092
      valen lo mismo en las dos formas —seminegrita y escala 1—: la jerarquía la da el
-     cuerpo, no un peso 800 que la letra de la interfaz ya no trae. */
+     cuerpo, no un peso 800 que la letra de la interfaz ya no trae. El ajuste óptico de
+     tracking progresivo da firmeza a los titulares grandes sin apretar el cuerpo. */
   .sytue-h1 {
     font-size: calc(var(--text-3xl) * var(--sytue-title-scale));
     line-height: calc(var(--text-3xl--line-height) * var(--sytue-title-scale));
     font-weight: var(--sytue-title-weight);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
   .sytue-h2 {
     font-size: calc(var(--text-2xl) * var(--sytue-title-scale));
     line-height: calc(var(--text-2xl--line-height) * var(--sytue-title-scale));
     font-weight: var(--sytue-title-weight);
+    letter-spacing: -0.015em;
   }
   .sytue-h3 {
     font-size: calc(var(--text-xl) * var(--sytue-title-scale));
     line-height: calc(var(--text-xl--line-height) * var(--sytue-title-scale));
     font-weight: var(--sytue-subtitle-weight);
+    letter-spacing: -0.01em;
   }
   .sytue-h4 {
     font-size: calc(var(--text-lg) * var(--sytue-title-scale));
     line-height: calc(var(--text-lg--line-height) * var(--sytue-title-scale));
     font-weight: var(--sytue-subtitle-weight);
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+
+  /* Acabado de precisión en controles compartidos: viven en `@layer components` para no
+     competir con el anillo de foco sin capa (`.sytue-focus-ring*`). */
+  .sytue-btn-primary {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+  .sytue-btn-primary:active {
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+  }
+  .sytue-campo {
+    box-shadow: inset 0 1px 2px rgba(var(--sytue-ink-rgb), 0.04);
+  }
+  .sytue-campo:not([type='range']):not([type='checkbox']):not([type='radio']):user-invalid {
+    border-color: var(--sytue-danger);
+  }
+  .sytue-badge-ring {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+  }
+  .sytue-kbd-bevel {
+    box-shadow: inset 0 -1px 0 var(--sytue-border);
+  }
+  .sytue-kbd-bevel.border-chrome-border {
+    box-shadow: inset 0 -1px 0 var(--sytue-chrome-border);
   }
   /* El rótulo de sección: 12 px en seminegrita, escrito como se escribe —«Buzones»,
      «Espacios de equipo»—. Fue versalita con tracking de 0,06 em hasta el ADR 0092: a

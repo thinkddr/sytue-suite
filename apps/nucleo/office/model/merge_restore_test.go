@@ -3,6 +3,7 @@ package model
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/coedicion"
@@ -78,8 +79,7 @@ func TestDiffRestoreMatchesNativeReplicaAndReverseDelivery(t *testing.T) {
 			peer := coedicion.DesdeElementos("peer", elements)
 			ops := current.Diff(target, "restore", 0, current.Lamport)
 			applyAll(t, current, ops)
-			for i := len(ops) - 1; i >= 0; i-- {
-				op := ops[i]
+			for _, op := range slices.Backward(ops) {
 				applyAll(t, reverse, []Op{op})
 				if op.Kind == OpInsert || op.Kind == OpDelete {
 					wire, _ := json.Marshal(op)

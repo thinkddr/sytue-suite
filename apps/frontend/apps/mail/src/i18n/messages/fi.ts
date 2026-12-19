@@ -1043,4 +1043,11 @@ export const fi: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Osoitetta ei voitu kopioida',
   'reader.viewPlain': 'Näytä pelkkänä tekstinä',
   'reader.viewFormatted': 'Näytä muotoiltuna',
+  'list.group.today': 'Tänään',
+  'list.group.yesterday': 'Eilen',
+  'list.group.thisWeek': 'Tällä viikolla',
+  'list.group.thisMonth': 'Tässä kuussa',
+  'list.group.older': 'Vanhemmat',
+  'reader.quickReplyPlaceholder': 'Vastaa vastaanottajalle {name}…',
+  'reader.quickReplyExpand': 'Avaa koko editori',
 };

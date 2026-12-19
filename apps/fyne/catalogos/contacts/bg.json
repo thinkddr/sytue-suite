@@ -67,6 +67,8 @@
   "detail.addLabel": "Добавяне на етикет",
   "detail.addressCopied": "Адресът е копиран",
   "detail.allLabelsAssigned": "Този контакт вече има всички етикети.",
+  "detail.call": "Обаждане",
+  "detail.copy": "Копиране",
   "detail.copyEmail": "Копиране на имейла",
   "detail.copyFailed": "Копирането не бе успешно",
   "detail.copyValue": "Копиране на {value}",

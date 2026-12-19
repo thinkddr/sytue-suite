@@ -1215,7 +1215,7 @@ func uriSinPrompt(r *http.Request) string {
 // pidePromptLogin dice si la petición lleva `prompt=login` (OIDC Core §3.1.2.1:
 // lista separada por espacios).
 func pidePromptLogin(r *http.Request) bool {
-	for _, p := range strings.Fields(r.URL.Query().Get("prompt")) {
+	for p := range strings.FieldsSeq(r.URL.Query().Get("prompt")) {
 		if p == "login" {
 			return true
 		}

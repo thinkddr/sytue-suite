@@ -25,3 +25,17 @@
     inset: 0 0 auto 0;
   }
 }
+
+/* Margen de anclaje al saltar desde el índice y suelo táctil de 44 px (WCAG 2.5.5). */
+section[id] {
+  scroll-margin-block-start: 1.5rem;
+}
+@media (pointer: coarse) {
+  main
+    :where(button, select, a[href], input:not([type='checkbox'], [type='radio'])):not(
+      :where(.sr-only:not(:focus))
+    ) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

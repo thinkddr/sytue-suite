@@ -517,4 +517,10 @@ export const sv: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Detaljerna kopierades',
   'popover.copyFailed': 'Detaljerna kunde inte kopieras.',
   'popover.emailGuests': 'Mejla gästerna',
+  'agenda.filterAll': 'Alla',
+  'agenda.filterVideo': 'Videosamtal',
+  'agenda.filterGuests': 'Med gäster',
+  'sidebar.nextUp': 'Nästa',
+  'sidebar.happeningNow': 'Pågår nu',
+  'sidebar.inMinutes': 'Om {count} min',
 };

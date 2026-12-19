@@ -93,7 +93,7 @@ func TestCadaAppDeclaraLasExtensionesDeSuProducto(t *testing.T) {
 		// El `main` y, si ya la tiene, su sección (`secciones/<app>`).
 		principal := codigoDeApp(t, dir)
 		declaradas := ""
-		for _, linea := range strings.Split(string(toml), "\n") {
+		for linea := range strings.SplitSeq(string(toml), "\n") {
 			if v, ok := strings.CutPrefix(strings.TrimSpace(linea), "extensiones = "); ok {
 				declaradas = strings.Trim(v, `"`)
 			}

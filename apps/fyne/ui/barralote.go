@@ -7,6 +7,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -362,8 +363,8 @@ func (r *barraLoteRenderer) Layout(t fyne.Size) {
 		centrar(r.texto, canalon)
 		derecha := t.Width - canalon
 		lista := r.b.controles()
-		for i := len(lista) - 1; i >= 0; i-- {
-			derecha -= centrar(lista[i], derecha-lista[i].MinSize().Width) + huecoLote
+		for _, l := range slices.Backward(lista) {
+			derecha -= centrar(l, derecha-l.MinSize().Width) + huecoLote
 		}
 		return
 	}

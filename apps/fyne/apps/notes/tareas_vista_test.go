@@ -32,9 +32,9 @@ func conTareas(t *testing.T, estado string) (*Pantalla, *servicioFalso) {
 	p.cuadernos[1].Color = "#0e7490" // «Trabajo»
 	terminada := estado != api.TareaAbierta
 	p.vista, p.tareas = VistaTareas, estadoTareas{fase: Exito, estado: estado, lista: []api.Tarea{
-		{Note: api.Note{ID: "t1", NotebookID: "dia-ayer", Kind: "todo", Title: "Llamar a la gestoría", Checked: terminada}, Notebook: "Ayer", DailyDate: ayer},
-		{Note: api.Note{ID: "t2", NotebookID: "dia-hoy", Kind: "todo", Title: "Reservar la furgoneta", Checked: terminada}, Notebook: "Hoy", DailyDate: hoy},
-		{Note: api.Note{ID: "t3", NotebookID: "c2", Kind: "todo", Title: "Comprar cinta", Checked: terminada}, Notebook: "Reunión de equipo"},
+		{ID: "t1", NotebookID: "dia-ayer", Kind: "todo", Title: "Llamar a la gestoría", Checked: terminada, Notebook: "Ayer", DailyDate: ayer},
+		{ID: "t2", NotebookID: "dia-hoy", Kind: "todo", Title: "Reservar la furgoneta", Checked: terminada, Notebook: "Hoy", DailyDate: hoy},
+		{ID: "t3", NotebookID: "c2", Kind: "todo", Title: "Comprar cinta", Checked: terminada, Notebook: "Reunión de equipo"},
 	}}
 	return p, falso
 }

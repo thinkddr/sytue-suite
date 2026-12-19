@@ -127,12 +127,9 @@ func wrapText(s string, size, maxW float64) []string {
 	if s == "" {
 		return []string{""}
 	}
-	maxChars := int(maxW / (size * 0.5))
-	if maxChars < 8 {
-		maxChars = 8
-	}
+	maxChars := max(int(maxW/(size*0.5)), 8)
 	var out []string
-	for _, para := range strings.Split(s, "\n") {
+	for para := range strings.SplitSeq(s, "\n") {
 		words := strings.Fields(para)
 		if len(words) == 0 {
 			out = append(out, "")

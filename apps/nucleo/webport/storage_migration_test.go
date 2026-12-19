@@ -23,13 +23,13 @@ func TestMigrationStorageKeepsReaderReadOnlyAndRequiresOriginalOpaqueWriterPolic
 	writerCalls, writes, checks := 0, 0, 0
 	var writerPort storagePort
 	var writtenRecord storage.Record
-	readerPort := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	readerPort := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		if method == StoragePrepare || method == StorageBindings {
 			return json.Marshal(binding)
 		}
 		return nil, ErrRejected
 	}}
-	writerPort = storagePort{sourcePort: sourcePort{id: strings.Repeat("b", 64), identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	writerPort = storagePort{id: strings.Repeat("b", 64), identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 		writerCalls++
 		switch method {
 		case Authorize:
@@ -123,7 +123,7 @@ func TestStorageCopyToUsesOriginalReaderAndExactDestinationCommitmentAcrossIdent
 	closed := false
 	reads := 0
 	uploads := 0
-	previousPort := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: previousIdentity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	previousPort := storagePort{id: strings.Repeat("a", 64), identity: previousIdentity, handle: func(method Method, raw []byte) ([]byte, error) {
 		switch method {
 		case Authorize:
 			return nil, nil
@@ -147,7 +147,7 @@ func TestStorageCopyToUsesOriginalReaderAndExactDestinationCommitmentAcrossIdent
 		}
 	}}
 	var nextPort storagePort
-	nextPort = storagePort{sourcePort: sourcePort{id: strings.Repeat("b", 64), identity: nextIdentity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	nextPort = storagePort{id: strings.Repeat("b", 64), identity: nextIdentity, handle: func(method Method, raw []byte) ([]byte, error) {
 		switch method {
 		case Authorize:
 			return nil, nil

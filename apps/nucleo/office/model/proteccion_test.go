@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -29,9 +30,7 @@ func valT(t *testing.T, modelo mj) json.RawMessage {
 
 func hojaT(nombre string, celdas, extra mj) mj {
 	h := mj{"name": nombre, "cells": celdas}
-	for k, v := range extra {
-		h[k] = v
-	}
+	maps.Copy(h, extra)
 	return h
 }
 
@@ -70,9 +69,7 @@ func (s *simP) clonar(t *testing.T) *simP {
 		lam:    s.lam,
 		ultima: s.ultima,
 	}
-	for k, v := range s.est.Claves {
-		c.est.Claves[k] = v
-	}
+	maps.Copy(c.est.Claves, s.est.Claves)
 	return c
 }
 
@@ -99,9 +96,7 @@ func (s *simP) escribirCon(modelo mj, dueno bool, p Proteccion, lamport uint64) 
 func protegidaT(t *testing.T, s *simP, clave string, opciones mj) {
 	t.Helper()
 	prot := mj{}
-	for k, v := range opciones {
-		prot[k] = v
-	}
+	maps.Copy(prot, opciones)
 	nuevas := map[string]string{}
 	if clave != "" {
 		nuevas[AmbitoHoja("H")] = clave
@@ -158,7 +153,7 @@ func TestHashClaveSigueElEsquemaOOXML(t *testing.T) {
 		u = append(u, byte(r), byte(r>>8))
 	}
 	h := sha512.Sum512(append(append([]byte{}, sal...), u...))
-	for i := uint32(0); i < 7; i++ {
+	for i := range uint32(7) {
 		var it [4]byte
 		binary.LittleEndian.PutUint32(it[:], i)
 		h = sha512.Sum512(append(h[:], it[:]...))
@@ -310,9 +305,7 @@ func TestProteccionFormatoSinPermisoSeVeta(t *testing.T) {
 	prot := mj{"hasPassword": true}
 	con := func(extra mj) mj {
 		e := mj{"protect": prot, "styles": mj{"B1": mj{"locked": false}}}
-		for k, v := range extra {
-			e[k] = v
-		}
+		maps.Copy(e, extra)
 		return libroT(hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, e))
 	}
 	for nombre, extra := range map[string]mj{
@@ -405,9 +398,7 @@ func TestProteccionDeLibroBloqueaLaEstructura(t *testing.T) {
 	for nombre, c := range casos {
 		l := libroT(a, b)
 		l["protect"] = protegido["protect"]
-		for k, v := range c {
-			l[k] = v
-		}
+		maps.Copy(l, c)
 		if v, ok := c["protect"]; ok && v == nil {
 			delete(l, "protect")
 		}
@@ -594,7 +585,7 @@ func TestRedactarNoDejaSalirContrasenas(t *testing.T) {
 
 func TestLimitadorDeClaves(t *testing.T) {
 	var l limitadorClaves
-	for i := 0; i < intentosMax-1; i++ {
+	for range intentosMax - 1 {
 		l.fallo("d|ana")
 	}
 	if l.bloqueada("d|ana") {

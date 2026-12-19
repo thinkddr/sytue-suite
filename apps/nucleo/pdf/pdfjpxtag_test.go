@@ -115,7 +115,7 @@ func TestElTopeParaCuandoYaSabeLoQueLePreguntan(t *testing.T) {
 func TestTrasUnFFSoloVienenSieteBits(t *testing.T) {
 	l := nuevoLectorBitsJPX([]byte{0xFF, 0xFF})
 	// Los ocho primeros bits son el 0xFF entero.
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		if l.bit() != 1 {
 			t.Fatalf("bit %d del primer byte debería ser 1", i)
 		}
@@ -137,7 +137,7 @@ func TestUnaCabeceraTruncadaNoRompe(t *testing.T) {
 	if l.bit() != 1 {
 		t.Fatal("el primer bit de 0x80 es 1")
 	}
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		if l.bit() != 0 {
 			t.Fatalf("más allá del final se debe leer 0 (bit %d)", i)
 		}

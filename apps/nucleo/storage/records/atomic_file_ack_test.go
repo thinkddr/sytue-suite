@@ -246,7 +246,7 @@ func TestReconcileAtomicBinaryRetainsStagingUntilAcknowledged(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := SnapshotState{LegacyMigrationState: storage.LegacyMigrationState{Scope: r.cfg.Scope, Epoch: "11111111-1111-1111-1111-111111111111"}}
+			state := SnapshotState{Scope: r.cfg.Scope, Epoch: "11111111-1111-1111-1111-111111111111"}
 			work := publication{Version: 1, Scope: r.cfg.Scope, Kind: "original", ID: "asset", Revision: "file_revision", Input: staged.SHA256, State: "live", Target: port.binding.Target, Content: &port.file, Index: &actual.Reference, Epoch: state.Epoch, Baseline: staged.SHA256, Seed: true, File: true, Binary: true, Size: int64(len(port.body)), Staged: &staged}
 			object := r.object(work.Kind, work.ID)
 			commit := r.publicationCommit(work)

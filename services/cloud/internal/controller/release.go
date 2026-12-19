@@ -129,7 +129,7 @@ func (p *KubePlatform) releaseJob(spec AppSpec, name string) *batchv1.Job {
 	labels["sytue.eu/step"] = "release"
 
 	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: spec.Namespace, Labels: labels},
+		Name: name, Namespace: spec.Namespace, Labels: labels,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,
@@ -152,9 +152,7 @@ func (p *KubePlatform) releaseJob(spec AppSpec, name string) *batchv1.Job {
 						Env:     env,
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{
-									Name: appResourceName(spec),
-								},
+								Name: appResourceName(spec),
 							},
 						}},
 						SecurityContext: &corev1.SecurityContext{
@@ -183,10 +181,8 @@ func (p *KubePlatform) releaseJob(spec AppSpec, name string) *batchv1.Job {
 						VolumeMounts: []corev1.VolumeMount{{Name: "tmp", MountPath: "/tmp"}},
 					}},
 					Volumes: []corev1.Volume{{
-						Name: "tmp",
-						VolumeSource: corev1.VolumeSource{
-							EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize},
-						},
+						Name:     "tmp",
+						EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize},
 					}},
 				},
 			},

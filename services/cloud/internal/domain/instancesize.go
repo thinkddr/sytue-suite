@@ -86,8 +86,8 @@ func (s InstanceSize) CPULimitMilli() int {
 	if raw == "" {
 		return 0
 	}
-	if strings.HasSuffix(raw, "m") {
-		n, err := strconv.Atoi(strings.TrimSuffix(raw, "m"))
+	if before, ok := strings.CutSuffix(raw, "m"); ok {
+		n, err := strconv.Atoi(before)
 		if err != nil {
 			return 0
 		}

@@ -75,8 +75,8 @@ func TextoAtajoPara(goos, teclas string, t func(string) string) string {
 		return strings.NewReplacer("Ctrl+Y", "⌘⇧Z", "Ctrl+", "⌘", "Ctrl ", "⌘", "Mayús+", "⇧", "Shift+", "⇧", "Alt+", "⌥").
 			Replace(teclas)
 	}
-	if strings.HasPrefix(teclas, "Ctrl+") {
-		teclas = t("shortcut.ctrl") + "+" + strings.TrimPrefix(teclas, "Ctrl+")
+	if after, ok := strings.CutPrefix(teclas, "Ctrl+"); ok {
+		teclas = t("shortcut.ctrl") + "+" + after
 	}
 	return strings.Replace(teclas, "Shift+", t("shortcut.shift")+"+", 1)
 }

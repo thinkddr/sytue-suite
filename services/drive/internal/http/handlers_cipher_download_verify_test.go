@@ -85,7 +85,7 @@ func cipherDownloadRequest(ctx context.Context, t *testing.T, fixture *cipherHTT
 
 func cipherDownloadReceipt() domain.CipherBlob {
 	sum := sha256.Sum256([]byte("opaque"))
-	return domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: strings.Repeat("A", 26), Product: "drive", SizeBytes: 6, SHA256: hex.EncodeToString(sum[:])}}
+	return domain.CipherBlob{ID: strings.Repeat("A", 26), Product: "drive", SizeBytes: 6, SHA256: hex.EncodeToString(sum[:])}
 }
 
 func TestCipherDownloadVerifiesCompleteProviderObjectBeforeResponse(t *testing.T) {

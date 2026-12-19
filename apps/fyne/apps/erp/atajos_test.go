@@ -62,7 +62,7 @@ func TestLasTeclasDeLaHojaSonLasDeLaWeb(t *testing.T) {
 	web := map[string][]string{}
 	for _, m := range fila.FindAllStringSubmatch(fuente[inicio:], -1) {
 		var teclas []string
-		for _, trozo := range strings.Split(m[1], ",") {
+		for trozo := range strings.SplitSeq(m[1], ",") {
 			partes := tecla.FindStringSubmatch(strings.TrimSpace(trozo))
 			if partes == nil {
 				t.Fatalf("tecla de la web que el test no sabe leer: %q", trozo)

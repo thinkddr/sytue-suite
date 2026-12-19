@@ -62,8 +62,7 @@ func (m *Mail) SnoozeThread(ctx context.Context, hilo string, hasta time.Time) (
 		return MailSnooze{}, err
 	}
 	sn, err := JSON[MailSnooze](ctx, m.c, r)
-	var deAPI *Error
-	if errors.As(err, &deAPI) {
+	if deAPI, ok := errors.AsType[*Error](err); ok {
 		switch {
 		case deAPI.Code() == "nothing_to_snooze":
 			return MailSnooze{}, ErrNadaQuePosponer

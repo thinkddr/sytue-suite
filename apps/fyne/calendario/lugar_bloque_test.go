@@ -26,13 +26,11 @@ func bloqueCon(t *testing.T, lugar string, alto float32) *bloqueRenderer {
 	p := pantallaDeMuestra(t)
 	ini := time.Date(2026, 9, 21, 10, 0, 0, 0, time.UTC)
 	o := Ocurrencia{
-		Instance: api.Instance{
-			Event: api.Event{ID: "r", Summary: "Revisión", DTStart: ini, Location: lugar},
-			Start: ini, End: ini.Add(time.Hour),
-		},
+		Event: api.Event{ID: "r", Summary: "Revisión", DTStart: ini, Location: lugar},
+		Start: ini, End: ini.Add(time.Hour),
 		Color: AcentoPorDefecto,
 	}
-	b := nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: o, Intervalo: Intervalo{Desde: 600, Hasta: 660}}, 0, "(sin título)")
+	b := nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: o, Desde: 600, Hasta: 660}, 0, "(sin título)")
 	r := test.WidgetRenderer(b).(*bloqueRenderer)
 	b.Resize(fyne.NewSize(140, alto))
 	r.Layout(fyne.NewSize(140, alto))

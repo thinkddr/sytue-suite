@@ -190,7 +190,7 @@ func (c *campoMaqXFA) valorDeTexto() {
 // valorDeLista enseña la opción por su texto. Una lista abierta enseña todas,
 // con la elegida resaltada.
 func (c *campoMaqXFA) valorDeLista() {
-	lista := campoXFA{CampoFormulario: CampoFormulario{Tipo: CampoTexto}}
+	lista := campoXFA{Tipo: CampoTexto}
 	lista.segunSuControl(c.m.prop(c.n.t, "ui"))
 	lista.segunSusListas(c.n.t)
 	visible := lista.visible(c.n.valor)
@@ -213,7 +213,7 @@ func (c *campoMaqXFA) marcado() bool {
 	if n.grupo != nil {
 		return n.grupo.valor != "" && n.grupo.valor == valorDeRadioXFA(n.t, n.indice)
 	}
-	casilla := campoXFA{CampoFormulario: CampoFormulario{Tipo: CampoCasilla}, si: "1", no: "0"}
+	casilla := campoXFA{Tipo: CampoCasilla, si: "1", no: "0"}
 	casilla.segunSusListas(n.t)
 	return casilla.visible(n.valor) != ""
 }

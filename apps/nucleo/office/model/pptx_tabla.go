@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/xml"
 	"html"
+	"maps"
 	"path"
 	"strings"
 )
@@ -183,9 +184,11 @@ const maxColumnasTablaPptx = 200
 
 // readTc lee una `a:tc` hasta su cierre: su texto, sus celdas combinadas y su aspecto.
 func (p *pptxDec) readTc(se xml.StartElement) celdaPptx {
-	c := celdaPptx{bordes: map[string]pinturaDML{}}
-	c.colspan = min(maxColumnasTablaPptx, atoiDefault(attrLocal(se, "gridSpan"), 1))
-	c.rowspan = min(1000, atoiDefault(attrLocal(se, "rowSpan"), 1))
+	c := celdaPptx{
+		bordes:  map[string]pinturaDML{},
+		colspan: min(maxColumnasTablaPptx, atoiDefault(attrLocal(se, "gridSpan"), 1)),
+		rowspan: min(1000, atoiDefault(attrLocal(se, "rowSpan"), 1)),
+	}
 	c.hMerge, c.vMerge = verdadero(attrLocal(se, "hMerge")), verdadero(attrLocal(se, "vMerge"))
 	for {
 		tok, err := p.dec.Token()
@@ -308,9 +311,7 @@ func (p *pptxDec) tablaHTML(t tablaPptx) string {
 			if c.rellenoDicho {
 				a.relleno = c.relleno
 			}
-			for lado, b := range c.bordes {
-				a.bordes[lado] = b
-			}
+			maps.Copy(a.bordes, c.bordes)
 			x.css = p.cssDeCelda(a.relleno, a.bordes, c.anchor)
 			for i := range x.paras {
 				for j := range x.paras[i].runs {
@@ -644,11 +645,11 @@ func (p *pptxDec) cajasDeMarco(nv nvProps, pos xfrmPos, tabla, dibujo, datos, im
 // diapositiva.
 func (p *pptxDec) dibujoDeSmartArt(rDatos string) string {
 	datos := p.files[path.Clean(p.dir+"/"+p.rels[rDatos])]
-	if i := bytes.Index(datos, []byte("dataModelExt")); i >= 0 {
+	if before, _, ok := bytes.Cut(datos, []byte("dataModelExt")); ok {
 		var e struct {
 			RelID string `xml:"relId,attr"`
 		}
-		j := bytes.LastIndexByte(datos[:i], '<')
+		j := bytes.LastIndexByte(before, '<')
 		if dec := xml.NewDecoder(bytes.NewReader(datos[j:])); j >= 0 && dec.Decode(&e) == nil && p.rels[e.RelID] != "" {
 			return path.Clean(p.dir + "/" + p.rels[e.RelID])
 		}

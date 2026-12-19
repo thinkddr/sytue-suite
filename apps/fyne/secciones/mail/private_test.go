@@ -27,7 +27,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/correo"
-	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -394,7 +393,7 @@ func (m buzonMontado) guardarEnDrive(t *testing.T, nombre, contenido string) {
 	if guardar == nil {
 		t.Fatal("el lector del buzón privado no ofrece «Guardar en Drive»")
 	}
-	adjunto := mailUI.AdjuntoVisible{Adjunto: eml.Adjunto{Nombre: nombre, Tipo: "application/pdf", Datos: []byte(contenido)}}
+	adjunto := mailUI.AdjuntoVisible{Nombre: nombre, Tipo: "application/pdf", Datos: []byte(contenido)}
 	fyne.DoAndWait(func() { guardar(mailUI.Mensaje{ID: "correo-" + contenido}, adjunto) })
 }
 

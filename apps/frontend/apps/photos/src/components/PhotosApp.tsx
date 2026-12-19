@@ -708,21 +708,43 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   );
   const estadoSubida =
     subida || aviso || arrastrando ? (
-      <p
+      <div
         class={cx(
           'mb-4 rounded-md px-3 py-2 text-sm',
           arrastrando
-            ? 'border-primary text-primary-text border border-dashed text-center'
-            : 'text-text-muted',
+            ? 'sytue-photos-dropbar border-primary text-primary-text flex items-center justify-center gap-2 border border-dashed font-medium'
+            : subida
+              ? 'border-border bg-bg-subtle text-text border'
+              : 'text-text-muted',
         )}
         role="status"
       >
-        {arrastrando
-          ? t('gallery.dropHere')
-          : subida
-            ? t('gallery.uploading', { done: subida.hechas, total: subida.total })
-            : aviso}
-      </p>
+        {arrastrando ? (
+          <>
+            <Icon name="upload" size={16} />
+            <span>{t('gallery.dropHere')}</span>
+          </>
+        ) : subida ? (
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2">
+              <Spinner size={14} />
+              <span class="tabular-nums">
+                {t('gallery.uploading', { done: subida.hechas, total: subida.total })}
+              </span>
+            </div>
+            <div class="bg-border h-1 overflow-hidden rounded-full" aria-hidden="true">
+              <div
+                class="bg-primary h-full transition-[width] duration-150"
+                style={{
+                  width: `${Math.min(100, (subida.hechas / Math.max(subida.total, 1)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          aviso
+        )}
+      </div>
     ) : null;
 
   /**
@@ -1041,7 +1063,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
           // `surface` es translúcida en el tema traslúcido.
           <Toolbar
             aria-label={t('gallery.select')}
-            innerRef={barraSeleccion.ref}
+            ref={barraSeleccion.ref}
             data-scroll-x
             class={cx(
               'border-border bg-surface-raised sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-1 rounded-md border px-2 py-1.5 shadow-[var(--shadow-sm)]',
@@ -1316,6 +1338,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   // vez, cada uno partido en dos renglones. Ahí el recuento baja entero
                   // a su renglón y el botón se queda arriba, al final (ver más abajo).
                   'text-text in-data-[forma=carril]:bg-bg sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',
+                  'sytue-photos-month-header',
                   // Bajo la barra de selección cuando está: si no, el mes se escondía detrás.
                   // Su alto: 12 de relleno, 2 de borde y los 32 de un mando —44 con el dedo—.
                   seleccion !== null ? 'top-[2.875rem] pointer-coarse:top-[3.625rem]' : 'top-0',
@@ -1918,7 +1941,7 @@ export function Visor({
             (pase, tamaño real, ficha, fondo) y, aparte, lo que la tira. El único con
             rótulo es «Editar», que es a lo que se viene a un visor de un editor de
             fotos; cerrar es el aspa de cualquier diálogo de la casa. */}
-        <header class="border-border flex items-center gap-2 border-b px-3 py-2 max-lg:flex-wrap">
+        <header class="bg-surface border-border flex items-center gap-2 border-b px-3 py-2 max-lg:flex-wrap">
           <span class="truncate text-sm font-medium max-lg:min-w-0 max-lg:flex-1">{foto.name}</span>
           <ContadorVisor posicion={posicion} t={t} />
           <span role="status" aria-live="polite" class="text-text-muted ml-auto truncate text-xs">
@@ -2192,7 +2215,7 @@ export function Visor({
                     <button
                       type="button"
                       onClick={() => setConFicha(true)}
-                      class="sytue-focus-ring flex shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-white underline-offset-2 hover:underline"
+                      class="sytue-focus-ring flex shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-white underline-offset-2 hover:underline pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2"
                     >
                       <Icon name="info" size={12} />
                       {t('viewer.viewInInfo')}
@@ -2226,13 +2249,12 @@ export function Visor({
                 // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA Window Splitter: role="separator" con aria-valuenow es foco interactivo
                 tabIndex={0}
                 class={cx(
-                  'sytue-focus-ring bg-border/40 hover:bg-primary/40 active:bg-primary/60 shrink-0 touch-none transition-colors',
-                  // 6 px de agarre visible, pero el área que responde al dedo es
-                  // mayor por el relleno negativo: 6 px no se aciertan en un
-                  // teléfono.
+                  'sytue-focus-ring bg-border/40 hover:bg-primary/40 active:bg-primary/60 relative flex shrink-0 touch-none items-center justify-center transition-colors',
+                  // 6 px de agarre visible, pero el área táctil en móvil alcanza 44 px con
+                  // un tirador centrado que comunica claramente que la ficha se arrastra.
                   enAncho
                     ? 'w-1.5 cursor-col-resize max-md:hidden'
-                    : 'h-1.5 w-full cursor-row-resize md:hidden',
+                    : 'h-3 w-full cursor-row-resize md:hidden pointer-coarse:min-h-[max(44px,2.75rem)]',
                 )}
                 onPointerDown={(e: PointerEvent) => {
                   const el = e.currentTarget as HTMLElement;
@@ -2264,10 +2286,18 @@ export function Visor({
                   const actual = enAncho ? anchoFicha : altoFicha;
                   fijarMedida(actual + (e.key === crece ? paso : -paso), true);
                 }}
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  class={cx(
+                    'bg-border-strong pointer-events-none rounded-full',
+                    enAncho ? 'h-8 w-1' : 'h-1 w-9',
+                  )}
+                />
+              </div>
               <aside
                 aria-label={t('viewer.info')}
-                class="border-border shrink-0 space-y-4 overflow-y-auto border-l p-4 max-md:border-t max-md:border-l-0"
+                class="bg-surface border-border shrink-0 space-y-4 overflow-y-auto border-l p-4 pb-[max(1rem,var(--sytue-safe-bottom))] max-md:border-t max-md:border-l-0"
                 style={enAncho ? { width: `${anchoFicha}px` } : { height: `${altoFicha}px` }}
               >
                 {/* Sección destacada: Descripción y etiquetas (Sytue AI) */}
@@ -2646,8 +2676,8 @@ export function Miniatura({
           loading="lazy"
           decoding="async"
           class={cx(
-            'h-full w-full object-cover transition-opacity duration-150',
-            seleccionada && 'opacity-70',
+            'h-full w-full object-cover transition-[opacity,transform] duration-150 group-hover:scale-[1.02]',
+            seleccionada && 'opacity-70 group-hover:scale-100',
           )}
         />
       </button>
@@ -2659,8 +2689,10 @@ export function Miniatura({
         <span
           aria-hidden="true"
           class={cx(
-            'pointer-events-none absolute top-1 left-1 grid h-6 w-6 place-items-center rounded-full border-2 border-white shadow-[var(--shadow-sm)]',
-            seleccionada ? 'bg-primary text-[var(--sytue-on-primary)]' : 'bg-black/50',
+            'pointer-events-none absolute top-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-full border-2 border-white shadow-[var(--shadow-sm)] transition-colors duration-150',
+            seleccionada
+              ? 'bg-primary text-[var(--sytue-on-primary)]'
+              : 'group-hover:border-primary bg-black/50',
           )}
         >
           {seleccionada ? <Icon name="check" size={16} /> : null}

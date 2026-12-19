@@ -201,7 +201,7 @@ func opcionesDeIdioma(instalados []string) []string {
 func nombreDeIdioma(codigo string) string {
 	nombres := map[string]string{"spa": "Español", "eng": "English", "fra": "Français", "deu": "Deutsch", "ita": "Italiano"}
 	var r []string
-	for _, c := range strings.Split(codigo, "+") {
+	for c := range strings.SplitSeq(codigo, "+") {
 		if n, ok := nombres[c]; ok {
 			r = append(r, n)
 		} else {

@@ -64,7 +64,7 @@ func (w *trabajador) procesarConversion(ctx context.Context, t tenancy.Tenant, j
 	if err != nil {
 		return resultado{}, err
 	}
-	est := store.Estado{HasAudio: ptr(s.TieneAudio)}
+	est := store.Estado{HasAudio: new(s.TieneAudio)}
 	if !e.hls {
 		est.OriginalType = tipoDelOriginal(s)
 	}

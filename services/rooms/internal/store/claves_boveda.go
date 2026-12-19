@@ -129,7 +129,7 @@ func (c *ClavesBovedaID) Activa(ctx context.Context, scope storage.Scope) (Clave
 		return out, errors.New("sytue id: clave de bóveda incoherente")
 	}
 	return ClaveBoveda{
-		Registered: vaultproof.Registered{Generation: vista.Generation, KeyID: vista.KeyID, Public: vista.PublicKey},
-		Motivo:     vista.Reason, Creada: vista.CreatedAt,
+		Generation: vista.Generation, KeyID: vista.KeyID, Public: vista.PublicKey,
+		Motivo: vista.Reason, Creada: vista.CreatedAt,
 	}, nil
 }

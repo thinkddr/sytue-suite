@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,9 +55,7 @@ func TestProteccionPorRutasREST(t *testing.T) {
 	}
 	peticion := func(metodo, quien, cuerpo string, extra map[string]string) *http.Request {
 		params := map[string]string{"id": doc.ID}
-		for k, v := range extra {
-			params[k] = v
-		}
+		maps.Copy(params, extra)
 		r := req(t, metodo, "/v1/documents/"+doc.ID, &authn.Claims{Subject: quien, Tenant: "acme"}, params, cuerpo)
 		return r.WithContext(tenancy.Into(r.Context(), tenancy.Tenant{Slug: "acme"}))
 	}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"image"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,9 +89,7 @@ func (p *Pantalla) cargarImagenesTPV() {
 		ids = append(ids, r.ID)
 	}
 	conocidas := make(map[string]string, len(t.adjuntosImagen))
-	for k, v := range t.adjuntosImagen {
-		conocidas[k] = v
-	}
+	maps.Copy(conocidas, t.adjuntosImagen)
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()

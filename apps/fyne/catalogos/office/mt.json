@@ -122,11 +122,11 @@
   "bib.type.web": "Paġna web",
   "bib.update": "Daħħal jew aġġorna l-bibljografija",
   "bib.updated": {
-    "one": "Il-bibljografija ġiet aġġornata ({count} sors)",
-    "two": "Il-bibljografija ġiet aġġornata ({count} sorsi)",
     "few": "Il-bibljografija ġiet aġġornata ({count} sorsi)",
     "many": "Il-bibljografija ġiet aġġornata ({count}-il sors)",
-    "other": "Il-bibljografija ġiet aġġornata ({count} sors)"
+    "one": "Il-bibljografija ġiet aġġornata ({count} sors)",
+    "other": "Il-bibljografija ġiet aġġornata ({count} sors)",
+    "two": "Il-bibljografija ġiet aġġornata ({count} sorsi)"
   },
   "bib.updated.none": "Bibljografija mingħajr sorsi ċċitati",
   "blocks.chart": "Grafika",
@@ -413,11 +413,11 @@
   "data.range": "Firxa tad-data",
   "data.rangeWithHeaders": "Firxa (b’ringiela tal-intestatura)",
   "data.refresh.done": {
-    "one": "It-tabella ġiet aġġornata",
-    "two": "Ġew aġġornati {count} tabelli",
     "few": "Ġew aġġornati {count} tabelli",
     "many": "Ġew aġġornati {count}-il tabella",
-    "other": "Ġew aġġornati {count} tabella"
+    "one": "It-tabella ġiet aġġornata",
+    "other": "Ġew aġġornati {count} tabella",
+    "two": "Ġew aġġornati {count} tabelli"
   },
   "data.refresh.error": "Ma setax jiġi aġġornat.",
   "data.refresh.failed": "Ma setax jiġi aġġornat",
@@ -699,11 +699,11 @@
   "extdata.bases.tokenHint": "Jibda b'sbc_. Jinħażen ikkriptat u qatt ma jintwera mill-ġdid.",
   "extdata.bringOutside": "Ġib data minn barra",
   "extdata.columns": {
-    "one": "{count} kolonna",
-    "two": "{count} kolonni",
     "few": "{count} kolonni",
     "many": "{count}-il kolonna",
-    "other": "{count} kolonna"
+    "one": "{count} kolonna",
+    "other": "{count} kolonna",
+    "two": "{count} kolonni"
   },
   "extdata.conn.gatewayGeneric": "Applikazzjoni mqabbda tal-organizzazzjoni tiegħek",
   "extdata.conn.restGeneric": "API REST",
@@ -810,11 +810,11 @@
   "extdata.param.value.label": "Valur tal-parametru {n}",
   "extdata.param.value.placeholder": "valur",
   "extdata.paramCount": {
-    "one": "{count} parametru",
-    "two": "{count} parametri",
     "few": "{count} parametri",
     "many": "{count}-il parametru",
-    "other": "{count} parametru"
+    "one": "{count} parametru",
+    "other": "{count} parametru",
+    "two": "{count} parametri"
   },
   "extdata.params": "Parametri",
   "extdata.params.hint": "Il-filtri li l-API jistenna fl-URL: pereżempju from = 2026-01-01.",
@@ -858,11 +858,11 @@
   "extdata.review.target": "Iċ-ċellola fejn tibda t-tabella",
   "extdata.review.targetError": "Ikteb ċellola bħal A1 jew C7",
   "extdata.rows": {
-    "one": "{count} ringiela",
-    "two": "{count} ringieli",
     "few": "{count} ringieli",
     "many": "{count}-il ringiela",
-    "other": "{count} ringiela"
+    "one": "{count} ringiela",
+    "other": "{count} ringiela",
+    "two": "{count} ringieli"
   },
   "extdata.savedWithTable": "Issejvjata mat-tabella",
   "extdata.secret.apiKey": "Ċavetta tal-API",
@@ -1097,11 +1097,11 @@
   "header.peerLeft": "Ħareġ: {name}",
   "header.peerUnnamed": "Kollaboratur",
   "header.peers": {
-    "one": "{count} persuna fid-dokument",
-    "two": "{count} persuni fid-dokument",
     "few": "{count} persuni fid-dokument",
     "many": "{count}-il persuna fid-dokument",
-    "other": "{count} persuna fid-dokument"
+    "one": "{count} persuna fid-dokument",
+    "other": "{count} persuna fid-dokument",
+    "two": "{count} persuni fid-dokument"
   },
   "header.save.agoMinutes": "Issejvjat {minutes} min ilu",
   "header.save.agoSeconds": "Issejvjat {seconds} s ilu",
@@ -1235,18 +1235,18 @@
   "list.bullet": "Lista bil-punti",
   "list.check": "Lista ta’ kontroll",
   "list.count": {
-    "one": "{count} dokument",
-    "two": "{count} dokumenti",
     "few": "{count} dokumenti",
     "many": "{count}-il dokument",
-    "other": "{count} dokument"
+    "one": "{count} dokument",
+    "other": "{count} dokument",
+    "two": "{count} dokumenti"
   },
   "list.countMore": {
-    "one": "{count} dokument jew aktar",
-    "two": "{count} dokumenti jew aktar",
     "few": "{count} dokumenti jew aktar",
     "many": "{count}-il dokument jew aktar",
-    "other": "{count} dokument jew aktar"
+    "one": "{count} dokument jew aktar",
+    "other": "{count} dokument jew aktar",
+    "two": "{count} dokumenti jew aktar"
   },
   "list.empty.action": "Oħloq dokument",
   "list.empty.description": "Oħloq l-ewwel dokument, spreadsheet jew preżentazzjoni tiegħek u jidher hawn.",
@@ -1326,18 +1326,18 @@
   "macros.saved.label": "Makros issejvjati",
   "macros.savedToast": "Il-makro ġie ssejvjat",
   "macros.savedToast.description": {
-    "one": "“{name}” · {count} pass.",
-    "two": "“{name}” · {count} passi.",
     "few": "“{name}” · {count} passi.",
     "many": "“{name}” · {count}-il pass.",
-    "other": "“{name}” · {count} pass."
+    "one": "“{name}” · {count} pass.",
+    "other": "“{name}” · {count} pass.",
+    "two": "“{name}” · {count} passi."
   },
   "macros.steps": {
-    "one": "{count} pass",
-    "two": "{count} passi",
     "few": "{count} passi",
     "many": "{count}-il pass",
-    "other": "{count} pass"
+    "one": "{count} pass",
+    "other": "{count} pass",
+    "two": "{count} passi"
   },
   "macros.stop": "Waqqaf ir-reġistrazzjoni",
   "mail.finishMerge": "Lesti u għaqqad",
@@ -1359,6 +1359,19 @@
   "merge.source.noColumns": "Ma nstabet l-ebda kolonna.",
   "merge.source.save": "Issejvja s-sors",
   "merge.source.summary": "Oqsma: {fields} · Rekords: {records}",
+  "mobile.cell": "Ċellula",
+  "mobile.confirm": "Ikkonferma",
+  "mobile.editMode": "Editja d-dokument",
+  "mobile.export": "Esporta",
+  "mobile.format": "Format",
+  "mobile.formatBar": "Formattjar rapidu",
+  "mobile.more": "Aktar għażliet",
+  "mobile.pageLayout": "Tqassim tal-paġna",
+  "mobile.panels": "Pannelli",
+  "mobile.readMode": "Modalità tal-qari",
+  "mobile.text": "Test",
+  "mobile.tools": "Għodod",
+  "mobile.viewMode": "Dehra mobbli",
   "names.comment": "Kumment",
   "names.deleteNamed": "Ħassar {name}",
   "names.editNamed": "Editja {name}",
@@ -1475,11 +1488,11 @@
   "pdf.detect.create": "Oħloq dawn l-oqsma",
   "pdf.detect.failed": "L-oqsma ma setgħux jiġu mfittxija.",
   "pdf.detect.found": {
-    "one": "Instab {count} qasam",
-    "two": "Instabu {count} oqsma",
     "few": "Instabu {count} oqsma",
     "many": "Instabu {count}-il qasam",
-    "other": "Instabu {count} qasam"
+    "one": "Instab {count} qasam",
+    "other": "Instabu {count} qasam",
+    "two": "Instabu {count} oqsma"
   },
   "pdf.detect.help": "Din il-formola m’għandhiex oqsma li jistgħu jimtlew. Sytue jista’ jsibhom mil-linji u l-kaxxi mpinġija fuq il-paġna.",
   "pdf.detect.none": "Xejn f’din il-paġna ma jidher qasam. Pinġihom bil-bar tal-għodod.",
@@ -1751,11 +1764,11 @@
   "pdf.field.kind.text": "Test",
   "pdf.field.name.ask": "Kif jismu dan il-qasam? Hu dak li jara min jimlieh.",
   "pdf.field.pending": {
-    "one": "{count} qasam immarkat",
-    "two": "{count} oqsma mmarkati",
     "few": "{count} oqsma mmarkati",
     "many": "{count}-il qasam immarkat",
-    "other": "{count} qasam immarkat"
+    "one": "{count} qasam immarkat",
+    "other": "{count} qasam immarkat",
+    "two": "{count} oqsma mmarkati"
   },
   "pdf.field.type": "Tip",
   "pdf.fields.checked": "Immarkat",
@@ -1901,30 +1914,30 @@
   "pdf.redact.clear": "Neħħi l-marki",
   "pdf.redact.confirm": "L-oskurar iħassar mill-fajl kollox taħt dawk iż-żoni – test, stampi u disinji: ma jistax jiġi rkuprat, imfittex jew ikkupjat. Ir-riżultat jiġi ssejvjat bħala fajl ġdid u l-oriġinal jibqa’ kif inhu. Tkompli?",
   "pdf.redact.pending": {
-    "one": "{count} żona mmarkata. Għadu ma tħassar xejn.",
-    "two": "{count} żoni mmarkati. Għadu ma tħassar xejn.",
     "few": "{count} żoni mmarkati. Għadu ma tħassar xejn.",
     "many": "{count}-il żona mmarkata. Għadu ma tħassar xejn.",
-    "other": "{count} żona mmarkata. Għadu ma tħassar xejn."
+    "one": "{count} żona mmarkata. Għadu ma tħassar xejn.",
+    "other": "{count} żona mmarkata. Għadu ma tħassar xejn.",
+    "two": "{count} żoni mmarkati. Għadu ma tħassar xejn."
   },
   "pdf.redact.unreadable.apply": "Neħħi l-istampa kollha",
   "pdf.redact.unreadable.confirm": "Stampa fiż-żona li se tiġi mgħottija ma tistax tinqara pixel b’pixel, għalhekk tista’ titneħħa biss kollha, u jibqa’ rettangolu iswed minflokha. Tneħħi l-istampa kollha?",
   "pdf.replace.apply": {
-    "one": "Ibdel f’{count} post",
-    "two": "Ibdel f’{count} postijiet",
     "few": "Ibdel f’{count} postijiet",
     "many": "Ibdel f’{count}-il post",
-    "other": "Ibdel f’{count} post"
+    "one": "Ibdel f’{count} post",
+    "other": "Ibdel f’{count} post",
+    "two": "Ibdel f’{count} postijiet"
   },
   "pdf.replace.check": "Ara x’jinbidel",
   "pdf.replace.checking": "Qed jiġi ċċekkjat…",
   "pdf.replace.done": "It-test ġie sostitwit",
   "pdf.replace.found": {
-    "one": "{count} post jinbidel",
-    "two": "{count} postijiet jinbidlu",
     "few": "{count} postijiet jinbidlu",
     "many": "{count}-il post jinbidlu",
-    "other": "{count} post jinbidlu"
+    "one": "{count} post jinbidel",
+    "other": "{count} post jinbidlu",
+    "two": "{count} postijiet jinbidlu"
   },
   "pdf.replace.none": "Xejn ma jaqbel ma’ dak it-test.",
   "pdf.replace.placeholder": "Ibdel b’…",
@@ -1958,18 +1971,18 @@
   "pdf.saved.ltv.stamped": "Id-dokument ingħata timbru tal-ħin (B-LTA)",
   "pdf.saved.marked": "L-istat tar-reviżjoni ġie ssejvjat.",
   "pdf.saved.ocr": {
-    "one": "Ġiet rikonoxxuta {count} paġna",
-    "two": "Ġew rikonoxxuti {count} paġni",
     "few": "Ġew rikonoxxuti {count} paġni",
     "many": "Ġew rikonoxxuti {count}-il paġna",
-    "other": "Ġew rikonoxxuti {count} paġna"
+    "one": "Ġiet rikonoxxuta {count} paġna",
+    "other": "Ġew rikonoxxuti {count} paġna",
+    "two": "Ġew rikonoxxuti {count} paġni"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "{count} paġna ma kellhiex immaġni x’tiġi rikonoxxuta",
-    "two": "{count} paġni ma kellhomx immaġni x’tiġi rikonoxxuta",
     "few": "{count} paġni ma kellhomx immaġni x’tiġi rikonoxxuta",
     "many": "{count}-il paġna ma kellhomx immaġni x’tiġi rikonoxxuta",
-    "other": "{count} paġna ma kellhomx immaġni x’tiġi rikonoxxuta"
+    "one": "{count} paġna ma kellhiex immaġni x’tiġi rikonoxxuta",
+    "other": "{count} paġna ma kellhomx immaġni x’tiġi rikonoxxuta",
+    "two": "{count} paġni ma kellhomx immaġni x’tiġi rikonoxxuta"
   },
   "pdf.saved.open": "Iftaħu",
   "pdf.saved.outline": "Il-werrej ġie ssejvjat.",
@@ -1977,11 +1990,11 @@
   "pdf.saved.pdfa.lost": "Id-dokument m’għadux PDF/A: din il-bidla ma tissodisfax l-istandard tal-arkivjar, għalhekk il-marka tneħħiet",
   "pdf.saved.replied": "It-tweġiba ġiet miżjuda.",
   "pdf.search.count": {
-    "one": "{count} riżultat",
-    "two": "{count} riżultati",
     "few": "{count} riżultati",
     "many": "{count}-il riżultat",
-    "other": "{count} riżultat"
+    "one": "{count} riżultat",
+    "other": "{count} riżultat",
+    "two": "{count} riżultati"
   },
   "pdf.search.placeholder": "Fittex fid-dokument",
   "pdf.search.scanned": "Dan id-dokument huwa skennjatura: fih immaġnijiet, mhux test, allura għad m’hemm xejn x’tfittex fih.",
@@ -2306,19 +2319,19 @@
   "query.op.notEmpty": "mhux vojt",
   "query.parameters": "Parametri",
   "query.preview.cols": {
-    "one": "{count} kolonna",
-    "two": "{count} kolonni",
     "few": "{count} kolonni",
     "many": "{count}-il kolonna",
-    "other": "{count} kolonna"
+    "one": "{count} kolonna",
+    "other": "{count} kolonna",
+    "two": "{count} kolonni"
   },
   "query.preview.firstN": "jintwerew l-ewwel {n}",
   "query.preview.rows": {
-    "one": "{count} ringiela",
-    "two": "{count} ringieli",
     "few": "{count} ringieli",
     "many": "{count}-il ringiela",
-    "other": "{count} ringiela"
+    "one": "{count} ringiela",
+    "other": "{count} ringiela",
+    "two": "{count} ringieli"
   },
   "query.replaceWith": "ibdel b’",
   "query.rows.first": "L-ewwel",
@@ -2682,29 +2695,29 @@
   "sheet.msg.cutFailed": "Ma setax jinqata’",
   "sheet.msg.dataTable": "Tabella tad-data",
   "sheet.msg.dataTable.detail": {
-    "one": "Daħal {count} riżultat minn {ref}.",
-    "two": "Daħlu {count} riżultati minn {ref}.",
     "few": "Daħlu {count} riżultati minn {ref}.",
     "many": "Daħlu {count}-il riżultat minn {ref}.",
-    "other": "Daħlu {count} riżultat minn {ref}."
+    "one": "Daħal {count} riżultat minn {ref}.",
+    "other": "Daħlu {count} riżultat minn {ref}.",
+    "two": "Daħlu {count} riżultati minn {ref}."
   },
   "sheet.msg.dataTable.noInput": "Agħti mill-inqas ċellola waħda tal-input, għar-ringiela jew għall-kolonna.",
   "sheet.msg.dataTable.tooMany": "It-tabella tad-data taqbeż l-għadd massimu ta’ ċelloli.",
   "sheet.msg.dataTable.tooSmall": "Il-firxa hija żgħira wisq: teħtieġ strixxa għall-valuri u oħra għar-riżultati.",
   "sheet.msg.dupesRemoved": "Id-duplikati tneħħew",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Tneħħiet {count} ringiela doppja.",
-    "two": "Tneħħew {count} ringieli doppji.",
     "few": "Tneħħew {count} ringieli doppji.",
     "many": "Tneħħew {count}-il ringiela doppja.",
-    "other": "Tneħħew {count} ringiela doppja."
+    "one": "Tneħħiet {count} ringiela doppja.",
+    "other": "Tneħħew {count} ringiela doppja.",
+    "two": "Tneħħew {count} ringieli doppji."
   },
   "sheet.msg.extDetail": {
-    "one": "“{name}”: {count} ringiela f’{range}.",
-    "two": "“{name}”: {count} ringieli f’{range}.",
     "few": "“{name}”: {count} ringieli f’{range}.",
     "many": "“{name}”: {count}-il ringiela f’{range}.",
-    "other": "“{name}”: {count} ringiela f’{range}."
+    "one": "“{name}”: {count} ringiela f’{range}.",
+    "other": "“{name}”: {count} ringiela f’{range}.",
+    "two": "“{name}”: {count} ringieli f’{range}."
   },
   "sheet.msg.extImported": "Id-data esterna ġiet importata",
   "sheet.msg.extRefreshed": "Id-data esterna ġiet aġġornata",
@@ -2726,11 +2739,11 @@
   "sheet.msg.pickRange.rows": "Agħżel mill-inqas żewġ ringieli biex tiggruppa.",
   "sheet.msg.pivotCreated": "PivotTable maħluqa",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Sommarju ta’ {count} ringiela f’{ref}.",
-    "two": "Sommarju ta’ {count} ringieli f’{ref}.",
     "few": "Sommarju ta’ {count} ringieli f’{ref}.",
     "many": "Sommarju ta’ {count}-il ringiela f’{ref}.",
-    "other": "Sommarju ta’ {count} ringiela f’{ref}."
+    "one": "Sommarju ta’ {count} ringiela f’{ref}.",
+    "other": "Sommarju ta’ {count} ringiela f’{ref}.",
+    "two": "Sommarju ta’ {count} ringieli f’{ref}."
   },
   "sheet.msg.pivotFailed": "Il-PivotTable ma setgħetx tinkiteb",
   "sheet.msg.pivotNoRoom": "It-tabella ma tidħolx minn dik iċ-ċellola: poġġiha aktar ’il fuq jew aktar lejn ix-xellug.",
@@ -2746,19 +2759,19 @@
   "sheet.msg.scenarioApplied.detail": "Il-valuri ta’ “{name}” ġew applikati.",
   "sheet.msg.scenarioCreated": "Ix-xenarju nħoloq",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "“{name}” issejvja {count} ċellola.",
-    "two": "“{name}” issejvja {count} ċelloli.",
     "few": "“{name}” issejvja {count} ċelloli.",
     "many": "“{name}” issejvja {count}-il ċellola.",
-    "other": "“{name}” issejvja {count} ċellola."
+    "one": "“{name}” issejvja {count} ċellola.",
+    "other": "“{name}” issejvja {count} ċellola.",
+    "two": "“{name}” issejvja {count} ċelloli."
   },
   "sheet.msg.scenarioReport": "Rapport tax-xenarji",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Sommarju ta’ {count} xenarju f’{ref}.",
-    "two": "Sommarju ta’ {count} xenarji f’{ref}.",
     "few": "Sommarju ta’ {count} xenarji f’{ref}.",
     "many": "Sommarju ta’ {count}-il xenarju f’{ref}.",
-    "other": "Sommarju ta’ {count} xenarju f’{ref}."
+    "one": "Sommarju ta’ {count} xenarju f’{ref}.",
+    "other": "Sommarju ta’ {count} xenarju f’{ref}.",
+    "two": "Sommarju ta’ {count} xenarji f’{ref}."
   },
   "sheet.msg.scenarioUpdated": "Ix-xenarju ġie aġġornat",
   "sheet.msg.scenarioUpdated.detail": "“{name}” ħa l-valuri attwali.",
@@ -2767,11 +2780,11 @@
   "sheet.msg.slicerPivotProtected": "Dan is-slicer jiffiltra l-PivotTable skont qasam li mhux fiha, u t-tneħħija tiegħu tikteb mill-ġdid it-tabella. Neħħi l-protezzjoni tal-folja biex tneħħih.",
   "sheet.msg.subtotalsCreated": "Is-subtotali nħolqu",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} grupp skont “{col}”.",
-    "two": "{count} gruppi skont “{col}”.",
     "few": "{count} gruppi skont “{col}”.",
     "many": "{count}-il grupp skont “{col}”.",
-    "other": "{count} grupp skont “{col}”."
+    "one": "{count} grupp skont “{col}”.",
+    "other": "{count} grupp skont “{col}”.",
+    "two": "{count} gruppi skont “{col}”."
   },
   "sheet.msg.tableCreated": "It-tabella nħolqot",
   "sheet.msg.tableCreated.detail": "“{name}” f’{range}.",

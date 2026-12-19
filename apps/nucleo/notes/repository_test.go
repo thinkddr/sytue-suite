@@ -204,7 +204,7 @@ func (s *retainedNotesSource) State(context.Context, storage.Scope) (SnapshotSta
 func (s *retainedNotesSource) Begin(_ context.Context, scope storage.Scope, epoch string) (SnapshotState, error) {
 	s.begins++
 	now := time.Now().UTC()
-	s.state = SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: int64(len(s.rows))}}
+	s.state = SnapshotState{Version: 1, Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: int64(len(s.rows))}
 	return s.state, nil
 }
 
@@ -336,7 +336,7 @@ func TestPrivateNotesRejectsPartialReceiptAndMissingBaselineWithoutReimport(t *t
 			r, port, source := notesFixture(t)
 			if fault == "premature-receipt" {
 				now := time.Now().UTC()
-				source.state = SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &now, Rows: 2}}
+				source.state = SnapshotState{Version: 1, Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &now, Rows: 2}
 				if err := r.publishReceipt(t.Context(), snapshotWork{Epoch: testEpoch, Target: port.binding.Target}, snapshotReceipt{Kind: receiptKind, Epoch: testEpoch, Rows: 2, Inventory: hashBytes(nil)}); err != nil {
 					t.Fatal(err)
 				}
@@ -564,7 +564,7 @@ func TestPrivateNotesRejectsBinarySourceAndUntranslatedAttachmentsBeforeCompleti
 	t.Run("binary source", func(t *testing.T) {
 		r, port, source := notesFixture(t)
 		now := time.Now().UTC()
-		source.state = SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &now, Rows: 2, Blobs: 1}}
+		source.state = SnapshotState{Version: 1, Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &now, Rows: 2, Blobs: 1}
 		if err := r.ImportLegacySnapshot(t.Context()); !errors.Is(err, ErrSource) {
 			t.Fatal("binary source without binary port was accepted", err)
 		}

@@ -597,4 +597,10 @@ export const sl: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Podrobnosti kopirane',
   'popover.copyFailed': 'Podrobnosti ni bilo mogoče kopirati.',
   'popover.emailGuests': 'Piši povabljenim osebam',
+  'agenda.filterAll': 'Vsi',
+  'agenda.filterVideo': 'Videoklic',
+  'agenda.filterGuests': 'Z gosti',
+  'sidebar.nextUp': 'Naslednji',
+  'sidebar.happeningNow': 'Trenutno poteka',
+  'sidebar.inMinutes': 'Čez {count} min',
 };

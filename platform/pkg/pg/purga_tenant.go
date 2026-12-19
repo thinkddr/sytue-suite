@@ -191,8 +191,7 @@ func PurgarTenantConAbsorbidos(ctx context.Context, db Database, slug string, de
 		return nil
 	})
 	if err != nil {
-		var pge *pgconn.PgError
-		if errors.As(err, &pge) && pge.Code == CodigoPurgaRetenida {
+		if pge, ok := errors.AsType[*pgconn.PgError](err); ok && pge.Code == CodigoPurgaRetenida {
 			return res, &PurgaRetenidaError{Motivo: pge.Message}
 		}
 		return res, err
@@ -324,8 +323,8 @@ func pasadaDePurga(ctx context.Context, tx pgx.Tx, slug string, pendientes []tab
 			if ctx.Err() != nil {
 				return 0, nil, ctx.Err()
 			}
-			var pge *pgconn.PgError
-			if !errors.As(err, &pge) {
+			pge, ok := errors.AsType[*pgconn.PgError](err)
+			if !ok {
 				return 0, nil, fmt.Errorf("pg: purgar %s: %w", t.nombre, err)
 			}
 			// Una clave foránea se resuelve sola en otra pasada, cuando se haya
@@ -537,8 +536,7 @@ func prepararPurga(ctx context.Context, tx pgx.Tx, slug string) (string, error) 
 	}
 	var nota *string
 	if err := tx.QueryRow(ctx, purgePrepareCallSQL, slug).Scan(&nota); err != nil {
-		var pge *pgconn.PgError
-		if errors.As(err, &pge) && pge.Code == CodigoPurgaRetenida {
+		if pge, ok := errors.AsType[*pgconn.PgError](err); ok && pge.Code == CodigoPurgaRetenida {
 			return "", err
 		}
 		return "", fmt.Errorf("pg: %s: %w", PurgePrepareFunc, err)

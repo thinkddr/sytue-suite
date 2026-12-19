@@ -78,9 +78,7 @@ func (g *graphSeries) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				g.etag(g.eventos["m1"])
 				w.WriteHeader(http.StatusNoContent)
 			case http.MethodPatch:
-				for k, v := range cuerpo {
-					inst[k] = v
-				}
+				maps.Copy(inst, cuerpo)
 				inst["type"] = "exception"
 				g.etag(g.eventos["m1"])
 				escribir(inst)
@@ -108,9 +106,7 @@ func (g *graphSeries) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			for k, v := range cuerpo {
-				ev[k] = v
-			}
+			maps.Copy(ev, cuerpo)
 			g.etag(ev)
 			escribir(ev)
 		default:

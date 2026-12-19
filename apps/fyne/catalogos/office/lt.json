@@ -122,9 +122,9 @@
   "bib.type.web": "Tinklalapis",
   "bib.update": "Įterpti arba atnaujinti bibliografiją",
   "bib.updated": {
-    "one": "Bibliografija atnaujinta ({count} šaltinis)",
     "few": "Bibliografija atnaujinta ({count} šaltiniai)",
     "many": "Bibliografija atnaujinta ({count} šaltinio)",
+    "one": "Bibliografija atnaujinta ({count} šaltinis)",
     "other": "Bibliografija atnaujinta ({count} šaltinių)"
   },
   "bib.updated.none": "Bibliografija be cituojamų šaltinių",
@@ -412,9 +412,9 @@
   "data.range": "Duomenų diapazonas",
   "data.rangeWithHeaders": "Diapazonas (su antraštės eilute)",
   "data.refresh.done": {
-    "one": "Atnaujinta {count} lentelė",
     "few": "Atnaujintos {count} lentelės",
     "many": "Atnaujinta {count} lentelės",
+    "one": "Atnaujinta {count} lentelė",
     "other": "Atnaujinta {count} lentelių"
   },
   "data.refresh.error": "Nepavyko atnaujinti.",
@@ -697,9 +697,9 @@
   "extdata.bases.tokenHint": "Jis prasideda sbc_. Jis saugomas užšifruotas ir daugiau nerodomas.",
   "extdata.bringOutside": "Gauti duomenis iš išorės",
   "extdata.columns": {
-    "one": "{count} stulpelis",
     "few": "{count} stulpeliai",
     "many": "{count} stulpelio",
+    "one": "{count} stulpelis",
     "other": "{count} stulpelių"
   },
   "extdata.conn.gatewayGeneric": "Prijungta jūsų organizacijos programa",
@@ -807,9 +807,9 @@
   "extdata.param.value.label": "Parametro {n} reikšmė",
   "extdata.param.value.placeholder": "reikšmė",
   "extdata.paramCount": {
-    "one": "{count} parametras",
     "few": "{count} parametrai",
     "many": "{count} parametro",
+    "one": "{count} parametras",
     "other": "{count} parametrų"
   },
   "extdata.params": "Parametrai",
@@ -854,9 +854,9 @@
   "extdata.review.target": "Langelis, kuriame prasideda lentelė",
   "extdata.review.targetError": "Įrašykite langelį, pvz., A1 arba C7",
   "extdata.rows": {
-    "one": "{count} eilutė",
     "few": "{count} eilutės",
     "many": "{count} eilutės",
+    "one": "{count} eilutė",
     "other": "{count} eilučių"
   },
   "extdata.savedWithTable": "Išsaugota su lentele",
@@ -1092,9 +1092,9 @@
   "header.peerLeft": "Atsijungimas: {name}",
   "header.peerUnnamed": "Kitas asmuo",
   "header.peers": {
-    "one": "{count} prisijungęs asmuo",
     "few": "{count} prisijungę asmenys",
     "many": "{count} prisijungusio asmens",
+    "one": "{count} prisijungęs asmuo",
     "other": "{count} prisijungusių asmenų"
   },
   "header.save.agoMinutes": "Įrašyta prieš {minutes} min.",
@@ -1229,9 +1229,9 @@
   "list.bullet": "Ženklinamasis sąrašas",
   "list.check": "Kontrolinis sąrašas",
   "list.count": {
-    "one": "{count} dokumentas",
     "few": "{count} dokumentai",
     "many": "{count} dokumento",
+    "one": "{count} dokumentas",
     "other": "{count} dokumentų"
   },
   "list.countMore": {
@@ -1316,15 +1316,15 @@
   "macros.saved.label": "Įrašytos makrokomandos",
   "macros.savedToast": "Makrokomanda įrašyta",
   "macros.savedToast.description": {
-    "one": "„{name}“ · {count} žingsnis.",
     "few": "„{name}“ · {count} žingsniai.",
     "many": "„{name}“ · {count} žingsnio.",
+    "one": "„{name}“ · {count} žingsnis.",
     "other": "„{name}“ · {count} žingsnių."
   },
   "macros.steps": {
-    "one": "{count} žingsnis",
     "few": "{count} žingsniai",
     "many": "{count} žingsnio",
+    "one": "{count} žingsnis",
     "other": "{count} žingsnių"
   },
   "macros.stop": "Stabdyti įrašymą",
@@ -1347,6 +1347,19 @@
   "merge.source.noColumns": "Stulpelių neaptikta.",
   "merge.source.save": "Įrašyti šaltinį",
   "merge.source.summary": "Laukų: {fields} · įrašų: {records}",
+  "mobile.cell": "Langelis",
+  "mobile.confirm": "Patvirtinti",
+  "mobile.editMode": "Redaguoti dokumentą",
+  "mobile.export": "Eksportuoti",
+  "mobile.format": "Formatas",
+  "mobile.formatBar": "Greitasis formatavimas",
+  "mobile.more": "Daugiau parinkčių",
+  "mobile.pageLayout": "Puslapio maketas",
+  "mobile.panels": "Skydeliai",
+  "mobile.readMode": "Skaitymo režimas",
+  "mobile.text": "Tekstas",
+  "mobile.tools": "Įrankiai",
+  "mobile.viewMode": "Mobilusis rodinys",
   "names.comment": "Komentaras",
   "names.deleteNamed": "Šalinti {name}",
   "names.editNamed": "Redaguoti {name}",
@@ -1463,9 +1476,9 @@
   "pdf.detect.create": "Kurti šiuos laukus",
   "pdf.detect.failed": "Nepavyko ieškoti laukų.",
   "pdf.detect.found": {
-    "one": "Rastas {count} laukas",
     "few": "Rasti {count} laukai",
     "many": "Rasta {count} lauko",
+    "one": "Rastas {count} laukas",
     "other": "Rasta {count} laukų"
   },
   "pdf.detect.help": "Ši forma neturi pildomų laukų. „Sytue“ gali juos rasti pagal puslapyje nubrėžtas linijas ir langelius.",
@@ -1738,9 +1751,9 @@
   "pdf.field.kind.text": "Tekstas",
   "pdf.field.name.ask": "Kaip vadinasi šis laukas? Tai matys jį pildantis asmuo.",
   "pdf.field.pending": {
-    "one": "Pažymėtas {count} laukas",
     "few": "Pažymėti {count} laukai",
     "many": "Pažymėta {count} lauko",
+    "one": "Pažymėtas {count} laukas",
     "other": "Pažymėta {count} laukų"
   },
   "pdf.field.type": "Tipas",
@@ -1887,26 +1900,26 @@
   "pdf.redact.clear": "Valyti žymes",
   "pdf.redact.confirm": "Užtamsinimas ištrina iš failo viską po tomis sritimis – tekstą, paveikslėlius ir brėžinius: to negalima atkurti, ieškoti ar kopijuoti. Rezultatas įrašomas kaip naujas failas, o originalas lieka koks buvo. Tęsti?",
   "pdf.redact.pending": {
-    "one": "Pažymėta {count} sritis. Kol kas niekas neištrinta.",
     "few": "Pažymėtos {count} sritys. Kol kas niekas neištrinta.",
     "many": "Pažymėta {count} srities. Kol kas niekas neištrinta.",
+    "one": "Pažymėta {count} sritis. Kol kas niekas neištrinta.",
     "other": "Pažymėta {count} sričių. Kol kas niekas neištrinta."
   },
   "pdf.redact.unreadable.apply": "Pašalinti visą paveikslėlį",
   "pdf.redact.unreadable.confirm": "Užtamsinamos srities paveikslėlio negalima perskaityti taškas po taško, todėl jį galima pašalinti tik visą, jo vietoje paliekant juodą stačiakampį. Pašalinti visą paveikslėlį?",
   "pdf.replace.apply": {
-    "one": "Pakeisti {count} vietą",
     "few": "Pakeisti {count} vietas",
     "many": "Pakeisti {count} vietos",
+    "one": "Pakeisti {count} vietą",
     "other": "Pakeisti {count} vietų"
   },
   "pdf.replace.check": "Pažiūrėti, kas pasikeistų",
   "pdf.replace.checking": "Tikrinama…",
   "pdf.replace.done": "Tekstas pakeistas",
   "pdf.replace.found": {
-    "one": "Pasikeistų {count} vieta",
     "few": "Pasikeistų {count} vietos",
     "many": "Pasikeistų {count} vietos",
+    "one": "Pasikeistų {count} vieta",
     "other": "Pasikeistų {count} vietų"
   },
   "pdf.replace.none": "Tokio teksto nerasta.",
@@ -1941,15 +1954,15 @@
   "pdf.saved.ltv.stamped": "Dokumentas pažymėtas laiko žyma (B-LTA)",
   "pdf.saved.marked": "Peržiūros būsena įrašyta.",
   "pdf.saved.ocr": {
-    "one": "Atpažintas {count} puslapis",
     "few": "Atpažinti {count} puslapiai",
     "many": "Atpažinta {count} puslapio",
+    "one": "Atpažintas {count} puslapis",
     "other": "Atpažinta {count} puslapių"
   },
   "pdf.saved.ocr.skipped": {
-    "one": "{count} puslapis neturėjo paveikslėlio atpažinti",
     "few": "{count} puslapiai neturėjo paveikslėlio atpažinti",
     "many": "{count} puslapio neturėjo paveikslėlio atpažinti",
+    "one": "{count} puslapis neturėjo paveikslėlio atpažinti",
     "other": "{count} puslapių neturėjo paveikslėlio atpažinti"
   },
   "pdf.saved.open": "Atidaryti",
@@ -1958,9 +1971,9 @@
   "pdf.saved.pdfa.lost": "Dokumentas nebėra PDF/A: šis pakeitimas neatitinka archyvavimo standarto, todėl žyma pašalinta",
   "pdf.saved.replied": "Atsakymas pridėtas.",
   "pdf.search.count": {
-    "one": "{count} atitikmuo",
     "few": "{count} atitikmenys",
     "many": "{count} atitikmens",
+    "one": "{count} atitikmuo",
     "other": "{count} atitikmenų"
   },
   "pdf.search.placeholder": "Ieškoti dokumente",
@@ -2286,16 +2299,16 @@
   "query.op.notEmpty": "netuščia",
   "query.parameters": "Parametrai",
   "query.preview.cols": {
-    "one": "{count} stulpelis",
     "few": "{count} stulpeliai",
     "many": "{count} stulpelio",
+    "one": "{count} stulpelis",
     "other": "{count} stulpelių"
   },
   "query.preview.firstN": "rodomi pirmieji {n}",
   "query.preview.rows": {
-    "one": "{count} eilutė",
     "few": "{count} eilutės",
     "many": "{count} eilutės",
+    "one": "{count} eilutė",
     "other": "{count} eilučių"
   },
   "query.replaceWith": "pakeisti į",
@@ -2660,9 +2673,9 @@
   "sheet.msg.cutFailed": "Nepavyko iškirpti",
   "sheet.msg.dataTable": "Duomenų lentelė",
   "sheet.msg.dataTable.detail": {
-    "one": "Užpildytas {count} rezultatas iš {ref}.",
     "few": "Užpildyti {count} rezultatai iš {ref}.",
     "many": "Užpildyta {count} rezultato iš {ref}.",
+    "one": "Užpildytas {count} rezultatas iš {ref}.",
     "other": "Užpildyta {count} rezultatų iš {ref}."
   },
   "sheet.msg.dataTable.noInput": "Nurodykite bent vieną įvesties langelį – eilutei arba stulpeliui.",
@@ -2670,15 +2683,15 @@
   "sheet.msg.dataTable.tooSmall": "Diapazonas per mažas: reikia vienos juostos reikšmėms ir kitos rezultatams.",
   "sheet.msg.dupesRemoved": "Dublikatai pašalinti",
   "sheet.msg.dupesRemoved.detail": {
-    "one": "Pašalinta {count} pasikartojanti eilutė.",
     "few": "Pašalintos {count} pasikartojančios eilutės.",
     "many": "Pašalinta {count} pasikartojančios eilutės.",
+    "one": "Pašalinta {count} pasikartojanti eilutė.",
     "other": "Pašalinta {count} pasikartojančių eilučių."
   },
   "sheet.msg.extDetail": {
-    "one": "„{name}“: {count} eilutė diapazone {range}.",
     "few": "„{name}“: {count} eilutės diapazone {range}.",
     "many": "„{name}“: {count} eilutės diapazone {range}.",
+    "one": "„{name}“: {count} eilutė diapazone {range}.",
     "other": "„{name}“: {count} eilučių diapazone {range}."
   },
   "sheet.msg.extImported": "Išoriniai duomenys importuoti",
@@ -2701,8 +2714,8 @@
   "sheet.msg.pickRange.rows": "Pasirinkite bent dvi eilutes grupavimui.",
   "sheet.msg.pivotCreated": "Suvestinė lentelė sukurta",
   "sheet.msg.pivotCreated.detail": {
-    "one": "Suvestinė iš {count} eilutės langelyje {ref}.",
     "many": "Suvestinė iš {count} eilutės langelyje {ref}.",
+    "one": "Suvestinė iš {count} eilutės langelyje {ref}.",
     "other": "Suvestinė iš {count} eilučių langelyje {ref}."
   },
   "sheet.msg.pivotFailed": "Nepavyko įrašyti suvestinės lentelės",
@@ -2719,15 +2732,15 @@
   "sheet.msg.scenarioApplied.detail": "„{name}“ reikšmės pritaikytos.",
   "sheet.msg.scenarioCreated": "Scenarijus sukurtas",
   "sheet.msg.scenarioCreated.detail": {
-    "one": "„{name}“ įrašė {count} langelį.",
     "few": "„{name}“ įrašė {count} langelius.",
     "many": "„{name}“ įrašė {count} langelio.",
+    "one": "„{name}“ įrašė {count} langelį.",
     "other": "„{name}“ įrašė {count} langelių."
   },
   "sheet.msg.scenarioReport": "Scenarijų ataskaita",
   "sheet.msg.scenarioReport.detail": {
-    "one": "Suvestinė iš {count} scenarijaus langelyje {ref}.",
     "many": "Suvestinė iš {count} scenarijaus langelyje {ref}.",
+    "one": "Suvestinė iš {count} scenarijaus langelyje {ref}.",
     "other": "Suvestinė iš {count} scenarijų langelyje {ref}."
   },
   "sheet.msg.scenarioUpdated": "Scenarijus atnaujintas",
@@ -2737,9 +2750,9 @@
   "sheet.msg.slicerPivotProtected": "Šis duomenų filtras filtruoja suvestinę lentelę pagal lauką, kurio joje nėra, o jį pašalinus lentelė perrašoma. Kad jį pašalintumėte, panaikinkite lapo apsaugą.",
   "sheet.msg.subtotalsCreated": "Tarpinės sumos sukurtos",
   "sheet.msg.subtotalsCreated.detail": {
-    "one": "{count} grupė pagal „{col}“.",
     "few": "{count} grupės pagal „{col}“.",
     "many": "{count} grupės pagal „{col}“.",
+    "one": "{count} grupė pagal „{col}“.",
     "other": "{count} grupių pagal „{col}“."
   },
   "sheet.msg.tableCreated": "Lentelė sukurta",

@@ -31,7 +31,7 @@
  * abría, dejan de abrirse donde no estén ya abiertos (su sobre se va, ADR 0084).
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Locale } from '@sytue/i18n';
 import {
   Button,
@@ -217,10 +217,10 @@ export function SeguridadCard({
 
   // «Añadir una llave de acceso» desde el final del asistente: el campo existe
   // cuando el asistente ya se ha desmontado, así que el foco va tras el render.
-  // Por id y no por `ref`: `Input` es un componente de función y no la reenvía.
+  const nombreLlaveRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!aLlave || asistente) return;
-    document.getElementById('pk-nombre')?.focus();
+    nombreLlaveRef.current?.focus();
     setALlave(false);
   }, [aLlave, asistente]);
 
@@ -722,6 +722,7 @@ export function SeguridadCard({
                     help={t('security.passkeys.name.hint')}
                   >
                     <Input
+                      ref={nombreLlaveRef}
                       id="pk-nombre"
                       value={nombreLlave}
                       onInput={(e: Event) => setNombreLlave((e.target as HTMLInputElement).value)}

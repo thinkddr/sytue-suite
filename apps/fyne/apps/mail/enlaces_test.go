@@ -107,7 +107,7 @@ func TestPulsarUnEnlaceDelCuerpoLoAbre(t *testing.T) {
 		t.Errorf("pulsar fuera del enlace: abiertos %q, desplegada %v", abiertos, tj.Expandida)
 	}
 	// El puntero sobre el enlace es la mano.
-	tj.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(z.pos.X+1, z.pos.Y+1)}})
+	tj.MouseMoved(&desktop.MouseEvent{Position: fyne.NewPos(z.pos.X+1, z.pos.Y+1)})
 	if tj.Cursor() != desktop.PointerCursor {
 		t.Error("sobre un enlace el cursor no es la mano")
 	}

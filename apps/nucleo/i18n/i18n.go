@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"regexp"
@@ -97,7 +98,7 @@ func ParseAcceptLanguage(cabecera string) (Locale, bool) {
 		calidad float64
 	}
 	var candidatos []candidato
-	for _, parte := range strings.Split(cabecera, ",") {
+	for parte := range strings.SplitSeq(cabecera, ",") {
 		trozos := strings.Split(strings.TrimSpace(parte), ";")
 		calidad := 1.0
 		for _, p := range trozos[1:] {
@@ -197,9 +198,7 @@ func cargar(c fs.FS, l Locale, en map[string]entrada) error {
 	if err := json.Unmarshal(datos, &m); err != nil {
 		return fmt.Errorf("i18n: %s.json: %w", l, err)
 	}
-	for k, v := range m {
-		en[k] = v
-	}
+	maps.Copy(en, m)
 	return nil
 }
 

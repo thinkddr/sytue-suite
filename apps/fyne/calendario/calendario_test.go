@@ -311,10 +311,8 @@ func pantallaDeMuestra(t *testing.T) *Pantalla {
 	evento := func(dia int, titulo string) Ocurrencia {
 		inicio := time.Date(2026, 9, dia, 10, 0, 0, 0, time.UTC)
 		return Ocurrencia{
-			Instance: api.Instance{
-				Event: api.Event{ID: titulo, Summary: titulo, DTStart: inicio},
-				Start: inicio, End: inicio.Add(time.Hour),
-			},
+			Event: api.Event{ID: titulo, Summary: titulo, DTStart: inicio},
+			Start: inicio, End: inicio.Add(time.Hour),
 			Color: AcentoPorDefecto, CalendarioID: cal.ID,
 		}
 	}
@@ -445,7 +443,7 @@ func TestElFinDeUnDiaCompletoEsElUltimoDia(t *testing.T) {
 	local := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, madrid) }
 	utc := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
 	ocurrencia := func(in api.EventInput) Ocurrencia {
-		return Ocurrencia{Instance: api.Instance{Event: api.Event{AllDay: true, Summary: "s"}, Start: in.Start, End: in.End}}
+		return Ocurrencia{Event: api.Event{AllDay: true, Summary: "s"}, Start: in.Start, End: in.End}
 	}
 
 	in := Edicion{TodoElDia: true, Inicio: local(8), Fin: local(10)}.EntradaDe(p)

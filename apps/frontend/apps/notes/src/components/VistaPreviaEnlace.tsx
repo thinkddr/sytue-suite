@@ -10,9 +10,8 @@
  * pide a terceros ni se «despliega» una URL ajena: un enlace a la web no tiene
  * vista previa. Una nota cifrada no enseña su contenido.
  */
-import type { JSX, RefObject } from 'preact';
+import { createPortal, type JSX, type RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import { useFitInViewport } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { destinoInterno, type DestinoInterno } from '../client/enlaces.js';
@@ -32,7 +31,7 @@ const RETARDO = 350;
  * el `div` que contiene la nota no es interactivo, lo son sus `<a>`.
  */
 export function useVistaPreviaEnlaces(
-  ref: RefObject<HTMLElement>,
+  ref: RefObject<HTMLElement | null>,
   t: T,
   publicBase: string | undefined,
   previa: ((d: DestinoInterno) => Promise<VistaPrevia | null>) | undefined,

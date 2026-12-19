@@ -37,14 +37,13 @@ import {
 } from '@sytue/offline/vault';
 import type { MatrixGateMessage } from './MatrixDeviceGate.js';
 import { buildSignInUrl, normalizeBase } from './entrar-para-desbloquear.js';
+import { sourceReleaseClient, type FrozenSource } from './source-release.js';
 import {
   releaseFor,
   rememberPendingEmpty,
-  sourceReleaseClient,
   takePendingEmpty,
-  type FrozenSource,
   type SourceReleaser,
-} from './source-release.js';
+} from './source-release-empty.js';
 import { MatrixStorageFixtureContext } from './storage-fixture-context.js';
 import {
   VaultStatusContext,
@@ -596,6 +595,8 @@ export function PqVaultGate({
           product,
           basePath: resolvedBase,
           signal: controller.signal,
+          // Solo Mail firma acciones de entrada contra Sytue ID (ADR 0087, ADR 0095).
+          registerSigningKey: product === 'mail',
           ...(expect ? { expect } : {}),
           ...(release ? { release } : {}),
         });

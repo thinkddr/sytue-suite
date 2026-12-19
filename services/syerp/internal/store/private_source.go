@@ -57,15 +57,13 @@ func (s *Store) privateERPTx(ctx context.Context, owner string, fn func(storage.
 
 func privateERPMigrationState(scope storage.Scope, state pg.PrivateStorageState) (storage.AppMigrationState, error) {
 	result := storage.AppMigrationState{
-		Version: 1,
-		LegacyMigrationState: storage.LegacyMigrationState{
-			Scope:     scope,
-			Mode:      state.Mode,
-			Epoch:     state.Epoch,
-			StartedAt: state.StartedAt,
-			Rows:      state.Rows,
-			Blobs:     state.Blobs,
-		},
+		Version:   1,
+		Scope:     scope,
+		Mode:      state.Mode,
+		Epoch:     state.Epoch,
+		StartedAt: state.StartedAt,
+		Rows:      state.Rows,
+		Blobs:     state.Blobs,
 	}
 	return result, result.Validate(scope)
 }

@@ -56,7 +56,7 @@ func vozDe(lista, idioma string) string {
 	l := lengua(idioma)
 	_, region, _ := strings.Cut(strings.ReplaceAll(idioma, "_", "-"), "-")
 	primera := ""
-	for _, linea := range strings.Split(lista, "\n") {
+	for linea := range strings.SplitSeq(lista, "\n") {
 		m := lineaDeVoz.FindStringSubmatch(linea)
 		if len(m) < 4 || m[2] != l {
 			continue

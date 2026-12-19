@@ -496,7 +496,11 @@ func (r *tarjetaRenderer) Refresh() {
 		borde = tema.Color("primary", v)
 	}
 	c := r.t.tintas(v)
-	r.caja.Pintar(c.fondo, borde)
+	fondo := c.fondo
+	if r.t.Seleccionada {
+		fondo = tokens.Aplanar(tema.Color("primary", v), 0.06, c.fondo)
+	}
+	r.caja.Pintar(fondo, borde)
 	r.halo.FillColor = color.NRGBA{}
 	if r.t.grosorHalo() > 0 {
 		r.halo.FillColor = tema.Color("primary", v)
@@ -512,6 +516,12 @@ func (r *tarjetaRenderer) Refresh() {
 		mas := c.mas
 		if r.t.encimaMas {
 			r.zonaMas.FillColor, mas = c.velo, c.texto
+		} else if r.t.verMas() && r.t.Miniatura != nil {
+			// Sobre una miniatura fotográfica el «⋯» necesita soporte opaco para seguir
+			// siendo legible tanto al pasar el ratón como en móvil (puntero grueso).
+			soporte := c.fondo
+			soporte.A = 235
+			r.zonaMas.FillColor = soporte
 		}
 		r.mas.TenirCon(mas)
 		r.mas.Ver(r.t.verMas())

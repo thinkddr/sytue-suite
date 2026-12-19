@@ -618,15 +618,16 @@ func signupFormHTML(loc, safeReturn, safeUsername, safeName, safePhone, dominio,
 // pasosHTML es la barra de progreso del alta: tres tramos —datos, código, todo
 // listo— con el paso actual dicho en texto para quien no la ve.
 func pasosHTML(loc string, paso int) string {
-	b := `<div class="pasos" role="img" aria-label="` + html.EscapeString(fmt.Sprintf(i18n.T(loc, "signup.step"), paso)) + `">`
+	var b strings.Builder
+	b.WriteString(`<div class="pasos" role="img" aria-label="` + html.EscapeString(fmt.Sprintf(i18n.T(loc, "signup.step"), paso)) + `">`)
 	for n := 1; n <= 3; n++ {
 		if n <= paso {
-			b += `<span class="on"></span>`
+			b.WriteString(`<span class="on"></span>`)
 		} else {
-			b += `<span></span>`
+			b.WriteString(`<span></span>`)
 		}
 	}
-	return b + `</div>`
+	return b.String() + `</div>`
 }
 
 // captchaHTML es la caja del captcha ALTCHA con su script, para el alta y el

@@ -30,6 +30,8 @@
 package editor
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -63,6 +65,19 @@ func (t Tipo) ClaveContenido() string {
 	case Documento:
 	}
 	return "doc:html"
+}
+
+// TokenAcento es el token de color semántico del producto (`product-docs`,
+// `product-sheets`, `product-slides`) para los filetes de cabecera y pestaña activa.
+func (t Tipo) TokenAcento() string {
+	switch t {
+	case Hoja:
+		return "product-sheets"
+	case Presentacion:
+		return "product-slides"
+	case Documento:
+	}
+	return "product-docs"
 }
 
 // Guardado es el `SaveState` de la web: lo que anuncia el chip de la cabecera.
@@ -142,6 +157,19 @@ type Lienzo interface {
 // conserva sus callbacks y permisos; no se crea una segunda barra de comandos.
 type ComandosCompactos interface {
 	ComandosCompactos() []fyne.CanvasObject
+}
+
+// ProveedorMovil permite que Docus, Calcus o Diapos aporten acciones propias a la barra
+// inferior de formato rápido y a las hojas inferiores táctiles (Formato e Insertar) al
+// estilo OnlyOffice Documents Mobile, sin acoplar `editor` al paquete del lienzo.
+type ProveedorMovil interface {
+	// BotonesDockMovil devuelve controles rápidos (≥44 dp) propios del producto.
+	BotonesDockMovil(c *Contexto) []fyne.CanvasObject
+	// PanelContextoMovil construye el cuerpo de la tercera pestaña de la hoja Formato
+	// (Diseño/Tabla en Docus, Celda/Número en Calcus, Diapositiva en Diapos).
+	PanelContextoMovil(c *Contexto, cerrar func()) fyne.CanvasObject
+	// PanelInsertarMovil construye la cuadrícula táctil de objetos insertables.
+	PanelInsertarMovil(c *Contexto, cerrar func()) fyne.CanvasObject
 }
 
 // Comando es un comando de edición de la cinta. Son los mismos identificadores que
@@ -285,12 +313,7 @@ func (p Pestana) Visible(t Tipo) bool {
 	if len(p.Tipos) == 0 {
 		return true
 	}
-	for _, x := range p.Tipos {
-		if x == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.Tipos, t)
 }
 
 // Registro es la lista de pestañas de la cinta, en el orden en que se pintan.
@@ -445,6 +468,12 @@ type Contexto struct {
 	Panel Panel
 	// Ajustes es el panel derecho.
 	Ajustes bool
+	// ModoMovil activa el reflujo de lectura/edición al ancho del teléfono en Docus.
+	ModoMovil bool
+	// ModoLectura oculta la barra de formato móvil y muestra el botón flotante Editar.
+	ModoLectura bool
+	// AlModoMovil avisa al lienzo (p. ej. Docus Folio) al cambiar ModoMovil o ModoLectura.
+	AlModoMovil func(reflujo, lectura bool)
 	// IA dice si hay Sytue AI detrás (`ctx.aiEnabled`): sin ella, «Asistente» no se ofrece
 	// en la cinta.
 	IA bool

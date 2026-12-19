@@ -160,7 +160,7 @@ func derivarClaveOOXML(sal []byte, clave string, vueltas int) []byte {
 	}
 	h := sha512.Sum512(ini)
 	buf := make([]byte, sha512.Size+4)
-	for i := 0; i < vueltas; i++ {
+	for i := range vueltas {
 		copy(buf, h[:])
 		binary.LittleEndian.PutUint32(buf[sha512.Size:], uint32(i)) //nolint:gosec // i < claveMaxVueltas
 		h = sha512.Sum512(buf)

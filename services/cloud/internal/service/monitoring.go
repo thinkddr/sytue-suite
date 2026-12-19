@@ -105,17 +105,15 @@ func (p *uptimeProber) probeBatch(ctx context.Context, claimed []store.ClaimedCh
 	sem := make(chan struct{}, probeConcurrency)
 	var wg sync.WaitGroup
 	for _, c := range claimed {
-		wg.Add(1)
 		sem <- struct{}{}
-		go func(c store.ClaimedCheck) {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { <-sem }()
 			status, latency := p.probe(ctx, c.TargetURL)
 			if err := p.st.RecordCheckResult(ctx, c, status, latency, time.Now()); err != nil {
 				log.From(ctx).Warn("registrar resultado de uptime falló",
 					"check", c.ID, "tenant", c.Tenant, "error", err)
 			}
-		}(c)
+		})
 	}
 	wg.Wait()
 }

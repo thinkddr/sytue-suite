@@ -68,7 +68,7 @@ func (r *lectorDeBits) leer(n int) (uint64, bool) {
 		return 0, false
 	}
 	var v uint64
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (r.pos + i) / 8
 		bit := (r.datos[idx] >> uint(7-(r.pos+i)%8)) & 1
 		v = v<<1 | uint64(bit)
@@ -255,7 +255,7 @@ func mallaEnRejilla(r *lectorDeBits, p parametrosMalla, porFila int) ([]triangul
 
 	for len(out) < maxTriangulosMalla {
 		fila := make([]verticeMalla, 0, porFila)
-		for i := 0; i < porFila; i++ {
+		for range porFila {
 			v, ok := p.leerVertice(r)
 			if !ok {
 				return out, len(out) > 0
@@ -617,8 +617,8 @@ func (p *parcheCoons) triangular() []trianguloMalla {
 	}
 
 	out := make([]trianguloMalla, 0, n*n*2)
-	for i := 0; i < n; i++ {
-		for j := 0; j < n; j++ {
+	for i := range n {
+		for j := range n {
 			out = append(out,
 				trianguloMalla{rejilla[i][j], rejilla[i+1][j], rejilla[i][j+1]},
 				trianguloMalla{rejilla[i+1][j], rejilla[i+1][j+1], rejilla[i][j+1]})

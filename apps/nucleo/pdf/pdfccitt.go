@@ -104,7 +104,7 @@ func (r *lectorBits) mirar(n int) (int, bool) {
 		return 0, false
 	}
 	v := 0
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p := r.pos + i
 		v = v<<1 | int((r.datos[p/8]>>uint(7-p%8))&1)
 	}
@@ -369,7 +369,7 @@ func leerRacha(r *lectorBits, blanco bool) (int, bool) {
 		tabla = codigosBlanco
 	}
 	total := 0
-	for vueltas := 0; vueltas < 64; vueltas++ {
+	for range 64 {
 		bits, valor := 0, 0
 		encontrado := false
 		for bits < maxBitsCodigo {
@@ -499,7 +499,7 @@ func minEntero(a, b int) int {
 // saltarFinDeLinea consume la marca EOL (000000000001) y sus bits de relleno si
 // están. Es opcional en G4 y obligatoria en G3, así que se mira sin exigirla.
 func saltarFinDeLinea(r *lectorBits) {
-	for i := 0; i < 64; i++ {
+	for range 64 {
 		v, ok := r.mirar(12)
 		if !ok {
 			return
@@ -589,10 +589,7 @@ func decodificarFila2D(r *lectorBits, referencia []int, columnas int) ([]int, er
 			a0 = b2
 
 		case modoHorizontal:
-			inicio := a0
-			if inicio < 0 {
-				inicio = 0
-			}
+			inicio := max(a0, 0)
 			r1, ok1 := leerRacha(r, blanco)
 			r2, ok2 := leerRacha(r, !blanco)
 			if !ok1 || !ok2 {

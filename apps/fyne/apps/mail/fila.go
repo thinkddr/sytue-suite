@@ -380,21 +380,22 @@ func (f *FilaConversacion) CreateRenderer() fyne.WidgetRenderer {
 		f: f,
 		// El opaco de debajo no es decoración: dentro de un `widget.List` cada fila va
 		// sobre un `listItem` de Fyne que pinta su propio fondo con el tema de serie.
-		base:       canvas.NewRectangle(tema.Color("surface", v)),
-		velo:       canvas.NewRectangle(color.NRGBA{}),
-		galon:      canvas.NewRectangle(color.NRGBA{}),
-		filete:     canvas.NewRectangle(tema.Color("border", v)),
-		punto:      canvas.NewCircle(color.NRGBA{}),
-		avatar:     ui.NuevoAvatar(""),
-		nombre:     ui.Texto("", tema.TextoBase, ui.Normal, tema.Color("text", v)),
-		asunto:     ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		extracto:   ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
-		fecha:      ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
-		cuantos:    ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
-		estrella:   GlifoRelleno(EstrellaD, TallaEstrella, "warning-text", v),
-		respondida: Glifo(ResponderD, TallaRespondida, "text-subtle", v),
-		clip:       Glifo(ClipD, TallaClip, "text-subtle", v),
-		reloj:      Glifo(RelojD, TallaRelojFila, "primary-text", v),
+		base:         canvas.NewRectangle(tema.Color("surface", v)),
+		velo:         canvas.NewRectangle(color.NRGBA{}),
+		galon:        canvas.NewRectangle(color.NRGBA{}),
+		barraSinLeer: canvas.NewRectangle(color.NRGBA{}),
+		filete:       canvas.NewRectangle(tema.Color("border", v)),
+		punto:        canvas.NewCircle(color.NRGBA{}),
+		avatar:       ui.NuevoAvatar(""),
+		nombre:       ui.Texto("", tema.TextoBase, ui.Normal, tema.Color("text", v)),
+		asunto:       ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
+		extracto:     ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		fecha:        ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		cuantos:      ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		estrella:     GlifoRelleno(EstrellaD, TallaEstrella, "warning-text", v),
+		respondida:   Glifo(ResponderD, TallaRespondida, "text-subtle", v),
+		clip:         Glifo(ClipD, TallaClip, "text-subtle", v),
+		reloj:        Glifo(RelojD, TallaRelojFila, "primary-text", v),
 	}
 	r.casilla = ui.NuevaCasilla("", func(bool) {
 		if f.AlMarcar != nil {
@@ -449,20 +450,20 @@ type chipFila struct {
 }
 
 type filaRenderer struct {
-	f                         *FilaConversacion
-	base, velo, galon, filete *canvas.Rectangle
-	punto                     *canvas.Circle
-	casilla                   *ui.Eleccion
-	avatar                    *ui.Avatar
-	nombre, asunto, extracto  *canvas.Text
-	fecha, cuantos            *canvas.Text
-	estrella, respondida      *iconos.Dibujo
-	clip, reloj               *iconos.Dibujo
-	triaje                    []*botonTriaje
-	tira                      *ui.TiraDeslizable
-	chips                     []chipFila
-	marcas                    []marcaFila
-	objetos                   []fyne.CanvasObject
+	f                                       *FilaConversacion
+	base, velo, galon, barraSinLeer, filete *canvas.Rectangle
+	punto                                   *canvas.Circle
+	casilla                                 *ui.Eleccion
+	avatar                                  *ui.Avatar
+	nombre, asunto, extracto                *canvas.Text
+	fecha, cuantos                          *canvas.Text
+	estrella, respondida                    *iconos.Dibujo
+	clip, reloj                             *iconos.Dibujo
+	triaje                                  []*botonTriaje
+	tira                                    *ui.TiraDeslizable
+	chips                                   []chipFila
+	marcas                                  []marcaFila
+	objetos                                 []fyne.CanvasObject
 }
 
 // marcaFila es el fondo de un término buscado en una línea de la fila: bajo qué texto y
@@ -476,7 +477,7 @@ type marcaFila struct {
 // montar arma la lista de objetos en el orden en que se pintan. Se rehace cuando
 // cambia el número de chips o de marcas de lo buscado, que es lo variable de la fila.
 func (r *filaRenderer) montar() {
-	r.objetos = []fyne.CanvasObject{r.base, r.velo, r.galon, r.casilla, r.punto, r.avatar}
+	r.objetos = []fyne.CanvasObject{r.base, r.velo, r.galon, r.barraSinLeer, r.casilla, r.punto, r.avatar}
 	// Los fondos de lo buscado, detrás del texto.
 	for _, m := range r.marcas {
 		r.objetos = append(r.objetos, m.r)
@@ -511,6 +512,10 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	r.filete.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height-tema.Borde)
+	// Barra izquierda de 2,5 dp para no leídos (paridad con `.sytue-mail-row-unread::before`).
+	r.barraSinLeer.CornerRadius = 1.25
+	r.barraSinLeer.Move(fyne.NewPos(3, 10))
+	r.barraSinLeer.Resize(fyne.NewSize(2.5, max(t.Height-tema.Borde-20, 0)))
 
 	contenido := t.Height - tema.Borde
 	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
@@ -776,8 +781,12 @@ func (r *filaRenderer) Refresh() {
 	r.cuantos.Color = tema.Color("text-subtle", v)
 
 	r.punto.FillColor = color.NRGBA{}
+	r.barraSinLeer.FillColor = color.NRGBA{}
 	if f.Conv.SinLeer {
 		r.punto.FillColor = tema.Color("primary-600", v)
+		if !f.Abierta && !f.Marcada {
+			r.barraSinLeer.FillColor = tema.Color("primary", v)
+		}
 	}
 	r.avatar.Nombre = f.Remitente
 	if f.Avatar != "" {
@@ -851,10 +860,16 @@ func (r *filaRenderer) pintarChips(v tema.Variante) bool {
 		})
 	}
 	r.chips = r.chips[:len(r.f.Chips)]
+	sup, bor := tema.Color("surface", v), tema.Color("border", v)
+	alfaFondo, alfaBorde := 0.11, 0.28
+	if v == tema.Oscuro {
+		alfaFondo, alfaBorde = 0.18, 0.34
+	}
 	for i, c := range r.chips {
-		c.caja.Pintar(tema.Color("bg-subtle", v), tema.Color("border", v))
-		c.punto.FillColor = ColorEtiqueta(r.f.Chips[i].Color, v)
-		c.nombre.Color = tema.Color("text-muted", v)
+		dot := ColorEtiqueta(r.f.Chips[i].Color, v)
+		c.caja.Pintar(tokens.Aplanar(dot, alfaFondo, sup), tokens.Aplanar(dot, alfaBorde, bor))
+		c.punto.FillColor = dot
+		c.nombre.Color = tema.Color("text", v)
 	}
 	return cambio
 }

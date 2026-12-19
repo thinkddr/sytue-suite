@@ -41,8 +41,8 @@ func newHistoricalProjectionFixture(t *testing.T) *historicalProjectionFixture {
 			return nil, ErrRejected
 		}
 	}
-	f.readerPort = &storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: handle}
-	f.writerPort = &storagePort{sourcePort: sourcePort{id: strings.Repeat("b", 64), identity: identity}, handle: handle}
+	f.readerPort = &storagePort{id: strings.Repeat("a", 64), identity: identity, handle: handle}
+	f.writerPort = &storagePort{id: strings.Repeat("b", 64), identity: identity, handle: handle}
 	var err error
 	f.reader, err = OpenStorage(t.Context(), f.readerPort, NewSources(), f.policies)
 	if err != nil {
@@ -125,7 +125,7 @@ func TestHistoricalPublicationProjectionRejectsMissingForeignOrIsolatedWriter(t 
 	}
 	isolatedIdentity := f.writer.identity
 	isolatedIdentity.Binding.MatrixUserID = storage.IsolatedMatrixUserPrefix(isolatedIdentity.Scope) + "test:matrix.test"
-	isolatedPort := &storagePort{sourcePort: sourcePort{id: strings.Repeat("c", 64), identity: isolatedIdentity}, handle: f.writerPort.handle}
+	isolatedPort := &storagePort{id: strings.Repeat("c", 64), identity: isolatedIdentity, handle: f.writerPort.handle}
 	isolated, err := OpenStorage(t.Context(), isolatedPort, NewSources(), f.policies)
 	if err != nil {
 		t.Fatal(err)

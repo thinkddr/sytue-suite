@@ -149,8 +149,7 @@ func (p *PapeleraDocs) Cargar() {
 
 // codigoDe es el código del error del servicio, o "".
 func codigoDe(err error) (int, string) {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status, e.Code()
 	}
 	return 0, ""

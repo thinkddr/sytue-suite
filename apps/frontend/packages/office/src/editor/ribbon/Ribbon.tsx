@@ -154,8 +154,10 @@ export function Ribbon({
 
   return (
     <div ref={cintaRef} data-ribbon>
-      {/* Tira de pestañas (32 px). */}
-      <div class="border-border bg-surface flex h-[var(--editor-tabs-h)] items-end gap-1 border-b px-2">
+      {/* Tira de pestañas plana (32 px, estilo OnlyOffice Desktop Editors): fondo sutilmente
+          hundido para que la pestaña activa asiente sobre la banda `bg-surface` de abajo con
+          su subrayado de 2 px en el acento del producto. */}
+      <div class="border-border bg-bg-subtle flex h-[var(--editor-tabs-h)] items-end gap-1 border-b px-2">
         <ArchivoMenu ctx={ctx} />
         {/* Roving tabindex (patrón ARIA de tablist): el foco vive en los tabs —uno con
             tabIndex 0, el resto -1—; el tablist solo enruta las flechas y por eso no es
@@ -198,18 +200,19 @@ export function Ribbon({
                   // encoge parte su rótulo en dos líneas en vez de dejarse deslizar.
                   'relative h-full shrink-0 rounded-t-sm px-3 text-sm whitespace-nowrap transition-colors duration-150 ' +
                   (selected
-                    ? 'text-text font-medium '
-                    : 'text-text-muted hover:bg-bg-subtle hover:text-text ') +
+                    ? 'bg-surface text-text font-semibold '
+                    : 'text-text-muted hover:bg-surface/60 hover:text-text ') +
                   FOCUS_RING
                 }
               >
                 {ctx.t(t.labelKey)}
                 {selected && (
-                  /* Subrayado 2 px pegado al borde inferior, con el color de «estás
-                   * aquí» del registro (`--sytue-indicator`), legible en claro y oscuro. */
+                  /* Subrayado 2 px pegado al borde inferior en el acento semántico del producto
+                   * (`--editor-app-accent`: Docus azul, Calcus verde, Diapos ocre). */
                   <span
                     aria-hidden="true"
-                    class="bg-indicator absolute inset-x-1 bottom-0 h-0.5 rounded-full"
+                    class="absolute inset-x-1 bottom-0 h-0.5 rounded-full"
+                    style={{ background: 'var(--editor-app-accent)' }}
                   />
                 )}
               </button>
@@ -260,7 +263,7 @@ export function Ribbon({
           <BandaDesplegada.Provider value={expandida}>
             <Toolbar
               id="ribbon-banda"
-              innerRef={bandaRef}
+              ref={bandaRef}
               aria-label={ctx.t(active.labelKey)}
               omitir=".ribbon-popover,[role='dialog']"
               data-scroll-x

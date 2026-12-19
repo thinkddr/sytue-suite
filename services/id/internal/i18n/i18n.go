@@ -19,6 +19,7 @@ package i18n
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -42,10 +43,8 @@ func Normalize(v string) string {
 	if base, _, ok := strings.Cut(v, "-"); ok {
 		v = base
 	}
-	for _, l := range Locales {
-		if v == l {
-			return v
-		}
+	if slices.Contains(Locales, v) {
+		return v
 	}
 	return Default
 }
@@ -90,11 +89,11 @@ func fromAcceptLanguage(header string) (string, bool) {
 		return Default, false
 	}
 	mejor, mejorQ := Default, -1.0
-	for _, parte := range strings.Split(header, ",") {
+	for parte := range strings.SplitSeq(header, ",") {
 		etiqueta, q := parte, 1.0
-		if i := strings.IndexByte(parte, ';'); i >= 0 {
-			etiqueta = parte[:i]
-			if v, ok := parseQ(parte[i+1:]); ok {
+		if before, after, ok := strings.Cut(parte, ";"); ok {
+			etiqueta = before
+			if v, ok := parseQ(after); ok {
 				q = v
 			}
 		}
@@ -123,12 +122,7 @@ func soportado(etiqueta string) bool {
 	if b, _, ok := strings.Cut(base, "-"); ok {
 		base = b
 	}
-	for _, l := range Locales {
-		if base == l {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Locales, base)
 }
 
 // parseQ lee el factor de calidad de un parámetro ";q=0.8".

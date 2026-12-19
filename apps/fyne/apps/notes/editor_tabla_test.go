@@ -130,7 +130,7 @@ func TestClicEnTablaNoSaltaDeLinea(t *testing.T) {
 		t.Fatalf("las líneas de tabla no tienen ZonaY: A1=%+v A2=%+v", lineaA1, lineaA2)
 	}
 	posA2 := fyne.NewPos(ed.zona.pxIzq()+lineaA2.X0+4, PYZonaEd+lineaA2.Y+lineaA2.Alto/2)
-	ed.zona.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: posA2}, Button: desktop.MouseButtonPrimary})
+	ed.zona.MouseDown(&desktop.MouseEvent{Position: posA2, Button: desktop.MouseButtonPrimary})
 	if ed.zona.Position().Y != yZonaAntes {
 		t.Fatalf("MouseDown desplazó zonaEdicion de %.1f a %.1f antes de Tapped", yZonaAntes, ed.zona.Position().Y)
 	}

@@ -5,6 +5,7 @@ package drive
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -565,12 +566,12 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 	}
 
 	derecha := t.Width - ui.MargenFila
-	for i := len(r.zonas) - 1; i >= 0; i-- {
+	for i, v := range slices.Backward(r.zonas) {
 		b := f.Botones[i]
 		m := b.medida()
 		o := fyne.NewPos(derecha-m.Width, centro(m.Height))
-		r.zonas[i].Move(o)
-		r.zonas[i].Resize(m)
+		v.Move(o)
+		v.Resize(m)
 		if g := r.glifos[i]; g != nil {
 			g.Colocar(o.X+(m.Width-b.ladoGlifo())/2, o.Y+(m.Height-b.ladoGlifo())/2, b.ladoGlifo())
 		} else {
@@ -578,9 +579,9 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 		}
 		derecha -= m.Width + HuecoFilaPlana
 	}
-	for i := len(r.insignias) - 1; i >= 0; i-- {
-		m := MedidaInsignia(r.insignias[i].i)
-		r.insignias[i].colocar(fyne.NewPos(derecha-m.Width, centro(m.Height)))
+	for _, v := range slices.Backward(r.insignias) {
+		m := MedidaInsignia(v.i)
+		v.colocar(fyne.NewPos(derecha-m.Width, centro(m.Height)))
 		derecha -= m.Width + HuecoFilaPlana
 	}
 	if r.derecha != nil {

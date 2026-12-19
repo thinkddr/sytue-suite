@@ -257,7 +257,7 @@ func (h *handler) fallo(w http.ResponseWriter, que string, err error) {
 func destinatarios(valores []string) []string {
 	var out []string
 	for _, v := range valores {
-		for _, parte := range strings.Split(v, ",") {
+		for parte := range strings.SplitSeq(v, ",") {
 			if p := strings.TrimSpace(parte); p != "" {
 				out = append(out, p)
 			}

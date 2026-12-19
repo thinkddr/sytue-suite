@@ -4,6 +4,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -134,12 +135,7 @@ func isImmutableSourceField(field string, primary []string) bool {
 	case "tenant", "owner_sub", "document_id", "sub", "author_sub", "created_by", "actor_sub", "script_id", "connection_id", "kind":
 		return true
 	}
-	for _, key := range primary {
-		if field == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(primary, field)
 }
 
 // PatchSourceRow retains every unknown source field and its exact JSON number

@@ -249,7 +249,7 @@ func (r *rejillaRenderer) MinSize() fyne.Size {
 // columna es dónde empieza la columna `col` y cuánto mide, ya estirada.
 func (r *rejillaRenderer) columna(col int) (x, ancho float32) {
 	x = r.ancho0
-	for i := 0; i < col; i++ {
+	for i := range col {
 		x += r.anchos[i] + r.estirado
 	}
 	return x, r.anchos[col] + r.estirado

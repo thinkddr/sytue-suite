@@ -5,6 +5,7 @@ package drive
 
 import (
 	"image/color"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -171,19 +172,20 @@ func (p *VistaPapelera) problema(v tema.Variante) *ui.Vacio {
 
 // listado es la ayuda en línea y las filas, dentro del `px-3 pb-6`.
 func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
-	texto := p.t("trash.help")
+	var texto strings.Builder
+	texto.WriteString(p.t("trash.help"))
 	// Dos frases INDEPENDIENTES del catálogo, y la segunda solo si hay cuenta atrás:
 	// cada una se traduce entera, sin componerlas a trozos.
 	for _, e := range p.Elementos {
 		if !e.Purga.IsZero() {
-			texto += " " + p.t("trash.helpCountdown")
+			texto.WriteString(" " + p.t("trash.helpCountdown"))
 			break
 		}
 	}
 	// El ancho de verdad lo pone el layout; para repartir líneas se usa el de la
 	// ventana menos los canalones, que es lo que la pantalla va a tener.
 	ancho := max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-4*CanalonLista, 1)
-	ayuda := ui.NuevaAyudaEnLinea(texto)
+	ayuda := ui.NuevaAyudaEnLinea(texto.String())
 
 	hijos := make([]fyne.CanvasObject, 0, 2+len(p.Elementos))
 	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), ayuda)

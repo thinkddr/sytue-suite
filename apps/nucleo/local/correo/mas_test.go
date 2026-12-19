@@ -485,7 +485,7 @@ var (
 )
 
 func enConjunto(conjunto string, n uint32) bool {
-	for _, r := range strings.Split(conjunto, ",") {
+	for r := range strings.SplitSeq(conjunto, ",") {
 		a, z, rango := strings.Cut(r, ":")
 		ini, _ := strconv.ParseUint(a, 10, 32)
 		fin := ini

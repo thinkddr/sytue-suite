@@ -220,7 +220,7 @@ const ACCIONES_DEL_DIA = ['quick.compose', 'quick.newDoc', 'quick.upload', 'quic
 const ACCIONES_EN_MAS = ['quick.download', 'quick.devices', 'quick.data'];
 /** La píldora secundaria: superficie blanca con borde, del radio de control. */
 const PILDORA =
-  'rounded-control border-border bg-surface text-text hover:border-border-strong sytue-focus-ring inline-flex h-8 items-center gap-1 border px-3.5 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';
+  'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';
 
 type Momento = 'morning' | 'afternoon' | 'evening';
 /** De 5 a 12, mañana; de 12 a 20, tarde; lo demás, noche. */
@@ -519,6 +519,9 @@ export function Launcher({
               </Button>
             ) : (
               <a key={qa.clave} href={qa.href} class={PILDORA}>
+                <span class="text-text-muted shrink-0" aria-hidden="true">
+                  {qa.icon()}
+                </span>
                 {qa.label}
               </a>
             ),

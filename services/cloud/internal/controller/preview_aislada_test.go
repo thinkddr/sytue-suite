@@ -63,7 +63,7 @@ func TestLaVistaPreviaNoRecibeLaBaseDeProduccion(t *testing.T) {
 		dep := domain.Deployment{
 			ID: uuid.New(), Tenant: "acme", ProjectID: proj.ID, Target: caso.target,
 			Status: domain.DeployQueued, URL: "https://web.apps.sytue.eu",
-			ImageRef: "rg.fr-par.scw.cloud/sytue/web@sha256:beef", PRNumber: intptr(7),
+			ImageRef: "rg.fr-par.scw.cloud/sytue/web@sha256:beef", PRNumber: new(7),
 		}
 		c.reconcileDeployment(context.Background(), dep, proj)
 
@@ -130,7 +130,7 @@ func TestLaVistaPreviaDiceLoQueLeFalta(t *testing.T) {
 		dep := domain.Deployment{
 			ID: uuid.New(), Tenant: "acme", ProjectID: proj.ID, Target: target,
 			Status: domain.DeployQueued, URL: "https://web.apps.sytue.eu",
-			ImageRef: "rg.fr-par.scw.cloud/sytue/web@sha256:beef", PRNumber: intptr(7),
+			ImageRef: "rg.fr-par.scw.cloud/sytue/web@sha256:beef", PRNumber: new(7),
 		}
 		c.reconcileDeployment(context.Background(), dep, proj)
 

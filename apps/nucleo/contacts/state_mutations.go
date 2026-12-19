@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -105,9 +106,7 @@ func (s *Snapshot) ChangeFavorites(current FavoriteIndex, uids []string, on, str
 	}
 	state := current
 	state.Values = make(map[string]bool, len(current.Values)+len(uids))
-	for id, value := range current.Values {
-		state.Values[id] = value
-	}
+	maps.Copy(state.Values, current.Values)
 	for _, uid := range cleanMembers(uids) {
 		if !present[uid] {
 			if strict {
@@ -185,9 +184,7 @@ func (s *Snapshot) ChangeTrash(current TrashIndex, operation string, ids []strin
 	}
 	state := current
 	state.Values = make(map[string]Removal, len(current.Values)+len(ids))
-	for id, value := range current.Values {
-		state.Values[id] = value
-	}
+	maps.Copy(state.Values, current.Values)
 	matched := 0
 	for _, person := range people {
 		key := person.ID

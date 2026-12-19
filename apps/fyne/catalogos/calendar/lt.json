@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Artėjančių įvykių nėra",
+  "agenda.filterAll": "Visi",
+  "agenda.filterGuests": "Su pakviestais asmenimis",
+  "agenda.filterVideo": "Vaizdo skambutis",
   "agenda.noMatches": "Nieko nerasta",
   "agenda.search": "Ieškoti įvykių",
   "availability.copied": "Laisvas laikas nukopijuotas",
@@ -501,6 +504,9 @@
   "shortcuts.prev": "Ankstesnis laikotarpis",
   "shortcuts.title": "Spartieji klavišai",
   "shortcuts.today": "Eiti į šiandieną",
+  "sidebar.happeningNow": "Vyksta dabar",
+  "sidebar.inMinutes": "Po {count} min.",
+  "sidebar.nextUp": "Kitas",
   "subscribe.aria": "Prenumeruoti kalendorių pagal URL",
   "subscribe.byUrl": "Prenumeruoti pagal URL (.ics)",
   "subscribe.defaultName": "Prenumeruojamas kalendorius",

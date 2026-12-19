@@ -377,7 +377,7 @@ export function Player({
   // `pointermove`), desaparecería a los pocos segundos con el botón atrás aún armado.
   const controlesVisibles = visibles || !reproduciendo || menuCalidad || menuVelocidad;
   const boton =
-    'sytue-focus-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-white hover:bg-white/15';
+    'sytue-focus-ring inline-flex h-9 w-9 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] shrink-0 items-center justify-center rounded-control text-white hover:bg-white/15';
 
   return (
     // El reproductor es una región con su propio teclado, como el de cualquier
@@ -482,7 +482,7 @@ export function Player({
           type="button"
           onClick={alternar}
           aria-label={t('player.play')}
-          class="sytue-focus-ring rounded-control absolute top-1/2 left-1/2 inline-flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-black/60 text-white hover:bg-black/75"
+          class="sytue-focus-ring rounded-control absolute top-1/2 left-1/2 inline-flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-white/25 bg-black/70 text-white shadow-[var(--shadow-md)] transition-[background-color,transform] duration-150 hover:scale-105 hover:bg-black/85 motion-reduce:transition-none"
         >
           <Icon name="play" size={28} />
         </button>
@@ -518,7 +518,7 @@ export function Player({
       {error ? null : (
         <div
           class={cx(
-            'absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-black/60 px-2 pt-1 pb-1.5 transition-opacity duration-150 motion-reduce:transition-none',
+            'absolute inset-x-0 bottom-0 flex flex-col gap-1 border-t border-white/10 bg-black/75 px-2 pt-1 pb-1.5 transition-opacity duration-150 motion-reduce:transition-none',
             controlesVisibles ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
         >
@@ -589,7 +589,7 @@ export function Player({
                 <div
                   role="menu"
                   aria-label={t('player.speed')}
-                  class="absolute right-0 bottom-full mb-2 flex min-w-32 flex-col rounded-md bg-black/85 py-1 text-sm text-white shadow-lg"
+                  class="absolute right-0 bottom-full mb-2 flex min-w-32 flex-col rounded-md border border-white/15 bg-black/90 py-1 text-sm text-white shadow-lg"
                 >
                   {VELOCIDADES.map((r) => (
                     <button
@@ -601,7 +601,7 @@ export function Player({
                         elegirVelocidad(r);
                         botonVelocidadRef.current?.focus();
                       }}
-                      class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left tabular-nums hover:bg-white/15"
+                      class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left tabular-nums hover:bg-white/15 pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       {textoVelocidad(r)}
                       {velocidad === r ? <Icon name="check" size={16} /> : null}
@@ -617,7 +617,7 @@ export function Player({
                       setMenuVelocidad(false);
                       botonVelocidadRef.current?.focus();
                     }}
-                    class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-white/15"
+                    class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-white/15 pointer-coarse:min-h-[max(44px,2.75rem)]"
                   >
                     {t('player.loop')}
                     {repetir ? <Icon name="check" size={16} /> : null}
@@ -645,7 +645,7 @@ export function Player({
                   <div
                     role="menu"
                     aria-label={t('player.quality')}
-                    class="absolute right-0 bottom-full mb-2 flex min-w-40 flex-col rounded-md bg-black/85 py-1 text-sm text-white shadow-lg"
+                    class="absolute right-0 bottom-full mb-2 flex min-w-40 flex-col rounded-md border border-white/15 bg-black/90 py-1 text-sm text-white shadow-lg"
                   >
                     {[{ altura: 0, indice: -1 }, ...niveles].map((n) => (
                       <button
@@ -657,7 +657,7 @@ export function Player({
                           elegirNivel(n.indice);
                           botonCalidadRef.current?.focus();
                         }}
-                        class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-white/15"
+                        class="sytue-focus-ring flex items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-white/15 pointer-coarse:min-h-[max(44px,2.75rem)]"
                       >
                         {n.indice === -1
                           ? sonando && nivel === -1
@@ -713,9 +713,9 @@ function Posicion({
   const max = Number.isFinite(total) && total > 0 ? total : 0;
   const pctCargado = max ? Math.min(100, (cargado / max) * 100) : 0;
   return (
-    <div class="relative flex h-4 items-center">
-      <div class="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-white/25">
-        <div class="h-full rounded-full bg-white/35" style={{ width: `${pctCargado}%` }} />
+    <div class="group/seek relative flex h-5 items-center pointer-coarse:min-h-[max(44px,2.75rem)]">
+      <div class="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-white/25 transition-[height] duration-150 group-hover/seek:h-1.5 motion-reduce:transition-none">
+        <div class="h-full rounded-full bg-white/40" style={{ width: `${pctCargado}%` }} />
       </div>
       <input
         type="range"
@@ -727,7 +727,7 @@ function Posicion({
         aria-label={t('player.seek')}
         aria-valuetext={`${duracion(tiempo * 1000)} / ${duracion(max * 1000)}`}
         onInput={(e) => alMover(Number(e.currentTarget.value))}
-        class="accent-primary relative h-1 w-full cursor-pointer"
+        class="accent-primary relative h-full w-full cursor-pointer"
       />
     </div>
   );

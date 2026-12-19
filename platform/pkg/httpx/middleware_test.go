@@ -112,7 +112,7 @@ func TestLosLogsDeAccesoNoLlevanLaRuta(t *testing.T) {
 		if strings.Contains(string(b), "http {") && !strings.Contains(string(b), "access_log off") {
 			t.Errorf("%s no apaga el log de accesos de nginx (access_log off), que lo escribe por defecto", ruta)
 		}
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			l = strings.TrimSpace(l)
 			if strings.HasPrefix(l, "access_log") && !strings.HasPrefix(l, "access_log off") {
 				t.Errorf("%s: %q escribe la URL entera en el log de accesos", ruta, l)

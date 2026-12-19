@@ -305,7 +305,7 @@ func (p *panelAsistente) pintarRespuesta() {
 		descartar := editor.NuevoBotonPequeno(t("ai.result.discard"), func() { p.resultado = ""; p.pintarRespuesta() })
 		// `whitespace-pre-wrap`: los saltos del modelo se respetan.
 		lineas := make([]fyne.CanvasObject, 0, strings.Count(p.resultado, "\n")+1)
-		for _, l := range strings.Split(p.resultado, "\n") {
+		for l := range strings.SplitSeq(p.resultado, "\n") {
 			lineas = append(lineas, ui.NuevoParrafo(l, tema.TextoSM, ui.Normal, "text", v))
 		}
 		texto := container.New(ui.Columna{}, lineas...)

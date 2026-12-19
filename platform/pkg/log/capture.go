@@ -86,11 +86,11 @@ const (
 )
 
 type captureHandler struct {
-	inner   slog.Handler
-	attrs   []slog.Attr
-	grupo   string
-	estado  *captureEstado
-	service string
+	levelAllowed func(context.Context, slog.Level) bool
+	attrs        []slog.Attr
+	grupo        string
+	estado       *captureEstado
+	service      string
 }
 
 type captureEstado struct {
@@ -101,27 +101,34 @@ type captureEstado struct {
 	hecho     chan struct{}
 }
 
-// NewCaptureHandler envuelve un handler capturando warn y error hacia el
-// sumidero. Devuelve el handler y una función de parada que vuelca lo pendiente.
+// NewCaptureHandler compone un handler con la captura de warn y error hacia el
+// sumidero mediante slog.NewMultiHandler. Devuelve el handler compuesto y una
+// función de parada que vuelca lo pendiente.
 func NewCaptureHandler(inner slog.Handler, ref *SinkRef, service string) (slog.Handler, func(context.Context)) {
 	est := &captureEstado{ref: ref, cola: make(chan Entry, colaMax), hecho: make(chan struct{})}
 	go est.bucle()
-	h := &captureHandler{inner: inner, estado: est, service: service}
-	return h, est.parar
+	captura := &captureHandler{
+		levelAllowed: inner.Enabled,
+		estado:       est,
+		service:      service,
+	}
+	return slog.NewMultiHandler(inner, captura), est.parar
 }
 
 func (h *captureHandler) Enabled(ctx context.Context, l slog.Level) bool {
-	return h.inner.Enabled(ctx, l)
+	if l < slog.LevelWarn {
+		return false
+	}
+	return h.levelAllowed(ctx, l)
 }
 
-func (h *captureHandler) Handle(ctx context.Context, r slog.Record) error {
-	// Lo capturado no puede cambiar lo que se escribe en stdout: primero el
-	// camino normal, y la captura como efecto secundario que puede fallar sin
-	// que nadie se entere.
+func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	// Lo capturado no puede cambiar lo que se escribe en stdout: la captura es
+	// un efecto secundario no bloqueante que nunca propaga errores al caller.
 	if r.Level >= slog.LevelWarn {
 		h.encolar(r)
 	}
-	return h.inner.Handle(ctx, r)
+	return nil
 }
 
 func (h *captureHandler) encolar(r slog.Record) {
@@ -154,19 +161,34 @@ func (h *captureHandler) encolar(r slog.Record) {
 }
 
 func (h *captureHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	if len(attrs) == 0 {
+		return h
+	}
 	nuevos := make([]slog.Attr, 0, len(h.attrs)+len(attrs))
 	nuevos = append(nuevos, h.attrs...)
-	nuevos = append(nuevos, attrs...)
+	for _, a := range attrs {
+		if h.grupo != "" {
+			a.Key = h.grupo + "." + a.Key
+		}
+		nuevos = append(nuevos, a)
+	}
 	return &captureHandler{
-		inner: h.inner.WithAttrs(attrs), attrs: nuevos,
+		levelAllowed: h.levelAllowed, attrs: nuevos,
 		grupo: h.grupo, estado: h.estado, service: h.service,
 	}
 }
 
 func (h *captureHandler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return h
+	}
+	grupo := name
+	if h.grupo != "" {
+		grupo = h.grupo + "." + name
+	}
 	return &captureHandler{
-		inner: h.inner.WithGroup(name), attrs: h.attrs,
-		grupo: name, estado: h.estado, service: h.service,
+		levelAllowed: h.levelAllowed, attrs: h.attrs,
+		grupo: grupo, estado: h.estado, service: h.service,
 	}
 }
 

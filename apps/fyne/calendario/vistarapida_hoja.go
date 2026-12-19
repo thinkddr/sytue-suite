@@ -64,7 +64,7 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	}
 	if o.Event.ConferenceURL != "" && a.AbrirEnlace != nil {
 		url := o.Event.ConferenceURL
-		unirse := ui.NuevoBoton(p.t("popover.join", nil), func() { a.AbrirEnlace(url) }).Con(ui.Primario, ui.TallaMD)
+		unirse := ui.NuevoBoton(p.t("popover.join", nil), func() { a.AbrirEnlace(url) }).Con(ui.Primario, ui.TallaMD).ConIcono(iconos.Video, 16)
 		hijos = append(hijos, container.NewStack(unirse))
 	}
 	if a.Notas != nil && o.Event.UID != "" {

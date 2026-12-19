@@ -97,7 +97,7 @@ func Componer(r Respuesta, anterior string, conFechas bool) (string, error) {
 	}
 	l(ordenVacation(r, sangria)...)
 	if r.Mensaje != "" {
-		for _, linea := range strings.Split(r.Mensaje, "\n") {
+		for linea := range strings.SplitSeq(r.Mensaje, "\n") {
 			if strings.HasPrefix(linea, ".") {
 				linea = "." + linea // RFC 5228 §2.4.2: el punto de delante se dobla
 			}
@@ -622,7 +622,7 @@ func leerFecha(ps []pieza, i int) (desde, hasta time.Time, fin int) {
 
 // leerMarca es el nombre guardado en el comentario de [marcaAnterior], o "".
 func leerMarca(script string) string {
-	for _, linea := range strings.Split(script, "\n") {
+	for linea := range strings.SplitSeq(script, "\n") {
 		resto, ok := strings.CutPrefix(strings.TrimRight(linea, "\r"), marcaAnterior)
 		if !ok || !strings.HasPrefix(resto, `"`) {
 			continue

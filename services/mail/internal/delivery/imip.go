@@ -137,7 +137,7 @@ func buscarReply(tipo, codificacion string, cuerpo io.Reader, nivel int) ([]byte
 		}
 		metodo := strings.EqualFold(params["method"], "REPLY")
 		if !metodo {
-			for _, l := range strings.Split(string(datos), "\n") {
+			for l := range strings.SplitSeq(string(datos), "\n") {
 				if strings.EqualFold(strings.TrimSpace(l), "METHOD:REPLY") {
 					metodo = true
 					break

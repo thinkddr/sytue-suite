@@ -136,8 +136,7 @@ func (s *Store) insertEvents(ctx context.Context, events []domain.Event) error {
 	// «no partition of relation … found for row» (23514): el cron aún no ha
 	// creado la del día. Se crean y se reintenta UNA vez; sin esto, un despliegue
 	// a caballo de la medianoche perdería el lote entero.
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23514" {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23514" {
 		if perr := s.EnsurePartitions(ctx, 7); perr != nil {
 			return fmt.Errorf("analytics: insertar eventos: %w (crear particiones: %w)", err, perr)
 		}

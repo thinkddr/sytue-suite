@@ -24,7 +24,7 @@
  * mensajes nuevos solo si el usuario ya estaba abajo y mantiene la posición
  * estable al medir filas o cargar historial (con `getItemKey` estable).
  */
-import type { ComponentChildren, JSX, RefObject } from 'preact';
+import type { AriaRole, ComponentChildren, HTMLAttributes, JSX, RefObject } from 'preact';
 import {
   useCallback,
   useImperativeHandle,
@@ -44,6 +44,7 @@ import type {
   VirtualizerOptions,
   ScrollToOptions as VirtualScrollToOptions,
 } from '@tanstack/virtual-core';
+import { useRefCombinado } from '../lib/combinarRefs.js';
 import { cx } from '../lib/cx.js';
 
 /** Umbral «cerca del fondo» (px) para seguir mensajes nuevos (paridad con el chat actual). */
@@ -58,7 +59,7 @@ export interface VirtualListHandle {
 }
 
 export interface VirtualListProps<T> extends Omit<
-  JSX.HTMLAttributes<HTMLDivElement>,
+  HTMLAttributes<HTMLDivElement>,
   'children' | 'role'
 > {
   items: readonly T[];
@@ -75,13 +76,13 @@ export interface VirtualListProps<T> extends Omit<
   /** Chat: ancla al final; arranca abajo y sigue los items nuevos si ya estaba abajo. */
   stickToBottom?: boolean;
   /** role del contenedor (por defecto "list"). */
-  role?: JSX.AriaRole;
+  role?: AriaRole;
   /** role de cada fila (por defecto "listitem"). */
-  itemRole?: JSX.AriaRole;
+  itemRole?: AriaRole;
   /** Recibe el handle imperativo (scrollToIndex / scrollToBottom / isAtBottom). */
-  handleRef?: RefObject<VirtualListHandle>;
+  handleRef?: RefObject<VirtualListHandle | null>;
   /** Padre que ya desplaza: la lista reserva su alto y no crea otro scroll. */
-  scrollElementRef?: RefObject<HTMLDivElement>;
+  scrollElementRef?: RefObject<HTMLDivElement | null>;
   /**
    * Índice que se pinta siempre, aunque caiga fuera de la ventana: la fila con la
    * parada de Tab de una lista itinerante. Sin ella, desplazar con la rueda y
@@ -110,9 +111,11 @@ export function VirtualList<T>({
   keepMounted,
   isSeparator,
   class: cls,
+  ref: refExterna,
   ...rest
 }: VirtualListProps<T>): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const asignarScrollRef = useRefCombinado(scrollRef, refExterna);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [, setTick] = useState(0);
@@ -263,7 +266,7 @@ export function VirtualList<T>({
 
   return (
     <div
-      ref={scrollRef}
+      ref={asignarScrollRef}
       role={role}
       class={cx(!scrollElementRef && 'overflow-y-auto overscroll-contain', cls)}
       {...rest}

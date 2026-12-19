@@ -13,11 +13,12 @@ import type { JSX } from 'preact';
 import { appUrl, driveFolderUrl, OFFICE_EXPORTS, officeExportAvailable } from '@sytue/config';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DocKind } from '@sytue/api-clients';
-import { Button, Dropdown, MenuItem, ProductIcon, useToast } from '@sytue/ui';
+import { Button, cx, Dropdown, Icon, MenuItem, ProductIcon, useToast } from '@sytue/ui';
 import { openInApp, inNativeShell } from '@sytue/shell';
 import { ShareDialog } from '../dialogs/ShareDialog';
 import { MenuHistorial } from '../HistorialVersiones';
 import { EditorIcon } from '../icons';
+import { dispatchSlidesCommand } from '../slides/mando';
 import { cambioDePresencia, peerColor, peerName, quienCambia } from '../state/cursors';
 import { SIN_LLAMADA, enLlamada, nombreDe, parseLlamada } from '../state/llamada';
 import type { DocsKey } from '../../i18n';
@@ -28,6 +29,14 @@ const ICON_BTN =
   'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-muted ' +
   'hover:bg-bg-subtle hover:text-text ' +
   'sytue-focus-ring';
+
+const MOBILE_HEADER_BTN =
+  'inline-flex shrink-0 items-center justify-center rounded-md ' +
+  'min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] ' +
+  'text-text-muted hover:bg-bg-subtle hover:text-text ' +
+  'aria-pressed:bg-selected aria-pressed:text-text ' +
+  'disabled:pointer-events-none disabled:opacity-40 ' +
+  'transition-colors duration-150 motion-reduce:transition-none sytue-focus-ring';
 
 /** El chip de guardado: texto apagado como siempre, y ahora botón (historial o
  *  reintento) con su hover, su foco y su diana táctil. */
@@ -229,46 +238,73 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
   const peers = ctx.peers.slice(0, 4);
 
   return (
-    <header class="sytue-sheet-corners border-border bg-surface flex h-[var(--editor-header-h)] shrink-0 items-center gap-2 border-b px-3 [--sytue-sheet-bl:0px] [--sytue-sheet-br:0px]">
-      {/* SALE AL HUB, no a la raíz de esta app. `/docs/` es la lista GENÉRICA sin
-          producto: quien cerraba Calcus aterrizaba en un cajón con documentos,
-          hojas, presentaciones y PDF mezclados, que es justo la portada conjunta
-          que se decidió no tener —«no hay entrada genérica Docs: la portada
-          conjunta vive en el Hub», dice el catálogo de apps—.
-
-          Con `appUrl('one')` y no con una ruta relativa: es EXACTAMENTE a donde
-          lleva la tesela «Sytue Hub» del conmutador, así que las dos salidas de
-          la aplicación acaban en el mismo sitio. Una ruta `/one` funcionaría en
-          el host de una organización y rompería en el canónico, donde el Hub
-          vive en otro subdominio. */}
+    <header class="sytue-editor-header sytue-sheet-corners border-border bg-surface flex h-[var(--editor-header-h)] shrink-0 items-center gap-2 border-b px-3 [--sytue-sheet-bl:0px] [--sytue-sheet-br:0px] max-md:gap-1 max-md:px-1.5">
       <a
         href={ctx.volverA ? driveFolderUrl(ctx.volverA) : appUrl('one')}
         aria-label={ctx.volverA ? t('pdf.backToDrive') : t('header.back')}
         title={ctx.volverA ? t('pdf.backToDrive') : t('header.back')}
-        class={ICON_BTN}
+        class={`${ICON_BTN} max-md:min-h-[max(44px,2.75rem)] max-md:min-w-[max(44px,2.75rem)]`}
       >
         <EditorIcon name="chevronLeft" />
       </a>
 
-      {/* La tesela del producto, la misma del conmutador y del portal. Aquí había
-          un isotipo antiguo (cuadrado grafito con esquina de latón) que a 24 px
-          se leía como un cuadrado negro sin significado. */}
+      {/* La tesela del producto: en escritorio a 24 px y en móvil a 20 px, dando
+          identidad limpia a Docus / Calcus / Diapos sin sobrecargar la cabecera. */}
       <span class="inline-flex shrink-0 max-md:hidden" aria-hidden="true">
         <ProductIcon appKey={TESELA_POR_KIND[ctx.kind]} size={24} />
       </span>
+      <span class="hidden shrink-0 min-[400px]:inline-flex md:hidden" aria-hidden="true">
+        <ProductIcon appKey={TESELA_POR_KIND[ctx.kind]} size={20} />
+      </span>
 
-      <div class="bg-border h-6 w-px shrink-0 max-md:hidden" aria-hidden="true" />
+      <div class="bg-border h-5 w-px shrink-0 max-md:hidden" aria-hidden="true" />
 
-      {/* `max-md:max-w-[40vw]`: el `size` del campo (hasta 44 caracteres) lo hacía
-          más ancho que lo que le deja la cabecera de un móvil y el documento
-          desbordaba 14-34px (barrido móvil del 2026-09-08, Pixel 5/7 y 14 Pro Max). */}
-      {/* `text-ellipsis`: un título que no cabe (en el teléfono le quedan ~40vw) acaba en
-          puntos suspensivos mientras no se edita, en vez de cortarse a media letra
-          («Propuesta de reforn»). Al enfocarlo el navegador vuelve a enseñarlo entero. */}
+      {/* Accesos rápidos de escritorio (OnlyOffice Desktop Editors): Deshacer, Rehacer y
+          Presentar (Diapos), compactos junto a la marca antes del título del documento. */}
+      {ctx.kind !== 'spreadsheet' && (
+        <div class="hidden shrink-0 items-center gap-0.5 md:inline-flex">
+          <button
+            type="button"
+            class={`${ICON_BTN} disabled:pointer-events-none disabled:opacity-40`}
+            aria-label={t('action.undo')}
+            title={t('action.undo')}
+            disabled={ctx.soloLectura || !ctx.fmt?.canUndo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => ctx.exec?.('undo')}
+          >
+            <EditorIcon name="undo" />
+          </button>
+          <button
+            type="button"
+            class={`${ICON_BTN} disabled:pointer-events-none disabled:opacity-40`}
+            aria-label={t('action.redo')}
+            title={t('action.redo')}
+            disabled={ctx.soloLectura || !ctx.fmt?.canRedo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => ctx.exec?.('redo')}
+          >
+            <EditorIcon name="redo" />
+          </button>
+          {ctx.kind === 'presentation' && (
+            <button
+              type="button"
+              class={`${ICON_BTN} text-primary-text`}
+              aria-label={t('slides.present')}
+              title={t('slides.present')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => dispatchSlidesCommand('presentar')}
+            >
+              <EditorIcon name="present" />
+            </button>
+          )}
+          <div class="bg-border ml-1 h-5 w-px shrink-0" aria-hidden="true" />
+        </div>
+      )}
+
       <input
         id="editor-title-input"
         aria-label={t('header.title.label')}
-        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink rounded-sm bg-transparent px-1.5 text-sm font-semibold text-ellipsis transition-colors duration-150 max-md:max-w-[40vw] max-md:min-w-16 max-md:flex-1"
+        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink rounded-sm bg-transparent px-1.5 text-sm font-semibold text-ellipsis transition-colors duration-150 max-md:max-w-none max-md:min-w-0 max-md:flex-1"
         value={ctx.title}
         size={Math.min(Math.max(ctx.title.length + 2, 10), 44)}
         onInput={(e) => ctx.setTitle(e.currentTarget.value)}
@@ -278,24 +314,13 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         }}
       />
 
-      {/* En móvil cede ancho antes que el título: con «Guardado hace 10 s»
-          entero, al nombre del documento le quedaban 72px y se leía «Prue». El
-          anuncio a lectores de pantalla (aria-live) va con el texto completo. */}
-      {/* El chip SE PULSA (2026-11-05): con el guardado en error reintenta ya, sin
-          esperar al reintento programado; si no, abre el historial de versiones, que es
-          a donde va quien mira cuándo se guardó. Sin red no hace nada —ni el historial
-          ni el guardado llegan al servicio— y se queda en texto. Lo que hace lo dice el
-          `title`. El anuncio a lectores NO va dentro de las ramas: cada una monta su nodo, y
-          una región viva que se inserta ya con texto no se anuncia en NVDA, JAWS ni
-          VoiceOver —justo al pasar a «Error al guardar» o a sin red—. Va en una sola
-          región, siempre montada, debajo. */}
       <span class="sr-only" aria-live="polite">
         {chipLabel}
       </span>
       {ctx.connection === 'offline' ? (
-        <span class={`${CHIP_GUARDADO} cursor-default`}>
+        <span class={`${CHIP_GUARDADO} cursor-default max-md:hidden`}>
           <span class={`h-1.5 w-1.5 rounded-full ${chipDot}`} aria-hidden="true" />
-          {chipLabel}
+          <span class="max-md:sr-only">{chipLabel}</span>
         </span>
       ) : ctx.save === 'error' ? (
         <button
@@ -305,24 +330,113 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
           onClick={() => ctx.saveNow()}
         >
           <span class={`h-1.5 w-1.5 shrink-0 rounded-full ${chipDot}`} aria-hidden="true" />
-          <span class="truncate">{chipLabel}</span>
+          <span class="truncate max-md:sr-only">{chipLabel}</span>
         </button>
       ) : (
         <MenuHistorial
           ctx={ctx}
-          // El chip encoge con su desplegable, no solo por dentro: sin esto el
-          // envoltorio del menú medía «Gespeichert» entero y, con dos personas en el
-          // documento, «Teilen» se salía 12 px de un teléfono de 320 (barrido móvil
-          // de producción, 2026-11-22 a 24; en castellano, 44 px).
-          class="max-md:min-w-0 max-md:shrink"
+          class="max-md:hidden"
           trigger={(trigger) => (
             <button type="button" class={CHIP_GUARDADO} title={t('versions.history')} {...trigger}>
               <span class={`h-1.5 w-1.5 shrink-0 rounded-full ${chipDot}`} aria-hidden="true" />
-              <span class="truncate">{chipLabel}</span>
+              <span class="truncate max-md:sr-only">{chipLabel}</span>
             </button>
           )}
         />
       )}
+
+      {/* Acciones móviles estilo OnlyOffice Documents Mobile (<768 px):
+          Deshacer / Rehacer, Vista móvil (Docus) o Presentar (Diapos) o Formato (Calcus),
+          y Más opciones (⋯). Cero cinta multi-fila apretada en el teléfono. */}
+      <div class="ml-auto flex shrink-0 items-center gap-0.5 md:hidden">
+        {ctx.kind !== 'spreadsheet' ? (
+          <>
+            <button
+              type="button"
+              class={MOBILE_HEADER_BTN}
+              aria-label={t('action.undo')}
+              title={t('action.undo')}
+              disabled={ctx.soloLectura || !ctx.fmt?.canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => ctx.exec?.('undo')}
+            >
+              <EditorIcon name="undo" />
+            </button>
+            <button
+              type="button"
+              class={MOBILE_HEADER_BTN}
+              aria-label={t('action.redo')}
+              title={t('action.redo')}
+              disabled={ctx.soloLectura || !ctx.fmt?.canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => ctx.exec?.('redo')}
+            >
+              <EditorIcon name="redo" />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            class={cx(
+              MOBILE_HEADER_BTN,
+              ctx.ui?.mobileSheet === 'format' && 'bg-selected text-text',
+            )}
+            aria-label={t('mobile.format')}
+            title={t('mobile.format')}
+            aria-pressed={ctx.ui?.mobileSheet === 'format'}
+            disabled={ctx.soloLectura}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() =>
+              ctx.setUi?.({
+                mobileSheet: ctx.ui?.mobileSheet === 'format' ? null : 'format',
+              })
+            }
+          >
+            <EditorIcon name="textColor" />
+          </button>
+        )}
+
+        {ctx.kind === 'document' && (
+          <button
+            type="button"
+            class={MOBILE_HEADER_BTN}
+            aria-label={ctx.ui?.mobileView ? t('mobile.pageLayout') : t('mobile.viewMode')}
+            title={ctx.ui?.mobileView ? t('mobile.pageLayout') : t('mobile.viewMode')}
+            aria-pressed={Boolean(ctx.ui?.mobileView)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => ctx.setUi?.({ mobileView: !ctx.ui?.mobileView })}
+          >
+            <EditorIcon name={ctx.ui?.mobileView ? 'book' : 'pagePortrait'} />
+          </button>
+        )}
+
+        {ctx.kind === 'presentation' && (
+          <button
+            type="button"
+            class={cx(MOBILE_HEADER_BTN, 'text-primary-text')}
+            aria-label={t('slides.present')}
+            title={t('slides.present')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => dispatchSlidesCommand('presentar')}
+          >
+            <EditorIcon name="present" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          class={cx(MOBILE_HEADER_BTN, ctx.ui?.mobileSheet === 'more' && 'bg-selected text-text')}
+          aria-label={t('mobile.more')}
+          title={t('mobile.more')}
+          aria-pressed={ctx.ui?.mobileSheet === 'more'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() =>
+            ctx.setUi?.({ mobileSheet: ctx.ui?.mobileSheet === 'more' ? null : 'more' })
+          }
+        >
+          <Icon name="ellipsis" size={18} />
+        </button>
+      </div>
 
       <div class="flex-1 max-md:hidden" />
 
@@ -334,7 +448,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
 
       {peers.length > 0 && (
         <div
-          class="flex items-center"
+          class="flex items-center max-md:hidden"
           role="group"
           aria-label={t('header.peers', { count: ctx.peers.length })}
         >
@@ -366,6 +480,41 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         </Button>
       )}
 
+      {/* Accesos rápidos de escritorio a Comentarios e Inspector lateral derecho. */}
+      <button
+        type="button"
+        class={cx(
+          ICON_BTN,
+          'max-md:hidden',
+          ctx.ui?.panel === 'comentarios' && 'bg-selected text-text',
+        )}
+        aria-label={t('rail.comments')}
+        title={t('rail.comments')}
+        aria-pressed={ctx.ui?.panel === 'comentarios'}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() =>
+          ctx.setUi?.({ panel: ctx.ui?.panel === 'comentarios' ? null : 'comentarios' })
+        }
+      >
+        <EditorIcon name="commentList" />
+      </button>
+
+      <button
+        type="button"
+        class={cx(
+          ICON_BTN,
+          'max-md:hidden',
+          ctx.ui?.settingsOpen === true && 'bg-selected text-text',
+        )}
+        aria-label={t('view.settingsPanel')}
+        title={t('view.settingsPanel')}
+        aria-pressed={ctx.ui?.settingsOpen === true}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => ctx.setUi?.({ settingsOpen: !ctx.ui?.settingsOpen })}
+      >
+        <EditorIcon name="panelRight" />
+      </button>
+
       {/* «Abrir en la aplicación»: el mismo documento en la app instalada, como el
           «Open in Desktop App» de Office Online. Oculto dentro de la app nativa —ya
           estás en ella— y con la descarga como salida si no se abre nada. */}
@@ -381,27 +530,26 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         </button>
       ) : null}
 
-      {/* Por debajo de 400 px «Compartir» es solo su icono (con el rótulo para quien no lo
-          ve y en el `title`): con dos personas en el documento, a 320 en castellano el
-          chip de guardado se quedaba en «● G…» y el título en «Acta de» (2026-11-24). */}
-      <ShareDialog
-        ctx={ctx}
-        align="end"
-        trigger={(trigger) => (
-          <Button
-            {...trigger}
-            variant="primary"
-            size="sm"
-            title={t('header.share')}
-            disabled={ctx.connection === 'offline'}
-          >
-            <span class="inline-flex min-[25rem]:hidden" aria-hidden="true">
-              <EditorIcon name="share" />
-            </span>
-            <span class="max-[25rem]:sr-only">{t('header.share')}</span>
-          </Button>
-        )}
-      />
+      <span class="hidden md:contents">
+        <ShareDialog
+          ctx={ctx}
+          align="end"
+          trigger={(trigger) => (
+            <Button
+              {...trigger}
+              variant="primary"
+              size="sm"
+              title={t('header.share')}
+              disabled={ctx.connection === 'offline'}
+            >
+              <span class="inline-flex min-[25rem]:hidden" aria-hidden="true">
+                <EditorIcon name="share" />
+              </span>
+              <span class="max-[25rem]:sr-only">{t('header.share')}</span>
+            </Button>
+          )}
+        />
+      </span>
 
       {/* En <768px se retira: el mismo menú (PDF/HTML/Markdown) vive en «Archivo»
           de la cinta, y aquí eran 117px de los 360 de un Android corriente. */}

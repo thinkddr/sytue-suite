@@ -15,6 +15,7 @@ import '../client/html-estatico.js';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import type { Note } from '@sytue/api-clients';
 import { NoteCard, esperaDeAutoguardado } from './NoteCard.js';
 
@@ -31,7 +32,7 @@ type Guardado = { patch: { content?: string }; opts?: { fusion?: string } };
 let montadas: HTMLElement[] = [];
 afterEach(() => {
   for (const h of montadas) {
-    render(null, h);
+    act(() => render(null, h));
     h.remove();
   }
   montadas = [];
@@ -98,7 +99,7 @@ test('si la tarjeta se va con algo a medias, se vuelca antes', async () => {
   const { host, guardados } = montar();
   await escribir(host, '<p>a medias</p>');
   // Desaparece antes de que venza la pausa: cambia el filtro, se cierra el cuaderno.
-  render(null, host);
+  act(() => render(null, host));
   expect(guardados.map((g) => g.patch.content)).toEqual(['<p>a medias</p>']);
 });
 

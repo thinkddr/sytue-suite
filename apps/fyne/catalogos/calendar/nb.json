@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Ingen kommende hendelser",
+  "agenda.filterAll": "Alle",
+  "agenda.filterGuests": "Med gjester",
+  "agenda.filterVideo": "Videosamtale",
   "agenda.noMatches": "Ingen treff",
   "agenda.search": "Søk i hendelser",
   "availability.copied": "Tilgjengeligheten er kopiert",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Forrige periode",
   "shortcuts.title": "Hurtigtaster",
   "shortcuts.today": "Gå til i dag",
+  "sidebar.happeningNow": "Pågår nå",
+  "sidebar.inMinutes": "Om {count} min",
+  "sidebar.nextUp": "Neste",
   "subscribe.aria": "Abonner på en kalender via URL",
   "subscribe.byUrl": "Abonner via URL (.ics)",
   "subscribe.defaultName": "Abonnert kalender",

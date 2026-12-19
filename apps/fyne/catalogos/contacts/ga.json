@@ -70,6 +70,8 @@
   "detail.addLabel": "Cuir lipéad leis",
   "detail.addressCopied": "Seoladh poist cóipeáilte",
   "detail.allLabelsAssigned": "Tá gach lipéad ag an teagmhálaí seo cheana.",
+  "detail.call": "Glaoigh",
+  "detail.copy": "Cóipeáil",
   "detail.copyEmail": "Cóipeáil an seoladh ríomhphoist",
   "detail.copyFailed": "Níorbh fhéidir cóipeáil",
   "detail.copyValue": "Cóipeáil {value}",

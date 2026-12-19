@@ -27,7 +27,7 @@ func dwt53Linea(x []int32, i0 int) {
 	y := make([]int32, n)
 	copy(y, x)
 	// Primero las impares (alta frecuencia), a partir de las pares originales.
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 == 0 {
 			continue
 		}
@@ -35,7 +35,7 @@ func dwt53Linea(x []int32, i0 int) {
 	}
 	// Después las pares, a partir de las impares YA transformadas.
 	enY := func(i int) int32 { return y[reflejar(i, n)] }
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if (i+i0)%2 != 0 {
 			continue
 		}

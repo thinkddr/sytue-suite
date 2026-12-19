@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -1005,9 +1006,7 @@ func (s *Store) Duplicar(ctx context.Context, m *catalogo.Modelo, id, ownerSub s
 	}
 
 	copiaData := make(map[string]any, len(orig.Data))
-	for k, v := range orig.Data {
-		copiaData[k] = v
-	}
+	maps.Copy(copiaData, orig.Data)
 	delete(copiaData, "ref")
 	delete(copiaData, "externo_id")
 	for _, clave := range identidadTPV {

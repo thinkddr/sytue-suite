@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -318,7 +319,7 @@ func (p *KubeProvisioner) provisionCron(ctx context.Context, svc domain.ManagedS
 	successHist := int32(3)
 	failHist := int32(3)
 	cron := &batchv1.CronJob{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-cron", Namespace: namespace, Labels: labels},
+		Name: name + "-cron", Namespace: namespace, Labels: labels,
 		Spec: batchv1.CronJobSpec{
 			Schedule:                   schedule,
 			ConcurrencyPolicy:          batchv1.ForbidConcurrent,
@@ -397,7 +398,7 @@ func (p *KubeProvisioner) provisionJob(ctx context.Context, svc domain.ManagedSe
 	backoff := configInt32(svc.Config["backoff_limit"], 3, 0, 20)
 	ttl := int32(86400) // recolecta el Job + sus pods 24 h tras terminar (no retiene la cuota del tenant).
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-job", Namespace: namespace, Labels: labels},
+		Name: name + "-job", Namespace: namespace, Labels: labels,
 		Spec: batchv1.JobSpec{
 			Parallelism:             &parallelism,
 			Completions:             &completions,
@@ -449,7 +450,7 @@ func (p *KubeProvisioner) provisionWorker(ctx context.Context, svc domain.Manage
 		}
 		if len(injected) > 0 {
 			sec := &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: namespace, Labels: labels},
+				Name: secretName, Namespace: namespace, Labels: labels,
 				Type:       corev1.SecretTypeOpaque,
 				StringData: injected,
 			}
@@ -468,7 +469,7 @@ func (p *KubeProvisioner) provisionWorker(ctx context.Context, svc domain.Manage
 	if withSecret && len(podSpec.Containers) > 0 {
 		podSpec.Containers[0].EnvFrom = append(podSpec.Containers[0].EnvFrom, corev1.EnvFromSource{
 			SecretRef: &corev1.SecretEnvSource{
-				LocalObjectReference: corev1.LocalObjectReference{Name: secretName},
+				Name: secretName,
 			},
 		})
 	}
@@ -476,7 +477,7 @@ func (p *KubeProvisioner) provisionWorker(ctx context.Context, svc domain.Manage
 	podLabels := mergeLabels(labels, selector)
 
 	dep := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-worker", Namespace: namespace, Labels: labels},
+		Name: name + "-worker", Namespace: namespace, Labels: labels,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -558,7 +559,7 @@ func (p *KubeProvisioner) provisionFunctions(ctx context.Context, svc domain.Man
 		}
 		if len(injected) > 0 {
 			sec := &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: namespace, Labels: labels},
+				Name: secretName, Namespace: namespace, Labels: labels,
 				Type:       corev1.SecretTypeOpaque,
 				StringData: injected,
 			}
@@ -639,9 +640,7 @@ func (p *KubeProvisioner) functionDeployment(name, namespace, image, secretName,
 		// sub-path o devolver no-2xx en «/»; con GET / nunca quedaría Ready (Service sin
 		// endpoints, 503). TCP comprueba que el puerto escucha = la función arrancó.
 		ReadinessProbe: &corev1.Probe{
-			ProbeHandler: corev1.ProbeHandler{
-				TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(appContainerPort)},
-			},
+			TCPSocket:           &corev1.TCPSocketAction{Port: intstr.FromInt32(appContainerPort)},
 			InitialDelaySeconds: 3, PeriodSeconds: 5, FailureThreshold: 6,
 		},
 	}
@@ -650,11 +649,11 @@ func (p *KubeProvisioner) functionDeployment(name, namespace, image, secretName,
 	}
 	if withSecret {
 		c.EnvFrom = []corev1.EnvFromSource{{
-			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: secretName}},
+			SecretRef: &corev1.SecretEnvSource{Name: secretName},
 		}}
 	}
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-fn", Namespace: namespace, Labels: labels},
+		Name: name + "-fn", Namespace: namespace, Labels: labels,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -671,8 +670,8 @@ func (p *KubeProvisioner) functionDeployment(name, namespace, image, secretName,
 					},
 					Containers: []corev1.Container{c},
 					Volumes: []corev1.Volume{{
-						Name:         "tmp",
-						VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize}},
+						Name:     "tmp",
+						EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize},
 					}},
 				},
 			},
@@ -687,15 +686,13 @@ func (p *KubeProvisioner) ensureFunctionIngress(ctx context.Context, namespace, 
 	className := "traefik"
 	svcName := name + "-fn"
 	ing := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      svcName,
-			Namespace: namespace,
-			Labels:    labels,
-			Annotations: map[string]string{
-				"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
-				"traefik.ingress.kubernetes.io/router.tls":         "true",
-				"cert-manager.io/cluster-issuer":                   p.cfg.CertIssuer,
-			},
+		Name:      svcName,
+		Namespace: namespace,
+		Labels:    labels,
+		Annotations: map[string]string{
+			"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+			"traefik.ingress.kubernetes.io/router.tls":         "true",
+			"cert-manager.io/cluster-issuer":                   p.cfg.CertIssuer,
 		},
 		Spec: networkingv1.IngressSpec{
 			IngressClassName: &className,
@@ -705,19 +702,17 @@ func (p *KubeProvisioner) ensureFunctionIngress(ctx context.Context, namespace, 
 			}},
 			Rules: []networkingv1.IngressRule{{
 				Host: host,
-				IngressRuleValue: networkingv1.IngressRuleValue{
-					HTTP: &networkingv1.HTTPIngressRuleValue{
-						Paths: []networkingv1.HTTPIngressPath{{
-							Path:     "/",
-							PathType: &pathType,
-							Backend: networkingv1.IngressBackend{
-								Service: &networkingv1.IngressServiceBackend{
-									Name: svcName,
-									Port: networkingv1.ServiceBackendPort{Number: 80},
-								},
+				HTTP: &networkingv1.HTTPIngressRuleValue{
+					Paths: []networkingv1.HTTPIngressPath{{
+						Path:     "/",
+						PathType: &pathType,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: svcName,
+								Port: networkingv1.ServiceBackendPort{Number: 80},
 							},
-						}},
-					},
+						},
+					}},
 				},
 			}},
 		},
@@ -802,8 +797,8 @@ func managedTaskPodSpec(image string, command []string) corev1.PodSpec {
 		},
 		Containers: []corev1.Container{c},
 		Volumes: []corev1.Volume{{
-			Name:         "tmp",
-			VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize}},
+			Name:     "tmp",
+			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &tmpSize},
 		}},
 	}
 }
@@ -906,13 +901,11 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 	// es la del rol 'authenticator', NO la del dueño: PostgREST no debe poder tocar
 	// nada que el cliente no haya concedido explícitamente.
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name + "-creds", Namespace: namespace, Labels: labels,
-			// Nace ya marcada: la reparación de instancias heredadas (pgroles.go) la
-			// salta sin tocarla.
-			Annotations: map[string]string{pgRolesAnnotation: pgRolesVersion},
-		},
-		Type: corev1.SecretTypeOpaque,
+		Name: name + "-creds", Namespace: namespace, Labels: labels,
+		// Nace ya marcada: la reparación de instancias heredadas (pgroles.go) la
+		// salta sin tocarla.
+		Annotations: map[string]string{pgRolesAnnotation: pgRolesVersion},
+		Type:        corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"POSTGRES_DB":       dbName,
 			"POSTGRES_USER":     user,
@@ -930,8 +923,8 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 	// secreto: la contraseña la lee del entorno) montado en
 	// /docker-entrypoint-initdb.d del pod de Postgres.
 	initCM := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-init", Namespace: namespace, Labels: labels},
-		Data:       map[string]string{postgrestInitScript: postgrestRolesSQL},
+		Name: name + "-init", Namespace: namespace, Labels: labels,
+		Data: map[string]string{postgrestInitScript: postgrestRolesSQL},
 	}
 	if err := p.upsertConfigMap(ctx, namespace, initCM); err != nil {
 		return ProvisionResult{}, err
@@ -939,7 +932,7 @@ func (p *KubeProvisioner) provisionPostgres(ctx context.Context, svc domain.Mana
 
 	// PersistentVolumeClaim para los datos de Postgres.
 	pvc := &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-data", Namespace: namespace, Labels: labels},
+		Name: name + "-data", Namespace: namespace, Labels: labels,
 		Spec: corev1.PersistentVolumeClaimSpec{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			Resources: corev1.VolumeResourceRequirements{
@@ -1074,7 +1067,7 @@ func (p *KubeProvisioner) postgresDeployment(name, namespace string, labels map[
 	podLabels := mergeLabels(labels, selector)
 
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-postgres", Namespace: namespace, Labels: labels},
+		Name: name + "-postgres", Namespace: namespace, Labels: labels,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -1097,7 +1090,7 @@ func (p *KubeProvisioner) postgresDeployment(name, namespace string, labels map[
 						Ports: []corev1.ContainerPort{{ContainerPort: 5432, Name: "postgres"}},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
+								Name: name + "-creds",
 							},
 						}},
 						Env: []corev1.EnvVar{{Name: "PGDATA", Value: "/var/lib/postgresql/data/pgdata"}},
@@ -1124,29 +1117,23 @@ func (p *KubeProvisioner) postgresDeployment(name, namespace string, labels map[
 							{Name: "init", MountPath: "/docker-entrypoint-initdb.d", ReadOnly: true},
 						},
 						ReadinessProbe: &corev1.Probe{
-							ProbeHandler: corev1.ProbeHandler{
-								Exec: &corev1.ExecAction{Command: []string{"pg_isready", "-U", "app"}},
-							},
+							Exec:                &corev1.ExecAction{Command: []string{"pg_isready", "-U", "app"}},
 							InitialDelaySeconds: 5, PeriodSeconds: 10,
 						},
 					}},
 					Volumes: []corev1.Volume{
 						{
-							Name: "data",
-							VolumeSource: corev1.VolumeSource{
-								PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name + "-data"},
-							},
+							Name:                  "data",
+							PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name + "-data"},
 						},
 						{
 							// Roles de PostgREST: el entrypoint de la imagen oficial corre
 							// los ficheros de este directorio al inicializar el clúster.
 							// 0555 para que los ejecute en vez de hacerles `source`.
 							Name: "init",
-							VolumeSource: corev1.VolumeSource{
-								ConfigMap: &corev1.ConfigMapVolumeSource{
-									LocalObjectReference: corev1.LocalObjectReference{Name: name + "-init"},
-									DefaultMode:          &initScriptMode,
-								},
+							ConfigMap: &corev1.ConfigMapVolumeSource{
+								Name:        name + "-init",
+								DefaultMode: &initScriptMode,
 							},
 						},
 					},
@@ -1167,7 +1154,7 @@ func (p *KubeProvisioner) postgrestDeployment(name, namespace string, labels map
 	podLabels := mergeLabels(labels, selector)
 
 	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-postgrest", Namespace: namespace, Labels: labels},
+		Name: name + "-postgrest", Namespace: namespace, Labels: labels,
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -1196,7 +1183,7 @@ func (p *KubeProvisioner) postgrestDeployment(name, namespace string, labels map
 						Ports: []corev1.ContainerPort{{ContainerPort: 3000, Name: "http"}},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
+								Name: name + "-creds",
 							},
 						}},
 						Env: []corev1.EnvVar{
@@ -1227,9 +1214,7 @@ func (p *KubeProvisioner) postgrestDeployment(name, namespace string, labels map
 							},
 						},
 						ReadinessProbe: &corev1.Probe{
-							ProbeHandler: corev1.ProbeHandler{
-								HTTPGet: &corev1.HTTPGetAction{Path: "/", Port: intstr.FromInt32(3000)},
-							},
+							HTTPGet:             &corev1.HTTPGetAction{Path: "/", Port: intstr.FromInt32(3000)},
 							InitialDelaySeconds: 3, PeriodSeconds: 5,
 						},
 					}},
@@ -1241,7 +1226,7 @@ func (p *KubeProvisioner) postgrestDeployment(name, namespace string, labels map
 
 func (p *KubeProvisioner) serviceFor(name, namespace string, labels map[string]string, base, comp string, port, target int32) *corev1.Service {
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: labels},
+		Name: name, Namespace: namespace, Labels: labels,
 		Spec: corev1.ServiceSpec{
 			Type:     corev1.ServiceTypeClusterIP,
 			Selector: map[string]string{"sytue.eu/managed": base + "-" + comp},
@@ -1397,12 +1382,8 @@ func managedLabelsBase(svc domain.ManagedService) map[string]string {
 
 func mergeLabels(a, b map[string]string) map[string]string {
 	out := make(map[string]string, len(a)+len(b))
-	for k, v := range a {
-		out[k] = v
-	}
-	for k, v := range b {
-		out[k] = v
-	}
+	maps.Copy(out, a)
+	maps.Copy(out, b)
 	return out
 }
 
@@ -1509,7 +1490,7 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 	}
 
 	cron := &batchv1.CronJob{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-pg-backup", Namespace: namespace, Labels: labels},
+		Name: name + "-pg-backup", Namespace: namespace, Labels: labels,
 		Spec: batchv1.CronJobSpec{
 			Schedule: schedule,
 			JobTemplate: batchv1.JobTemplateSpec{
@@ -1536,7 +1517,7 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 								},
 								EnvFrom: []corev1.EnvFromSource{{
 									SecretRef: &corev1.SecretEnvSource{
-										LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
+										Name: name + "-creds",
 									},
 								}},
 								SecurityContext: containerSC,
@@ -1549,7 +1530,7 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 								Command: []string{"sh", "-c", uploadScript},
 								EnvFrom: []corev1.EnvFromSource{{
 									SecretRef: &corev1.SecretEnvSource{
-										LocalObjectReference: corev1.LocalObjectReference{Name: "sytue-platform-s3"},
+										Name: "sytue-platform-s3",
 									},
 								}},
 								SecurityContext: containerSC,
@@ -1557,10 +1538,8 @@ rclone delete --min-age %dd "scw:$S3_BUCKET/%s/" 2>/dev/null || true
 								VolumeMounts:    []corev1.VolumeMount{{Name: "work", MountPath: "/work"}},
 							}},
 							Volumes: []corev1.Volume{{
-								Name: "work",
-								VolumeSource: corev1.VolumeSource{
-									EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &workSize},
-								},
+								Name:     "work",
+								EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &workSize},
 							}},
 						},
 					},
@@ -1603,13 +1582,11 @@ func (p *KubeProvisioner) BackupPostgresNow(ctx context.Context, svc domain.Mana
 	jobName := fmt.Sprintf("%s-manual-%s", cronName, time.Now().UTC().Format("20060102t150405"))
 	ttl := int32(24 * 60 * 60) // el Job terminado se limpia solo al día siguiente
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        jobName,
-			Namespace:   namespace,
-			Labels:      cron.Spec.JobTemplate.Labels,
-			Annotations: map[string]string{"cronjob.kubernetes.io/instantiate": "manual"},
-		},
-		Spec: *cron.Spec.JobTemplate.Spec.DeepCopy(),
+		Name:        jobName,
+		Namespace:   namespace,
+		Labels:      cron.Spec.JobTemplate.Labels,
+		Annotations: map[string]string{"cronjob.kubernetes.io/instantiate": "manual"},
+		Spec:        *cron.Spec.JobTemplate.Spec.DeepCopy(),
 	}
 	job.Spec.TTLSecondsAfterFinished = &ttl
 	if _, err := p.cs.BatchV1().Jobs(namespace).Create(ctx, job, metav1.CreateOptions{}); err != nil {
@@ -1679,13 +1656,11 @@ func (p *KubeProvisioner) RunServiceNow(ctx context.Context, svc domain.ManagedS
 
 	spec.TTLSecondsAfterFinished = &ttl
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        fmt.Sprintf("%s-run-%s", name, stamp),
-			Namespace:   namespace,
-			Labels:      labels,
-			Annotations: map[string]string{"cronjob.kubernetes.io/instantiate": "manual"},
-		},
-		Spec: spec,
+		Name:        fmt.Sprintf("%s-run-%s", name, stamp),
+		Namespace:   namespace,
+		Labels:      labels,
+		Annotations: map[string]string{"cronjob.kubernetes.io/instantiate": "manual"},
+		Spec:        spec,
 	}
 	if _, err := p.cs.BatchV1().Jobs(namespace).Create(ctx, job, metav1.CreateOptions{}); err != nil {
 		return ignoreAlreadyExists(err, "crear ejecución manual")
@@ -1774,7 +1749,7 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 	}
 
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: name + "-pg-restore", Namespace: namespace, Labels: labels},
+		Name: name + "-pg-restore", Namespace: namespace, Labels: labels,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,
@@ -1797,7 +1772,7 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 						Env: []corev1.EnvVar{{Name: "BACKUP_OBJECT", Value: obj}},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{Name: "sytue-platform-s3"},
+								Name: "sytue-platform-s3",
 							},
 						}},
 						SecurityContext: containerSC,
@@ -1810,7 +1785,7 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 						Command: []string{"sh", "-c", restoreCmd},
 						EnvFrom: []corev1.EnvFromSource{{
 							SecretRef: &corev1.SecretEnvSource{
-								LocalObjectReference: corev1.LocalObjectReference{Name: name + "-creds"},
+								Name: name + "-creds",
 							},
 						}},
 						SecurityContext: containerSC,
@@ -1818,8 +1793,8 @@ rclone copyto "scw:$S3_BUCKET/$BACKUP_OBJECT" /work/backup.sql.gz
 						VolumeMounts:    []corev1.VolumeMount{{Name: "work", MountPath: "/work"}},
 					}},
 					Volumes: []corev1.Volume{{
-						Name:         "work",
-						VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &workSize}},
+						Name:     "work",
+						EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: &workSize},
 					}},
 				},
 			},
@@ -1863,8 +1838,8 @@ func (p *KubeProvisioner) upsertPlatformS3Secret(ctx context.Context, namespace 
 		return fmt.Errorf("controller: S3_BACKUP_ACCESS_KEY y S3_BACKUP_SECRET_KEY son obligatorias para copias de seguridad")
 	}
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sytue-platform-s3", Namespace: namespace, Labels: labels},
-		Type:       corev1.SecretTypeOpaque,
+		Name: "sytue-platform-s3", Namespace: namespace, Labels: labels,
+		Type: corev1.SecretTypeOpaque,
 		StringData: map[string]string{
 			"S3_ENDPOINT":   s3EndpointURL(p.cfg),
 			"S3_ACCESS_KEY": accessKey,
@@ -1880,18 +1855,16 @@ func (p *KubeProvisioner) ensurePostgRESTIngress(ctx context.Context, namespace,
 	className := "traefik"
 	svcName := name + "-postgrest"
 	ing := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name + "-postgrest",
-			Namespace: namespace,
-			Labels:    labels,
-			Annotations: map[string]string{
-				"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
-				"traefik.ingress.kubernetes.io/router.tls":         "true",
-				// Sin esta anotación cert-manager no emite nada y Traefik sirve su
-				// certificado autofirmado: la única superficie que publica datos del
-				// cliente a Internet era justo la que no tenía TLS válido.
-				"cert-manager.io/cluster-issuer": p.cfg.CertIssuer,
-			},
+		Name:      name + "-postgrest",
+		Namespace: namespace,
+		Labels:    labels,
+		Annotations: map[string]string{
+			"traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+			"traefik.ingress.kubernetes.io/router.tls":         "true",
+			// Sin esta anotación cert-manager no emite nada y Traefik sirve su
+			// certificado autofirmado: la única superficie que publica datos del
+			// cliente a Internet era justo la que no tenía TLS válido.
+			"cert-manager.io/cluster-issuer": p.cfg.CertIssuer,
 		},
 		Spec: networkingv1.IngressSpec{
 			IngressClassName: &className,
@@ -1901,19 +1874,17 @@ func (p *KubeProvisioner) ensurePostgRESTIngress(ctx context.Context, namespace,
 			}},
 			Rules: []networkingv1.IngressRule{{
 				Host: host,
-				IngressRuleValue: networkingv1.IngressRuleValue{
-					HTTP: &networkingv1.HTTPIngressRuleValue{
-						Paths: []networkingv1.HTTPIngressPath{{
-							Path:     "/",
-							PathType: &pathType,
-							Backend: networkingv1.IngressBackend{
-								Service: &networkingv1.IngressServiceBackend{
-									Name: svcName,
-									Port: networkingv1.ServiceBackendPort{Number: 3000},
-								},
+				HTTP: &networkingv1.HTTPIngressRuleValue{
+					Paths: []networkingv1.HTTPIngressPath{{
+						Path:     "/",
+						PathType: &pathType,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: svcName,
+								Port: networkingv1.ServiceBackendPort{Number: 3000},
 							},
-						}},
-					},
+						},
+					}},
 				},
 			}},
 		},

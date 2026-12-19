@@ -141,7 +141,7 @@ search_q "FROM golang:${GO_VERSION}@sha256:[0-9a-f]{64} AS build" \
 while IFS= read -r package; do
   bad="$(jq -r '
     ["astro", "@astrojs/ts-content-mapper", "@astrojs/node", "@astrojs/preact", "@astrojs/sitemap",
-     "eslint", "eslint-plugin-astro", "prettier", "prettier-plugin-astro",
+     "prettier", "prettier-plugin-astro",
      "prettier-plugin-tailwindcss", "@types/bun", "@types/node", "@lhci/cli",
      "typescript", "preact", "tailwindcss", "@tailwindcss/vite", "@happy-dom/global-registrator",
      "livekit-client", "matrix-js-sdk", "@matrix-org/matrix-sdk-crypto-wasm",
@@ -236,6 +236,36 @@ comprobar_usos_workflows "$ROOT"
 [ "$(env_val GO_VERSION)" = "$GO_VERSION" ] || \
   fail "versions.env fija Go $(env_val GO_VERSION) y go.mod pide ${GO_VERSION}"
 
+# Contenedor unificado del CI: todos los workflows usan buildpack-deps:bookworm
+# (Debian 12 sin Node.js; Go y Bun desde la caché verificada), salvo la única
+# excepción documentada de dependencias.yml (Renovate, Node).
+CI_CONTAINER_IMAGE="$(env_val CI_CONTAINER_IMAGE)"
+CI_CONTAINER_DIGEST="$(env_val CI_CONTAINER_DIGEST)"
+CI_NODE_CONTAINER_IMAGE="$(env_val CI_NODE_CONTAINER_IMAGE)"
+CI_NODE_CONTAINER_DIGEST="$(env_val CI_NODE_CONTAINER_DIGEST)"
+[ "$CI_CONTAINER_IMAGE" = "buildpack-deps:bookworm" ] || \
+  fail "CI_CONTAINER_IMAGE ('$CI_CONTAINER_IMAGE') debe ser 'buildpack-deps:bookworm'"
+[[ "$CI_CONTAINER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || \
+  fail "CI_CONTAINER_DIGEST debe ser un digest sha256 válido (tiene '$CI_CONTAINER_DIGEST')"
+[[ "$CI_NODE_CONTAINER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || \
+  fail "CI_NODE_CONTAINER_DIGEST debe ser un digest sha256 válido (tiene '$CI_NODE_CONTAINER_DIGEST')"
+
+CI_CONTAINER_REF="${CI_CONTAINER_IMAGE}@${CI_CONTAINER_DIGEST}"
+CI_NODE_CONTAINER_REF="${CI_NODE_CONTAINER_IMAGE}@${CI_NODE_CONTAINER_DIGEST}"
+for flujo in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ -f "$flujo" ] || continue
+  base="$(basename "$flujo")"
+  esperada="$CI_CONTAINER_REF"
+  if [ "$base" = "dependencias.yml" ]; then
+    esperada="$CI_NODE_CONTAINER_REF"
+  fi
+  while IFS= read -r img; do
+    [ -n "$img" ] || continue
+    [ "$img" = "$esperada" ] || \
+      fail "$flujo usa container.image '$img'; la toolchain unificada del CI exige '$esperada'"
+  done < <(go run "$ROOT/tools/yamlq" "$flujo" | jq -r '.jobs // {} | to_entries[] | .value.container.image // empty')
+done
+
 # `.node-version` es la CUARTA copia, y decide los `engines` de los package.json.
 # Estaba en 26.5.1 mientras el runner instalaba 26.7.0: no rompía nada porque
 # «>=26.5.1» se cumple con 26.7.0, pero es la misma divergencia silenciosa de
@@ -269,6 +299,8 @@ GOLANGCI_LINT_VERSION GOLANGCI_LINT_VERSION
 GOVULNCHECK_VERSION GOVULNCHECK_VERSION
 TRIVY_VERSION TRIVY_VERSION
 TRIVY_LINUX_AMD64_SHA256 TRIVY_SHA256
+GITLEAKS_VERSION GITLEAKS_VERSION
+GITLEAKS_LINUX_AMD64_SHA256 GITLEAKS_SHA256
 OSV_SCANNER_VERSION OSV_SCANNER_VERSION
 OSV_SCANNER_SHA256 OSV_SCANNER_SHA256
 PARES
@@ -295,6 +327,8 @@ SYFT_LINUX_AMD64_SHA256
 SYFT_LINUX_ARM64_SHA256
 TRIVY_LINUX_AMD64_SHA256
 TRIVY_LINUX_ARM64_SHA256
+GITLEAKS_LINUX_AMD64_SHA256
+GITLEAKS_LINUX_ARM64_SHA256
 HELM_LINUX_AMD64_SHA256
 HELM_LINUX_ARM64_SHA256
 OSV_SCANNER_LINUX_AMD64_SHA256

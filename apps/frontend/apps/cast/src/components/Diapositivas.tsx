@@ -54,7 +54,10 @@ export function Diapositivas({
   const actual = t('watch.slides.now', { n: p.index + 1, total: p.total });
   if (enDirecto) {
     return (
-      <p class="text-text-muted bg-surface-sunken rounded-md px-3 py-2 text-sm" aria-live="polite">
+      <p
+        class="text-text-muted bg-surface-sunken border-border-subtle rounded-md border px-3 py-2 text-sm"
+        aria-live="polite"
+      >
         <span class="text-text font-semibold">{actual}</span>
         {p.title ? <span> · {p.title}</span> : null}
       </p>
@@ -62,17 +65,22 @@ export function Diapositivas({
   }
   if (p.marks.length === 0) return null;
   return (
-    <section class="flex flex-col gap-2" aria-label={t('watch.slides.title')}>
+    <section
+      class="bg-surface border-border-subtle rounded-card flex flex-col gap-2 border p-3"
+      aria-label={t('watch.slides.title')}
+    >
       <h2 class="text-text text-sm font-semibold">{t('watch.slides.title')}</h2>
-      <ol class="flex max-h-56 flex-col overflow-auto">
+      <ol class="flex max-h-56 flex-col gap-0.5 overflow-auto">
         {p.marks.map((m, i) => (
           <li key={`${m.at_ms}-${i}`}>
             <button
               type="button"
-              class="hover:bg-bg-subtle sytue-focus-ring flex min-h-11 w-full items-baseline gap-3 rounded-md px-2 py-1 text-left text-sm"
+              class="hover:bg-bg-subtle sytue-focus-ring flex min-h-[36px] w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none pointer-coarse:min-h-[max(44px,2.75rem)]"
               onClick={() => saltar(m.at_ms)}
             >
-              <span class="text-text-muted w-12 shrink-0 tabular-nums">{duracion(m.at_ms)}</span>
+              <span class="bg-selected text-primary-text min-w-[3.5rem] shrink-0 rounded-sm px-1.5 py-0.5 text-center font-mono text-xs font-semibold tabular-nums">
+                {duracion(m.at_ms)}
+              </span>
               <span class="text-text min-w-0 truncate">
                 {t('watch.slides.chapter', { n: m.index + 1 })}
                 {m.title ? ` · ${m.title}` : ''}

@@ -243,7 +243,7 @@ func fechasSemanticas(ps []ical.Prop) string {
 		if tz := strings.TrimSpace(p.Params.Get(ical.ParamTimezoneID)); tz != "" {
 			zona = domain.LoadLocationCached(tz)
 		}
-		for _, crudo := range strings.Split(p.Value, ",") {
+		for crudo := range strings.SplitSeq(p.Value, ",") {
 			crudo = strings.TrimSpace(crudo)
 			switch {
 			case crudo == "":
@@ -288,7 +288,7 @@ func reglaSemantica(ev *ical.Component) string {
 	}
 	crudo = strings.TrimPrefix(crudo, "RRULE:")
 	partes := map[string]string{}
-	for _, kv := range strings.Split(crudo, ";") {
+	for kv := range strings.SplitSeq(crudo, ";") {
 		k, v, ok := strings.Cut(strings.TrimSpace(kv), "=")
 		if !ok || k == "" {
 			continue

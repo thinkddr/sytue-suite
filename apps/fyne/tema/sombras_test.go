@@ -30,7 +30,7 @@ func sombrasDe(t *testing.T, css, apertura string) map[string][]CapaSombra {
 	out := map[string][]CapaSombra{}
 	for _, m := range reSombra.FindAllStringSubmatch(cuerpo, -1) {
 		var capas []CapaSombra
-		for _, c := range strings.Split(m[2], "),") {
+		for c := range strings.SplitSeq(m[2], "),") {
 			c = strings.TrimSpace(c)
 			if !strings.HasSuffix(c, ")") {
 				c += ")"

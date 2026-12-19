@@ -50,8 +50,7 @@ func TestOrigenCompraCompartidoNoDuplica(t *testing.T) {
 		},
 	}
 	for _, accion := range acciones {
-		wg.Add(1)
-		go func() { defer wg.Done(); <-inicio; resultados <- accion() }()
+		wg.Go(func() { ; <-inicio; resultados <- accion() })
 	}
 	close(inicio)
 	wg.Wait()

@@ -505,9 +505,9 @@ func TestUserAppGetsBoundedWritableTmp(t *testing.T) {
 
 func TestDeploymentReady(t *testing.T) {
 	cs := fake.NewSimpleClientset(&appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: "d", Namespace: "ns"},
-		Spec:       appsv1.DeploymentSpec{Replicas: ptrInt32(2)},
-		Status:     appsv1.DeploymentStatus{AvailableReplicas: 2},
+		Name: "d", Namespace: "ns",
+		Spec:   appsv1.DeploymentSpec{Replicas: new(int32(2))},
+		Status: appsv1.DeploymentStatus{AvailableReplicas: 2},
 	})
 	scheme := runtime.NewScheme()
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
@@ -554,8 +554,8 @@ func TestEnsureTLSIssuedWhenSecretPresent(t *testing.T) {
 		t.Fatalf("EnsureTLS setup: %v", err)
 	}
 	if _, err := cs.CoreV1().Secrets("tenant-acme").Create(ctx, &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "tls-" + dnsSafe(host), Namespace: "tenant-acme"},
-		Type:       corev1.SecretTypeTLS,
+		Name: "tls-" + dnsSafe(host), Namespace: "tenant-acme",
+		Type: corev1.SecretTypeTLS,
 	}, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("crear Secret TLS: %v", err)
 	}
@@ -688,8 +688,6 @@ func TestDNSSafe(t *testing.T) {
 		}
 	}
 }
-
-func ptrInt32(v int32) *int32 { return &v }
 
 // fakeResolverStub simula un resolver DNS: el CNAME nunca coincide, pero el
 // hostname y el ingress target resuelven a la misma IP (verificación por A).

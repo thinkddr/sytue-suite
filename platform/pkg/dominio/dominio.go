@@ -87,8 +87,7 @@ type DNSCheck struct {
 func CheckDomainTXT(ctx context.Context, res Resolver, host, token string) DNSCheck {
 	txts, err := res.LookupTXT(ctx, RecordName(host))
 	if err != nil {
-		var dnsErr *net.DNSError
-		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		if dnsErr, ok := errors.AsType[*net.DNSError](err); ok && dnsErr.IsNotFound {
 			// NXDOMAIN/NODATA: el registro aún no está publicado (o no propaga).
 			return DNSCheck{Status: DomainPending}
 		}

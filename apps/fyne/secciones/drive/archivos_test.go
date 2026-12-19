@@ -61,7 +61,7 @@ func (d *doble) archivos() *archivos {
 				d.hechos = append(d.hechos, "etiqueta rara "+etiqueta)
 			}
 			d.creadas++
-			return api.AppPasswordNueva{AppPassword: api.AppPassword{ID: "p" + string(rune('0'+d.creadas))}, Password: "clave"}, nil
+			return api.AppPasswordNueva{ID: "p" + string(rune('0'+d.creadas)), Password: "clave"}, nil
 		},
 		webdav: func(context.Context) (string, error) { return "https://drive.sytue.eu/dav", nil },
 		correo: func(context.Context) (string, error) { return "ana@sytue.eu", nil },

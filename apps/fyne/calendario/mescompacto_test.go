@@ -38,10 +38,11 @@ var (
 
 // conHora es un evento con hora de [ini, fin); fin cero es sin fin.
 func conHora(titulo string, ini, fin time.Time, c color.NRGBA) Ocurrencia {
-	return Ocurrencia{Color: c, Instance: api.Instance{
+	return Ocurrencia{
+		Color: c,
 		Event: api.Event{ID: titulo, Summary: titulo, DTStart: ini, DTEnd: fin},
 		Start: ini, End: fin,
-	}}
+	}
 }
 
 // todoElDia es un evento de día completo de `desde` a `hasta` (DTEND exclusivo), como lo
@@ -49,10 +50,11 @@ func conHora(titulo string, ini, fin time.Time, c color.NRGBA) Ocurrencia {
 func todoElDia(titulo string, desde, hasta time.Time, c color.NRGBA) Ocurrencia {
 	a := time.Date(desde.Year(), desde.Month(), desde.Day(), 0, 0, 0, 0, time.UTC)
 	b := time.Date(hasta.Year(), hasta.Month(), hasta.Day(), 0, 0, 0, 0, time.UTC)
-	return Ocurrencia{Color: c, Instance: api.Instance{
+	return Ocurrencia{
+		Color: c,
 		Event: api.Event{ID: titulo, Summary: titulo, AllDay: true, DTStart: a, DTEnd: b},
 		Start: a, End: b,
-	}}
+	}
 }
 
 func fecha(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }

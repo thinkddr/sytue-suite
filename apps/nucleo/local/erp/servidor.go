@@ -206,7 +206,7 @@ func leer(r *http.Request, v any) error {
 
 // idioma es el de Accept-Language si el catálogo lo tiene; si no, inglés.
 func idioma(r *http.Request) string {
-	for _, parte := range strings.Split(r.Header.Get("Accept-Language"), ",") {
+	for parte := range strings.SplitSeq(r.Header.Get("Accept-Language"), ",") {
 		tag, _, _ := strings.Cut(strings.TrimSpace(parte), ";")
 		base, _, _ := strings.Cut(strings.ToLower(tag), "-")
 		if slices.Contains(catalogo.Idiomas, base) {

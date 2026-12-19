@@ -1169,7 +1169,7 @@ func escalonCelda(e Estilo, z float32) tema.Escalon {
 func partirLineas(t *canvas.Text, texto string, ancho float32) []string {
 	var lineas []string
 	actual := ""
-	for _, palabra := range strings.Fields(texto) {
+	for palabra := range strings.FieldsSeq(texto) {
 		prueba := palabra
 		if actual != "" {
 			prueba = actual + " " + palabra

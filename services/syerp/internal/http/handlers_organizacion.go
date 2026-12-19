@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,13 +91,7 @@ func (h *Handlers) GuardarOrganizacion(w http.ResponseWriter, r *http.Request) {
 		v.Add("forma", "forma jurídica desconocida para ese país")
 	}
 	for k := range o.Condiciones {
-		conocida := false
-		for _, c := range obligaciones.Condiciones {
-			if c == k {
-				conocida = true
-				break
-			}
-		}
+		conocida := slices.Contains(obligaciones.Condiciones, k)
 		if !conocida {
 			v.Add("condiciones", "condición desconocida "+k)
 		}

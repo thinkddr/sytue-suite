@@ -288,8 +288,7 @@ func (s *Slack) Mensajes(ctx context.Context, canal string, antes time.Time, lim
 		return nil, err
 	}
 	var out []api.RoomsMessage
-	for i := len(r.Messages) - 1; i >= 0; i-- { // Slack da el más nuevo primero
-		m := r.Messages[i]
+	for _, m := range slices.Backward(r.Messages) { // Slack da el más nuevo primero
 		if m.ThreadTS != "" && m.ThreadTS != m.TS && m.Subtype != "thread_broadcast" {
 			continue // las respuestas van en su hilo
 		}
@@ -487,13 +486,13 @@ func (s *Slack) sondear(ctx context.Context, alLlegar func(api.RoomsEvent)) erro
 			if err := s.api(ctx, "conversations.history", url.Values{"channel": {canal}, "oldest": {desde}, "limit": {"100"}}, &r); err != nil {
 				return err
 			}
-			for i := len(r.Messages) - 1; i >= 0; i-- {
+			for _, v := range slices.Backward(r.Messages) {
 				// `oldest` no siempre deja fuera el propio `desde` (`inclusive`, relojes
 				// iguales): lo ya visto no se entrega ni se cuenta como sin leer otra vez.
-				if r.Messages[i].TS <= desde {
+				if v.TS <= desde {
 					continue
 				}
-				s.entregar(ctx, canal, r.Messages[i], "message", alLlegar)
+				s.entregar(ctx, canal, v, "message", alLlegar)
 			}
 		}
 	}

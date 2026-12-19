@@ -14,6 +14,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -22,12 +23,53 @@ import (
 // fantasma de lo que se arrastra o se está guardando) y `CreateDraft` (el rango que se
 // pinta al crear). Los dos últimos no se pulsan: `pointer-events-none`.
 
+// pinturaBloque calcula el fondo tintado y el borde de un bloque horario a partir del
+// color del calendario de origen, mezclado contra `surface` y `border` para garantizar
+// contraste AA con `text` en claro, translúcido y oscuro (`.sytue-cal-event` en app.css).
+func pinturaBloque(o Ocurrencia, encima bool, v tema.Variante) (relleno, borde color.NRGBA) {
+	sup, bor := tema.Color("surface", v), tema.Color("border", v)
+	oscuro := v == tema.Oscuro
+	var pFondo, pBorde float32
+	switch {
+	case o.Pasada:
+		if oscuro {
+			pFondo, pBorde = 0.12, 0.26
+		} else {
+			pFondo, pBorde = 0.07, 0.18
+		}
+	case Disponible(o):
+		if oscuro {
+			pFondo, pBorde = 0.10, 0.40
+			if encima {
+				pFondo, pBorde = 0.16, 0.56
+			}
+		} else {
+			pFondo, pBorde = 0.06, 0.30
+			if encima {
+				pFondo, pBorde = 0.12, 0.48
+			}
+		}
+	default:
+		if oscuro {
+			pFondo, pBorde = 0.22, 0.40
+			if encima {
+				pFondo, pBorde = 0.29, 0.56
+			}
+		} else {
+			pFondo, pBorde = 0.13, 0.30
+			if encima {
+				pFondo, pBorde = 0.18, 0.48
+			}
+		}
+	}
+	return mezclar(sup, o.Color, pFondo), mezclar(bor, o.Color, pBorde)
+}
+
 // bloqueHorario es `EventBlock`:
 //
-//	border-border bg-bg-subtle text-text absolute rounded-sm border
-//	hover:border-border-strong hover:shadow-[var(--shadow-xs)]
-//	<span class="absolute inset-y-0 left-0 w-[3px]" style="background: color" />
-//	<div class="py-0.5 pr-1 pl-2">título `text-xs leading-tight font-medium` ·
+//	sytue-cal-event text-text absolute rounded-md border (discontinuo si «Disponible»)
+//	<span class="absolute inset-y-0 left-0 w-[3.5px]" style="background: color" />
+//	<div class="py-0.5 pr-1.5 pl-2.5">título `text-xs leading-tight font-semibold` (+ video) ·
 //	    franja `text-2xs leading-tight text-text-muted` (con 34 px de alto o más) ·
 //	    lugar, igual que la franja (con 48 px —una hora— o más, si el evento lo tiene)
 //
@@ -86,32 +128,68 @@ func (b *bloqueHorario) rango() string {
 	return rangoHoras(b.p, ini, b.bl.Desde, b.bl.Hasta, b.p.zona())
 }
 
+func (b *bloqueHorario) pesoTitulo() ui.Peso {
+	if b.bl.Item.Pasada {
+		return ui.Medio
+	}
+	return ui.SemiNegrita
+}
+
 func (b *bloqueHorario) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	libre := Disponible(b.bl.Item)
+	relleno, borde := pinturaBloque(b.bl.Item, false, v)
 	r := &bloqueRenderer{
 		b:      b,
-		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioSM),
+		libre:  libre,
 		franja: canvas.NewRectangle(b.bl.Item.Color),
-		titulo: ui.Texto(b.titulo(), tema.TextoXS, ui.Medio, tema.Color("text", v)),
+		titulo: ui.Texto(b.titulo(), tema.TextoXS, b.pesoTitulo(), tema.Color("text", v)),
 		rango:  ui.Texto(b.rango(), tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
 		lugar:  ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
-		aro:    ui.NuevoAro(tema.RadioSM, 0, v),
+		asa:    canvas.NewRectangle(color.NRGBA{}),
+		aro:    ui.NuevoAro(tema.RadioMD, 0, v),
 	}
 	r.lugar.Hidden = true
+	r.asa.CornerRadius = 1.25
+	r.asa.Hidden = true
+	if libre {
+		r.fondoLibre = canvas.NewRectangle(relleno)
+		r.fondoLibre.CornerRadius = tema.RadioMD
+		r.bordeLibre = ui.NuevoBordeDiscontinuo(tema.Borde, tema.RadioMD, "border")
+	} else {
+		r.caja = ui.NuevaCaja(relleno, borde, tema.RadioMD)
+	}
 	// La franja va DENTRO del borde y la recorta el `overflow-hidden` con el radio de
 	// dentro, uno menos que el de la caja.
-	r.franja.TopLeftCornerRadius = tema.RadioSM - tema.Borde
-	r.franja.BottomLeftCornerRadius = tema.RadioSM - tema.Borde
-	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.franja, r.titulo, r.rango, r.lugar)...)
+	r.franja.TopLeftCornerRadius = tema.RadioMD - tema.Borde
+	r.franja.BottomLeftCornerRadius = tema.RadioMD - tema.Borde
+	var objs []fyne.CanvasObject
+	if libre {
+		objs = append(objs, r.fondoLibre, r.bordeLibre)
+	} else {
+		objs = append(objs, r.caja.Objetos()...)
+	}
+	objs = append(objs, r.franja, r.titulo, r.rango, r.lugar)
+	if strings.TrimSpace(b.bl.Item.Event.ConferenceURL) != "" {
+		r.video = iconos.Trazo(iconos.Video, 11, "text-muted", v)
+		objs = append(objs, r.video.Objeto())
+	}
+	objs = append(objs, r.asa)
+	r.objetos = r.aro.Antes(objs...)
 	r.Refresh()
 	return r
 }
 
 type bloqueRenderer struct {
 	b                    *bloqueHorario
+	libre                bool
 	caja                 *ui.Caja
+	fondoLibre           *canvas.Rectangle
+	bordeLibre           *ui.BordeDiscontinuo
 	franja               *canvas.Rectangle
 	titulo, rango, lugar *canvas.Text
+	video                *iconos.Dibujo
+	asa                  *canvas.Rectangle
 	aro                  *ui.Aro
 	objetos              []fyne.CanvasObject
 }
@@ -121,10 +199,43 @@ func (r *bloqueRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *bloqueRenderer) Destroy()                     {}
 
 func (r *bloqueRenderer) Layout(t fyne.Size) {
-	r.caja.Redimensionar(t)
-	colocarContenidoBloque(t, r.franja, r.titulo, r.rango, r.b.titulo(), r.b.rango(), t.Height >= AltoConRango)
+	if r.libre {
+		r.fondoLibre.Move(fyne.NewPos(0, 0))
+		r.fondoLibre.Resize(t)
+		r.bordeLibre.Move(fyne.NewPos(0, 0))
+		r.bordeLibre.Resize(t)
+	} else {
+		r.caja.Redimensionar(t)
+	}
+	var reservaVideo float32
+	if r.video != nil && t.Width >= 40 {
+		reservaVideo = 11 + tema.Espacio(1)
+	}
+	colocarContenidoBloque(t, r.franja, r.titulo, r.rango, r.b.titulo(), r.b.rango(), r.b.pesoTitulo(), t.Height >= AltoConRango, reservaVideo)
+	if r.video != nil {
+		if reservaVideo > 0 {
+			r.video.Objeto().Show()
+			x := t.Width - tema.Borde - espacio1p5 - 11
+			y := tema.Borde + espacio0p5 + (escalonTight(tema.TextoXS).Linea-11)/2
+			r.video.Colocar(x, y, 11)
+		} else {
+			r.video.Objeto().Hide()
+		}
+	}
 	r.colocarLugar(t)
+	r.colocarAsa(t)
 	r.aro.Colocar(t)
+}
+
+func (r *bloqueRenderer) colocarAsa(t fyne.Size) {
+	mostrar := r.b.encima && !r.b.bl.Item.SoloLectura && !ui.EsTactil() && t.Height >= AltoConAsa && t.Width >= 36
+	r.asa.Hidden = !mostrar
+	if !mostrar {
+		return
+	}
+	const w, h float32 = 28, 2.5
+	r.asa.Move(fyne.NewPos((t.Width-w)/2, t.Height-tema.Borde-h-2))
+	r.asa.Resize(fyne.NewSize(w, h))
 }
 
 // colocarLugar pone el lugar del evento en una tercera línea, bajo la franja horaria,
@@ -136,22 +247,22 @@ func (r *bloqueRenderer) colocarLugar(t fyne.Size) {
 	if r.lugar.Hidden {
 		return
 	}
-	x := tema.Borde + espacio2
-	cabe := max(t.Width-x-tema.Espacio(1)-tema.Borde, 0)
+	x := tema.Borde + espacio2p5
+	cabe := max(t.Width-x-espacio1p5-tema.Borde, 0)
 	y := tema.Borde + espacio0p5 + escalonTight(tema.TextoXS).Linea + escalonTight(tema.Texto2XS).Linea
 	ui.Truncar(r.lugar, lugar, tema.Texto2XS, ui.Normal, cabe)
 	ui.ColocarTexto(r.lugar, escalonTight(tema.Texto2XS), x, y)
 }
 
 // colocarContenidoBloque reparte lo de dentro de un bloque: la franja de color pegada al
-// borde de la izquierda, y el título y la franja horaria dentro de `py-0.5 pr-1 pl-2`.
-func colocarContenidoBloque(t fyne.Size, franja *canvas.Rectangle, titulo, rango *canvas.Text, tt, rt string, conRango bool) {
+// borde de la izquierda, y el título y la franja horaria dentro de `py-0.5 pr-1.5 pl-2.5`.
+func colocarContenidoBloque(t fyne.Size, franja *canvas.Rectangle, titulo, rango *canvas.Text, tt, rt string, peso ui.Peso, conRango bool, reservaDer float32) {
 	franja.Move(fyne.NewPos(tema.Borde, tema.Borde))
 	franja.Resize(fyne.NewSize(AnchoFranjaColor, max(t.Height-2*tema.Borde, 0)))
-	x := tema.Borde + espacio2
-	cabe := max(t.Width-x-tema.Espacio(1)-tema.Borde, 0)
+	x := tema.Borde + espacio2p5
+	cabe := max(t.Width-x-espacio1p5-tema.Borde, 0)
 	y := tema.Borde + espacio0p5
-	ui.Truncar(titulo, tt, tema.TextoXS, ui.Medio, cabe)
+	ui.Truncar(titulo, tt, tema.TextoXS, peso, max(cabe-reservaDer, 0))
 	ui.ColocarTexto(titulo, escalonTight(tema.TextoXS), x, y)
 	rango.Hidden = !conRango
 	if conRango {
@@ -162,18 +273,27 @@ func colocarContenidoBloque(t fyne.Size, franja *canvas.Rectangle, titulo, rango
 
 func (r *bloqueRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	borde := tema.Color("border", v)
-	if r.b.encima {
-		borde = tema.Color("border-strong", v)
+	relleno, borde := pinturaBloque(r.b.bl.Item, r.b.encima, v)
+	if r.libre {
+		r.fondoLibre.FillColor = relleno
+		r.fondoLibre.Refresh()
+		r.bordeLibre.Refresh()
+	} else {
+		r.caja.Pintar(relleno, borde)
 	}
-	r.caja.Pintar(tema.Color("bg-subtle", v), borde)
 	// Lo que ya pasó, en tenue, y lo rechazado, tachado (`apagados.go`).
-	r.franja.FillColor = tintaPunto(r.b.bl.Item, tema.Color("bg-subtle", v))
+	r.franja.FillColor = tintaPunto(r.b.bl.Item, relleno)
 	r.franja.Refresh()
 	r.titulo.Color = tintaTitulo(r.b.bl.Item, v)
 	tachar(r.titulo, r.b.bl.Item)
 	r.rango.Color = tema.Color("text-muted", v)
 	r.lugar.Color = r.rango.Color
+	if r.video != nil {
+		r.video.Tenir("text-muted", v)
+	}
+	r.asa.FillColor = mezclar(relleno, tema.Color("text-subtle", v), 0.5)
+	r.colocarAsa(r.b.Size())
+	r.asa.Refresh()
 	r.titulo.Refresh()
 	r.rango.Refresh()
 	r.lugar.Refresh()
@@ -208,14 +328,14 @@ func (f *bloqueFantasma) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &fantasmaRenderer{
 		f:      f,
-		sombra: ui.NuevaSombra(tema.SombraSM, tema.RadioSM),
-		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioSM),
+		sombra: ui.NuevaSombra(tema.SombraSM, tema.RadioMD),
+		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD),
 		franja: canvas.NewRectangle(AcentoPorDefecto),
-		titulo: ui.Texto("", tema.TextoXS, ui.Medio, tema.Color("text", v)),
+		titulo: ui.Texto("", tema.TextoXS, ui.SemiNegrita, tema.Color("text", v)),
 		rango:  ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
 	}
-	r.franja.TopLeftCornerRadius = tema.RadioSM - tema.Borde
-	r.franja.BottomLeftCornerRadius = tema.RadioSM - tema.Borde
+	r.franja.TopLeftCornerRadius = tema.RadioMD - tema.Borde
+	r.franja.BottomLeftCornerRadius = tema.RadioMD - tema.Borde
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.franja, r.titulo, r.rango)
 	r.Refresh()
@@ -238,7 +358,7 @@ func (r *fantasmaRenderer) Destroy()                     {}
 func (r *fantasmaRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	r.caja.Redimensionar(t)
-	colocarContenidoBloque(t, r.franja, r.titulo, r.rango, r.f.titulo, r.f.rango, true)
+	colocarContenidoBloque(t, r.franja, r.titulo, r.rango, r.f.titulo, r.f.rango, ui.SemiNegrita, true, 0)
 }
 
 func (r *fantasmaRenderer) Refresh() {
@@ -262,7 +382,7 @@ func (r *fantasmaRenderer) Refresh() {
 
 // borrador es `CreateDraft`: el rango que se pinta al crear arrastrando.
 //
-//	border-primary bg-primary/10 absolute inset-x-0.5 rounded-sm border
+//	border-primary bg-primary/10 absolute inset-x-0.5 rounded-md border
 //	<div class="text-primary-text text-2xs px-2 py-0.5 font-medium tabular-nums">
 type borrador struct {
 	widget.BaseWidget
@@ -280,7 +400,7 @@ func (b *borrador) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &borradorRenderer{
 		b:     b,
-		caja:  ui.NuevaCaja(color.NRGBA{}, tema.Color("primary", v), tema.RadioSM),
+		caja:  ui.NuevaCaja(color.NRGBA{}, tema.Color("primary", v), tema.RadioMD),
 		texto: ui.Texto("", tema.Texto2XS, ui.Medio, tema.Color("primary-text", v)),
 	}
 	r.objetos = append(r.caja.Objetos(), r.texto)

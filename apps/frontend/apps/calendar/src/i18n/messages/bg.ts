@@ -524,4 +524,10 @@ export const bg: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Подробностите са копирани',
   'popover.copyFailed': 'Подробностите не можаха да бъдат копирани.',
   'popover.emailGuests': 'Писане до поканените',
+  'agenda.filterAll': 'Всички',
+  'agenda.filterVideo': 'Видеообаждане',
+  'agenda.filterGuests': 'С поканени',
+  'sidebar.nextUp': 'Следващо',
+  'sidebar.happeningNow': 'В ход',
+  'sidebar.inMinutes': 'След {count} мин',
 };

@@ -75,6 +75,8 @@
   "detail.addLabel": "Pridėti žymą",
   "detail.addressCopied": "Adresas nukopijuotas",
   "detail.allLabelsAssigned": "Šis kontaktas jau turi visas žymas.",
+  "detail.call": "Skambinti",
+  "detail.copy": "Kopijuoti",
   "detail.copyEmail": "Kopijuoti el. paštą",
   "detail.copyFailed": "Nepavyko nukopijuoti",
   "detail.copyValue": "Kopijuoti {value}",

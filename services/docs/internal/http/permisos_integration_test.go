@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -98,9 +99,7 @@ func (e *escenarioPermisos) conceder(sub string, rol domain.Role) {
 // peticion arma una petición REST de `sub` sobre el documento.
 func (e *escenarioPermisos) peticion(metodo, sub, cuerpo string, extra map[string]string, objetivo string) *http.Request {
 	params := map[string]string{"id": e.doc.ID}
-	for k, v := range extra {
-		params[k] = v
-	}
+	maps.Copy(params, extra)
 	r := req(e.t, metodo, "/v1/documents/"+e.doc.ID+objetivo, &authn.Claims{Subject: sub, Tenant: "acme"}, params, cuerpo)
 	return r.WithContext(tenancy.Into(r.Context(), tenancy.Tenant{Slug: "acme"}))
 }

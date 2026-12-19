@@ -27,7 +27,7 @@ type EditorDelivery struct {
 	ID         string        `json:"id"`
 	Draft      EditorDraft   `json:"draft"`
 	CreatedAt  time.Time     `json:"created_at"`
-	AcceptedAt time.Time     `json:"accepted_at,omitempty"`
+	AcceptedAt time.Time     `json:"accepted_at"`
 }
 
 func (d EditorDelivery) Key() string {

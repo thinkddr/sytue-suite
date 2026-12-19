@@ -161,8 +161,10 @@ function filaConFoco(): number | null {
   return fila ? Number(fila.getAttribute('data-fila')) : null;
 }
 
-function tecla(key: string, en: EventTarget = document.activeElement ?? document.body): void {
-  en.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+function tecla(key: string, en?: EventTarget): void {
+  const destino =
+    en ?? (document.activeElement?.isConnected ? document.activeElement : document.body);
+  destino.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 
 const ficha = (host: HTMLElement): string =>
@@ -212,9 +214,9 @@ test('con una ficha abierta, j y k la llevan a la siguiente y a la anterior', as
   await hasta(() => ficha(host) === nombre(1));
   expect(filaConFoco()).toBe(1);
   tecla('j');
-  await hasta(() => ficha(host) === nombre(2));
+  await hasta(() => ficha(host) === nombre(2) && filaConFoco() === 2);
   tecla('k');
-  await hasta(() => ficha(host) === nombre(1));
+  await hasta(() => ficha(host) === nombre(1) && filaConFoco() === 1);
 }, 20_000);
 
 test('«/» lleva al buscador, y en él las letras se escriben', async () => {

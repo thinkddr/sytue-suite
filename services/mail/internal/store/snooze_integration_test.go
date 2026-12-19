@@ -123,7 +123,7 @@ func idsDeLaCarpeta(ctx context.Context, t *testing.T, st *store.Store, mbox uui
 	var out []uuid.UUID
 	var antes time.Time
 	antesID := uuid.Nil
-	for vuelta := 0; vuelta < 50; vuelta++ {
+	for range 50 {
 		msgs, err := st.ListMessages(ctx, mbox, pagina, antes, antesID)
 		if err != nil {
 			t.Fatalf("ListMessages: %v", err)
@@ -213,8 +213,8 @@ func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
 	// lo vuelto, lo reciente de más nuevo a más viejo, y al fondo lo traído a mano y
 	// lo más antiguo.
 	quiero := []uuid.UUID{vuelto}
-	for i := len(recientes) - 1; i >= 0; i-- {
-		quiero = append(quiero, recientes[i].ID)
+	for _, reciente := range slices.Backward(recientes) {
+		quiero = append(quiero, reciente.ID)
 	}
 	quiero = append(quiero, traido)
 	if got := idsDeLaCarpeta(ctx, t, st, inbox, 2); !slices.Equal(got, quiero) {

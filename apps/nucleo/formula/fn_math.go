@@ -420,8 +420,8 @@ func sumproduct(_ *FnCtx, args []*Arg) any {
 		}
 	}
 	suma := 0.0
-	for r := 0; r < filas; r++ {
-		for c := 0; c < cols; c++ {
+	for r := range filas {
+		for c := range cols {
 			prod := 1.0
 			for _, m := range mats {
 				switch x := m[r][c].(type) {

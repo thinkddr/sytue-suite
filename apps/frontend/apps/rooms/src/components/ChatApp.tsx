@@ -5,7 +5,7 @@
  * mensajes nuevos por WebSocket (ticket del BFF). Envio optimista con reconciliacion.
  * Estetica Sytue, modo claro/oscuro. docs/CONVENTIONS.md §1, §5.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
 import { nombreDeOrganizacion, SytueShell, useAtajosDeApp } from '@sytue/shell';
@@ -291,7 +291,7 @@ function GroupAvatar({ px }: { px: number }): JSX.Element {
   return (
     <span
       class="bg-bg-subtle text-text-muted grid shrink-0 place-items-center rounded-full"
-      style={{ width: px, height: px }}
+      style={{ width: `${px}px`, height: `${px}px` }}
       aria-hidden="true"
     >
       <GroupGlyph size={Math.round(px * 0.58)} />
@@ -2995,7 +2995,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         level === lvl ? (
           <Icon name="check" size={16} />
         ) : (
-          <span aria-hidden="true" style={{ display: 'inline-block', width: 16, height: 16 }} />
+          <span
+            aria-hidden="true"
+            style={{ display: 'inline-block', width: '16px', height: '16px' }}
+          />
         ),
       onSelect: () => setNotifyLevel(c, lvl),
     });
@@ -3919,7 +3922,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
   useEffect(() => {
     if (offline) cancelarOrdenSidebar();
   }, [offline, cancelarOrdenSidebar]);
-  function asaSidebar(origen: OrigenSidebar): JSX.ButtonHTMLAttributes<HTMLButtonElement> {
+  function asaSidebar(origen: OrigenSidebar): ButtonHTMLAttributes<HTMLButtonElement> {
     return {
       onPointerDown: (e) => {
         sidebarMovido.current = false;

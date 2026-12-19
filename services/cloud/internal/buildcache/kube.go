@@ -45,14 +45,12 @@ func (s *SecretosKube) Existe(ctx context.Context, name string) (bool, error) {
 // puede hacer con los Secrets de su namespace (create/delete, como los de git).
 func (s *SecretosKube) Guardar(ctx context.Context, name, tenant string, dockerConfigJSON []byte) error {
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: s.ns,
-			Labels: map[string]string{
-				"app.kubernetes.io/part-of": "sytue-one",
-				"sytue.eu/component":        "cloud-build-cache",
-				"sytue.eu/tenant":           tenant,
-			},
+		Name:      name,
+		Namespace: s.ns,
+		Labels: map[string]string{
+			"app.kubernetes.io/part-of": "sytue-one",
+			"sytue.eu/component":        "cloud-build-cache",
+			"sytue.eu/tenant":           tenant,
 		},
 		Type: corev1.SecretTypeDockerConfigJson,
 		Data: map[string][]byte{corev1.DockerConfigJsonKey: dockerConfigJSON},

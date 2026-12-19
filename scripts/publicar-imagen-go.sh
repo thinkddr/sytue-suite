@@ -270,8 +270,8 @@ for arq in "${arquitecturas[@]}"; do
     digest="$(timeout 300 crane digest --platform "linux/$arq" "$base" 2>/dev/null || true)"
     if [ -z "$digest" ]; then
       case "${base%@*}@$arq" in
-        debian:bookworm-slim*@amd64) digest="sha256:f3034a6ec3c1205360777c4aae76234998866ad18806ae62b63a3f84ccad782b" ;;
-        debian:bookworm-slim*@arm64) digest="sha256:0c8bbb8e987a035fe1d9704eb2e571b7e9a836e1caa46345290674b45b69e417" ;;
+        debian:bookworm-slim*@amd64) digest="sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b" ;;
+        debian:bookworm-slim*@arm64) digest="sha256:898b9f95fe67a02cfcc6bf94ad4876c4294e434edc9052e858cb430c2af40ec5" ;;
         *) digest="$(crane_reintentando 300 digest --platform "linux/$arq" "$base")" ;;
       esac
     fi

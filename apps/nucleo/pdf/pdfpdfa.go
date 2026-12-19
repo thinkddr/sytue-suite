@@ -24,6 +24,7 @@ package pdf
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"regexp"
 )
 
@@ -381,15 +382,11 @@ func (e *PDFEnsamblador) asegurarDefaultGray(pp *paginaPendiente) {
 	}
 	rec := pdfDict{}
 	if orig, ok := e.valorSalida(pp.dict["Resources"]).(pdfDict); ok {
-		for k, x := range orig {
-			rec[k] = x
-		}
+		maps.Copy(rec, orig)
 	}
 	cs := pdfDict{}
 	if orig, ok := e.valorSalida(rec["ColorSpace"]).(pdfDict); ok {
-		for k, x := range orig {
-			cs[k] = x
-		}
+		maps.Copy(cs, orig)
 	}
 	if cs["DefaultGray"] == nil {
 		cs["DefaultGray"] = calGrayDefecto()

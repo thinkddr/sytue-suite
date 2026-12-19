@@ -3,13 +3,13 @@
 
 package i18n
 
+import "maps"
+
 // Las cadenas del relevo cuando lo pide el puente de una app web con su clave
 // (desbloqueo.go, entregaSinTeclear): decir que no hay ninguna clave que entregar
 // en vez de volver a la app con las manos vacías. El título de ese aviso es `e2e.lost_title`.
 func init() {
-	for k, v := range catalogoDesbloqueoPuente {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoDesbloqueoPuente)
 }
 
 var catalogoDesbloqueoPuente = map[string]map[string]string{

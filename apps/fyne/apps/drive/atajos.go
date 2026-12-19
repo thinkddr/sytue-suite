@@ -5,6 +5,7 @@ package drive
 
 import (
 	"runtime"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -86,10 +87,8 @@ var tablaAtajos = []grupoTabla{
 func filaDe(tecla string) (filaAtajo, bool) {
 	for _, g := range tablaAtajos {
 		for _, f := range g.filas {
-			for _, k := range f.teclas {
-				if k == tecla {
-					return f, true
-				}
+			if slices.Contains(f.teclas, tecla) {
+				return f, true
 			}
 		}
 	}

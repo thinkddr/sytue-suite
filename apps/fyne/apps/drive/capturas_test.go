@@ -41,8 +41,8 @@ func TestCapturasDeLasVistas(t *testing.T) {
 	compartido := NuevaVistaCompartido(tr)
 	compartido.Fase, compartido.Ventana = Exito, 1280
 	compartido.Raices = []api.Compartido{
-		{File: api.File{ID: "s1", Name: "Proyecto Norte", Path: "/Proyecto Norte"}, IsDir: true, Permission: "edit", SharedBy: "Ana García"},
-		{File: api.File{ID: "s2", Name: "presupuesto.xlsx", Path: "/Finanzas/presupuesto.xlsx", SizeBytes: 20480}, Permission: "view", SharedBy: "Luis Pérez"},
+		{ID: "s1", Name: "Proyecto Norte", Path: "/Proyecto Norte", IsDir: true, Permission: "edit", SharedBy: "Ana García"},
+		{ID: "s2", Name: "presupuesto.xlsx", Path: "/Finanzas/presupuesto.xlsx", SizeBytes: 20480, Permission: "view", SharedBy: "Luis Pérez"},
 	}
 	equipos := NuevaVistaEquipos(tr)
 	equipos.Fase, equipos.Ventana = Exito, 1280

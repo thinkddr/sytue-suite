@@ -81,7 +81,7 @@ export function VisorCompartido({
       class="sytue-safe-fullscreen bg-bg text-text h-dvh max-h-none w-screen max-w-none p-0 backdrop:bg-black/80"
     >
       <div class="flex h-full flex-col">
-        <header class="border-border flex items-center gap-2 border-b px-3 py-2">
+        <header class="bg-surface border-border flex items-center gap-2 border-b px-3 py-2">
           {/* El contador, pegado al nombre como en el visor de la galería; el nombre
               es lo que se recorta si no cabe. */}
           <div class="flex min-w-0 flex-1 items-center gap-2">

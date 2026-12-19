@@ -845,10 +845,10 @@ func (p *pieAsistente) poner(x, y, ancho float32) {
 	ponerObjeto(p.filete, x, y, fyne.NewSize(ancho, tema.Borde), true)
 	y += tema.Borde + MargenPieAsistente
 	derecha := x + ancho
-	for i := len(p.botones) - 1; i >= 0; i-- {
-		s := p.botones[i].MinSize()
+	for _, v := range slices.Backward(p.botones) {
+		s := v.MinSize()
 		derecha -= s.Width
-		ponerObjeto(p.botones[i], derecha, y, s, true)
+		ponerObjeto(v, derecha, y, s, true)
 		derecha -= HuecoBotonesPie
 	}
 }

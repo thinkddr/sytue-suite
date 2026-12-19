@@ -148,7 +148,7 @@ func TestLectorSigueLeyendoLoAnidadoDeVerdad(t *testing.T) {
 	}
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	v := raiz["X"]
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		a, ok := v.(pdfArray)
 		if !ok || len(a) != 1 {
 			t.Fatalf("nivel %d: %T", i, v)
@@ -164,7 +164,7 @@ func TestInflarSeNiegaAHincharseSinFin(t *testing.T) {
 	var zb bytes.Buffer
 	zw := zlib.NewWriter(&zb)
 	bloque := make([]byte, 1<<20)
-	for i := 0; i < maxFlujoInflado>>20+72; i++ { // ~200 MiB de ceros
+	for range maxFlujoInflado>>20 + 72 { // ~200 MiB de ceros
 		_, _ = zw.Write(bloque)
 	}
 	_ = zw.Close()

@@ -106,7 +106,7 @@ func (d *PDFDoc) accionRestablecer(widget, campo pdfDict) *Restablecimiento {
 const maxAccionesEncadenadas = 16
 
 func (d *PDFDoc) restablecimientoEn(accion pdfObj) *Restablecimiento {
-	for n := 0; n < maxAccionesEncadenadas; n++ {
+	for range maxAccionesEncadenadas {
 		ad, ok := d.resolver(accion).(pdfDict)
 		if !ok {
 			return nil

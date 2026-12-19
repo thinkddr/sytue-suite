@@ -67,6 +67,8 @@
   "detail.addLabel": "Tilføj etiket",
   "detail.addressCopied": "Adresse kopieret",
   "detail.allLabelsAssigned": "Denne kontakt har allerede alle etiketter.",
+  "detail.call": "Ring op",
+  "detail.copy": "Kopiér",
   "detail.copyEmail": "Kopiér e-mailadressen",
   "detail.copyFailed": "Kunne ikke kopiere",
   "detail.copyValue": "Kopiér {value}",

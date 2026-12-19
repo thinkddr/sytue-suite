@@ -153,8 +153,8 @@ func (s *Store) SincronizarConDrive(ctx context.Context, fileID, ownerSub string
 
 // esUnica dice si el error es una violación de un índice único.
 func esUnica(err error) bool {
-	var pgErr *pgconn.PgError
-	return err != nil && errors.As(err, &pgErr) && pgErr.Code == "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 // Caducado es un documento de la papelera cuya retención venció, de cualquier

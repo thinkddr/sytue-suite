@@ -234,9 +234,7 @@ func (d *drivePrivado) preparar(ctx context.Context) {
 		return
 	}
 	c.ocupado = true
-	c.jobs.Add(1)
-	go func() { //nolint:contextcheck // Repository work uses c.ctx; dispatched UI callbacks retain their own lifecycle.
-		defer c.jobs.Done()
+	c.jobs.Go(func() { //nolint:contextcheck // Repository work uses c.ctx; dispatched UI callbacks retain their own lifecycle.
 		repo := c.repositorio()
 		err := repo.Initialize(c.ctx)
 		d.alHilo(func() {
@@ -260,7 +258,7 @@ func (d *drivePrivado) preparar(ctx context.Context) {
 			}
 			d.activar(c, repo, p)
 		})
-	}()
+	})
 }
 
 // avisarCarga es el aviso de que el repositorio ya entregado no cargó: con la bóveda
@@ -288,9 +286,7 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 	if !d.vigente(c) {
 		return
 	}
-	c.jobs.Add(1)
-	go func() {
-		defer c.jobs.Done()
+	c.jobs.Go(func() {
 		_, err := repo.ResumeUploads(c.ctx)
 		d.alHilo(func() {
 			if !d.vigente(c) {
@@ -303,7 +299,7 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 				d.avisar(err)
 			}
 		})
-	}()
+	})
 }
 
 func (d *drivePrivado) refrescar(c *cicloDrive, listo func()) {
@@ -316,9 +312,7 @@ func (d *drivePrivado) refrescar(c *cicloDrive, listo func()) {
 		return
 	}
 	c.ocupado = true
-	c.jobs.Add(1)
-	go func() {
-		defer c.jobs.Done()
+	c.jobs.Go(func() {
 		err := c.repositorio().Refresh(c.ctx)
 		d.alHilo(func() {
 			if !d.vigente(c) {
@@ -341,7 +335,7 @@ func (d *drivePrivado) refrescar(c *cicloDrive, listo func()) {
 				callback()
 			}
 		})
-	}()
+	})
 }
 
 // siLista es cuandoLista sin esperar ni abrir nada: con Drive aún sin montar (bloqueado
@@ -379,9 +373,7 @@ func (d *drivePrivado) autorizarAlmacen(ctx context.Context, prepare func(contex
 		return
 	}
 	c.ocupado = true
-	c.jobs.Add(1)
-	go func() {
-		defer c.jobs.Done()
+	c.jobs.Go(func() {
 		err := prepare(ctx)
 		d.alHilo(func() {
 			if ctx.Err() != nil || !d.vigente(c) {
@@ -394,5 +386,5 @@ func (d *drivePrivado) autorizarAlmacen(ctx context.Context, prepare func(contex
 			}
 			ready()
 		})
-	}()
+	})
 }

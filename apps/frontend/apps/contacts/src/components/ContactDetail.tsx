@@ -222,6 +222,7 @@ export function ContactDetail({
   const phones = primaryFirst(details.phones);
   // El de «Enviar correo a todos»: una sola regla del principal para los dos botones.
   const primaryEmail = correoPrincipal(contact);
+  const primaryPhone = phones[0]?.value;
   // `appUrl` y no `appDomains` a pelo: bajo el host de la organización cada app
   // vive tras su prefijo, y la raíz DESNUDA redirige a él PERDIENDO la query.
   // Medido en producción el 2026-09-09: `mail.sytue.eu/?to=…` acababa en
@@ -245,8 +246,8 @@ export function ContactDetail({
   return (
     // `sytue-reserva-flotante`: en escritorio el «+» de «Nuevo contacto» flota sobre la
     // ficha, y sin el hueco el final de la ficha se quedaba debajo.
-    <div class="sytue-reserva-flotante mx-auto w-full max-w-3xl p-4 sm:p-6 lg:p-8">
-      {/* Cabecera de identidad: avatar + nombre + «Cargo · Empresa» + acciones. */}
+    <div class="sytue-reserva-flotante mx-auto w-full max-w-3xl px-4 pt-4 pb-[max(5rem,calc(4.5rem+var(--sytue-safe-bottom)))] sm:p-6 lg:p-8">
+      {/* Cabecera de identidad: avatar + nombre + «Cargo · Empresa» + gestión. */}
       <header class="flex flex-col gap-4 sm:flex-row sm:items-center">
         <ContactPhoto t={t} contact={contact} onChanged={onChanged} editable={!readOnly} />
         <div class="min-w-0 flex-1">
@@ -265,10 +266,9 @@ export function ContactDetail({
             </p>
           ) : null}
         </div>
-        {/* Dos acciones frecuentes con nombre y el resto en un menú «⋯»: cuatro
-            botones de texto seguidos ya envolvían a dos líneas en cuanto la
-            etiqueta crecía («Zusammenführen mit…»), y competían todos entre sí. */}
-        <div class="flex shrink-0 items-center gap-2">
+        {/* Gestión de la ficha (destacar, editar, menú «⋯»); las acciones rápidas de
+            contacto directo van en la franja inferior para escanearlas de un vistazo. */}
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
           {onToggleFavorite ? (
             <FavoriteToggle
               t={t}
@@ -276,15 +276,6 @@ export function ContactDetail({
               active={isFavorite}
               onToggle={onToggleFavorite}
             />
-          ) : null}
-          {mailHref ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => window.open(mailHref, '_blank', 'noopener')}
-            >
-              {t('detail.sendEmail')}
-            </Button>
           ) : null}
           {onEdit ? (
             <Button variant="primary" size="sm" onClick={() => onEdit(contact)}>
@@ -365,6 +356,51 @@ export function ContactDetail({
           </Dropdown>
         </div>
       </header>
+
+      {/* Franja rápida de 1 clic: Enviar correo, Llamar y Copiar dato principal. */}
+      {mailHref || primaryPhone ? (
+        <div class="bg-surface border-border-subtle rounded-card mt-4 flex flex-wrap items-center gap-2 border p-2 shadow-[var(--shadow-xs)]">
+          {mailHref ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Icon name="mail" size={16} />}
+              onClick={() => window.open(mailHref, '_blank', 'noopener')}
+            >
+              {t('detail.sendEmail')}
+            </Button>
+          ) : null}
+          {primaryPhone ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              href={`tel:${primaryPhone}`}
+              leadingIcon={<PhoneGlyph size={16} />}
+            >
+              {t('detail.call')}
+            </Button>
+          ) : null}
+          {primaryEmail || primaryPhone ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Icon name="copies" size={16} />}
+              title={
+                primaryEmail
+                  ? t('detail.copyEmail')
+                  : t('detail.copyValue', { value: primaryPhone! })
+              }
+              onClick={() =>
+                primaryEmail
+                  ? void copiar(primaryEmail, 'detail.emailCopied')
+                  : void copiar(primaryPhone!, 'detail.phoneCopied')
+              }
+            >
+              {t('detail.copy')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <Card class="mt-6">
         <CardHeader>
@@ -685,13 +721,23 @@ export function FavoriteToggle({
       data-estrella-contacto={contact.href}
       aria-label={active ? t('detail.unstar') : t('detail.star')}
       disabled={busy}
-      class={`sytue-focus-ring-inset rounded-control grid h-9 w-9 place-items-center border transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 ${
+      class={`sytue-focus-ring-inset rounded-control grid h-9 w-9 place-items-center border transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] ${
         active ? 'border-border text-warning-text' : 'border-border text-text-muted hover:text-text'
       }`}
       onClick={() => void handle()}
     >
       <StarGlyph filled={active} />
     </button>
+  );
+}
+
+/** Teléfono (24-grid, envoltorio `Glifo`). @sytue/ui no expone glifo «phone». */
+function PhoneGlyph({ size = 16 }: { size?: number }): JSX.Element {
+  return (
+    <Glifo
+      d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"
+      size={size}
+    />
   );
 }
 
@@ -869,7 +915,7 @@ function Field({
     // `items-baseline`: el rótulo comparte línea base con el primer renglón de su valor.
     // Con `items-start` iba pegado arriba, y en «Etiquetas» —cuyo renglón mide lo que el
     // botón «Añadir», 44 con el dedo— quedaba descolgado de lo que rotula.
-    <div class="grid grid-cols-[6.5rem_1fr] items-baseline gap-4 px-4 py-3 sm:grid-cols-[8rem_1fr] sm:px-6">
+    <div class="hover:bg-bg-subtle/40 grid grid-cols-[6.5rem_1fr] items-baseline gap-x-3 gap-y-1 px-4 py-3 transition-colors duration-150 motion-reduce:transition-none sm:grid-cols-[8rem_1fr] sm:gap-4 sm:px-6">
       <dt class="text-text-muted text-sm font-medium">{label}</dt>
       <dd class="min-w-0 text-base">{children}</dd>
     </div>

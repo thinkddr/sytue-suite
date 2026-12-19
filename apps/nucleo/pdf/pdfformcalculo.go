@@ -24,6 +24,7 @@
 package pdf
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"strconv"
@@ -309,9 +310,7 @@ func (d *PDFDoc) conCalculados(campos []CampoFormulario, valores map[string]stri
 	}
 	actuales := valoresParaGuiones(campos, valores)
 	salida := make(map[string]string, len(valores))
-	for k, v := range valores {
-		salida[k] = v
-	}
+	maps.Copy(salida, valores)
 
 	turno := make([]int, 0, len(campos))
 	visto := map[int]bool{}
@@ -357,9 +356,7 @@ func valoresParaGuiones(campos []CampoFormulario, valores map[string]string) map
 	for _, c := range campos {
 		actuales[c.Nombre] = c.valorParaCalcular()
 	}
-	for k, v := range valores {
-		actuales[k] = v
-	}
+	maps.Copy(actuales, valores)
 	return actuales
 }
 

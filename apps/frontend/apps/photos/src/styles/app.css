@@ -71,6 +71,27 @@
        esto, el mismo gesto saca encima el menú de «Guardar imagen». */
     -webkit-touch-callout: none;
   }
+  .filas > li:hover img {
+    outline-color: var(--sytue-border-strong);
+  }
+  /* Cabecera pegajosa de cada mes: filete sutil inferior para que las fotos no se
+     corten en seco bajo la fecha al desplazarse. */
+  .sytue-photos-month-header {
+    border-bottom: 1px solid var(--sytue-border-subtle);
+    margin-bottom: 0.5rem;
+  }
+  /* Zona de soltar y barra de subida: tinte suave del primario sin backdrop-filter. */
+  .sytue-photos-dropbar {
+    background: color-mix(in srgb, var(--sytue-primary) 9%, var(--sytue-surface));
+  }
+  [data-theme='dark'] .sytue-photos-dropbar {
+    background: color-mix(in srgb, var(--sytue-primary) 16%, var(--sytue-surface));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .sytue-photos-dropbar {
+      background: color-mix(in srgb, var(--sytue-primary) 16%, var(--sytue-surface));
+    }
+  }
   /* Los cortes `sm` y `xl` de la casa. */
   @media (min-width: 40rem) {
     .filas {

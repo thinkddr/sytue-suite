@@ -198,7 +198,7 @@ func (r *Repository) Trash(parent context.Context) (api.DriveTrash, error) {
 		}
 		return strings.Compare(childKey(a.item), childKey(b.item))
 	})
-	result := api.DriveTrash{Children: api.Children{Folders: []api.Folder{}, Files: []api.File{}}}
+	result := api.DriveTrash{Folders: []api.Folder{}, Files: []api.File{}}
 	for _, node := range nodes {
 		if err := r.appendTrash(ctx, tree, &result, node); err != nil {
 			return api.DriveTrash{}, err

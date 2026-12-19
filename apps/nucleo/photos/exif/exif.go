@@ -379,10 +379,7 @@ func leerIFD(t []byte, orden binary.ByteOrder, off int) []campo {
 	if off < 8 || off+2 > len(t) {
 		return nil
 	}
-	n := int(orden.Uint16(t[off : off+2]))
-	if n > maxEntradas {
-		n = maxEntradas
-	}
+	n := min(int(orden.Uint16(t[off:off+2])), maxEntradas)
 	// `fin` era una variable porque después se leía el puntero al IFD siguiente
 	// en `t[fin:fin+4]`; ese puntero apuntaba a la miniatura embebida y no lo
 	// usaba nadie, así que aquí solo queda la comprobación de que el IFD cabe.

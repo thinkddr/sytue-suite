@@ -81,7 +81,7 @@ func (d *cborDecoder) readN(major byte, n int) (byte, uint64, error) {
 		return 0, 0, errTruncated
 	}
 	var v uint64
-	for i := 0; i < n; i++ {
+	for i := range n {
 		v = v<<8 | uint64(d.buf[d.pos+i])
 	}
 	d.pos += n
@@ -101,7 +101,7 @@ func (d *cborDecoder) readMap() (map[string]any, error) {
 	// El hint de capacidad se acota: n viene del atacante y un valor enorme
 	// pre-asignaría memoria sin haber leído un solo byte del mapa.
 	out := make(map[string]any, min(n, 64))
-	for i := uint64(0); i < n; i++ {
+	for range n {
 		key, err := d.readTextKey()
 		if err != nil {
 			return nil, err
@@ -128,7 +128,7 @@ func (d *cborDecoder) readIntMap() (map[int64]any, error) {
 		return nil, fmt.Errorf("webauthn: se esperaba un mapa CBOR, major=%d", major)
 	}
 	out := make(map[int64]any, min(n, 64))
-	for i := uint64(0); i < n; i++ {
+	for range n {
 		key, err := d.readIntKey()
 		if err != nil {
 			return nil, err
@@ -216,14 +216,14 @@ func (d *cborDecoder) readValue() (any, error) {
 		s, err := d.readBytesN(arg)
 		return s, err
 	case majArray:
-		for i := uint64(0); i < arg; i++ {
+		for range arg {
 			if _, err := d.readValue(); err != nil {
 				return nil, err
 			}
 		}
 		return nil, nil
 	case majMap:
-		for i := uint64(0); i < arg; i++ {
+		for range arg {
 			if _, err := d.readValue(); err != nil { // clave
 				return nil, err
 			}

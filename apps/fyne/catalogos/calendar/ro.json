@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Niciun eveniment viitor",
+  "agenda.filterAll": "Toate",
+  "agenda.filterGuests": "Cu invitați",
+  "agenda.filterVideo": "Apel video",
   "agenda.noMatches": "Niciun rezultat",
   "agenda.search": "Caută evenimente",
   "availability.copied": "Disponibilitate copiată",
@@ -484,6 +487,9 @@
   "shortcuts.prev": "Perioada anterioară",
   "shortcuts.title": "Scurtături de la tastatură",
   "shortcuts.today": "Mergi la astăzi",
+  "sidebar.happeningNow": "În desfășurare",
+  "sidebar.inMinutes": "În {count} min",
+  "sidebar.nextUp": "Urmează",
   "subscribe.aria": "Abonare la un calendar prin URL",
   "subscribe.byUrl": "Abonare prin URL (.ics)",
   "subscribe.defaultName": "Calendar abonat",

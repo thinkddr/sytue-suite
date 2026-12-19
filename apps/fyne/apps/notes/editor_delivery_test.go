@@ -56,7 +56,7 @@ func TestPrivateEditorReplayRetainsNewerDraftThroughCallbackAndAPIFailure(t *tes
 		t.Fatal("callback failure erased or prematurely rebased newer typing", found, err)
 	}
 	resumes := 0
-	data := editorAcknowledgedData{privatePresenterData: privatePresenterData{scope: work.PrivateStorageScope()}, resume: func(ctx context.Context, note, book string, in api.NoteInput, ack func(context.Context, api.Note) error) (api.Note, bool, error) {
+	data := editorAcknowledgedData{scope: work.PrivateStorageScope(), resume: func(ctx context.Context, note, book string, in api.NoteInput, ack func(context.Context, api.Note) error) (api.Note, bool, error) {
 		resumes++
 		if note != "n1" || book != "c1" || in.Content != "first" || in.ExpectedUpdatedAt == nil || !in.ExpectedUpdatedAt.Equal(first.ExpectedUpdatedAt) {
 			t.Fatal("resume changed the exact original request")

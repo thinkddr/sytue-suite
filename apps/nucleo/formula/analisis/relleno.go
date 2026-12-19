@@ -140,7 +140,7 @@ func LeerRelleno(texto string, pendientes []int) map[int]string {
 	}
 	out := map[int]string{}
 	cuerpo := reVallas.ReplaceAllString(texto, "\n")
-	for _, bruta := range strings.Split(cuerpo, "\n") {
+	for bruta := range strings.SplitSeq(cuerpo, "\n") {
 		bruta = strings.TrimSuffix(bruta, "\r")
 		var m []string
 		for _, re := range reLinea {

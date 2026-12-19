@@ -231,10 +231,7 @@ func (q Quota) WithStorageExtension(total, used, available *int64) Quota {
 // Available devuelve los bytes libres (nunca negativo).
 func (q Quota) Available() int64 {
 	if q.capacityCombined {
-		base := q.BaseLimitBytes - q.BaseUsedBytes
-		if base < 0 {
-			base = 0
-		}
+		base := max(q.BaseLimitBytes-q.BaseUsedBytes, 0)
 		return base + *q.StorageAvailableBytes
 	}
 	if q.UsedBytes >= q.LimitBytes {

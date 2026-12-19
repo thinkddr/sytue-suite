@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Žiadne nadchádzajúce udalosti",
+  "agenda.filterAll": "Všetky",
+  "agenda.filterGuests": "S hosťami",
+  "agenda.filterVideo": "Videohovor",
   "agenda.noMatches": "Žiadne výsledky",
   "agenda.search": "Hľadať udalosti",
   "availability.copied": "Dostupnosť skopírovaná",
@@ -501,6 +504,9 @@
   "shortcuts.prev": "Predchádzajúce obdobie",
   "shortcuts.title": "Klávesové skratky",
   "shortcuts.today": "Prejsť na dnešok",
+  "sidebar.happeningNow": "Práve prebieha",
+  "sidebar.inMinutes": "O {count} min",
+  "sidebar.nextUp": "Nasleduje",
   "subscribe.aria": "Odoberať kalendár z adresy URL",
   "subscribe.byUrl": "Odoberať z URL (.ics)",
   "subscribe.defaultName": "Odoberaný kalendár",

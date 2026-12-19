@@ -265,7 +265,7 @@ func TestPalabrasContiguasDeUnaLineaSeFundenEnUnaRegion(t *testing.T) {
 
 func TestMuchasDiferenciasNoDanMasDeLasRegionesDelTope(t *testing.T) {
 	var sb strings.Builder
-	for i := 0; i < 400; i++ { // 400 cuadrados sueltos, a un salto de distancia
+	for i := range 400 { // 400 cuadrados sueltos, a un salto de distancia
 		fmt.Fprintf(&sb, "0 0 0 rg %d %d 4 4 re f\n", 20+(i%20)*28, 20+(i/20)*38)
 	}
 	a := pdfVisual(t, a4(""))

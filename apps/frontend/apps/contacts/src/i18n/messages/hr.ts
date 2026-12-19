@@ -224,6 +224,8 @@ export const hr: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Odaberite kontakt s popisa da vidite njegovu karticu ili stvorite novi.',
   'detail.sendEmail': 'Pošalji e-poštu',
+  'detail.call': 'Nazovi',
+  'detail.copy': 'Kopiraj',
   'detail.meeting': 'Stvori sastanak',
   'detail.meetingTitle': 'Sastanak s: {name}',
   'detail.copyEmail': 'Kopiraj e-poštu',

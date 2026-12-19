@@ -67,8 +67,8 @@ func TestConversionesEnElCable(t *testing.T) {
 		Formatos:          domain.Formatos(),
 		OriginalExtension: ".mov", OriginalNombre: "MOV",
 		Items: []service.ItemDeConversion{
-			{Conversion: domain.Conversion{Format: "mp4", Status: domain.ConversionLista, Bytes: 123456, UpdatedAt: hora}, DownloadURL: "/media/x/t/conversions/mp4.mp4"},
-			{Conversion: domain.Conversion{Format: "mp3", Status: domain.ConversionPendiente, UpdatedAt: hora}},
+			{Format: "mp4", Status: domain.ConversionLista, Bytes: 123456, UpdatedAt: hora, DownloadURL: "/media/x/t/conversions/mp4.mp4"},
+			{Format: "mp3", Status: domain.ConversionPendiente, UpdatedAt: hora},
 		},
 		HasAudio: true,
 	}

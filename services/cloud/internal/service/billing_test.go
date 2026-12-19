@@ -14,8 +14,6 @@ import (
 	"git.sytue.eu/sytue/one/services/cloud/internal/store"
 )
 
-func floatPtr(f float64) *float64 { return &f }
-
 // TestWithinSpendLimit cubre los tres casos: sin tope (nil), bajo tope y sobre él.
 func TestWithinSpendLimit(t *testing.T) {
 	ctx := tenantCtx(t)
@@ -29,7 +27,7 @@ func TestWithinSpendLimit(t *testing.T) {
 
 	// Bajo tope: gasto free = base 0 + overage. build 200 → 100 overage × 0,005 = 0,50.
 	fs = &fakeStore{
-		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: floatPtr(1.00)},
+		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: new(1.00)},
 		usageAgg:    []store.UsageAggregate{{Metric: "build_minutes", Total: 200}},
 	}
 	s = newTestService(fs, nil)
@@ -39,7 +37,7 @@ func TestWithinSpendLimit(t *testing.T) {
 
 	// Sobre tope: mismo gasto 0,50 pero tope 0,25 → fuera.
 	fs = &fakeStore{
-		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: floatPtr(0.25)},
+		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: new(0.25)},
 		usageAgg:    []store.UsageAggregate{{Metric: "build_minutes", Total: 200}},
 	}
 	s = newTestService(fs, nil)
@@ -119,10 +117,10 @@ func TestSetSpendLimitRejectsBelowPlanBase(t *testing.T) {
 	fs := &fakeStore{billingAcct: domain.BillingAccount{Plan: domain.PlanPro}} // base 19
 	s := newTestService(fs, nil)
 
-	if _, err := s.SetSpendLimit(ctx, floatPtr(10)); !errors.Is(err, domain.ErrInvalidInput) {
+	if _, err := s.SetSpendLimit(ctx, new(float64(10))); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Errorf("tope 10 < base 19 debería ser ErrInvalidInput, got %v", err)
 	}
-	if _, err := s.SetSpendLimit(ctx, floatPtr(25)); err != nil {
+	if _, err := s.SetSpendLimit(ctx, new(float64(25))); err != nil {
 		t.Errorf("tope 25 >= base 19 debería aceptarse, got %v", err)
 	}
 	// Sin tope (nil) siempre válido, sin importar el plan.
@@ -147,7 +145,7 @@ func TestGenerateInvoiceRejectsBadPeriod(t *testing.T) {
 func TestDeployRejectedOverSpendLimit(t *testing.T) {
 	fs := &fakeStore{
 		project:     domain.Project{ID: uuid.New(), Slug: "app", ProductionRef: "main"},
-		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: floatPtr(0.10)},
+		billingAcct: domain.BillingAccount{Plan: domain.PlanFree, SpendLimitEur: new(0.10)},
 		usageAgg:    []store.UsageAggregate{{Metric: "build_minutes", Total: 500}}, // 400 over × 0,005 = 2,00 > 0,10
 	}
 	s := newTestService(fs, nil)

@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Inga kommande händelser",
+  "agenda.filterAll": "Alla",
+  "agenda.filterGuests": "Med gäster",
+  "agenda.filterVideo": "Videosamtal",
   "agenda.noMatches": "Inga träffar",
   "agenda.search": "Sök händelser",
   "availability.copied": "Tillgängligheten kopierades",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Föregående period",
   "shortcuts.title": "Kortkommandon",
   "shortcuts.today": "Gå till i dag",
+  "sidebar.happeningNow": "Pågår nu",
+  "sidebar.inMinutes": "Om {count} min",
+  "sidebar.nextUp": "Nästa",
   "subscribe.aria": "Prenumerera på en kalender via URL",
   "subscribe.byUrl": "Prenumerera via URL (.ics)",
   "subscribe.defaultName": "Prenumererad kalender",

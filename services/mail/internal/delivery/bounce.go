@@ -97,8 +97,7 @@ func conLaMismaRespuesta(destinatarios []string, err error) []RechazoRCPT {
 // de un intento: la de cada uno si no aceptó a ninguno (NingunoAceptado), y si no,
 // la misma para todos.
 func respuestasDe(destinatarios []string, err error) []RechazoRCPT {
-	var ninguno *NingunoAceptado
-	if errors.As(err, &ninguno) {
+	if ninguno, ok := errors.AsType[*NingunoAceptado](err); ok {
 		return ninguno.Respuestas
 	}
 	return conLaMismaRespuesta(destinatarios, err)

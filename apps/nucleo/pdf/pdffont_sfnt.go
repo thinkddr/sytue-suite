@@ -70,7 +70,7 @@ func desempaquetarTTC(datos []byte, nombreBase string) []byte {
 	}
 	buscado := limpiarNombreFuente(nombreBase)
 	var primera []byte
-	for idx := 0; idx < numCaras; idx++ {
+	for idx := range numCaras {
 		offDir := int(be.Uint32(datos[12+4*idx : 16+4*idx]))
 		cara, ok := extraerCaraDeTTC(datos, offDir)
 		if !ok {
@@ -111,7 +111,7 @@ func extraerCaraDeTTC(ttc []byte, offDir int) ([]byte, bool) {
 	}
 	var tablas []entradaTablaSfnt
 	vistos := map[string]bool{}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		rec := ttc[offDir+12+i*16 : offDir+12+i*16+16]
 		if !etiquetaASCIIImprimible(rec[0:4]) {
 			continue
@@ -204,7 +204,7 @@ func normalizarSfnt(datos []byte, nombreBase string) ([]byte, bool) {
 	delta := detectarDesajusteHeadSfnt(datos, numTablas)
 	tablas := make([]entradaTablaSfnt, 0, numTablas)
 	vistos := make(map[string]bool, numTablas)
-	for i := 0; i < numTablas; i++ {
+	for i := range numTablas {
 		rec := datos[12+i*16 : 12+i*16+16]
 		if !etiquetaASCIIImprimible(rec[0:4]) {
 			continue
@@ -235,7 +235,7 @@ func normalizarSfnt(datos []byte, nombreBase string) ([]byte, bool) {
 
 func detectarDesajusteHeadSfnt(datos []byte, numTablas int) int {
 	be := binary.BigEndian
-	for i := 0; i < numTablas; i++ {
+	for i := range numTablas {
 		rec := datos[12+i*16 : 12+i*16+16]
 		if string(rec[0:4]) != "head" {
 			continue
@@ -401,7 +401,7 @@ func probarGlifosTTF(head, maxp, loca, glyf []byte, ng int) (int, int) {
 	}
 	var buf sfnt.Buffer
 	primer, fallos := -1, 0
-	for g := 0; g < ng; g++ {
+	for g := range ng {
 		if _, err := cara.LoadGlyph(&buf, sfnt.GlyphIndex(g), 1000, nil); err != nil {
 			if primer < 0 {
 				primer = g
@@ -819,7 +819,7 @@ func extenderHmtxClonada(hhea, hmtx []byte, ng int) ([]byte, []byte) {
 	nuevoNG := ng + 1
 	numHM := min(max(int(be.Uint16(hhea[34:36])), 1), ng)
 	hmtxN := make([]byte, 4*nuevoNG)
-	for g := 0; g < ng; g++ {
+	for g := range ng {
 		if g < numHM && 4*(g+1) <= len(hmtx) {
 			copy(hmtxN[4*g:4*g+4], hmtx[4*g:4*g+4])
 			continue
@@ -895,7 +895,7 @@ func esTablaPostValida(post []byte, numGlifos int) bool {
 			p += 1 + l
 			extras++
 		}
-		for i := 0; i < n; i++ {
+		for i := range n {
 			idx := int(binary.BigEndian.Uint16(post[34+2*i:]))
 			if idx >= 258 && idx-258 >= extras {
 				return false
@@ -920,7 +920,7 @@ func esTablaNameValida(tb []byte) bool {
 	}
 	tieneWin := false
 	var claveAnt uint64
-	for i := 0; i < cnt; i++ {
+	for i := range cnt {
 		r := tb[6+12*i : 6+12*(i+1)]
 		pid, eid, lid, nid := be.Uint16(r[0:2]), be.Uint16(r[2:4]), be.Uint16(r[4:6]), be.Uint16(r[6:8])
 		lon, off := int(be.Uint16(r[8:10])), int(be.Uint16(r[10:12]))
@@ -1080,10 +1080,7 @@ func recorrerSubtablaCmapConCero(sub []byte, fn func(codigo uint32, gid uint16),
 	formato := be.Uint16(sub[0:2])
 	switch formato {
 	case 0:
-		lon := int(be.Uint16(sub[2:4]))
-		if lon > len(sub) {
-			lon = len(sub)
-		}
+		lon := min(int(be.Uint16(sub[2:4])), len(sub))
 		for c := 0; c < 256 && 6+c < lon; c++ {
 			if g := uint16(sub[6+c]); g != 0 {
 				fn(uint32(c), g)
@@ -1095,10 +1092,7 @@ func recorrerSubtablaCmapConCero(sub []byte, fn func(codigo uint32, gid uint16),
 		if len(sub) < 10 {
 			return
 		}
-		lon := int(be.Uint16(sub[2:4]))
-		if lon > len(sub) {
-			lon = len(sub)
-		}
+		lon := min(int(be.Uint16(sub[2:4])), len(sub))
 		primero := uint32(be.Uint16(sub[6:8]))
 		cuenta := int(be.Uint16(sub[8:10]))
 		for i := 0; i < cuenta && 10+2*(i+1) <= lon; i++ {
@@ -1125,7 +1119,7 @@ func recorrerCmapFormato4(sub []byte, fn func(codigo uint32, gid uint16), ceroFn
 	if offRange+2*segCount > lon {
 		return
 	}
-	for i := 0; i < segCount; i++ {
+	for i := range segCount {
 		fin := uint32(be.Uint16(sub[offEnd+2*i:]))
 		ini := uint32(be.Uint16(sub[offStart+2*i:]))
 		delta := be.Uint16(sub[offDelta+2*i:])
@@ -1163,10 +1157,7 @@ func recorrerCmapFormato12O13(sub []byte, constante bool, fn func(codigo uint32,
 		return
 	}
 	be := binary.BigEndian
-	lon := uint64(be.Uint32(sub[4:8]))
-	if lon > uint64(len(sub)) {
-		lon = uint64(len(sub))
-	}
+	lon := min(uint64(be.Uint32(sub[4:8])), uint64(len(sub)))
 	nGrupos := uint64(be.Uint32(sub[12:16]))
 	for i := uint64(0); i < nGrupos && 16+12*(i+1) <= lon; i++ {
 		g := sub[16+12*i : 16+12*(i+1)]
@@ -1335,7 +1326,7 @@ func (t *tablasCrudasSfnt) completarGidARuna() {
 			}
 		}
 	}
-	for c := 0; c < 256; c++ {
+	for c := range 256 {
 		if gid := t.macRomanAGid[c]; gid != 0 {
 			if _, ya := t.gidARuna[gid]; !ya {
 				r := charmap.Macintosh.DecodeByte(byte(c))

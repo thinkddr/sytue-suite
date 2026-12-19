@@ -3,7 +3,10 @@
 
 package ir
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // Tabla de campos del IR: espejo EXACTO de campos.ts (mismos nombres y mismos descriptores; lo
 // vigila TestEspejoDeCampos). El formato de los descriptores está explicado allí: `s`, `b`, `t`,
@@ -19,12 +22,8 @@ var base = map[string]string{
 
 func conBase(propias map[string]string) map[string]string {
 	t := make(map[string]string, len(base)+len(propias))
-	for k, v := range base {
-		t[k] = v
-	}
-	for k, v := range propias {
-		t[k] = v
-	}
+	maps.Copy(t, base)
+	maps.Copy(t, propias)
 	return t
 }
 

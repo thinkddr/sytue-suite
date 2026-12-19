@@ -42,7 +42,7 @@ func segundosDe(h, m, s string) (time.Duration, bool) {
 // anterior; si no, son horas sueltas en el texto, no un índice.
 func CapitulosDe(desc string) []Capitulo {
 	var out []Capitulo
-	for _, linea := range strings.Split(desc, "\n") {
+	for linea := range strings.SplitSeq(desc, "\n") {
 		m := lineaCapitulo.FindStringSubmatch(linea)
 		if m == nil {
 			continue

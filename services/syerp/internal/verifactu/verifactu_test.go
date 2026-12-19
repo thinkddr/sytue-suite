@@ -169,7 +169,7 @@ func TestAltaRectificativaPorRechazoXML(t *testing.T) {
 	a.Destinatario = &Parte{Nombre: "Kunde GmbH", CodigoPais: "DE", TipoID: "02", ID: "DE123456789"}
 	a.Desglose = []Detalle{{Exencion: "E5", Base: -5000}}
 	a.CuotaTotal, a.ImporteTotal = 0, -5000
-	a.Anterior = &Anterior{IDFactura: IDFactura{NIF: "89890001K", NumSerie: "FV-2026-00001", Fecha: a.Factura.Fecha}, Huella: "ABC"}
+	a.Anterior = &Anterior{NIF: "89890001K", NumSerie: "FV-2026-00001", Fecha: a.Factura.Fecha, Huella: "ABC"}
 	doc, err := a.XML()
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestAnulacionXML(t *testing.T) {
 		Ref:               "r2",
 		Factura:           IDFactura{NIF: "89890001K", NumSerie: "12345679/G34", Fecha: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
 		SinRegistroPrevio: true,
-		Anterior:          &Anterior{IDFactura: IDFactura{NIF: "89890001K", NumSerie: "12345679/G34", Fecha: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)}, Huella: "F7B94CFD8924EDFF273501B01EE5153E4CE8F259766F88CF6ACB8935802A2B97"},
+		Anterior:          &Anterior{NIF: "89890001K", NumSerie: "12345679/G34", Fecha: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), Huella: "F7B94CFD8924EDFF273501B01EE5153E4CE8F259766F88CF6ACB8935802A2B97"},
 		Sistema:           Sistema{Version: "v1", NumeroInstalacion: "1"},
 		Generado:          time.Date(2024, 1, 1, 18, 20, 40, 0, time.UTC),
 	}

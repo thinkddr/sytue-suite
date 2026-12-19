@@ -173,9 +173,9 @@ func (p *KubePlatform) ensureTenantRoleBinding(
 	ctx context.Context, namespace, tenant, bindingName, clusterRole, saName, saNamespace string,
 ) error {
 	desired := &rbacv1.RoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: bindingName, Namespace: namespace, Labels: map[string]string{
+		Name: bindingName, Namespace: namespace, Labels: map[string]string{
 			"app.kubernetes.io/managed-by": "sytue-cloud", "sytue.eu/tenant": tenant,
-		}},
+		},
 		RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: clusterRole},
 		Subjects: []rbacv1.Subject{{
 			Kind: "ServiceAccount", Name: saName,

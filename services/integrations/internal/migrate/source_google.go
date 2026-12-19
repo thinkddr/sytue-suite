@@ -185,7 +185,7 @@ func (g *google) ListChildren(ctx context.Context, folderID string) ([]Item, err
 
 	out := make([]Item, 0, 64)
 	pageToken := ""
-	for page := 0; page < maxPages; page++ {
+	for range maxPages {
 		if pageToken != "" {
 			q.Set("pageToken", pageToken)
 		}

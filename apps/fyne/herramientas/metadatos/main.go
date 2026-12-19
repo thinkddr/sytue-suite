@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -91,9 +92,7 @@ func Preparar(o Opciones) (*Datos, error) {
 	if d.AppBuild <= 0 {
 		d.AppBuild = app.Details.Build
 	}
-	for k, v := range o.Metadata {
-		d.CustomMetadata[k] = v
-	}
+	maps.Copy(d.CustomMetadata, o.Metadata)
 	tabla := app.Development
 	if o.Release {
 		tabla = app.Release

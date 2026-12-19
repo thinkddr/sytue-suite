@@ -11,21 +11,14 @@
  *
  * El componente existe para que el rol y el comportamiento no puedan volver a separarse.
  */
-import type { JSX, Ref } from 'preact';
-import { useImperativeHandle, useLayoutEffect, useRef } from 'preact/hooks';
+import type { HTMLAttributes, JSX, TargetedKeyboardEvent } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useRefCombinado } from '../lib/combinarRefs.js';
 import { FOCUSABLE } from './Modal.js';
 
-export interface ToolbarProps extends JSX.HTMLAttributes<HTMLDivElement> {
+export interface ToolbarProps extends HTMLAttributes<HTMLDivElement> {
   /** Obligatorio: una barra sin nombre se anuncia como «barra de herramientas» a secas. */
   'aria-label': string;
-  /**
-   * El nodo de la barra, prestado a quien lo necesite además del roving tabindex.
-   *
-   * No es `ref` porque Preact se lo queda para sí en los componentes de función, y la
-   * barra ya usa el suyo. Lo pide la de Sytue PDF, que mide su propio scroll para saber
-   * si queda cinta a la derecha.
-   */
-  innerRef?: Ref<HTMLDivElement>;
   /**
    * Selector CSS de subárboles cuyos controles NO son de la barra: los de un popover o un
    * diálogo que se abre dentro de ella. Sin esto, la barra les quitaría la parada de
@@ -50,13 +43,16 @@ function esCampo(el: EventTarget | null): boolean {
 export function Toolbar({
   children,
   onKeyDown: alTeclear,
-  innerRef,
+  ref: refExterna,
   omitir,
   ...rest
 }: ToolbarProps): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   /** Cuál de los controles es la parada de tabulación. */
   const activoRef = useRef(0);
+  // Preact 11 entrega `ref` al componente de función: se une con la interna sin
+  // `useImperativeHandle` ni `innerRef`.
+  const asignarRef = useRefCombinado(ref, refExterna);
 
   const controles = (): HTMLElement[] =>
     ref.current
@@ -75,11 +71,6 @@ export function Toolbar({
     });
   };
 
-  // La barra se entrega al consumidor al montar y se retira al desmontar; el nodo no
-  // cambia en toda la vida del componente.
-  // Al montar el <div> ya está puesto: se renderiza siempre.
-  useImperativeHandle(innerRef ?? null, () => ref.current!, []);
-
   /* De maqueta y sin lista de dependencias, a propósito. Sin dependencias porque los
      controles de una barra aparecen y desaparecen (según lo que haya seleccionado, según
      los permisos) y el que era la parada de tabulación puede irse; de maqueta porque debe
@@ -90,7 +81,7 @@ export function Toolbar({
     if (lista.length > 0) marcar(lista, Math.min(activoRef.current, lista.length - 1));
   });
 
-  const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void => {
+  const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>): void => {
     if (esCampo(e.target)) return;
     // Las teclas de un popover o un diálogo que cuelga de la barra son suyas.
     if (omitir && e.target instanceof Element && e.target.closest(omitir)) return;
@@ -115,7 +106,7 @@ export function Toolbar({
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus
     <div
       {...rest}
-      ref={ref}
+      ref={asignarRef}
       role="toolbar"
       onKeyDown={(e) => {
         onKeyDown(e);

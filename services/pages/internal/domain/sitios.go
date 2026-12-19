@@ -68,7 +68,7 @@ type VersionSitio struct {
 	IR        json.RawMessage `json:"ir,omitempty"`
 	DraftRev  int64           `json:"draft_rev"`
 	CreatedBy string          `json:"created_by,omitempty"`
-	CreatedAt time.Time       `json:"created_at,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
 }
 
 // NormalizarNombreVersion rechaza nombres invisibles y deja el límite también

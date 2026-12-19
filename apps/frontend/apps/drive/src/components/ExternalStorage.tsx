@@ -16,7 +16,7 @@
  * consentimiento de organización con `&instance=…`) abre este mismo diálogo.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, HTMLInputTypeAttribute } from 'preact';
 import {
   Button,
   Checkbox,
@@ -429,7 +429,12 @@ export function StorageDialog({
   const field = (
     key: keyof typeof EMPTY,
     label: string,
-    options: { required?: boolean; type?: string; placeholder?: string; help?: string } = {},
+    options: {
+      required?: boolean;
+      type?: HTMLInputTypeAttribute;
+      placeholder?: string;
+      help?: string;
+    } = {},
   ) => (
     <FieldGroup
       htmlFor={`external-${key}`}

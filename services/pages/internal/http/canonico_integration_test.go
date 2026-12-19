@@ -78,7 +78,7 @@ func TestAjustesNoAdmitenCanonicoDelNavegador(t *testing.T) {
 
 	obj := &almacenEnMemoria{}
 	lector := mapa.NuevoLector(obj, time.Hour)
-	hd := &Handlers{Deps: Deps{Store: st, Mapa: mapa.NuevoEscritor(st, obj, "sites.example.test"), Lector: lector}}
+	hd := &Handlers{Store: st, Mapa: mapa.NuevoEscritor(st, obj, "sites.example.test"), Lector: lector}
 	r := chi.NewRouter()
 	r.Put("/sites/{id}", hd.actualizarSitio)
 	montarBorde(grupos{borde: r}, hd)

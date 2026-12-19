@@ -33,8 +33,7 @@ type PrivateSourceBlob struct {
 }
 
 func PrivateStorageError(err error) error {
-	var failure *pgconn.PgError
-	if errors.As(err, &failure) && failure.Code == "PST01" {
+	if failure, ok := errors.AsType[*pgconn.PgError](err); ok && failure.Code == "PST01" {
 		return domain.ErrPrivateStorageFrozen
 	}
 	return err

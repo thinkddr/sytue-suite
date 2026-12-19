@@ -94,7 +94,7 @@ func TestSDKOnlyVerifiedHumanDecryptsWithControllerPresent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err = store.AddSession(t.Context(), receiver.IdentityKey(), &mxcrypto.OlmSession{Internal: session, ExpirationMixin: mxcrypto.ExpirationMixin{TimeMixin: mxcrypto.TimeMixin{CreationTime: time.Now(), LastEncryptedTime: time.Now(), LastDecryptedTime: time.Now()}}}); err != nil {
+	if err = store.AddSession(t.Context(), receiver.IdentityKey(), &mxcrypto.OlmSession{Internal: session, CreationTime: time.Now(), LastEncryptedTime: time.Now(), LastDecryptedTime: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if err = mach.ShareGroupSession(t.Context(), room, []id.UserID{controller, human}); err != nil {

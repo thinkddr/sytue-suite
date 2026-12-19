@@ -6,6 +6,7 @@ package agenda_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -375,9 +376,7 @@ func (o *outlookFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var cambio map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&cambio)
-		for k, v := range cambio {
-			c[k] = v
-		}
+		maps.Copy(c, cambio)
 		o.n++
 		c["@odata.etag"] = "W/\"" + itoa(o.n) + "\""
 		o.version[c["id"].(string)] = o.n

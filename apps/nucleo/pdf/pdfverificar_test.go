@@ -599,7 +599,7 @@ func TestVerificarNoSeRompeConBytesAlAzar(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := e.opciones(time.Time{})
-	for i := 0; i < 1000; i++ {
+	for range 1000 {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(pdf))))
 		pos := int(n.Int64())
 		if pos >= r.hueco0 && pos < r.hueco1 {

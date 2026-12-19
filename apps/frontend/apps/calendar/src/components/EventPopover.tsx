@@ -144,7 +144,7 @@ function aspectoRespuesta(
 
 const MARGIN = 8; // margen mínimo al borde del viewport
 const GAP = 6; // separación evento↔popover
-const WIDTH = 288; // ancho fijo (w-72): base de medida para el volteo horizontal
+const WIDTH = 320; // ancho fijo (w-80): base de medida para el volteo horizontal
 
 // Mismos focusables que el Modal/Popover de @sytue/ui: extremos del atrapado de Tab.
 const FOCUSABLE =
@@ -518,6 +518,7 @@ export function EventPopover({
               rel="noreferrer"
               variant="primary"
               fullWidth
+              leadingIcon={<Icon name="video" size={16} aria-hidden="true" />}
             >
               {t('popover.join')}
             </Button>
@@ -570,9 +571,9 @@ export function EventPopover({
       aria-label={t('popover.details', { title: event.summary || t('event.untitledLong') })}
       tabIndex={-1}
       class={cx(
-        'sytue-popover-surface border-border fixed w-72 max-w-[calc(100vw-16px)]',
-        'max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain',
-        'rounded-lg border p-3.5 shadow-[var(--shadow-md)] focus-visible:outline-none',
+        'sytue-popover-surface border-border fixed w-80 max-w-[calc(100vw-16px)]',
+        'max-h-[calc(100dvh-16px)] overflow-x-hidden overflow-y-auto overscroll-contain',
+        'rounded-xl border shadow-[var(--shadow-lg)] focus-visible:outline-none',
       )}
       style={{
         top: `${pos?.top ?? anchor.bottom + GAP}px`,
@@ -582,209 +583,215 @@ export function EventPopover({
         visibility: pos ? 'visible' : 'hidden',
       }}
     >
-      <div class="flex items-start gap-2">
-        <span
-          class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
-        <h2 class="text-text min-w-0 flex-1 text-sm leading-snug font-semibold break-words">
-          {event.summary || t('event.untitled')}
-        </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          aria-label={t('popover.copyDetails')}
-          title={t('popover.copyDetails')}
-          onClick={() => void copiarDetalles(event)}
-          class="-mt-0.5 shrink-0"
-          leadingIcon={<Icon name="copies" size={16} />}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          aria-label={t('common.close')}
-          onClick={onClose}
-          class="-mt-0.5 -mr-1 shrink-0"
-          leadingIcon={<Icon name="close" size={16} />}
-        />
-      </div>
+      <div class="h-[3px] w-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />
+      <div class="p-4">
+        <div class="flex items-start gap-2.5">
+          <span
+            class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: color }}
+            aria-hidden="true"
+          />
+          <h2 class="text-text min-w-0 flex-1 text-[15px] leading-snug font-semibold break-words">
+            {event.summary || t('event.untitled')}
+          </h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={t('popover.copyDetails')}
+            title={t('popover.copyDetails')}
+            onClick={() => void copiarDetalles(event)}
+            class="-mt-0.5 shrink-0"
+            leadingIcon={<Icon name="copies" size={16} />}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={t('common.close')}
+            onClick={onClose}
+            class="-mt-0.5 -mr-1 shrink-0"
+            leadingIcon={<Icon name="close" size={16} />}
+          />
+        </div>
 
-      <dl class="mt-2 flex flex-col gap-1.5 pl-[18px]">
-        {when ? (
-          <div class="text-text-muted text-xs tabular-nums">
-            <dt class="sr-only">{t('popover.when')}</dt>
-            <dd>{when}</dd>
-          </div>
-        ) : null}
-        {repeticion ? conGlifo('repeticion', 'rotate', t('event.repeat'), repeticion, false) : null}
-        {libre ? (
-          <div class="text-text-muted text-xs">
-            <dt class="sr-only">{t('event.showAs')}</dt>
-            <dd>{t('popover.showsAsFree')}</dd>
-          </div>
-        ) : null}
-        {event.location ? (
-          <div class="text-text-muted min-w-0 text-xs">
-            <dt class="sr-only">{t('popover.location')}</dt>
-            <dd class="truncate" title={event.location}>
-              {event.location}
-            </dd>
-          </div>
-        ) : null}
-        {calendario
-          ? conGlifo('calendario', 'calendar', t('event.calendar'), calendario, false)
-          : null}
-        {event.conferenceUrl ? (
-          <div class="min-w-0 text-xs">
-            <dt class="sr-only">{t('popover.conference')}</dt>
-            <dd>
-              {/* «Unirse» ANTES que el resto del detalle: cuando llega la hora, entrar
+        <dl class="mt-2 flex flex-col gap-1.5 pl-[18px]">
+          {when ? (
+            <div class="text-text-muted text-xs tabular-nums">
+              <dt class="sr-only">{t('popover.when')}</dt>
+              <dd>{when}</dd>
+            </div>
+          ) : null}
+          {repeticion
+            ? conGlifo('repeticion', 'rotate', t('event.repeat'), repeticion, false)
+            : null}
+          {libre ? (
+            <div class="text-text-muted text-xs">
+              <dt class="sr-only">{t('event.showAs')}</dt>
+              <dd>{t('popover.showsAsFree')}</dd>
+            </div>
+          ) : null}
+          {event.location ? (
+            <div class="text-text-muted min-w-0 text-xs">
+              <dt class="sr-only">{t('popover.location')}</dt>
+              <dd class="truncate" title={event.location}>
+                {event.location}
+              </dd>
+            </div>
+          ) : null}
+          {calendario
+            ? conGlifo('calendario', 'calendar', t('event.calendar'), calendario, false)
+            : null}
+          {event.conferenceUrl ? (
+            <div class="min-w-0 text-xs">
+              <dt class="sr-only">{t('popover.conference')}</dt>
+              <dd>
+                {/* «Unirse» ANTES que el resto del detalle: cuando llega la hora, entrar
                   es lo único que se quiere hacer con el evento. */}
-              <a
-                href={event.conferenceUrl}
+                <a
+                  href={event.conferenceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="bg-primary sytue-focus-ring rounded-control mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors duration-150 hover:bg-[var(--sytue-primary-hover)] pointer-coarse:min-h-[max(44px,2.75rem)]"
+                >
+                  <Icon name="video" size={14} aria-hidden="true" />
+                  {t('popover.join')}
+                </a>
+              </dd>
+            </div>
+          ) : null}
+          {event.description ? (
+            <div class="sytue-meta min-w-0">
+              <dt class="sr-only">{t('popover.description')}</dt>
+              <dd class="line-clamp-3 break-words">{event.description}</dd>
+            </div>
+          ) : null}
+        </dl>
+
+        {/* Quién organiza y qué ha contestado cada uno, bajo el detalle: es lo que se
+          mira para saber si la reunión sigue en pie. */}
+        {organizer || guests.length > 0 ? (
+          <div class="mt-2.5 pl-[18px]">
+            <GuestList t={t} organizer={organizer} guests={guests} />
+            {/* Escribirles a todos de una vez, sin copiar las direcciones una a una: el
+              redactor de Mail en otra pestaña, con el título de asunto. */}
+            {escribir ? (
+              <Button
+                href={escribir}
                 target="_blank"
                 rel="noreferrer"
-                class="bg-primary sytue-focus-ring rounded-control inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[var(--sytue-on-primary)] transition-colors duration-150 hover:bg-[var(--sytue-primary-hover)]"
+                variant="ghost"
+                // `xs`, el cuerpo del detalle, y en varias líneas si hace falta: en el
+                // `w-72` del panel la frase entera no cabe en `sm` y acababa en «…».
+                size="xs"
+                multilinea
+                class="mt-1.5 -ml-2"
+                leadingIcon={<Icon name="mail" size={14} />}
               >
-                {t('popover.join')}
-              </a>
-            </dd>
+                {t('popover.emailGuests')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
-        {event.description ? (
-          <div class="sytue-meta min-w-0">
-            <dt class="sr-only">{t('popover.description')}</dt>
-            <dd class="line-clamp-3 break-words">{event.description}</dd>
-          </div>
-        ) : null}
-      </dl>
 
-      {/* Quién organiza y qué ha contestado cada uno, bajo el detalle: es lo que se
-          mira para saber si la reunión sigue en pie. */}
-      {organizer || guests.length > 0 ? (
-        <div class="mt-2.5 pl-[18px]">
-          <GuestList t={t} organizer={organizer} guests={guests} />
-          {/* Escribirles a todos de una vez, sin copiar las direcciones una a una: el
-              redactor de Mail en otra pestaña, con el título de asunto. */}
-          {escribir ? (
-            <Button
-              href={escribir}
-              target="_blank"
-              rel="noreferrer"
-              variant="ghost"
-              // `xs`, el cuerpo del detalle, y en varias líneas si hace falta: en el
-              // `w-72` del panel la frase entera no cabe en `sm` y acababa en «…».
-              size="xs"
-              multilinea
-              class="mt-1.5 -ml-2"
-              leadingIcon={<Icon name="mail" size={14} />}
-            >
-              {t('popover.emailGuests')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* Las notas vinculadas (Sytue Notepads) van pegadas al detalle y ANTES de las
+        {/* Las notas vinculadas (Sytue Notepads) van pegadas al detalle y ANTES de las
           acciones: son contexto de la reunión —el acta, el guion—, no una acción
           que se ejecute sobre el evento. Se pinta sola si no hay Notes detrás. */}
-      <EventNotes t={t} eventUid={event.uid} summary={event.summary} />
+        <EventNotes t={t} eventUid={event.uid} summary={event.summary} />
 
-      {/* Responder va ANTES de editar y borrar, y también en los eventos de solo
+        {/* Responder va ANTES de editar y borrar, y también en los eventos de solo
           lectura: la invitación de otro no se edita, pero sí se contesta — y
           contestarla es justo lo único que se puede hacer con ella. */}
-      {onResponder ? (
-        <div
-          class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5"
-          role="group"
-          aria-label={t('popover.respond')}
-        >
-          <span class="sytue-meta w-full">{t('popover.respond')}</span>
-          {(['accepted', 'tentative', 'declined'] as const).map((estado) => (
-            <Button
-              key={estado}
-              {...aspectoRespuesta(estado, respuesta)}
-              size="sm"
-              onClick={() => {
-                shouldRestoreRef.current = false;
-                onResponder(event, estado);
-              }}
-            >
-              {t(
-                estado === 'accepted'
-                  ? 'popover.yes'
-                  : estado === 'tentative'
-                    ? 'popover.maybe'
-                    : 'popover.no',
-              )}
-            </Button>
-          ))}
-        </div>
-      ) : null}
+        {onResponder ? (
+          <div
+            class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5"
+            role="group"
+            aria-label={t('popover.respond')}
+          >
+            <span class="sytue-meta w-full">{t('popover.respond')}</span>
+            {(['accepted', 'tentative', 'declined'] as const).map((estado) => (
+              <Button
+                key={estado}
+                {...aspectoRespuesta(estado, respuesta)}
+                size="sm"
+                onClick={() => {
+                  shouldRestoreRef.current = false;
+                  onResponder(event, estado);
+                }}
+              >
+                {t(
+                  estado === 'accepted'
+                    ? 'popover.yes'
+                    : estado === 'tentative'
+                      ? 'popover.maybe'
+                      : 'popover.no',
+                )}
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
-      {readOnly ? (
-        <div class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5">
-          <p class="sytue-meta w-full">{t('popover.readOnly')}</p>
-          {/* Con el evento de otro solo cabe copiártelo o llevártelo en .ics. La
+        {readOnly ? (
+          <div class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5">
+            <p class="sytue-meta w-full">{t('popover.readOnly')}</p>
+            {/* Con el evento de otro solo cabe copiártelo o llevártelo en .ics. La
               exportación a .ics del calendario entero vive en el menú «⋮» del
               calendario, en la barra lateral. */}
-          {onDuplicate ? (
+            {onDuplicate ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  shouldRestoreRef.current = false;
+                  onDuplicate(event);
+                }}
+              >
+                {t('popover.copyToMine')}
+              </Button>
+            ) : null}
+            {botonIcs('sm')}
+          </div>
+        ) : (
+          // `flex-wrap`: tres botones con la etiqueta larga de algunos idiomas
+          // («Elimina» catalán, «Löschen» alemán) no caben en los 288px fijos del
+          // popover en una sola fila, y sin envolver se salían por el borde.
+          <div class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5">
             <Button
-              variant="secondary"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                shouldRestoreRef.current = false; // el foco pasa al modal
+                onEdit(event);
+              }}
+            >
+              {t('common.edit')}
+            </Button>
+            {onDuplicate ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  shouldRestoreRef.current = false;
+                  onDuplicate(event);
+                }}
+              >
+                {t('popover.duplicate')}
+              </Button>
+            ) : null}
+            <Button
+              variant="danger"
               size="sm"
               onClick={() => {
                 shouldRestoreRef.current = false;
-                onDuplicate(event);
+                onDelete(event);
               }}
             >
-              {t('popover.copyToMine')}
+              {t('common.delete')}
             </Button>
-          ) : null}
-          {botonIcs('sm')}
-        </div>
-      ) : (
-        // `flex-wrap`: tres botones con la etiqueta larga de algunos idiomas
-        // («Elimina» catalán, «Löschen» alemán) no caben en los 288px fijos del
-        // popover en una sola fila, y sin envolver se salían por el borde.
-        <div class="border-border mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              shouldRestoreRef.current = false; // el foco pasa al modal
-              onEdit(event);
-            }}
-          >
-            {t('common.edit')}
-          </Button>
-          {onDuplicate ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                shouldRestoreRef.current = false;
-                onDuplicate(event);
-              }}
-            >
-              {t('popover.duplicate')}
-            </Button>
-          ) : null}
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => {
-              shouldRestoreRef.current = false;
-              onDelete(event);
-            }}
-          >
-            {t('common.delete')}
-          </Button>
-          {botonIcs('sm')}
-        </div>
-      )}
+            {botonIcs('sm')}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

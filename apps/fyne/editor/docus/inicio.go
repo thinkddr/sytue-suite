@@ -5,6 +5,7 @@ package docus
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -224,12 +225,7 @@ func botonMayusculas(c *editor.Contexto) *editor.BotonCinta {
 }
 
 func contiene(s []string, x string) bool {
-	for _, y := range s {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, x)
 }
 
 // ---- la galería de estilos ----

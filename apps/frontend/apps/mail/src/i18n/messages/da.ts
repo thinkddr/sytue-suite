@@ -1035,4 +1035,11 @@ export const da: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adressen kunne ikke kopieres',
   'reader.viewPlain': 'Vis som ren tekst',
   'reader.viewFormatted': 'Vis med formatering',
+  'list.group.today': 'I dag',
+  'list.group.yesterday': 'I går',
+  'list.group.thisWeek': 'Denne uge',
+  'list.group.thisMonth': 'Denne måned',
+  'list.group.older': 'Ældre',
+  'reader.quickReplyPlaceholder': 'Svar {name}…',
+  'reader.quickReplyExpand': 'Åbn fuld editor',
 };

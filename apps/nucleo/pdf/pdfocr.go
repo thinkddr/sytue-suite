@@ -18,6 +18,7 @@ package pdf
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 )
@@ -140,9 +141,7 @@ func (e *PDFEnsamblador) recursosConFuente(pp *paginaPendiente, nombre pdfName, 
 	rec := pdfDict{}
 	switch v := pp.dict["Resources"].(type) {
 	case pdfDict:
-		for k, x := range v {
-			rec[k] = x
-		}
+		maps.Copy(rec, v)
 	case pdfRef:
 		if orig, ok := pp.origen.resolver(pp.p.dict["Resources"]).(pdfDict); ok {
 			for _, k := range clavesOrdenadas(orig) {
@@ -153,18 +152,14 @@ func (e *PDFEnsamblador) recursosConFuente(pp *paginaPendiente, nombre pdfName, 
 	fuentes := pdfDict{}
 	switch ya := rec["Font"].(type) {
 	case pdfDict:
-		for k, x := range ya {
-			fuentes[k] = x
-		}
+		maps.Copy(fuentes, ya)
 	case pdfRef:
 		// `ya` ya está numerado en el DESTINO —lo dejó así copiarValor—, así que
 		// se lee de lo copiado. Resolverlo en el documento de origen leía OTRO
 		// objeto con ese número, y la página se quedaba sin sus fuentes.
 		if n := ya.Num; n >= 1 && n <= len(e.cuerpos) {
 			if copiado, ok := e.cuerpos[n-1].valor.(pdfDict); ok {
-				for k, x := range copiado {
-					fuentes[k] = x
-				}
+				maps.Copy(fuentes, copiado)
 			}
 		}
 	}

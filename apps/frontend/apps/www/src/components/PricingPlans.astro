@@ -53,7 +53,7 @@ const paid = [
        primero porque es la puerta que no pide hablar con nadie: el botón
        lleva al alta, no a ventas. Los de pago valen para una organización
        (por usuario) y para una persona sola. */}
-  <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6">
+  <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6 shadow-[var(--shadow-xs)]">
     <p class="text-text-muted text-sm">{t('home.pricing.personal.title')}</p>
     <p class="text-text mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <span class="sytue-h1 tabular-nums">{formatPrice(locale, 0)}</span>
@@ -68,7 +68,7 @@ const paid = [
     </div>
   </div>
   {paid.map((plan) => (
-    <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6">
+    <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6 shadow-[var(--shadow-xs)]">
       <p class="text-text-muted text-sm">
         {plan.title}
         {/* Los planes de pago aún no se pueden contratar (commerce.PersonalUpgradeAvailable
@@ -97,7 +97,7 @@ const paid = [
 <div class="mt-8">
   <ul class="grid gap-4 sm:grid-cols-2">
     {facts.map((x) => (
-      <li class="border-border bg-surface rounded-lg border p-5">
+      <li class="border-border bg-surface rounded-lg border p-5 shadow-[var(--shadow-xs)]">
         <h3 class="text-text font-semibold text-balance">{x.title}</h3>
         <p class="text-text-muted mt-1.5 text-base text-pretty">{x.body}</p>
       </li>

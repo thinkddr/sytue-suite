@@ -70,13 +70,13 @@
     color: var(--sytue-text-muted);
   }
   .sytue-prose blockquote {
-    @apply border-border-strong text-text-muted my-[0.9em] border-l-[3px] py-0.5 pl-4;
+    @apply border-primary/45 bg-bg-subtle/45 text-text-muted my-[0.9em] rounded-r-md border-l-[3px] py-2 pr-3 pl-4;
   }
   .sytue-prose code {
     @apply bg-bg-subtle border-border-subtle rounded border px-1 py-px font-mono text-[0.88em];
   }
   .sytue-prose pre {
-    @apply bg-bg-subtle my-[0.9em] overflow-x-auto rounded-md px-3 py-2 font-mono text-sm;
+    @apply bg-bg-subtle border-border my-[0.9em] overflow-x-auto rounded-lg border px-3.5 py-2.5 font-mono text-sm;
   }
   .sytue-prose pre code {
     @apply border-0 bg-transparent p-0 text-[1em];
@@ -98,13 +98,15 @@
   .sytue-prose a {
     @apply text-primary-text underline underline-offset-2;
   }
-  /* Un #hashtag pintado (client/hashtags.ts): se lee como etiqueta, no como enlace. */
+  /* Un #hashtag pintado (client/hashtags.ts): ficha inline discreta y legible. */
   .sytue-prose a.notes-hashtag {
-    @apply font-medium no-underline hover:underline;
+    @apply rounded-sm px-1.5 py-px font-medium no-underline transition-colors duration-150 hover:underline;
+    background: color-mix(in srgb, var(--sytue-primary) 10%, transparent);
   }
   /* Una mención (`@ana@empresa.es`): a quien el servicio avisa al guardar la nota. */
   .notes-mention {
-    @apply text-primary-text font-medium;
+    @apply text-primary-text rounded-sm px-1 py-px font-medium;
+    background: color-mix(in srgb, var(--sytue-primary) 9%, transparent);
   }
   .sytue-prose hr {
     @apply border-border my-[1.25em] border-t;
@@ -182,13 +184,15 @@
     color: var(--sytue-danger-text);
   }
 
-  /* Panel: fondo tintado, icono a la izquierda y el contenido con su propio margen. */
+  /* Panel: fondo tintado, borde de acento izquierdo, filete interior e icono. */
   .sytue-prose [data-panel] {
     --notes-panel-fondo: var(--sytue-info-bg);
     --notes-panel-tinta: var(--sytue-info-text);
     --notes-panel-icono: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M12 11v5M12 7.5h.01'/></svg>");
-    @apply relative my-3 rounded-md py-2.5 pr-3 pl-10;
+    @apply relative my-3.5 rounded-lg py-3 pr-3.5 pl-10;
     background: var(--notes-panel-fondo);
+    border-left: 3px solid var(--notes-panel-tinta);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--notes-panel-tinta) 16%, transparent);
   }
   .sytue-prose [data-panel] > :first-child {
     @apply mt-0;
@@ -229,7 +233,7 @@
 
   /* Sección que se pliega: un recuadro fino, su título con un triángulo que gira. */
   .sytue-prose details[data-expandir] {
-    @apply border-border my-3 rounded-md border px-3 py-2;
+    @apply border-border bg-bg-subtle/35 hover:border-border-strong my-3 rounded-lg border px-3.5 py-2.5 transition-colors duration-150;
   }
   .sytue-prose details[data-expandir] > summary {
     @apply text-text flex cursor-pointer items-center gap-2 font-medium;
@@ -260,6 +264,7 @@
     @apply inline-block rounded-sm px-1.5 align-[0.08em] text-[0.72em] leading-[1.6] font-bold tracking-[0.04em] whitespace-nowrap uppercase;
     background: var(--notes-fondo);
     color: var(--notes-tinta);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--notes-tinta) 24%, transparent);
   }
 
   /* Decisiones: la flecha que se bifurca en vez de la viñeta. */
@@ -298,23 +303,51 @@
   .sytue-prose pre[data-lineas] {
     @apply pl-13;
   }
+  .sytue-prose pre:has(> .notes-code-copy),
+  .sytue-prose pre:has(code[data-lenguaje]:not([data-lenguaje='texto'])) {
+    padding-top: 2rem;
+  }
   .sytue-prose pre code[data-lenguaje]:not([data-lenguaje='texto'])::before {
     content: attr(data-lenguaje);
     position: absolute;
-    top: 0.25rem;
-    right: 0.5rem;
+    top: 0.45rem;
+    left: 0.875rem;
     color: var(--sytue-text-subtle);
     font-family: var(--font-sans);
     font-size: 0.625rem;
+    font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     pointer-events: none;
+  }
+  .sytue-prose pre[data-lineas] code[data-lenguaje]:not([data-lenguaje='texto'])::before {
+    left: 3.25rem;
+  }
+  .notes-code-copy {
+    @apply border-border bg-surface text-text-muted hover:border-border-strong hover:text-text absolute top-1.5 right-1.5 z-[2] inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 font-sans text-[11px] font-medium opacity-0 shadow-[var(--shadow-xs)] transition-opacity duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3 pointer-coarse:opacity-100;
+  }
+  @media (pointer: coarse) {
+    .sytue-prose pre:has(> .notes-code-copy),
+    .sytue-prose pre:has(> .notes-code-copy) > .notes-lineas {
+      padding-top: 3.35rem;
+    }
+  }
+  .sytue-prose pre:is(:hover, :focus-within) .notes-code-copy,
+  .notes-code-copy[data-copied='true'] {
+    @apply opacity-100;
+  }
+  .notes-code-copy[data-copied='true'] {
+    @apply border-success/40 text-success-text;
   }
   .notes-lineas {
     @apply text-text-subtle pointer-events-none absolute w-10 py-2 text-right font-mono text-sm leading-5 whitespace-pre select-none;
   }
   .sytue-prose pre > .notes-lineas {
     @apply top-0 left-0;
+  }
+  .sytue-prose pre:has(> .notes-code-copy) > .notes-lineas,
+  .sytue-prose pre:has(code[data-lenguaje]:not([data-lenguaje='texto'])) > .notes-lineas {
+    padding-top: 2rem;
   }
 
   /* Tabla: rejilla fina, cabecera con fondo, columnas repartidas a partes iguales y las
@@ -333,6 +366,9 @@
   }
   .sytue-prose th {
     @apply bg-bg-subtle text-text text-left font-semibold;
+  }
+  .sytue-prose tbody tr:hover {
+    background: color-mix(in srgb, var(--sytue-text) 2.5%, transparent);
   }
   .sytue-prose :is(td, th)[data-fondo] {
     background: var(--notes-fondo);
@@ -509,13 +545,13 @@
   /* El segmentado: palabras que se eligen. La elegida es tinta y las demás, gris; sin
      píldora, que convertía cada fila de opciones en una botonera. */
   .notes-seg {
-    @apply flex flex-wrap items-center gap-x-3 gap-y-0.5;
+    @apply flex flex-wrap items-center gap-1;
   }
   .notes-seg-item {
-    @apply text-text-subtle hover:text-text inline-flex min-h-7 items-center gap-1 rounded-sm text-sm whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-11;
+    @apply text-text-subtle hover:bg-bg-subtle/70 hover:text-text inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-11;
   }
   .notes-seg-item[aria-pressed='true'] {
-    @apply text-text font-medium;
+    @apply bg-surface-sunken text-text font-semibold;
   }
   .notes-seg-count {
     @apply text-text-subtle text-xs font-normal tabular-nums;
@@ -556,7 +592,7 @@
     @apply text-primary-text font-medium;
   }
   .notes-day-nav {
-    @apply -mr-2 flex shrink-0 items-center gap-0.5;
+    @apply flex max-w-full flex-wrap items-center gap-0.5 sm:-mr-2 sm:shrink-0;
     --sytue-glyph-fill: currentColor;
   }
   /* El progreso del día: un aro de 14 px, no una barra con su rótulo. */
@@ -570,21 +606,31 @@
     stroke: var(--sytue-border);
   }
   .notes-ring-value {
-    stroke: var(--sytue-text-subtle);
-    transition: stroke-dashoffset 200ms ease;
+    stroke: var(--sytue-primary);
+    transition:
+      stroke-dashoffset 200ms ease,
+      stroke 200ms ease;
+  }
+  .notes-ring--done .notes-ring-value {
+    stroke: var(--sytue-success);
+  }
+  .notes-ring--done {
+    color: var(--sytue-success-text);
   }
 
-  /* La semana: una tira de siete, la inicial del día encima y el número debajo. El día
-     abierto va en un círculo de TINTA (no de marca: es dónde estás, no una acción) y hoy,
-     si no es el abierto, en el color de marca. Un punto bajo los días que tienen algo. */
+  /* La semana: cinta editorial de siete días con marco suave, número sentado en el
+     día abierto y punto indicador de notas o tareas pendientes. */
   .notes-week {
-    @apply -mx-1 mb-4 grid grid-cols-7;
+    @apply border-border-subtle bg-bg-subtle/45 mb-5 grid grid-cols-7 gap-0.5 rounded-xl border p-1;
   }
   .notes-week-day {
-    @apply text-text-muted flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 transition-colors duration-150 hover:bg-[var(--notes-velo-encima)] disabled:opacity-50;
+    @apply text-text-muted flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 transition-[background-color,box-shadow] duration-150 hover:bg-[var(--notes-velo-encima)] disabled:opacity-50;
+  }
+  .notes-week-day[aria-pressed='true'] {
+    @apply bg-surface shadow-[var(--shadow-xs)];
   }
   .notes-week-name {
-    @apply text-text-subtle text-xs leading-none font-medium uppercase;
+    @apply text-text-subtle text-[11px] leading-none font-semibold uppercase;
   }
   .notes-week-num {
     @apply grid h-8 w-8 place-items-center rounded-full text-[0.9375rem] font-medium tabular-nums;
@@ -595,8 +641,11 @@
   .notes-week-day[aria-pressed='true'] .notes-week-num {
     @apply bg-text text-surface font-semibold;
   }
+  .notes-week-day[aria-pressed='true'][aria-current='date'] .notes-week-num {
+    @apply bg-primary text-[var(--sytue-on-primary)];
+  }
   .notes-week-dot {
-    @apply h-1 w-1 rounded-full;
+    @apply h-1.5 w-1.5 rounded-full;
   }
   .notes-week-dot--on {
     @apply bg-border-strong;
@@ -611,15 +660,16 @@
     @apply ring-primary/50 ring-2;
   }
 
-  /* La captura: la última línea de la libreta. Sin caja: la marca de lo que se va a
-     escribir —la raya de una cosa o la casilla vacía de una tarea— en la columna de las
-     marcas, y el texto donde empieza el de las notas. La pista de la sintaxis solo
-     aparece al entrar en el campo y ocupa el hueco que ya hay debajo: no empuja nada. */
+  /* La captura: barra de papel serena y clara donde escribir notas o tareas al vuelo. */
   .notes-capture-wrap {
     @apply relative pt-1.5 pb-2;
   }
   .notes-capture {
-    @apply flex min-h-11 items-center gap-1 rounded-md px-1;
+    @apply border-border bg-surface flex min-h-11 items-center gap-1 rounded-xl border px-1.5 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-150;
+  }
+  .notes-capture:focus-within {
+    @apply border-primary;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--sytue-primary) 14%, transparent);
   }
   .notes-capture-input {
     @apply text-md! min-w-0 flex-1 border-0! bg-transparent! px-1! shadow-none!;
@@ -656,16 +706,23 @@
     @apply mt-2;
   }
 
-  /* La agenda del día: las mismas filas que las notas, con el glifo del calendario
-     en la columna fija y la hora a la derecha. Sin caja. */
+  /* La agenda del día: tarjeta serena vinculada a Calendar con acceso a nota de reunión. */
   .notes-agenda {
-    @apply border-border-subtle -mx-2 mt-3 flex flex-col border-b pb-2;
+    @apply border-border-subtle bg-bg-subtle/40 mt-4 mb-2 flex flex-col gap-0.5 rounded-xl border p-1.5;
   }
   .notes-agenda-item {
-    @apply text-text-muted text-md flex min-h-8 items-center gap-2.5 rounded-md px-2;
+    @apply text-text flex min-h-9 items-center gap-2.5 rounded-lg px-2 py-1 text-sm transition-colors duration-150 hover:bg-[var(--notes-velo-encima)];
   }
   .notes-agenda-time {
-    @apply text-text-subtle shrink-0 text-xs tabular-nums;
+    @apply text-text-subtle shrink-0 text-xs font-medium tabular-nums;
+  }
+
+  /* Barra de metadatos e índice interactivo en la hoja de un cuaderno en árbol. */
+  .notes-sheet-meta {
+    @apply border-border-subtle text-text-subtle mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2.5 text-xs tabular-nums;
+  }
+  .notes-sheet-outline {
+    @apply border-border-subtle bg-bg-subtle/45 mb-3 flex flex-col gap-0.5 rounded-lg border p-2.5 text-xs;
   }
 
   /* Las notas en lista son LÍNEAS, no tarjetas: una marca por tipo en una columna fija,
@@ -718,7 +775,7 @@
   }
   /* La nota de un cuaderno en árbol llena el panel: es una página, no una tarjeta. */
   .notes-sheet {
-    @apply w-full rounded-none border-0 bg-transparent px-6 py-8 shadow-none! sm:px-10;
+    @apply w-full rounded-none border-0 bg-transparent px-4 py-6 shadow-none! sm:px-10 sm:py-8;
   }
   /* «Ancho de lectura»: la hoja se estrecha a unos 80 caracteres y se centra, para que
      en un monitor ancho las líneas no pasen de 120 (lo de antes de 0f5a06a5, ahora

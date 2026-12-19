@@ -619,10 +619,7 @@ func Estimar(s *Sancion, importe int64, dias int) (int64, bool) {
 		if s.RecargoMaxPct > 0 && pct > s.RecargoMaxPct {
 			pct = s.RecargoMaxPct
 		}
-		est := int64(float64(importe) * pct / 100)
-		if est < s.FijaCentimos {
-			est = s.FijaCentimos
-		}
+		est := max(int64(float64(importe)*pct/100), s.FijaCentimos)
 		return est, true
 	}
 	return 0, false

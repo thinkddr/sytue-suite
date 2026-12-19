@@ -513,11 +513,11 @@ func (s *ServidorSitios) negociarIdioma(r *http.Request, disponibles []string, p
 		return porDefecto
 	}
 
-	partes := strings.Split(al, ",")
-	for _, p := range partes {
+	partes := strings.SplitSeq(al, ",")
+	for p := range partes {
 		tag := strings.TrimSpace(strings.Split(p, ";")[0])
 		tag = strings.ToLower(tag)
-		baseLang := strings.Split(tag, "-")[0]
+		baseLang, _, _ := strings.Cut(tag, "-")
 
 		for _, d := range disponibles {
 			if strings.EqualFold(d, tag) || strings.EqualFold(d, baseLang) {

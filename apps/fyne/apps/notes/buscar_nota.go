@@ -347,8 +347,8 @@ func (e *EditorNota) reemplazarTodo() {
 	}
 	hallados, nuevo := slices.Clone(b.hallados), b.reemplazo.Texto()
 	e.hacer(func() {
-		for k := len(hallados) - 1; k >= 0; k-- {
-			e.cur = e.doc.reemplazar(hallados[k][0], hallados[k][1], nuevo)
+		for _, hallado := range slices.Backward(hallados) {
+			e.cur = e.doc.reemplazar(hallado[0], hallado[1], nuevo)
 		}
 		e.ancla = e.cur
 	})

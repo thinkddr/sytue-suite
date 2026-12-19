@@ -593,8 +593,7 @@ func (h *Handlers) UploadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.svc.UploadFile(ctx, folderID, name, contentType, subFromCtx(r), body)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "The file is larger than the maximum allowed size."))
 			return
 		}
@@ -1384,7 +1383,7 @@ func (h *Handlers) ListTrash(w http.ResponseWriter, r *http.Request) {
 		retention = int64(h.cfg.TrashRetention.Seconds())
 	}
 	httpx.JSON(w, r, http.StatusOK, trashResponse{
-		listResponse:     listResponse{Folders: folders, Files: files},
+		Folders: folders, Files: files,
 		RetentionSeconds: retention,
 	})
 }
@@ -1967,8 +1966,7 @@ func (h *Handlers) SharedUpload(w http.ResponseWriter, r *http.Request) {
 
 	f, err := h.svc.SharedUpload(r.Context(), subFromCtx(r), jwtGroups(r), id, subpath, name, contentType, subFromCtx(r), body)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "The file is larger than the maximum allowed size."))
 			return
 		}

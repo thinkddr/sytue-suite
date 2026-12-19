@@ -247,6 +247,8 @@ export const lt: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Pasirinkite kontaktą iš sąrašo, kad pamatytumėte jo kortelę, arba sukurkite naują.',
   'detail.sendEmail': 'Siųsti el. laišką',
+  'detail.call': 'Skambinti',
+  'detail.copy': 'Kopijuoti',
   'detail.meeting': 'Sukurti susitikimą',
   'detail.meetingTitle': 'Susitikimas su {name}',
   'detail.copyEmail': 'Kopijuoti el. paštą',

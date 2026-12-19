@@ -28,11 +28,32 @@ set -uo pipefail
 
 cd "${1:-.}" || exit 1
 
-if bun install --frozen-lockfile; then
+cache="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
+
+ejecutar_bun_install() {
+  if [ -n "${BUN_INSTALL_CACHE_DIR:-}" ] && [ -d "$cache" ] && [ -w "$cache" ] && command -v flock >/dev/null 2>&1; then
+    (
+      flock -w 300 9
+      bun install --frozen-lockfile
+    ) 9>"$cache/.sytue-bun-install.lock"
+  else
+    bun install --frozen-lockfile
+  fi
+}
+
+if ejecutar_bun_install; then
   exit 0
 fi
 
-cache="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
-echo "::warning::bun install falló en $PWD; se descarta la caché ($cache) y se reintenta desde cero"
-rm -rf "$cache"
-bun install --frozen-lockfile
+# Si la caché es compartida en el host, el reintento usa una caché efímera propia del job
+# para no vaciarle el directorio a un vecino; si es privada, se limpia y se reintenta.
+if [ "${SYTUE_BUN_SHARED_CACHE:-0}" = "1" ]; then
+  fallback="$(mktemp -d "${TMPDIR:-/tmp}/bun-cache-fallback.XXXXXX")"
+  trap 'rm -rf "$fallback"' EXIT
+  echo "::warning::bun install falló en $PWD con caché compartida ($cache); se reintenta con caché efímera ($fallback)"
+  BUN_INSTALL_CACHE_DIR="$fallback" bun install --frozen-lockfile
+else
+  echo "::warning::bun install falló en $PWD; se descarta la caché ($cache) y se reintenta desde cero"
+  rm -rf "$cache"
+  bun install --frozen-lockfile
+fi

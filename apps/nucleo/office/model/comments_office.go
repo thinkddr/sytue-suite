@@ -137,7 +137,7 @@ func exportComments(cs []Comment, marks map[string]bool) (list []xcomment, byMar
 	}
 	byMark = map[string][]int{}
 	root := func(i int) int { // el comentario raíz de un hilo
-		for n := 0; n < len(cs); n++ {
+		for range cs {
 			p := cs[i].ParentID
 			if p == nil {
 				break
@@ -174,7 +174,7 @@ func exportComments(cs []Comment, marks map[string]bool) (list []xcomment, byMar
 // initials son las iniciales de un autor (hasta tres).
 func initials(name string) string {
 	var b strings.Builder
-	for _, w := range strings.Fields(name) {
+	for w := range strings.FieldsSeq(name) {
 		if b.Len() < 3 {
 			b.WriteString(strings.ToUpper(string([]rune(w)[:1])))
 		}

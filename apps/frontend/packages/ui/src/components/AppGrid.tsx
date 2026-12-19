@@ -81,25 +81,17 @@ export function AppGrid({
         const caption = disabled
           ? `${app.name} — ${baseDesc} (${t('app.disabled')})`
           : `${app.name} — ${baseDesc}`;
-        return (
-          <a
-            key={app.key}
-            role="menuitem"
-            href={disabled ? undefined : app.href}
-            aria-disabled={disabled ? 'true' : undefined}
-            aria-current={active ? 'page' : undefined}
-            title={caption}
-            onClick={disabled ? (e) => e.preventDefault() : undefined}
-            class={cx(
-              'flex flex-col items-center gap-1.5 rounded-md p-3 text-center',
-              'transition-colors duration-150 focus-visible:outline-none',
-              disabled
-                ? 'cursor-not-allowed opacity-40 grayscale'
-                : active
-                  ? 'bg-selected'
-                  : 'hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-border',
-            )}
-          >
+        const tileClass = cx(
+          'flex flex-col items-center gap-1.5 rounded-md p-3 text-center',
+          'transition-colors duration-150 focus-visible:outline-none',
+          disabled
+            ? 'cursor-not-allowed opacity-40 grayscale'
+            : active
+              ? 'bg-selected'
+              : 'hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-border',
+        );
+        const content = (
+          <>
             <ProductIcon appKey={app.key} size={40} />
             <span
               class={cx(
@@ -113,6 +105,36 @@ export function AppGrid({
             >
               {app.name.replace('Sytue ', '')}
             </span>
+          </>
+        );
+        if (disabled) {
+          return (
+            <span
+              key={app.key}
+              role="menuitem"
+              aria-disabled="true"
+              aria-current={active ? 'page' : undefined}
+              title={caption}
+              onClick={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+              }}
+              class={tileClass}
+            >
+              {content}
+            </span>
+          );
+        }
+        return (
+          <a
+            key={app.key}
+            role="menuitem"
+            href={app.href}
+            aria-current={active ? 'page' : undefined}
+            title={caption}
+            class={tileClass}
+          >
+            {content}
           </a>
         );
       })}

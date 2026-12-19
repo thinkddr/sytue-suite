@@ -6,6 +6,7 @@ package model
 import (
 	"bytes"
 	"encoding/xml"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -563,11 +564,11 @@ func saltarCierresXML(raw []byte) []byte {
 		if !bytes.HasPrefix(s, []byte("</")) {
 			return s
 		}
-		i := bytes.IndexByte(s, '>')
-		if i < 0 {
+		_, after, ok := bytes.Cut(s, []byte{'>'})
+		if !ok {
 			return nil
 		}
-		raw = s[i+1:]
+		raw = after
 	}
 }
 
@@ -761,9 +762,9 @@ func formatoPorTipoODS(tipo string) *numFmtSpec {
 	case "date":
 		return &numFmtSpec{ID: "date"}
 	case "currency": // LibreOffice no escribe estilo para la moneda por defecto
-		return &numFmtSpec{ID: "currency", Decimals: ptr(2)}
+		return &numFmtSpec{ID: "currency", Decimals: new(2)}
 	case "percentage":
-		return &numFmtSpec{ID: "percent", Decimals: ptr(0)}
+		return &numFmtSpec{ID: "percent", Decimals: new(0)}
 	}
 	return nil
 }
@@ -898,12 +899,8 @@ func (e *odsEstilos) propiedades(nombre string, prof int) (map[string]string, st
 	}
 	props, datos := e.propiedades(c.padre, prof+1)
 	out := make(map[string]string, len(props)+len(c.props))
-	for k, v := range props {
-		out[k] = v
-	}
-	for k, v := range c.props {
-		out[k] = v
-	}
+	maps.Copy(out, props)
+	maps.Copy(out, c.props)
 	if c.datos != "" {
 		datos = c.datos
 	}
@@ -919,7 +916,7 @@ func ladoDeODS(v string) (bool, string, string) {
 		return false, "", ""
 	}
 	estilo, color, pt := "solid", "", 0.0
-	for _, t := range strings.Fields(v) {
+	for t := range strings.FieldsSeq(v) {
 		switch {
 		case strings.HasPrefix(t, "#"):
 			color = colorHex(t)
@@ -1231,7 +1228,7 @@ func rangosDeDireccionODS(s string) []rango {
 	var out []rango
 	for _, d := range direccionesODS(s) {
 		var celdas []string
-		for _, p := range strings.Split(d, ":") {
+		for p := range strings.SplitSeq(d, ":") {
 			celdas = append(celdas, strings.ReplaceAll(p[strings.LastIndexByte(p, '.')+1:], "$", ""))
 		}
 		if r, ok := leerRango(strings.Join(celdas, ":")); ok && r.valido() {

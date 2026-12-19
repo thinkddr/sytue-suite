@@ -24,6 +24,7 @@ import (
 	"errors"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -300,7 +301,7 @@ func escalaType1(claro []byte) [2]float64 {
 		return esc
 	}
 	var v []float64
-	for _, t := range bytes.Fields(m[1]) {
+	for t := range bytes.FieldsSeq(m[1]) {
 		f, err := strconv.ParseFloat(string(t), 64)
 		if err != nil {
 			return esc
@@ -432,7 +433,7 @@ func (in *interpreteType1) sacar() float64 {
 func (in *interpreteType1) args(n int) []float64 {
 	out := make([]float64, n)
 	k := len(in.pila)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if j := k - n + i; j >= 0 {
 			out[i] = in.pila[j]
 		}
@@ -607,8 +608,8 @@ func (in *interpreteType1) otraSubr() {
 		in.ps = append(in.ps, in.y, in.x)
 		return
 	}
-	for i := len(args) - 1; i >= 0; i-- {
-		in.ps = append(in.ps, args[i])
+	for _, arg := range slices.Backward(args) {
+		in.ps = append(in.ps, arg)
 	}
 }
 

@@ -26,7 +26,7 @@ func comoSytueOffice(t *testing.T) *privateCalendar.Repository {
 
 // lineaDe es la primera línea de d que empieza por prefijo, o "".
 func lineaDe(d, prefijo string) string {
-	for _, l := range strings.Split(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
 		if strings.HasPrefix(l, prefijo) {
 			return l
 		}

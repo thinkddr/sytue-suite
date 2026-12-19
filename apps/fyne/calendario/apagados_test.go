@@ -140,8 +140,9 @@ func TestCadaPiezaPintaLasMarcas(t *testing.T) {
 		if got := tx[base.Event.Summary].Color; got != muted {
 			t.Errorf("el título de lo pasado sale %v y no `text-muted`", got)
 		}
-		if !tieneRelleno(rects, mezclar(tema.Color("bg-subtle", v), base.Color, 0.5)) {
-			t.Error("el punto de lo pasado no va a media tinta")
+		fondoPasada, _ := pinturaPildora(pasada, false, v)
+		if !tieneRelleno(rects, mezclar(fondoPasada, base.Color, 0.5)) {
+			t.Error("el punto de lo pasado no va a media tinta sobre el fondo de la píldora")
 		}
 		pi := nuevaPildora(m, rechazada, v)
 		tx, _ = tintas(pi)
@@ -153,7 +154,7 @@ func TestCadaPiezaPintaLasMarcas(t *testing.T) {
 		}
 	})
 	t.Run("barra", func(t *testing.T) {
-		b := nuevaBarraEvento(Tramo[Ocurrencia]{Barra: Barra[Ocurrencia]{Item: pasada}, Ancho: 1}, "Congreso", "Congreso", nil)
+		b := nuevaBarraEvento(Tramo[Ocurrencia]{Item: pasada, Ancho: 1}, "Congreso", "Congreso", nil)
 		tx, rects := tintas(b)
 		if !tieneRelleno(rects, mezclar(tema.Color("surface", v), base.Color, 0.4)) {
 			t.Error("la barra de lo pasado no mezcla su color con la superficie")
@@ -161,23 +162,24 @@ func TestCadaPiezaPintaLasMarcas(t *testing.T) {
 		if got := tx["Congreso"].Color; got != texto {
 			t.Errorf("el rótulo sobre la mezcla sale %v y no `text`", got)
 		}
-		tx, _ = tintas(nuevaBarraEvento(Tramo[Ocurrencia]{Barra: Barra[Ocurrencia]{Item: rechazada}, Ancho: 1}, "Viaje", "Viaje", nil))
+		tx, _ = tintas(nuevaBarraEvento(Tramo[Ocurrencia]{Item: rechazada, Ancho: 1}, "Viaje", "Viaje", nil))
 		if !tx["Viaje"].TextStyle.Strikethrough {
 			t.Error("la barra de lo rechazado no va tachada")
 		}
-		if got := m.nombreBarra(Tramo[Ocurrencia]{Barra: Barra[Ocurrencia]{Item: rechazada}}); got != base.Event.Summary+" · No asistirá" {
+		if got := m.nombreBarra(Tramo[Ocurrencia]{Item: rechazada}); got != base.Event.Summary+" · No asistirá" {
 			t.Errorf("el nombre de la barra rechazada es %q", got)
 		}
 	})
 	t.Run("bloque", func(t *testing.T) {
-		tx, rects := tintas(nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: pasada, Intervalo: Intervalo{Desde: 600, Hasta: 660}}, 0, "(sin título)"))
+		tx, rects := tintas(nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: pasada, Desde: 600, Hasta: 660}, 0, "(sin título)"))
 		if got := tx[base.Event.Summary].Color; got != muted {
 			t.Errorf("el título del bloque pasado sale %v", got)
 		}
-		if !tieneRelleno(rects, mezclar(tema.Color("bg-subtle", v), base.Color, 0.5)) {
-			t.Error("la franja del bloque pasado no va a media tinta")
+		fondoBloque, _ := pinturaBloque(pasada, false, v)
+		if !tieneRelleno(rects, mezclar(fondoBloque, base.Color, 0.5)) {
+			t.Error("la franja del bloque pasado no va a media tinta sobre el fondo del bloque")
 		}
-		b := nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: rechazada, Intervalo: Intervalo{Desde: 600, Hasta: 660}}, 0, "(sin título)")
+		b := nuevoBloqueHorario(p, Bloque[Ocurrencia]{Item: rechazada, Desde: 600, Hasta: 660}, 0, "(sin título)")
 		tx, _ = tintas(b)
 		if !tx[base.Event.Summary].TextStyle.Strikethrough || !strings.HasSuffix(b.AccessibilityLabel(), " · No asistirá") {
 			t.Error("el bloque rechazado no va tachado o no lo dice")

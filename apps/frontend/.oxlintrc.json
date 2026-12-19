@@ -1,10 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // Sytue One — configuración de oxlint del workspace frontend.
-  // Cubre .ts/.tsx/.js/.mjs y *.astro (desde oxlint 1.98 parsea el frontmatter y
-  // los scripts de .astro directamente; @typescript-eslint/parser no soporta TS 7.1).
-  // Paridad con la config anterior: eslint:recommended + typescript-eslint
-  // recommendedTypeChecked + jsx-a11y recommended + react-hooks.
+  // Único linter del frontend (.ts, .tsx, .js, .mjs y .astro): ESLint y
+  // @typescript-eslint/parser se retiraron al soportar oxlint 1.98 las plantillas
+  // .astro y romper typescript-eslint con TypeScript 7.1.
+  // Paridad: eslint:recommended + typescript-eslint recommendedTypeChecked +
+  // jsx-a11y recommended + react-hooks.
   "plugins": ["typescript", "oxc", "react", "jsx-a11y", "unicorn"],
   "categories": { "correctness": "error" },
   "ignorePatterns": ["**/dist/**", "**/.astro/**", "**/node_modules/**", "**/*.d.ts"],
@@ -199,6 +200,10 @@
         "**/*.test.tsx",
         "**/*.spec.ts",
         "**/*.spec.tsx",
+        // Bancos E2E en `test/` fuera de los `tsconfig.json` de build: sin el namespace
+        // `JSX` global retirado en Preact 11, tsgolint no tiene `jsxImportSource: "preact"`.
+        "**/test/**/*.ts",
+        "**/test/**/*.tsx",
         "**/*.js",
         "**/*.mjs",
         "**/*.cjs"
@@ -212,6 +217,7 @@
         "typescript/no-floating-promises": "off",
         "typescript/no-for-in-array": "off",
         "typescript/no-implied-eval": "off",
+        "typescript/no-meaningless-void-operator": "off",
         "typescript/no-misused-promises": "off",
         "typescript/no-misused-spread": "off",
         "typescript/no-redundant-type-constituents": "off",

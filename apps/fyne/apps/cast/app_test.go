@@ -386,14 +386,12 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ms := int64(1_380_000) // 23 min
 		escribir(api.CastVideoQualities{
-			CastEstimate: api.CastEstimate{
-				Options: []api.CastQualityOption{
-					{Quality: 1080, Allowed: true, Recommended: true, Bytes: 8224 * ms / 8},
-					{Quality: 720, Allowed: true, Recommended: true, Bytes: 4524 * ms / 8},
-					{Quality: 360, Allowed: true, Recommended: true, Bytes: 1524 * ms / 8},
-				},
-				Recommended: []int{1080, 720, 360}, OriginalBytes: 1_900 << 20, DurationMS: ms,
+			Options: []api.CastQualityOption{
+				{Quality: 1080, Allowed: true, Recommended: true, Bytes: 8224 * ms / 8},
+				{Quality: 720, Allowed: true, Recommended: true, Bytes: 4524 * ms / 8},
+				{Quality: 360, Allowed: true, Recommended: true, Bytes: 1524 * ms / 8},
 			},
+			Recommended: []int{1080, 720, 360}, OriginalBytes: 1_900 << 20, DurationMS: ms,
 			Qualities: elegidas, HLSQualities: []int{1080, 720, 360}, WebMQualities: []int{720},
 			Pending: r.Method == http.MethodPut,
 		})

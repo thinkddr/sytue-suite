@@ -19,9 +19,7 @@ import (
 func routerSitiosTest() (*chi.Mux, *Handlers) {
 	st := store.New(nil)
 	h := &Handlers{
-		Deps: Deps{
-			Store: st,
-		},
+		Store: st,
 	}
 
 	r := chi.NewRouter()

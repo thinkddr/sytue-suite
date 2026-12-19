@@ -41,11 +41,11 @@ func eventoPorUID(t *testing.T, repo *privateCalendar.Repository, uid string) ap
 // estadoDe es el PARTSTAT de quien en un VEVENT (un trozo tras «BEGIN:VEVENT»); "" si no
 // está invitado.
 func estadoDe(vevent, quien string) string {
-	for _, l := range strings.Split(strings.ReplaceAll(vevent, "\r\n ", ""), "\r\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(vevent, "\r\n ", ""), "\r\n") {
 		if !strings.HasPrefix(l, "ATTENDEE") || !strings.HasSuffix(strings.ToLower(l), "mailto:"+quien) {
 			continue
 		}
-		for _, p := range strings.Split(strings.SplitN(l, ":", 2)[0], ";") {
+		for p := range strings.SplitSeq(strings.SplitN(l, ":", 2)[0], ";") {
 			if v, ok := strings.CutPrefix(p, "PARTSTAT="); ok {
 				return v
 			}

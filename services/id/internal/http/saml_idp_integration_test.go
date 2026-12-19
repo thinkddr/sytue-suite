@@ -107,11 +107,11 @@ func (h *fedHarness) trustingClientSP(t *testing.T, orgID string) *csaml.Service
 func extractSAMLResponse(t *testing.T, body string) string {
 	t.Helper()
 	const marker = `name="SAMLResponse" value="`
-	i := strings.Index(body, marker)
-	if i < 0 {
+	_, after, ok := strings.Cut(body, marker)
+	if !ok {
 		t.Fatalf("no hay SAMLResponse en el formulario: %s", body)
 	}
-	rest := body[i+len(marker):]
+	rest := after
 	j := strings.IndexByte(rest, '"')
 	if j < 0 {
 		t.Fatalf("SAMLResponse sin cierre")

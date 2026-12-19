@@ -61,9 +61,9 @@ func (p *KubePlatform) ensurePreviewAuth(ctx context.Context, spec AppSpec) (str
 	// hace criptografía, solo se materializa. La contraseña en claro no pasa por
 	// el clúster en ningún momento.
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: spec.Namespace, Labels: appLabels(spec)},
-		Type:       corev1.SecretTypeOpaque,
-		Data:       map[string][]byte{"users": []byte(spec.PreviewAuthHash)},
+		Name: name, Namespace: spec.Namespace, Labels: appLabels(spec),
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{"users": []byte(spec.PreviewAuthHash)},
 	}
 	secAPI := p.cs.CoreV1().Secrets(spec.Namespace)
 	switch existing, serr := secAPI.Get(ctx, name, metav1.GetOptions{}); {

@@ -647,7 +647,7 @@ var funcionesArrayReg = map[string]fn{
 		for r := range out {
 			for _, m := range mats {
 				_, cols := dims(m)
-				for c := 0; c < cols; c++ {
+				for c := range cols {
 					if r < len(m) {
 						out[r] = append(out[r], en(m, r, c, ""))
 					} else {

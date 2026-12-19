@@ -134,14 +134,29 @@ sync_favicon() { # $1 directorio de la app  $2 fichero de marca  [$3 svg para ap
 # 2026-09-12: `account/favicon.ico` y `notes/favicon.ico` tenían el mismo md5, y
 # el `favicon-64.png` también. Es el MISMO fallo que SyERP, que se arregló esa
 # misma tarde: los iconos aquí no se escriben, se generan.
+paralelo_max="${SYTUE_BRANDING_JOBS:-4}"
+pids=()
+fallo_sync=0
+esperar_uno() {
+  local pid="${pids[0]}"
+  pids=("${pids[@]:1}")
+  wait "$pid" || fallo_sync=1
+}
 for par in portal:one console:console cloud-dashboard:cloud mail:mail drive:drive \
            calendar:calendar contacts:contacts notes:notes rooms:rooms \
            photos:photos erp:erp cast:cast pages:pages bases:bases account:id \
            docus:docs calcus:sheets diapos:slides certipdf:pdf; do
-  sync_favicon "${par%%:*}" "$root/branding/marks/${par##*:}.svg" "$root/branding/marks/${par##*:}-maskable.svg"
+  sync_favicon "${par%%:*}" "$root/branding/marks/${par##*:}.svg" "$root/branding/marks/${par##*:}-maskable.svg" &
+  pids+=("$!")
+  [ "${#pids[@]}" -ge "$paralelo_max" ] && esperar_uno
 done
 # El logotipo de la casa no tiene variante maskable: se usa tal cual.
-sync_favicon www "$root/branding/logo/favicon.svg"
+sync_favicon www "$root/branding/logo/favicon.svg" &
+pids+=("$!")
+for pid in "${pids[@]}"; do
+  wait "$pid" || fallo_sync=1
+done
+[ "$fallo_sync" -eq 0 ] || exit 1
 
 # SYTUE ID no es una app de Astro: es un servicio Go que compone su HTML a mano,
 # así que su marca se vendoriza AQUÍ y se embebe con `go:embed`.

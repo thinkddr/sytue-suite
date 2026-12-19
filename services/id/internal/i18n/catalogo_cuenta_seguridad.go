@@ -3,6 +3,8 @@
 
 package i18n
 
+import "maps"
+
 // Los avisos de la sección «Seguridad» de /account (account_security.go) y la
 // confirmación de quitar una passkey (account_passkeys.go). Estaban escritos en
 // castellano en el código: quien tenía Sytue ID en otro idioma leía la tarjeta en el
@@ -21,9 +23,7 @@ package i18n
 // tutean). Estonio, húngaro y rumano van de usted, que es lo que su catálogo usa de
 // forma consistente.
 func init() {
-	for k, v := range catalogoCuentaSeguridad {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoCuentaSeguridad)
 }
 
 var catalogoCuentaSeguridad = map[string]map[string]string{

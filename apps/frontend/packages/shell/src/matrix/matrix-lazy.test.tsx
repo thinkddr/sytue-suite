@@ -54,27 +54,35 @@ test('@sytue/shell/vault does not reach matrix-js-sdk or the device gate statica
   expect(graph.filter((file) => file.endsWith('/offline/src/matrix/client.ts'))).toEqual([]);
 });
 
-test('MatrixStorageGate (the vault apps) does not reach Matrix even through import()', () => {
-  // Desde el 2026-12-06 ninguna app de la bóveda abre Matrix (ADR 0091): su puerta no
-  // tiene rama de Matrix, ni siquiera diferida. Con ella, cada app llevaba en su dist el
-  // trozo de matrix-js-sdk (~1 MB) que solo Mail y Rooms piden.
+test('MatrixStorageGate (the 12 non-vault apps) reaches neither Matrix nor PQ vault crypto even through import()', () => {
+  // Desde el ADR 0091 ninguna de estas apps abre Matrix, y desde el ADR 0095 tampoco
+  // abre una bóveda PQ en segundo plano: solo comprueba por REST si una fuente heredada
+  // quedó congelada (`SourceReleaseNotice`), sin arrastrar `PqVaultGate`, `pqc-wasm`,
+  // `@sytue/offline/vault` ni el puente de Sytue ID en las doce apps que no guardan en
+  // bóveda propia. Drive y Mail siguen montando `PqVaultGate` directamente.
   // VISTO EN ROJO (2026-12-13): con la rama de Matrix todavía en la puerta, el recorrido
   // llegaba a matrix-lazy.tsx, matrix-branch.ts, MatrixDeviceGate.tsx,
   // offline/src/matrix/client.ts y auth.ts, y a ocho módulos de matrix-js-sdk.
+  // VISTO EN ROJO (2026-12-19): con `<PqVaultGate background>` en la puerta, el recorrido
+  // llegaba a PqVaultGate.tsx, offline/src/vault/pq-vault.ts y offline/src/pqc/runtime.ts.
   const graph = [
     ...staticGraph(Bun.resolveSync('./MatrixStorageGate.js', import.meta.dir), [
       'import-statement',
       'dynamic-import',
     ]),
   ];
-  // Que el recorrido leyó de verdad la puerta de la bóveda, y no salió vacío.
-  expect(graph.some((file) => file.endsWith('/matrix/PqVaultGate.tsx'))).toBe(true);
+  // Que el recorrido leyó de verdad la puerta y el aviso REST, y no salió vacío.
+  expect(graph.some((file) => file.endsWith('/matrix/MatrixStorageGate.tsx'))).toBe(true);
+  expect(graph.some((file) => file.endsWith('/matrix/SourceReleaseNotice.tsx'))).toBe(true);
   expect(
     graph.filter(
       (file) =>
         file.includes('/matrix-js-sdk/') ||
-        /\/(matrix-lazy\.tsx|matrix-branch\.ts|MatrixDeviceGate\.tsx)$/.test(file) ||
-        /\/offline\/src\/matrix\/(client|auth)\.ts$/.test(file),
+        /\/(matrix-lazy\.tsx|matrix-branch\.ts|MatrixDeviceGate\.tsx|PqVaultGate\.tsx)$/.test(
+          file,
+        ) ||
+        /\/offline\/src\/matrix\/(client|auth|unlock-bridge)\.ts$/.test(file) ||
+        /\/offline\/src\/(vault|pqc)\//.test(file),
     ),
   ).toEqual([]);
 });

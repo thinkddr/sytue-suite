@@ -34,6 +34,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -216,9 +217,7 @@ func AnadirValidacionPDF(doc *PDFDoc, extra MaterialValidacion) ([]byte, error) 
 	}
 	vri := pdfDict{}
 	if v, ok := doc.resolver(viejo["VRI"]).(pdfDict); ok {
-		for k, x := range v {
-			vri[k] = x
-		}
+		maps.Copy(vri, v)
 	}
 	for _, f := range firmas {
 		vri[f.clave] = a.entradaVRI(f, todo, doc.resolver(vri[f.clave]))
@@ -247,9 +246,7 @@ func AnadirValidacionPDF(doc *PDFDoc, extra MaterialValidacion) ([]byte, error) 
 func extensionesConESIC(doc *PDFDoc, raiz pdfDict) pdfDict {
 	ext := pdfDict{}
 	if viejas, ok := doc.resolver(raiz["Extensions"]).(pdfDict); ok {
-		for k, v := range viejas {
-			ext[k] = v
-		}
+		maps.Copy(ext, viejas)
 	}
 	if _, hay := ext["ESIC"]; !hay {
 		ext["ESIC"] = pdfDict{"BaseVersion": pdfName("1.7"), "ExtensionLevel": int64(1)}

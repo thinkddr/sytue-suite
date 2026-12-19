@@ -52,6 +52,7 @@ import (
 	_ "image/jpeg" // las imágenes de un escaneo llegan en JPEG o PNG
 	_ "image/png"
 	"math"
+	"slices"
 	"strings"
 
 	xdraw "golang.org/x/image/draw"
@@ -287,12 +288,7 @@ func elegirIdioma(idiomas string, instaladas []string) string {
 }
 
 func contiene(lista []string, s string) bool {
-	for _, x := range lista {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(lista, s)
 }
 
 func contieneSinMayusculas(lista []string, cuales ...string) bool {

@@ -137,6 +137,7 @@ func (c *Cinta) reconstruir() {
 	for i, p := range vis {
 		t := NuevaPestanaCinta(c.ctx.Traducir(p.Rotulo), func() { c.Elegir(i) })
 		t.Activa = i == c.activa
+		t.TokenAcento = c.ctx.Tipo.TokenAcento()
 		t.AlMover = func(delta int, extremo bool) {
 			if extremo {
 				c.Elegir(delta * (len(vis) - 1))
@@ -299,10 +300,11 @@ func (c *Cinta) MinSize() fyne.Size {
 func (c *Cinta) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &cintaRenderer{
-		c:      c,
-		fondo:  canvas.NewRectangle(tema.Color("surface", v)),
-		lineaT: canvas.NewRectangle(tema.Color("border", v)),
-		lineaB: canvas.NewRectangle(tema.Color("border", v)),
+		c:         c,
+		fondo:     canvas.NewRectangle(tema.Color("surface", v)),
+		fondoTira: canvas.NewRectangle(tema.Color("bg-subtle", v)),
+		lineaT:    canvas.NewRectangle(tema.Color("border", v)),
+		lineaB:    canvas.NewRectangle(tema.Color("border", v)),
 	}
 	return r
 }
@@ -310,6 +312,7 @@ func (c *Cinta) CreateRenderer() fyne.WidgetRenderer {
 type cintaRenderer struct {
 	c              *Cinta
 	fondo          *canvas.Rectangle
+	fondoTira      *canvas.Rectangle
 	lineaT, lineaB *canvas.Rectangle
 }
 
@@ -317,7 +320,7 @@ func (r *cintaRenderer) MinSize() fyne.Size { return r.c.MinSize() }
 
 func (r *cintaRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		r.fondo, r.lineaT, r.lineaB, r.c.envolturaArchivo, r.c.tira,
+		r.fondo, r.fondoTira, r.lineaT, r.lineaB, r.c.envolturaArchivo, r.c.tira,
 		r.c.banda, r.c.sepMas, r.c.mas, r.c.selector,
 	}
 }
@@ -327,16 +330,20 @@ func (r *cintaRenderer) Destroy() {}
 func (r *cintaRenderer) Layout(t fyne.Size) {
 	c := r.c
 	if c.compacta {
+		r.fondoTira.Hide()
 		r.colocarCompacta(t)
 		return
 	}
 	c.selector.Hide()
 	c.restaurarArchivo()
 	c.tira.Show()
+	r.fondoTira.Show()
 	r.lineaT.Show()
 	tira := AltoDeTira()
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
+	r.fondoTira.Move(fyne.NewPos(0, 0))
+	r.fondoTira.Resize(fyne.NewSize(t.Width, tira-tema.Borde))
 	// La línea de la tira va DENTRO de su alto, que es lo que hace `border-b` con
 	// `box-sizing: border-box`: por eso las pestañas miden 31 y no 32.
 	r.lineaT.Move(fyne.NewPos(0, tira-tema.Borde))
@@ -479,10 +486,12 @@ func ponerEstrecha(cuerpo fyne.CanvasObject, estrecha bool) {
 func (r *cintaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = tema.Color("surface", v)
+	r.fondoTira.FillColor = tema.Color("bg-subtle", v)
 	r.lineaT.FillColor = tema.Color("border", v)
 	r.lineaB.FillColor = tema.Color("border", v)
 	r.c.sepMas.FillColor = tema.Color("border", v)
 	r.fondo.Refresh()
+	r.fondoTira.Refresh()
 	r.lineaT.Refresh()
 	r.lineaB.Refresh()
 	r.c.sepMas.Refresh()

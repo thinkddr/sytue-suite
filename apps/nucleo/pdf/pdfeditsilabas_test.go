@@ -92,7 +92,7 @@ func TestEditarIndicoReutilizaSilabas(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.SplitN(textoDePagina(t, editado), "\n", 2)[0]; got != c.linea {
+			if got, _, _ := strings.Cut(textoDePagina(t, editado), "\n"); got != c.linea {
 				t.Errorf("se lee %q", got)
 			}
 			contenido := string(contenidoDeSalida(t, out))

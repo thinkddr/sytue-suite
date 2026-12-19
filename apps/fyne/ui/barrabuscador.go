@@ -737,14 +737,14 @@ func DetalleHit(l i18n.Locale, h api.HubHit) string {
 
 // nombresDeOrigenes es la lista de los que no han contestado, para decirlo.
 func nombresDeOrigenes(claves []string) string {
-	out := ""
+	var out strings.Builder
 	for i, c := range claves {
 		if i > 0 {
-			out += ", "
+			out.WriteString(", ")
 		}
-		out += nombreDeOrigen(c)
+		out.WriteString(nombreDeOrigen(c))
 	}
-	return out
+	return out.String()
 }
 
 // esqueletosDeLista son las tres filas grises de la carga, que es lo que enseña la web

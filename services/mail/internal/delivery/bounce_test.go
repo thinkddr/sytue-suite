@@ -77,7 +77,7 @@ func TestUnAsuntoConSaltoDeLineaNoParteLaCabecera(t *testing.T) {
 	// Lo que sería inyección es una LÍNEA nueva que empiece por Bcc:; el mismo texto
 	// dentro del valor del asunto es inofensivo (y es lo que debe pasar al sanear).
 	cabeceras, _, _ := strings.Cut(string(raw), "\r\n\r\n")
-	for _, linea := range strings.Split(cabeceras, "\r\n") {
+	for linea := range strings.SplitSeq(cabeceras, "\r\n") {
 		if strings.HasPrefix(strings.ToLower(linea), "bcc:") {
 			t.Fatalf("el asunto inyectó una cabecera:\n%s", cabeceras)
 		}
@@ -126,7 +126,7 @@ func informe(t *testing.T, raw []byte) []map[string]string {
 	bloques := make([]map[string]string, 0, len(partes))
 	for _, bloque := range partes {
 		campos := map[string]string{}
-		for _, linea := range strings.Split(bloque, "\r\n") {
+		for linea := range strings.SplitSeq(bloque, "\r\n") {
 			if k, v, ok := strings.Cut(linea, ": "); ok {
 				campos[k] = v
 			}

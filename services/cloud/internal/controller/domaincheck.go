@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"net"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -76,10 +77,8 @@ func routesTo(ctx context.Context, r dnsResolver, host, target string) (bool, st
 	if len(hostIPs) > 0 {
 		targetIPs, _ := r.LookupHost(ctx, target)
 		for _, a := range hostIPs {
-			for _, b := range targetIPs {
-				if a == b {
-					return true, ""
-				}
+			if slices.Contains(targetIPs, a) {
+				return true, ""
 			}
 		}
 	}

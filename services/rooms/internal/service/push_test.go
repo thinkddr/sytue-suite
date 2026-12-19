@@ -327,7 +327,7 @@ func TestDeliverPushForEvent_HubNotification(t *testing.T) {
 	svc.deliverPushForEvent(context.Background(), ev)
 
 	var notifs []hubnotify.Notification
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		select {
 		case n := <-received:
 			notifs = append(notifs, n)

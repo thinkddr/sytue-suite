@@ -3,7 +3,7 @@
  * cabecera/cuerpo/pie opcionales. El color de grupo de un recurso NO tiñe la tarjeta:
  * va en su icono, sobre un relleno sólido (`CardIcon`). docs/design.md §9.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, HTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 
 export const CARD_TONES = [
@@ -31,7 +31,7 @@ const solidClass: Record<CardTone, string> = {
   neutral: 'bg-card-solid-slate text-on-card-solid-slate',
 };
 
-export interface CardProps extends JSX.HTMLAttributes<HTMLDivElement> {
+export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   /**
    * Color de grupo del recurso. Pinta la tarjeta con `fill="solid"` y, en la forma
    * «Marco», siempre que se pase: ahí las tarjetas de recurso son de color pleno
@@ -138,7 +138,7 @@ export function CardHeader({
   class: cls,
   children,
   ...rest
-}: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
+}: HTMLAttributes<HTMLDivElement>): JSX.Element {
   return (
     <div
       class={cx(
@@ -199,7 +199,7 @@ export function CardBody({
   class: cls,
   children,
   ...rest
-}: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
+}: HTMLAttributes<HTMLDivElement>): JSX.Element {
   return (
     <div class={cx(rellenoDelCuerpo(cls), cls)} {...rest}>
       {children}
@@ -211,7 +211,7 @@ export function CardFooter({
   class: cls,
   children,
   ...rest
-}: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
+}: HTMLAttributes<HTMLDivElement>): JSX.Element {
   return (
     <div
       class={cx('border-border-subtle flex items-center justify-end gap-2 border-t px-4 py-3', cls)}

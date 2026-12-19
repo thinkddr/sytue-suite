@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -254,12 +255,7 @@ func gmailFolderName(name string) string {
 }
 
 func containsLabel(labels []string, want string) bool {
-	for _, l := range labels {
-		if l == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(labels, want)
 }
 
 var _ MailSource = (*gmail)(nil)

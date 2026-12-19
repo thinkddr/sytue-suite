@@ -446,14 +446,15 @@ func (o *Obligaciones) Objeto(v tema.Variante) fyne.CanvasObject {
 		a := ui.NuevaAyudaEnLinea(d.Territorio.Nota).ConTono(ui.AyudaAviso).ConTitulo(d.Territorio.Nombre)
 		p.add(a, ui.AltoAyudaEnLinea(a, ancho), ObligGap)
 	}
-	pista := o.t("obligations.yourDateHint")
+	var pista strings.Builder
+	pista.WriteString(o.t("obligations.yourDateHint"))
 	for _, ob := range o.Lista() {
 		if ob.CalendarioProvisional {
-			pista += " " + o.t("obligations.provisional")
+			pista.WriteString(" " + o.t("obligations.provisional"))
 			break
 		}
 	}
-	par := ui.NuevoParrafo(pista, tema.TextoXS, ui.Normal, "text-subtle", v)
+	par := ui.NuevoParrafo(pista.String(), tema.TextoXS, ui.Normal, "text-subtle", v)
 	p.add(par, ui.AltoParrafo(par, ancho), ObligGap)
 	if amb := o.Ambitos(); len(amb) > 1 {
 		ob, alto := o.ambitos(amb, ancho)

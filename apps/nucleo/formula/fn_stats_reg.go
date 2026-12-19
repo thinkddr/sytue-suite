@@ -294,8 +294,8 @@ func chisqTest(_ *FnCtx, args []*Arg) any {
 		return ErrNA
 	}
 	chi := 0.0
-	for i := 0; i < filas; i++ {
-		for j := 0; j < cols; j++ {
+	for i := range filas {
+		for j := range cols {
 			if j >= len(obs[i]) || j >= len(esp[i]) {
 				continue
 			}

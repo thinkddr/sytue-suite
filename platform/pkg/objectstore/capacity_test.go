@@ -40,19 +40,19 @@ func TestCapacityReadersKeepTheProvidedEgressClient(t *testing.T) {
 }
 
 func TestCapacitySumPreservesKnownSourcesAndUnknownOnes(t *testing.T) {
-	known := Capacity{TotalBytes: capacityPtr(1000), UsedBytes: capacityPtr(300), AvailableBytes: capacityPtr(700)}
-	other := Capacity{TotalBytes: capacityPtr(200), UsedBytes: capacityPtr(50), AvailableBytes: capacityPtr(25)}
+	known := Capacity{TotalBytes: new(int64(1000)), UsedBytes: new(int64(300)), AvailableBytes: new(int64(700))}
+	other := Capacity{TotalBytes: new(int64(200)), UsedBytes: new(int64(50)), AvailableBytes: new(int64(25))}
 	for _, tc := range []struct {
 		name  string
 		parts []Capacity
 		want  Capacity
 	}{
-		{"varias", []Capacity{known, other}, Capacity{TotalBytes: capacityPtr(1200), UsedBytes: capacityPtr(350), AvailableBytes: capacityPtr(725)}},
-		{"s3 desconocido y google conocido", []Capacity{{}, known}, Capacity{TotalBytes: capacityPtr(1000), UsedBytes: capacityPtr(300), AvailableBytes: capacityPtr(700), Partial: true}},
-		{"todas desconocidas", []Capacity{{}, {UsedBytes: capacityPtr(10)}}, Capacity{Partial: true}},
-		{"cero no es desconocido", []Capacity{{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}}, Capacity{TotalBytes: capacityPtr(0), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}},
-		{"parcial propagado", []Capacity{{TotalBytes: capacityPtr(1000), UsedBytes: capacityPtr(300), AvailableBytes: capacityPtr(700), Partial: true}}, Capacity{TotalBytes: capacityPtr(1000), UsedBytes: capacityPtr(300), AvailableBytes: capacityPtr(700), Partial: true}},
-		{"overflow", []Capacity{known, {TotalBytes: capacityPtr(math.MaxInt64), UsedBytes: capacityPtr(0), AvailableBytes: capacityPtr(0)}}, Capacity{Partial: true}},
+		{"varias", []Capacity{known, other}, Capacity{TotalBytes: new(int64(1200)), UsedBytes: new(int64(350)), AvailableBytes: new(int64(725))}},
+		{"s3 desconocido y google conocido", []Capacity{{}, known}, Capacity{TotalBytes: new(int64(1000)), UsedBytes: new(int64(300)), AvailableBytes: new(int64(700)), Partial: true}},
+		{"todas desconocidas", []Capacity{{}, {UsedBytes: new(int64(10))}}, Capacity{Partial: true}},
+		{"cero no es desconocido", []Capacity{{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}}, Capacity{TotalBytes: new(int64(0)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}},
+		{"parcial propagado", []Capacity{{TotalBytes: new(int64(1000)), UsedBytes: new(int64(300)), AvailableBytes: new(int64(700)), Partial: true}}, Capacity{TotalBytes: new(int64(1000)), UsedBytes: new(int64(300)), AvailableBytes: new(int64(700)), Partial: true}},
+		{"overflow", []Capacity{known, {TotalBytes: new(int64(math.MaxInt64)), UsedBytes: new(int64(0)), AvailableBytes: new(int64(0))}}, Capacity{Partial: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) { requireCapacity(t, SumCapacities(tc.parts...), tc.want) })
 	}

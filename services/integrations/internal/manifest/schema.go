@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"sort"
@@ -786,9 +787,7 @@ func IsSubstitutableProduct(product string) bool { return substitutableProducts[
 // fichero concreto, así que la URL se sirve a medio resolver a propósito.
 func RenderURLKeeping(tmpl string, values map[string]string, keep ...string) (string, error) {
 	vals := make(map[string]string, len(values))
-	for k, v := range values {
-		vals[k] = v
-	}
+	maps.Copy(vals, values)
 	for _, k := range keep {
 		vals[k] = "{" + k + "}"
 	}

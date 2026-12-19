@@ -15,6 +15,7 @@ package domain
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -83,10 +84,8 @@ func NormalizeLocale(v string) string {
 	if base, _, ok := strings.Cut(v, "-"); ok {
 		v = base
 	}
-	for _, l := range Locales {
-		if v == l {
-			return v
-		}
+	if slices.Contains(Locales, v) {
+		return v
 	}
 	return "en"
 }
@@ -502,12 +501,7 @@ type WebAuthnCredential struct {
 }
 
 func contains(ss []string, v string) bool {
-	for _, s := range ss {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss, v)
 }
 
 // NormalizeIP deja la dirección en la forma que acepta la columna `inet` de

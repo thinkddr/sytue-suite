@@ -213,7 +213,7 @@ func (c *Catalogo) leer(ctx context.Context, nombre string) (Instalador, []strin
 		return Instalador{}, nil, err
 	}
 	var apps []string
-	for _, a := range strings.Split(meta(info, "Sytue-Apps"), ",") {
+	for a := range strings.SplitSeq(meta(info, "Sytue-Apps"), ",") {
 		if a = strings.TrimSpace(a); clave.MatchString(a) {
 			apps = append(apps, a)
 		}

@@ -5,6 +5,7 @@ package rooms
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -73,12 +74,7 @@ func textos(o fyne.CanvasObject) []string {
 }
 
 func dice(o fyne.CanvasObject, texto string) bool {
-	for _, s := range textos(o) {
-		if s == texto {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(textos(o), texto)
 }
 
 // piezasEn son los objetos de tipo P que cuelgan de o, en orden.

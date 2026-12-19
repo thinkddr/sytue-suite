@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Geen komende afspraken",
+  "agenda.filterAll": "Alle",
+  "agenda.filterGuests": "Met gasten",
+  "agenda.filterVideo": "Videogesprek",
   "agenda.noMatches": "Geen resultaten",
   "agenda.search": "Afspraken zoeken",
   "availability.copied": "Beschikbaarheid gekopieerd",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Vorige periode",
   "shortcuts.title": "Sneltoetsen",
   "shortcuts.today": "Naar vandaag",
+  "sidebar.happeningNow": "Nu bezig",
+  "sidebar.inMinutes": "Over {count} min",
+  "sidebar.nextUp": "Hierna",
   "subscribe.aria": "Abonneren op een agenda via URL",
   "subscribe.byUrl": "Abonneren via URL (.ics)",
   "subscribe.defaultName": "Geabonneerde agenda",

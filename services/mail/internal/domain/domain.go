@@ -12,6 +12,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -338,12 +339,7 @@ func ValidLabelColor(c string) bool {
 	if c == "" {
 		return true
 	}
-	for _, v := range LabelColors {
-		if v == c {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(LabelColors, c)
 }
 
 // ValidLabelName valida el nombre de una etiqueta: no vacío, ≤128, sin control ni

@@ -184,7 +184,7 @@ func (e espejoCiclo) confirmarRetiradaTx(ctx context.Context, tx pgx.Tx) error {
 // activarTx confirma una activación que Synapse (o Sytue ID, en una organización)
 // ya aplicó: abre la fila y olvida cualquier marca.
 func (e espejoCiclo) activarTx(ctx context.Context, tx pgx.Tx, o ordenCiclo) error {
-	_, err := e.escribirTx(ctx, tx, filaEspejo{filaCiclo: filaCiclo{estado: o.estado, version: o.version, aplicada: true}}, siempre, o)
+	_, err := e.escribirTx(ctx, tx, filaEspejo{estado: o.estado, version: o.version, aplicada: true}, siempre, o)
 	return err
 }
 

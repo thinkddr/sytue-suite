@@ -179,7 +179,7 @@ func PiezaParrafo(p *ui.Parrafo) PiezaFlex {
 // palabraMasLarga es el `min-content` de un texto que se parte por espacios.
 func palabraMasLarga(texto string, medir func(string) float32) float32 {
 	m := float32(0)
-	for _, w := range strings.Fields(texto) {
+	for w := range strings.FieldsSeq(texto) {
 		m = max(m, medir(w))
 	}
 	return m

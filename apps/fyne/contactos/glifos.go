@@ -37,6 +37,8 @@ const (
 	// que con trazo y sin relleno pinta lo mismo. Hasta el 2026-09-22 aquí había OTRA
 	// papelera —tapa en y = 7, asa cuadrada— que no era la de ContactsApp.tsx.
 	PapeleraD = "M3 6h18 M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2 M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6 M10 11v6M14 11v6"
+	// TelefonoD es el `PhoneGlyph` de la franja de acción rápida «Llamar» en la ficha.
+	TelefonoD = "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"
 )
 
 // Glifo pinta uno de los de arriba al lado y con el color pedidos.

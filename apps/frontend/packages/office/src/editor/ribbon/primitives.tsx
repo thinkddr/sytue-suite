@@ -145,7 +145,7 @@ export const FIELD_CLASS = `h-7 ${FIELD_BASE}`;
 export function usePopover(): {
   open: boolean;
   setOpen: (value: boolean | ((prev: boolean) => boolean)) => void;
-  rootRef: RefObject<HTMLDivElement>;
+  rootRef: RefObject<HTMLDivElement | null>;
 } {
   const [open, setOpen] = useState(false);
   useMobileBack(open, () => setOpen(false));

@@ -40,7 +40,7 @@ type docFalso struct {
 
 func nuevoArbolFalso(nombre string) *arbolFalso {
 	a := &arbolFalso{nombre: nombre, docs: map[string]*docFalso{}}
-	a.docs["r"] = &docFalso{DocumentoArbol: ficheros.DocumentoArbol{ID: "r", Nombre: nombre, Carpeta: true}}
+	a.docs["r"] = &docFalso{ID: "r", Nombre: nombre, Carpeta: true}
 	return a
 }
 
@@ -82,7 +82,7 @@ func (a *arbolFalso) Crear(padre, nombre string, carpeta bool) (ficheros.Documen
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.n++
-	d := &docFalso{DocumentoArbol: ficheros.DocumentoArbol{ID: fmt.Sprint("d", a.n), Nombre: nombre, Carpeta: carpeta}, padre: padre}
+	d := &docFalso{ID: fmt.Sprint("d", a.n), Nombre: nombre, Carpeta: carpeta, padre: padre}
 	a.docs[d.ID] = d
 	return d.DocumentoArbol, nil
 }

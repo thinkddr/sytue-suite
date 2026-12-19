@@ -163,7 +163,7 @@ func TestDispatcherLiberaElLeaseAlFallar(t *testing.T) {
 	// tras el primer intento), así que reintenta sin esperar al minuto del lease,
 	// y `attempts` (incrementado al reclamar) lo detiene en MaxAttempts.
 	deadline := time.After(20 * time.Second)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		select {
 		case <-intentos:
 		case <-deadline:
@@ -253,7 +253,7 @@ func TestDispatcherEventosQueFallanSiempreNoTapanLaCola(t *testing.T) {
 
 func esperar(t *testing.T, pool *pg.Pool, query string, quiero int) {
 	t.Helper()
-	for i := 0; i < 40; i++ {
+	for range 40 {
 		var n int
 		if err := pool.QueryRow(context.Background(), query).Scan(&n); err != nil {
 			t.Fatalf("consulta de comprobación: %v", err)

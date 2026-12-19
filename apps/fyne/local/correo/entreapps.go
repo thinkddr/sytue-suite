@@ -140,7 +140,7 @@ func LeerEnlace(u *url.URL, salida almacen.ParaEnviar) (api.Redactar, bool) {
 	}
 	var limpias []string
 	for _, p := range para {
-		for _, d := range strings.Split(p, ",") {
+		for d := range strings.SplitSeq(p, ",") {
 			if a, err := mail.ParseAddress(strings.TrimSpace(d)); err == nil {
 				limpias = append(limpias, a.Address)
 			}

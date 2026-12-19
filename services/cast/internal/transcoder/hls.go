@@ -4,7 +4,6 @@
 package transcoder
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -44,24 +43,26 @@ func parsearPlaylist(texto string) (segs []segmento, cerrado bool, err error) {
 	if !strings.HasPrefix(strings.TrimSpace(texto), "#EXTM3U") {
 		return nil, false, fmt.Errorf("%w: no empieza por #EXTM3U", ErrPlaylistInvalido)
 	}
-	sc := bufio.NewScanner(strings.NewReader(texto))
 	dur := -1.0
-	for sc.Scan() {
-		l := strings.TrimSpace(sc.Text())
-		switch {
-		case l == "":
+	for linea := range strings.Lines(texto) {
+		l := strings.TrimSpace(linea)
+		if l == "" {
 			continue
-		case strings.HasPrefix(l, "#EXT-X-STREAM-INF"):
-			return nil, false, fmt.Errorf("%w: es un playlist maestro", ErrPlaylistInvalido)
-		case l == "#EXT-X-ENDLIST":
-			cerrado = true
-		case strings.HasPrefix(l, "#EXTINF:"):
-			v, _, _ := strings.Cut(strings.TrimPrefix(l, "#EXTINF:"), ",")
+		}
+		if resto, ok := strings.CutPrefix(l, "#EXTINF:"); ok {
+			v, _, _ := strings.Cut(resto, ",")
 			d, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
 			if err != nil || d < 0 {
 				return nil, false, fmt.Errorf("%w: duración %q", ErrPlaylistInvalido, v)
 			}
 			dur = d
+			continue
+		}
+		switch {
+		case strings.HasPrefix(l, "#EXT-X-STREAM-INF"):
+			return nil, false, fmt.Errorf("%w: es un playlist maestro", ErrPlaylistInvalido)
+		case l == "#EXT-X-ENDLIST":
+			cerrado = true
 		case strings.HasPrefix(l, "#"):
 			continue
 		default:
@@ -74,9 +75,6 @@ func parsearPlaylist(texto string) (segs []segmento, cerrado bool, err error) {
 			segs = append(segs, segmento{URI: l, Duracion: dur})
 			dur = -1
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return nil, false, fmt.Errorf("%w: %w", ErrPlaylistInvalido, err)
 	}
 	if len(segs) == 0 {
 		return nil, false, fmt.Errorf("%w: sin segmentos", ErrPlaylistInvalido)

@@ -14,7 +14,7 @@ func TestOfficeNotesSemanticRoundTrip(t *testing.T) {
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
 		t.Run(string(format), func(t *testing.T) {
 			state := stateWithContent(t, "doc:html", h)
-			for vuelta := 0; vuelta < 2; vuelta++ {
+			for range 2 {
 				data, _, _, err := Export(KindDocument, "", state, format)
 				if err != nil {
 					t.Fatal(err)

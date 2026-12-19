@@ -528,4 +528,10 @@ export const el: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Οι λεπτομέρειες αντιγράφηκαν',
   'popover.copyFailed': 'Δεν ήταν δυνατή η αντιγραφή των λεπτομερειών.',
   'popover.emailGuests': 'Αποστολή email στα προσκεκλημένα άτομα',
+  'agenda.filterAll': 'Όλα',
+  'agenda.filterVideo': 'Βιντεοκλήση',
+  'agenda.filterGuests': 'Με προσκεκλημένους',
+  'sidebar.nextUp': 'Επόμενο',
+  'sidebar.happeningNow': 'Σε εξέλιξη',
+  'sidebar.inMinutes': 'Σε {count} λεπτά',
 };

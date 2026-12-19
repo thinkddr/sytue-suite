@@ -1041,4 +1041,11 @@ export const is: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Ekki tókst að afrita netfangið',
   'reader.viewPlain': 'Sýna sem hreinan texta',
   'reader.viewFormatted': 'Sýna með sniði',
+  'list.group.today': 'Í dag',
+  'list.group.yesterday': 'Í gær',
+  'list.group.thisWeek': 'Þessa viku',
+  'list.group.thisMonth': 'Þennan mánuð',
+  'list.group.older': 'Eldri',
+  'reader.quickReplyPlaceholder': 'Svara {name}…',
+  'reader.quickReplyExpand': 'Opna fullan ritil',
 };

@@ -158,7 +158,7 @@ func contieneEnClaro(t *testing.T, raw []byte, texto string) bool {
 	}
 	// Las cargas del motor van en base64 (para no redondear números); se descodifican
 	// por capas y se busca el texto: base64 no es cifrado.
-	for _, linea := range strings.Split(string(raw), "\n") {
+	for linea := range strings.SplitSeq(string(raw), "\n") {
 		if buscar(linea, texto, 0) {
 			return true
 		}

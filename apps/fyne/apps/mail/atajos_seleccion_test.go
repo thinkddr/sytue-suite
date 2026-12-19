@@ -4,6 +4,7 @@
 package mail
 
 import (
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -20,12 +21,7 @@ func hayMenu(c fyne.Canvas, rotulo string) bool {
 			if m, ok := o.(*ui.Menu); ok && m.Rotulo == rotulo {
 				return true
 			}
-			for _, h := range hijos(o) {
-				if mirar(h) {
-					return true
-				}
-			}
-			return false
+			return slices.ContainsFunc(hijos(o), mirar)
 		}
 		if mirar(o) {
 			return true
@@ -84,19 +80,9 @@ func hayTexto(c fyne.Canvas, texto string) bool {
 		if x, ok := o.(*canvas.Text); ok && x.Text == texto {
 			return true
 		}
-		for _, h := range hijos(o) {
-			if mirar(h) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(hijos(o), mirar)
 	}
-	for _, o := range c.Overlays().List() {
-		if mirar(o) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(c.Overlays().List(), mirar)
 }
 
 // TestXNoMarcaSiLaAbiertaNoEstaEnLaLista: abierta desde un aviso del Hub y fuera de la

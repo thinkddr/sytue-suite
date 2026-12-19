@@ -256,7 +256,7 @@ func conParticipantes(l *local.App, u *url.URL) *url.URL {
 		return u
 	}
 	var limpios []string
-	for _, c := range strings.Split(q.Get("attendees"), ",") {
+	for c := range strings.SplitSeq(q.Get("attendees"), ",") {
 		if c = strings.TrimSpace(c); c != "" && len(limpios) < 100 {
 			limpios = append(limpios, c)
 		}

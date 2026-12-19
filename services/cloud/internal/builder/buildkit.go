@@ -369,8 +369,8 @@ func refOrCommit(req KanikoRequest) string {
 
 func branchRef(ref string) string {
 	const prefix = "refs/heads/"
-	if strings.HasPrefix(ref, prefix) {
-		return strings.TrimPrefix(ref, prefix)
+	if after, ok := strings.CutPrefix(ref, prefix); ok {
+		return after
 	}
 	if ref == "" {
 		return "main"

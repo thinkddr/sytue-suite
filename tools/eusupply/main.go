@@ -299,7 +299,7 @@ func scanTrackedFiles() ([]observation, error) {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
 	unique := make(map[string]observation)
-	for _, raw := range bytes.Split(out, []byte{0}) {
+	for raw := range bytes.SplitSeq(out, []byte{0}) {
 		path := string(raw)
 		if path == "" || !relevant(path) {
 			continue

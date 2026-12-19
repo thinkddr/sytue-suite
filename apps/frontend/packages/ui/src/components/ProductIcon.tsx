@@ -10,7 +10,7 @@
  * incumplimiento siguió vivo en las otras tres. Con este componente, pedir un
  * icono pequeño ya devuelve el master pequeño.
  */
-import type { JSX } from 'preact';
+import type { ImgAriaRolesAccessibleName, JSX, PartialImgHTMLAttributes } from 'preact';
 import type { ProductKey } from '@sytue/config';
 import { productIcons, productIconsSm } from '../assets/icons.js';
 import { productMarks } from '../assets/marks.js';
@@ -22,7 +22,11 @@ import { productMarks } from '../assets/marks.js';
  */
 export const PRODUCT_ICON_SM_BELOW = 24;
 
-export interface ProductIconProps extends Omit<JSX.HTMLAttributes<HTMLImageElement>, 'src'> {
+export interface ProductIconProps extends Omit<
+  PartialImgHTMLAttributes<HTMLImageElement>,
+  'src' | 'role'
+> {
+  role?: ImgAriaRolesAccessibleName;
   /** Producto cuyo icono se pinta. */
   appKey: ProductKey;
   /** Lado en píxeles. Determina qué master se usa. */
@@ -63,12 +67,12 @@ export function ProductIcon({ appKey, size, alt = '', ...rest }: ProductIconProp
     >
       <img
         key={appKey}
+        {...rest}
         src={src}
         alt={alt}
         width={size}
         height={size}
         aria-hidden={alt === '' ? 'true' : undefined}
-        {...rest}
       />
       {/* Contorno de la tesela. El token es transparente en claro y se enciende en
           oscuro, donde el badge se disuelve contra la superficie (sobre #22262b,

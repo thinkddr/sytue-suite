@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -280,12 +281,7 @@ func TestGoogleChatConClientePropioLee(t *testing.T) {
 }
 
 func slicesContiene(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 // Meet: crear el enlace, y nada que no sea de Meet.

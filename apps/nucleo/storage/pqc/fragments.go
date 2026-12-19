@@ -48,7 +48,7 @@ func StorageFragmentContext(scope storage.Scope, room, digest string, index, cou
 	if !validPayloadDigest(digest) || count < 1 || count > (MaxEnvelopePayload+StorageFragmentBytes-1)/StorageFragmentBytes || index < 0 || index >= count {
 		return nil, ErrEnvelope
 	}
-	return json.Marshal(fragmentContext{recordContext: recordContext{Domain: "org.sytue.storage.pq.fragment.v1", Version: 1, Scope: scope, Room: room}, SHA256: digest, Index: index, Count: count})
+	return json.Marshal(fragmentContext{Domain: "org.sytue.storage.pq.fragment.v1", Version: 1, Scope: scope, Room: room, SHA256: digest, Index: index, Count: count})
 }
 
 func SealStorageFragment(recipient Recipient, scope storage.Scope, room, digest string, index, count int, part []byte) (Envelope, error) {

@@ -484,7 +484,7 @@ func (a *App) AbrirGestionar(id string) {
 	a.ruta = RutaGestionar
 	a.nuevaPantalla()
 	a.scroll.Offset = fyne.NewPos(0, 0)
-	a.ges = estadoGestionar{id: id, estadoCarga: estadoCarga{cargando: true}}
+	a.ges = estadoGestionar{id: id, cargando: true}
 	a.visor = nil
 	a.pintar()
 	a.pedirGestionar()

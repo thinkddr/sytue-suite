@@ -133,8 +133,8 @@ func (r *trianguloRenderer) Refresh() {
 // pixel pinta el triángulo lleno con el borde suavizado: cobertura muestreada 4×4.
 func (r *trianguloRenderer) pixel(x, y, w, h int) color.Color {
 	var dentro int
-	for sy := 0; sy < 4; sy++ {
-		for sx := 0; sx < 4; sx++ {
+	for sy := range 4 {
+		for sx := range 4 {
 			u := (float64(x) + (float64(sx)+0.5)/4) / float64(w)
 			v := (float64(y) + (float64(sy)+0.5)/4) / float64(h)
 			if r.t.abierto {

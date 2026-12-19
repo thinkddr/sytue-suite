@@ -105,7 +105,7 @@ func (r *repartidor) documento(b *biblioteca.Biblioteca, producto string, e entr
 	apuntar := func(id string) error {
 		a, err := r.huellaDeDocumento(b, id)
 		if err == nil {
-			r.mem.Documentos[e.ruta] = &docTraido{Producto: producto, ID: id, traido: traido{S: huella, A: a, C: r.copia}}
+			r.mem.Documentos[e.ruta] = &docTraido{Producto: producto, ID: id, S: huella, A: a, C: r.copia}
 		}
 		return err
 	}

@@ -24,13 +24,15 @@
 }
 .sy-capacity__track {
   background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 999px;
   display: block;
-  height: 0.375rem;
+  height: 0.4375rem;
   overflow: hidden;
 }
 .sy-capacity__fill {
   background: var(--color-success-text);
+  border-radius: 999px;
   display: block;
   height: 100%;
 }
@@ -86,6 +88,10 @@
 .sy-linkish:hover strong {
   text-decoration: underline;
 }
+.sy-linkish:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 /* Qué está desplegado. Una fila por superficie; el commit en monoespaciada
    porque se compara carácter a carácter con el de la forja. */
 .sy-version {
@@ -118,12 +124,13 @@
 .sy-elevation {
   align-items: center;
   background: var(--color-warning-bg);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text) 28%, transparent);
   border-radius: var(--radius-md, 0.5rem);
   display: flex;
   flex-wrap: wrap;
   gap: 0.625rem;
   margin-bottom: 1rem;
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem 0.875rem;
 }
 .sy-elevation__reason {
   color: var(--color-warning-text);
@@ -134,4 +141,14 @@
   color: var(--color-warning-text);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  main
+    :where(button, select, a[href], input:not([type='checkbox'], [type='radio'])):not(
+      :where(.sr-only:not(:focus))
+    ) {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

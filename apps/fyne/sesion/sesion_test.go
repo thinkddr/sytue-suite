@@ -413,8 +413,7 @@ func TestSiLaAppNoSabeCargarloSigueEnLaWeb(t *testing.T) {
 // abrir una segunda ventana.
 func TestElEnlaceVaALaInstanciaViva(t *testing.T) {
 	aparte(t)
-	ctx, parar := context.WithCancel(context.Background())
-	defer parar()
+	ctx := t.Context()
 
 	llegadas := make(chan string, 2)
 	go escuchar(ctx, "eu.sytue.pruebas", func(u *url.URL) { llegadas <- u.String() })

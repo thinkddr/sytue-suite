@@ -23,8 +23,8 @@ func TestJBIG2Semitonos(t *testing.T) {
 
 	// Patrón g: g píxeles de tinta en orden de lectura.
 	patrones := nuevoMapaBits(8, 2)
-	for g := 0; g < 4; g++ {
-		for i := 0; i < g; i++ {
+	for g := range 4 {
+		for i := range g {
 			patrones.px[(i/2)*8+g*2+i%2] = 1
 		}
 	}
@@ -56,7 +56,7 @@ func TestJBIG2Semitonos(t *testing.T) {
 	quiero := nuevoMapaBits(6, 4)
 	for i, g := range gris {
 		p := nuevoMapaBits(2, 2)
-		for y := 0; y < 2; y++ {
+		for y := range 2 {
 			copy(p.px[y*2:], patrones.px[y*8+g*2:y*8+g*2+2])
 		}
 		componerJBIG2(quiero, p, i%3*2, i/3*2, 0)

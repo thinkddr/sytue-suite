@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Eelseisvaid sündmusi pole",
+  "agenda.filterAll": "Kõik",
+  "agenda.filterGuests": "Külalistega",
+  "agenda.filterVideo": "Videokõne",
   "agenda.noMatches": "Vasteid pole",
   "agenda.search": "Otsi sündmusi",
   "availability.copied": "Saadavus kopeeritud",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Eelmine periood",
   "shortcuts.title": "Kiirklahvid",
   "shortcuts.today": "Mine tänasele",
+  "sidebar.happeningNow": "Praegu käib",
+  "sidebar.inMinutes": "{count} min pärast",
+  "sidebar.nextUp": "Järgmine",
   "subscribe.aria": "Telli kalender URL-i kaudu",
   "subscribe.byUrl": "Telli URL-i kaudu (.ics)",
   "subscribe.defaultName": "Tellitud kalender",

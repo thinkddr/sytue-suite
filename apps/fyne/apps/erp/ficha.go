@@ -196,9 +196,7 @@ func NuevaFicha(tr *i18n.Translator, m Modelo, r, semilla *Registro, etiquetas m
 		tr: tr, loc: tr.Locale(), Modelo: m, Registro: r,
 		Rotulos: map[string]string{}, Errores: map[string]string{},
 	}
-	for k, v := range etiquetas {
-		f.Rotulos[k] = v
-	}
+	maps.Copy(f.Rotulos, etiquetas)
 	origen := r
 	if origen == nil {
 		origen = semilla
@@ -258,9 +256,7 @@ func (f *Ficha) Rellenar(data map[string]any, etiquetas map[string]string) {
 			k.ponerValor(leidos[k.Campo.Clave])
 		}
 	}
-	for id, n := range etiquetas {
-		f.Rotulos[id] = n
-	}
+	maps.Copy(f.Rotulos, etiquetas)
 }
 
 // Comprobar es la comprobación previa de la web: las relaciones obligatorias las mira

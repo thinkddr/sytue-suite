@@ -93,7 +93,7 @@ func enClaroBajo(t *testing.T, dir, texto string, conBase64 bool) bool {
 			return nil
 		}
 		if conBase64 {
-			for _, linea := range bytes.Split(crudo, []byte("\n")) {
+			for linea := range bytes.SplitSeq(crudo, []byte("\n")) {
 				var v any
 				if json.Unmarshal(linea, &v) == nil && contiene(v, texto, 0) {
 					hay = true

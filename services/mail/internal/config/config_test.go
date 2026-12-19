@@ -227,8 +227,9 @@ func TestValidateProdRequiresTLS(t *testing.T) {
 		QueueWorkers:             1,
 		QueueMaxAttempts:         1,
 		QueueRetryWindow:         time.Hour,
+
+		Env: "prod",
 	}
-	c.Env = "prod"
 	if err := c.validate(); err == nil {
 		t.Fatal("prod sin TLS debe fallar")
 	}
@@ -253,8 +254,9 @@ func TestValidateProdSMIMESinKEK(t *testing.T) {
 		QueueWorkers:             1, QueueMaxAttempts: 1, QueueRetryWindow: time.Hour,
 		TLSCertFile: "/c.pem", TLSKeyFile: "/k.pem",
 		SMIMEEnabled: true,
+
+		Env: "prod",
 	}
-	c.Env = "prod"
 	if err := c.validate(); err == nil {
 		t.Fatal("prod con S/MIME encendido y sin KEK debe fallar")
 	}

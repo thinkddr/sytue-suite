@@ -6,6 +6,7 @@ package integrationshttp
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -420,8 +421,6 @@ func applyRoomsConsentGrant(template string, tok tokenResponse, cfg, secrets map
 		return err
 	}
 	secrets[secretKeyRoomsWebhook] = webhook
-	for key, value := range metadata {
-		cfg[key] = value
-	}
+	maps.Copy(cfg, metadata)
 	return nil
 }

@@ -533,8 +533,7 @@ func (p *Pantalla) cargarFavoritos() {
 
 // codigo es el estado HTTP del error del servicio, o 0 si no lo es.
 func codigo(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0

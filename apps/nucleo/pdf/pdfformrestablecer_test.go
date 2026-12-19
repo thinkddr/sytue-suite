@@ -6,6 +6,7 @@ package pdf
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -77,9 +78,7 @@ func TestRestablecerElFormulario(t *testing.T) {
 	}
 	mezcla := func(de map[string]string, claves ...string) map[string]string {
 		out := map[string]string{}
-		for k, v := range rellenos {
-			out[k] = v
-		}
+		maps.Copy(out, rellenos)
 		for _, k := range claves {
 			out[k] = de[k]
 		}

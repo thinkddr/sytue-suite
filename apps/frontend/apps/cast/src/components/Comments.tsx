@@ -13,7 +13,7 @@
  * quien lo escribió: sus comentarios dejan de verse en el acto.
  */
 import type { JSX } from 'preact';
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { Avatar, Button, Textarea, useConfirm, useToast, EmptyState } from '@sytue/ui';
 import { formatTimeAgo, translate, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
@@ -303,10 +303,10 @@ function Redactor({
   enfocar?: boolean;
 }): JSX.Element {
   const id = useId();
-  // Por id y no por ref: `Textarea` de @sytue/ui no reenvía la ref.
+  const campoRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (enfocar) document.getElementById(id)?.focus();
-  }, [enfocar, id]);
+    if (enfocar) campoRef.current?.focus();
+  }, [enfocar]);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const alEnviar = async (e: Event): Promise<void> => {
@@ -323,6 +323,7 @@ function Redactor({
         {placeholder}
       </label>
       <Textarea
+        ref={campoRef}
         id={id}
         rows={2}
         value={texto}

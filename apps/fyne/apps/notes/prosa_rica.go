@@ -9,6 +9,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // CÓMO SE PINTAN LOS BLOQUES RICOS (bloques_ricos.go), con los tokens del tema en claro y
@@ -157,12 +158,20 @@ func pintarAdornoRico(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	switch a.Tipo {
 	case adornoPanel:
 		if a.caja != nil && a.caja.Tipo == CajaExpandir {
-			r := rect(tema.Color("surface", v), a.X, a.Y, a.An, a.Al, tema.RadioMD)
+			fondo := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.35), tema.Color("surface", v))
+			r := rect(fondo, a.X, a.Y, a.An, a.Al, tema.RadioLG)
 			r.StrokeColor, r.StrokeWidth = tema.Color("border", v), tema.Borde
 			return []fyne.CanvasObject{r}
 		}
-		fondo, _, _ := coloresPanel(a.caja.Valor)
-		return []fyne.CanvasObject{rect(tema.Color(fondo, v), a.X, a.Y, a.An, a.Al, tema.RadioMD)}
+		fondoTok, tintaTok, _ := coloresPanel(a.caja.Valor)
+		fondo, tinta := tema.Color(fondoTok, v), tema.Color(tintaTok, v)
+		r := rect(fondo, a.X, a.Y, a.An, a.Al, tema.RadioLG)
+		r.StrokeColor = tokens.SobreSRGB(tokens.ConAlfa(tinta, 0.22), fondo)
+		r.StrokeWidth = tema.Borde
+		filo := rect(tinta, a.X, a.Y, 3, a.Al, 0)
+		filo.TopLeftCornerRadius = tema.RadioLG
+		filo.BottomLeftCornerRadius = tema.RadioLG
+		return []fyne.CanvasObject{r, filo}
 	case adornoIcono:
 		_, tinta, icono := coloresPanel(a.caja.Valor)
 		d := iconos.Trazo(icono, a.An, tinta, v)

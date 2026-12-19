@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
@@ -97,9 +98,7 @@ func (s *mergeExecution) auditMerge(ctx context.Context, mergeID, orgID, action,
 		"at":      time.Now().UTC().Format(time.RFC3339),
 		"service": service,
 	}
-	for k, v := range detail {
-		d[k] = v
-	}
+	maps.Copy(d, detail)
 	err := s.store.Audit(ctx, nil, store.AuditEntry{
 		OrgID:  orgID,
 		Action: action,

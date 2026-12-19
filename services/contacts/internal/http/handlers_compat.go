@@ -306,7 +306,7 @@ func (h *compatHandlers) googleUpdateContact(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var campos []string
-	for _, f := range strings.Split(q.Get("updatePersonFields"), ",") {
+	for f := range strings.SplitSeq(q.Get("updatePersonFields"), ",") {
 		if f = strings.TrimSpace(f); f != "" {
 			campos = append(campos, f)
 		}

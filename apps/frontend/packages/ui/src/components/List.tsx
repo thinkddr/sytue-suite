@@ -3,7 +3,7 @@
  * estado de seleccion. role=list/listbox, roving tabindex + flechas, aria-selected.
  * docs/design.md §9.
  */
-import type { ComponentChildren, JSX, TargetedEvent } from 'preact';
+import type { ComponentChildren, HTMLAttributes, JSX, TargetedEvent } from 'preact';
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
@@ -17,7 +17,7 @@ interface ListFocusContextValue {
 
 const ListFocusContext = createContext<ListFocusContextValue | null>(null);
 
-export interface ListProps extends JSX.HTMLAttributes<HTMLUListElement> {
+export interface ListProps extends HTMLAttributes<HTMLUListElement> {
   /** Si es seleccionable se expone como listbox. */
   selectable?: boolean;
   label?: string;
@@ -80,7 +80,7 @@ export function List({
   );
 }
 
-export interface ListItemProps extends Omit<JSX.HTMLAttributes<HTMLLIElement>, 'icon' | 'title'> {
+export interface ListItemProps extends Omit<HTMLAttributes<HTMLLIElement>, 'icon' | 'title'> {
   /** Selección táctil sostenida, conservando la casilla o la alternativa de teclado. */
   onLongPress?: () => void;
   leading?: ComponentChildren;
@@ -233,7 +233,7 @@ export function ListItem({
           ? 'border-l-primary bg-selected'
           : cx(
               'border-l-transparent',
-              interactive && 'hover:bg-bg-subtle focus-visible:bg-bg-subtle',
+              interactive && 'hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-selected',
             ),
         cls,
       )}

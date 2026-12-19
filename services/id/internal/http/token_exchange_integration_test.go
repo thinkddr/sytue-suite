@@ -13,6 +13,7 @@ package http
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -82,9 +83,7 @@ func (l *liveServer) exchange(t *testing.T, basic, subjectToken string, over url
 		"subject_token":      {subjectToken},
 		"subject_token_type": {tokenTypeAccess},
 	}
-	for k, v := range over {
-		form[k] = v
-	}
+	maps.Copy(form, over)
 	return l.tokenPost(t, basic, form)
 }
 

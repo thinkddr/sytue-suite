@@ -6,6 +6,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -147,10 +148,8 @@ func TestElAroVaDelanteDeTodo(t *testing.T) {
 	if objs[len(objs)-1] != fyne.CanvasObject(caja) {
 		t.Error("Antes no ha dejado el contenido al final: el aro lo taparía")
 	}
-	for _, o := range a.Objetos() {
-		if objs[0] == o {
-			return
-		}
+	if slices.Contains(a.Objetos(), objs[0]) {
+		return
 	}
 	t.Error("Antes no ha puesto el aro el primero")
 }

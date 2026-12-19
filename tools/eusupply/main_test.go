@@ -141,7 +141,7 @@ func TestRevisaElDirectorioDeWorkflowsReal(t *testing.T) {
 		t.Fatalf("git ls-files: %v", err)
 	}
 	var encontrados int
-	for _, crudo := range bytes.Split(salida, []byte{0}) {
+	for crudo := range bytes.SplitSeq(salida, []byte{0}) {
 		ruta := string(crudo)
 		if ruta == "" || !strings.Contains(ruta, "workflows") {
 			continue

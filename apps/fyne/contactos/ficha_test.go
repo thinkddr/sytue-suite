@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,12 +67,7 @@ func textosDe(o fyne.CanvasObject) []string {
 }
 
 func contieneTexto(textos []string, s string) bool {
-	for _, t := range textos {
-		if t == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(textos, s)
 }
 
 // TestLaFichaDiceLoQueDiceLaWeb: el principal delante, cada valor con su etiqueta (y un

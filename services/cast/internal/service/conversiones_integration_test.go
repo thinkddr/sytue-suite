@@ -53,8 +53,8 @@ func TestConversionesDePuntaAPunta(t *testing.T) {
 	}
 	pre := Prefijo(v)
 	if _, err := b.st.Terminar(ctx, j.ID, store.Estado{
-		HlsKey: ptrDe(pre + "hls/master.m3u8"), BytesTotal: ptrDe(int64(3)),
-		HasAudio: ptrDe(false), OriginalType: ptrDe("video/quicktime"),
+		HlsKey: new(pre + "hls/master.m3u8"), BytesTotal: new(int64(3)),
+		HasAudio: new(false), OriginalType: new("video/quicktime"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -140,5 +140,3 @@ func TestConversionesDePuntaAPunta(t *testing.T) {
 		t.Fatalf("borrada y sigue: %+v", l.Items)
 	}
 }
-
-func ptrDe[T any](v T) *T { return &v }

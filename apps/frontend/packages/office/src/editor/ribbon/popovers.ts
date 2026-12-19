@@ -68,7 +68,7 @@ export function colocarPopovers(raiz: ParentNode): void {
  * Mantiene colocados los popovers de la cinta que cuelgan de `raiz`: al aparecer, al
  * desplazarse la banda y al cambiar el tamaño de la ventana.
  */
-export function usePopoversFijos(raiz: RefObject<HTMLElement>): void {
+export function usePopoversFijos(raiz: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = raiz.current;
     if (!el) return;

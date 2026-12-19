@@ -7,9 +7,12 @@
  * slots; las alturas fijas viven en cada zona (vars de editor.css §8).
  */
 import type { ComponentChildren, JSX } from 'preact';
+import type { DocKind } from '@sytue/api-clients';
 import { cx } from '@sytue/ui';
 
 export interface EditorLayoutProps {
+  /** Tipo de documento: fija `data-kind` para el acento semántico de Docus/Calcus/Diapos. */
+  kind?: DocKind;
   header: ComponentChildren;
   ribbon: ComponentChildren;
   /** Franja de aviso entre la cinta y el lienzo (hoy: solo lectura). */
@@ -21,6 +24,8 @@ export interface EditorLayoutProps {
   /** Panel derecho de ajustes; null = oculto. */
   settings: ComponentChildren | null;
   status: ComponentChildren;
+  /** Cromo inferior y hojas de formato/inserción exclusivos de móvil (<768 px). */
+  mobileChrome?: ComponentChildren;
   /** ¿Hay algún panel lateral desplegado? En <768px el lienzo les cede la
    *  pantalla (ver abajo); en escritorio no cambia nada. */
   panelOpen?: boolean;
@@ -30,11 +35,12 @@ export function EditorLayout(props: EditorLayoutProps): JSX.Element {
   return (
     <div
       data-suelo-tactil
+      data-kind={props.kind}
       class="sytue-editor sytue-sheet-corners bg-surface text-text flex h-full min-h-0 flex-col"
     >
       {/* Las zonas de altura fija no se comprimen aunque el lienzo desborde. */}
       <div class="shrink-0">{props.header}</div>
-      <div class="shrink-0">{props.ribbon}</div>
+      <div class={cx('shrink-0', props.mobileChrome && 'max-md:hidden')}>{props.ribbon}</div>
       {/* Franja de solo lectura. Va DEBAJO de la cinta y encima del lienzo, que es
           donde se mira antes de empezar a escribir. Sin ella, un lector pulsa
           negrita, no pasa nada y concluye que la aplicación está rota — el
@@ -59,6 +65,7 @@ export function EditorLayout(props: EditorLayoutProps): JSX.Element {
         {props.settings}
       </div>
       <div class="shrink-0">{props.status}</div>
+      {props.mobileChrome ? <div class="shrink-0 md:hidden">{props.mobileChrome}</div> : null}
     </div>
   );
 }

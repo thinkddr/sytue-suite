@@ -64,7 +64,7 @@ func publicationHTTPAuthorization(t *testing.T, operation string) {
 				router.Post("/matrix/storage/{product}/publications/reserve", h.reserve)
 			}
 			sdk := matrixprooftest.New(t, scope, "matrix.test", "DEVICE")
-			signed := publication.SignedRequest{Request: publication.Request{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:mail", Scope: scope, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "DEVICE"}, TransactionID: "opaque-op", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 1}}
+			signed := publication.SignedRequest{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:mail", Scope: scope, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "DEVICE"}, TransactionID: "opaque-op", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 1}
 			signed.Signatures = matrixprooftest.Sign(t, sdk.Device, signed, sdk.Origin.UserID, sdk.Origin.DeviceID.String())
 			if fault == "foreign-body" {
 				signed.Scope.Subject = "other"
@@ -122,7 +122,7 @@ func (f *publicationServiceFixture) ReadMatrixStoragePublicationRecovery(_ conte
 func TestPublicationHTTPRecoverySelectsOnlyAuthenticatedPublicHistory(t *testing.T) {
 	scope := storage.Scope{Tenant: "acme", Subject: "owner", Product: "mail"}
 	sdk := matrixprooftest.New(t, scope, "matrix.test", "OLD_DEVICE")
-	proof := publication.SignedRequest{Request: publication.Request{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:mail", Scope: scope, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "OLD_DEVICE"}, TransactionID: "retained.1", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 1}}
+	proof := publication.SignedRequest{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:mail", Scope: scope, Target: storage.PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "OLD_DEVICE"}, TransactionID: "retained.1", CipherSHA256: strings.Repeat("a", 64), AuthorityGeneration: 1}
 	proof.Signatures = matrixprooftest.Sign(t, sdk.Device, proof, sdk.Origin.UserID, sdk.Origin.DeviceID.String())
 	digest, err := matrixproof.RequestDigest(proof.Request)
 	if err != nil {

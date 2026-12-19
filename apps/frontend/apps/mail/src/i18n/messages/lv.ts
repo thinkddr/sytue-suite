@@ -1082,4 +1082,11 @@ export const lv: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Adresi neizdevās nokopēt',
   'reader.viewPlain': 'Rādīt kā vienkāršu tekstu',
   'reader.viewFormatted': 'Rādīt ar formatējumu',
+  'list.group.today': 'Šodien',
+  'list.group.yesterday': 'Vakar',
+  'list.group.thisWeek': 'Šonedēļ',
+  'list.group.thisMonth': 'Šomēnes',
+  'list.group.older': 'Vecāki',
+  'reader.quickReplyPlaceholder': 'Atbildēt {name}…',
+  'reader.quickReplyExpand': 'Atvērt pilno redaktoru',
 };

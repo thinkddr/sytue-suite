@@ -243,7 +243,7 @@ func TestLosAtajosDeExploradorHacenLoQueDiceLaHoja(t *testing.T) {
 	if got := dialogoEncima(c); got != "" {
 		t.Errorf("Supr con uno solo pregunta («%s»): va directo, con «Deshacer»", got)
 	}
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		s.mu.Lock()
 		n := len(s.papeleras)
 		s.mu.Unlock()

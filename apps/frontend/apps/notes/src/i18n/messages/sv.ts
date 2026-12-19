@@ -633,4 +633,9 @@ export const sv: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Avmarkera anteckningen',
   'shortcuts.group.notes': 'Anteckningar',
   'shortcuts.group.daily': 'Dagbok',
+  'agenda.createNote': 'Skapa mötesanteckning',
+  'note.readingTime': '{count} min läsning',
+  'note.outline': 'Innehåll',
+  'note.copyCode': 'Kopiera kod',
+  'note.codeCopied': 'Kopierad',
 };

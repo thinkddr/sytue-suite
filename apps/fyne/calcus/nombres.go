@@ -189,8 +189,7 @@ func renombrarEnFormula(texto, viejo, nuevo string) string {
 	}
 	toks := formula.TokenizeFx(texto)
 	out := texto
-	for k := len(toks) - 1; k >= 0; k-- {
-		t := toks[k]
+	for k, t := range slices.Backward(toks) {
 		if t.T != formula.FxWord || !strings.EqualFold(t.V, viejo) {
 			continue
 		}
@@ -217,8 +216,7 @@ func reescribirRefs(ref, hoja, base string, a func(string) string) string {
 	texto := "=" + ref
 	refs := formula.ExtractRefs(texto)
 	out := texto
-	for i := len(refs) - 1; i >= 0; i-- {
-		r := refs[i]
+	for _, r := range slices.Backward(refs) {
 		de := r.Hoja
 		if de == "" {
 			de = base

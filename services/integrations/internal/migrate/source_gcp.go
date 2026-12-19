@@ -96,7 +96,7 @@ func (g *gcp) regions() []string {
 		return gcpRegions
 	}
 	out := make([]string, 0, 4)
-	for _, r := range strings.Split(raw, ",") {
+	for r := range strings.SplitSeq(raw, ",") {
 		if r = strings.TrimSpace(r); r != "" {
 			out = append(out, r)
 		}
@@ -561,8 +561,8 @@ func parseCPU(v string) float64 {
 	if v == "" {
 		return 0
 	}
-	if strings.HasSuffix(v, "m") {
-		milli, err := strconv.ParseFloat(strings.TrimSuffix(v, "m"), 64)
+	if before, ok := strings.CutSuffix(v, "m"); ok {
+		milli, err := strconv.ParseFloat(before, 64)
 		if err != nil {
 			return 0
 		}

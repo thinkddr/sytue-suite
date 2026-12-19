@@ -392,8 +392,7 @@ func (s *Store) AutorizarEjecucion(ctx context.Context, a domain.Actor, base, si
 			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
 			a.Tenant, base, sid, version, v.CodeHash, a.Sub, m.MaxMs).Scan(&out.RunID)
 	})
-	var d *denegada
-	if errors.As(err, &d) {
+	if d, ok := errors.AsType[*denegada](err); ok {
 		// La transacción de arriba se ha deshecho; el intento se anota en otra, corta. Si
 		// esto falla, el rechazo se devuelve igual: lo que no puede pasar es que ejecute.
 		// ponytail: sin tope propio; lo acota el limitador de peticiones de la plataforma.

@@ -529,4 +529,10 @@ export const nl: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Details gekopieerd',
   'popover.copyFailed': 'De details konden niet worden gekopieerd.',
   'popover.emailGuests': 'De gasten mailen',
+  'agenda.filterAll': 'Alle',
+  'agenda.filterVideo': 'Videogesprek',
+  'agenda.filterGuests': 'Met gasten',
+  'sidebar.nextUp': 'Hierna',
+  'sidebar.happeningNow': 'Nu bezig',
+  'sidebar.inMinutes': 'Over {count} min',
 };

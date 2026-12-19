@@ -73,7 +73,7 @@ func entradaMoverCuaderno(cs []Cuaderno, c Cuaderno, padre string) (api.Notebook
 	in := c.Crudo.Input()
 	in.ParentID, in.Position = nil, &pos
 	if padre != "" {
-		in.ParentID = ptr(padre)
+		in.ParentID = new(padre)
 	}
 	return in, true
 }

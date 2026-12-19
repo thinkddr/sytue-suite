@@ -61,13 +61,13 @@ func indiceCFF(b []byte, pos int) ([][]byte, int, error) {
 	}
 	leer := func(i int) int {
 		v := 0
-		for j := 0; j < tam; j++ {
+		for j := range tam {
 			v = v<<8 | int(b[offs+i*tam+j])
 		}
 		return v
 	}
 	out := make([][]byte, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		a, z := datos+leer(i), datos+leer(i+1)
 		if a < datos || z < a || z > len(b) {
 			return nil, 0, errCFF
@@ -478,7 +478,7 @@ func (f *fuentePDF) cmapCID(info *infoCFF, inverso map[uint16]uint16, anchos []f
 // (o es simbólica), por la codificación propia del CFF.
 func (f *fuentePDF) cmapSimpleCFF(info *infoCFF, inverso map[uint16]uint16, anchos []float64) {
 	gidDeNombre, gidDeRuna := indicesNombresCFF(info)
-	for c := 0; c < 256; c++ {
+	for c := range 256 {
 		gl := f.glifoDe(uint32(c), false)
 		g, ok := f.buscarGlifoSimpleCFF(byte(c), primeraRuna(gl.texto), info, gidDeNombre, gidDeRuna)
 		if !ok {

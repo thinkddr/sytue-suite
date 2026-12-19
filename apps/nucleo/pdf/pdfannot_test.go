@@ -459,7 +459,7 @@ func TestFirmaEnTodasLasPaginas(t *testing.T) {
 	if n := d.NumPaginas(); n != 3 {
 		t.Fatalf("páginas = %d, quería 3", n)
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		svg, err := d.RenderizarPaginaSVG(i, OpcionesRender{})
 		if err != nil {
 			t.Fatalf("render de la página %d: %v", i+1, err)

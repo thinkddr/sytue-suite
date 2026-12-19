@@ -387,7 +387,7 @@ func TestVallaPorElementoCosteDeLaGuardaRecursiva(t *testing.T) {
 			t.Fatal(err)
 		}
 		hoja := raiz.ID
-		for i := 0; i < niveles; i++ {
+		for i := range niveles {
 			hoja = carpeta(ctx, t, st, hoja, fmt.Sprintf("n%02d", i)).ID
 			if i == 0 {
 				compartir(ctx, t, st, &hoja, nil, domain.PermWrite, nil)
@@ -397,7 +397,7 @@ func TestVallaPorElementoCosteDeLaGuardaRecursiva(t *testing.T) {
 			congelar(ctx, t, st)
 		}
 		inicio := time.Now()
-		for i := 0; i < subidas; i++ {
+		for i := range subidas {
 			if _, err := st.CreateFile(ctx, store.NewFileRecord{FolderID: hoja, Name: fmt.Sprintf("f%03d.txt", i), StorageKey: fmt.Sprintf("files/%s/%d", duena, i), SizeBytes: 1}); err != nil {
 				t.Fatalf("%s, subida %d: %v", duena, i, err)
 			}

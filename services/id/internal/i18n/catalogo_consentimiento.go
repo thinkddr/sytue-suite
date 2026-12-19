@@ -3,13 +3,13 @@
 
 package i18n
 
+import "maps"
+
 // Las cadenas de la pantalla de consentimiento de las apps nativas (NAT-02,
 // authorize_nativa.go). Se suman al catálogo al arrancar, como las de «Borrar mi
 // cuenta»: TestCatalogoCompleto las recorre igual.
 func init() {
-	for k, v := range catalogoConsentimiento {
-		catalogo[k] = v
-	}
+	maps.Copy(catalogo, catalogoConsentimiento)
 }
 
 // {app} es el nombre de la app («Sytue Mail»); {account}, el correo de la cuenta.

@@ -61,8 +61,8 @@ func TestComentarios_PaginaConCursor(t *testing.T) {
 	svc := New(h.Pool, acc.resolver)
 	v := acc.conoce(videoEn(t, h.Pool, "acme", "duenya", "org", "ready"), false)
 	ana := persona("ana", "acme")
-	var ids []uuid.UUID
-	for i := 0; i < 5; i++ {
+	ids := make([]uuid.UUID, 0, 5)
+	for i := range 5 {
 		c, err := svc.Comentar(ctx, ana, v.ID, "n."+string(rune('0'+i)), nil)
 		if err != nil {
 			t.Fatal(err)

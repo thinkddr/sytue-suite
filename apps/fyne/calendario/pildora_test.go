@@ -23,10 +23,10 @@ func TestLaPildoraDelMesLlevaLaHoraDeInicio(t *testing.T) {
 	m := NuevoMes(i18n.Locale("es"), time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC))
 	m.Zona = time.UTC
 	ini := time.Date(2026, 9, 10, 8, 5, 0, 0, time.UTC)
-	m.Eventos = []Ocurrencia{{Instance: api.Instance{
+	m.Eventos = []Ocurrencia{{
 		Event: api.Event{ID: "e1", Summary: "Comité", DTStart: ini, DTEnd: ini.Add(time.Hour)},
 		Start: ini, End: ini.Add(time.Hour),
-	}}}
+	}}
 	w := test.NewWindow(m)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
@@ -66,10 +66,10 @@ func TestEnElTelefonoLaBarraDeDiaCompletoSeLee(t *testing.T) {
 	p := &Pantalla{
 		T: traductor(t), Vista: VistaDia, Estado: ui.EstadoExito, Zona: time.UTC, Ventana: 390,
 		Cursor: time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC),
-		Eventos: []Ocurrencia{{Instance: api.Instance{
+		Eventos: []Ocurrencia{{
 			Event: api.Event{ID: "e2", Summary: "Vacaciones en la playa de Cádiz con toda la familia, los abuelos y los perros", AllDay: true, DTStart: dia, DTEnd: dia.AddDate(0, 0, 1)},
 			Start: dia, End: dia.AddDate(0, 0, 1),
-		}}},
+		}},
 	}
 	w := test.NewWindow(p.Construir())
 	t.Cleanup(w.Close)

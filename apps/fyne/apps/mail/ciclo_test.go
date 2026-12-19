@@ -12,8 +12,7 @@ import (
 func TestMailPausaListasSinCancelarCorreoNiBorrador(t *testing.T) {
 	s := servicioDeEjemplo()
 	b, pendientes := buzonDePrueba(t, s)
-	ctx, cancelar := context.WithCancel(context.Background())
-	defer cancelar()
+	ctx := t.Context()
 	b.Arrancar(ctx)
 	b.redaccion = &redaccion{r: &Redactor{B: Borrador{Asunto: "sin terminar", Cuerpo: "texto propio"}}}
 	b.hiloID = "h1"

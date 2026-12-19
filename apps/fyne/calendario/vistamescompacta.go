@@ -6,6 +6,7 @@ package calendario
 import (
 	"image/color"
 	"strconv"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -170,18 +171,19 @@ func (p *Pantalla) accionesBarraCompacta() []fyne.CanvasObject {
 // claveCompacta es todo lo que decide la vista del mes del teléfono: si un repintado da
 // la misma que el anterior, la vista de antes vale tal cual (ver vistaMesCompacta).
 type claveCompacta struct {
-	primer      *Ocurrencia
-	n           int
-	cursor, hoy time.Time
-	zona        *time.Location
-	t           *i18n.Translator
-	v           tema.Variante
-	pos         PosicionAsa
-	estado      Estado
-	recargando  bool
-	sinConexion bool
-	fallo       string
-	consulta    string
+	primer       *Ocurrencia
+	n            int
+	cursor, hoy  time.Time
+	zona         *time.Location
+	t            *i18n.Translator
+	v            tema.Variante
+	pos          PosicionAsa
+	estado       Estado
+	recargando   bool
+	sinConexion  bool
+	fallo        string
+	consulta     string
+	filtroAgenda string
 }
 
 func (p *Pantalla) claveCompacta() claveCompacta {
@@ -189,6 +191,7 @@ func (p *Pantalla) claveCompacta() claveCompacta {
 		n: len(p.Eventos), cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(), t: p.T,
 		v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), pos: p.posicion(), estado: p.Estado,
 		recargando: p.Recargando, sinConexion: p.SinConexion, fallo: p.Fallo, consulta: p.consultaAgenda,
+		filtroAgenda: p.filtroAgenda,
 	}
 	if len(p.Eventos) > 0 {
 		k.primer = &p.Eventos[0]
@@ -318,8 +321,10 @@ func (p *Pantalla) listaDia(cargando bool) fyne.CanvasObject {
 		filas = append(filas, renglon(p.t("day.noEvents", nil), tema.TextoSM, ui.Normal, "text-muted",
 			ui.Margen{Izq: espacio4, Arr: espacio2, Der: espacio4, Abj: espacio2}))
 	default:
-		for _, f := range dia {
-			filas = append(filas, p.nuevaFilaEventoDia(f, v))
+		for i, f := range dia {
+			row := p.nuevaFilaEventoDia(f, v)
+			row.conFilete = i > 0
+			filas = append(filas, row)
 		}
 	}
 	return container.New(ui.Margen{Abj: espacio4}, container.New(ui.Columna{}, filas...))
@@ -1126,22 +1131,39 @@ func (r *asaRenderer) Refresh() {
 
 // ---- filaEventoDia ----
 
-// filaEventoDia es un evento de la lista: punto de 10, la hora en `text-sm text-muted`
-// y el título en `text-md text`, truncado. Pulsarla abre el evento como siempre.
+// filaEventoDia es un evento de la lista del día en móvil: punto del color del calendario,
+// hora (y lugar si tiene) en `text-sm text-muted`, título en `text-md text`, separador
+// sutil entre filas y botón directo «Unirse» en un toque para videollamadas.
 type filaEventoDia struct {
 	ui.Pulsable
 	color          color.NRGBA
 	cuando, titulo string
+	rotuloUnirse   string
+	alUnirse       func()
+	conFilete      bool
 	// marcas son las de `apagados.go`: en tenue lo que ya pasó, tachado lo rechazado.
 	marcas Ocurrencia
 }
 
 func (p *Pantalla) nuevaFilaEventoDia(f FilaDia, _ tema.Variante) *filaEventoDia {
-	fila := &filaEventoDia{color: colorPunto(f.O), cuando: p.cuandoFila(f), titulo: resumenDe(*f.O, p.t("event.untitled", nil))}
+	cuando := p.cuandoFila(f)
+	if lugar := strings.TrimSpace(f.O.Event.Location); lugar != "" {
+		cuando += " · " + lugar
+	}
+	fila := &filaEventoDia{
+		color:        colorPunto(f.O),
+		cuando:       cuando,
+		titulo:       resumenDe(*f.O, p.t("event.untitled", nil)),
+		rotuloUnirse: p.t("popover.join", nil),
+	}
 	fila.marcas = Ocurrencia{Color: fila.color, Pasada: f.O.Pasada, Rechazada: f.O.Rechazada}
+	if enlace := strings.TrimSpace(f.O.Event.ConferenceURL); enlace != "" && p.AlAbrirEnlace != nil {
+		u := enlace
+		fila.alUnirse = func() { p.AlAbrirEnlace(u) }
+	}
 	// «Tenis, 14:00 – 15:00»: el separador es del catálogo (`grid.blockAria`, el nombre
 	// de un bloque de la semana), no una coma escrita aquí.
-	fila.Nombre = conRechazo(p.t("grid.blockAria", i18n.Vars{"title": fila.titulo, "time": fila.cuando}),
+	fila.Nombre = conRechazo(p.t("grid.blockAria", i18n.Vars{"title": fila.titulo, "time": p.cuandoFila(f)}),
 		*f.O, p.t("guests.status.declined", nil))
 	o := f.O
 	fila.AlPulsar = func() {
@@ -1159,9 +1181,13 @@ func (f *filaEventoDia) CreateRenderer() fyne.WidgetRenderer {
 		f:      f,
 		aro:    ui.NuevoAro(0, ui.SinHueco, v).Abierto(),
 		velo:   canvas.NewRectangle(color.NRGBA{}),
+		filete: canvas.NewRectangle(tema.Color("border-subtle", v)),
 		punto:  canvas.NewCircle(f.color),
 		cuando: ui.Texto(f.cuando, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		titulo: ui.Texto(f.titulo, tema.TextoMD, ui.Normal, tema.Color("text", v)),
+		titulo: ui.Texto(f.titulo, tema.TextoMD, ui.Medio, tema.Color("text", v)),
+	}
+	if f.alUnirse != nil {
+		r.unirse = nuevoBotonUnirseFila(f.rotuloUnirse, false, f.alUnirse)
 	}
 	r.Refresh()
 	return r
@@ -1170,29 +1196,52 @@ func (f *filaEventoDia) CreateRenderer() fyne.WidgetRenderer {
 type filaEventoRenderer struct {
 	f              *filaEventoDia
 	aro            *ui.Aro
-	velo           *canvas.Rectangle
+	velo, filete   *canvas.Rectangle
 	punto          *canvas.Circle
 	cuando, titulo *canvas.Text
+	unirse         *botonUnirseFila
 }
 
 func (r *filaEventoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, max(altoMinFilaDia, 2*espacio2+tema.TextoSM.Linea+tema.TextoMD.Linea))
+	h := max(altoMinFilaDia, 2*espacio2+tema.TextoSM.Linea+tema.TextoMD.Linea)
+	if r.unirse != nil {
+		h = max(h, r.unirse.MinSize().Height+espacio2)
+	}
+	return fyne.NewSize(0, h)
 }
 
 func (r *filaEventoRenderer) Objects() []fyne.CanvasObject {
-	return r.aro.Antes(r.velo, r.punto, r.cuando, r.titulo)
+	objs := []fyne.CanvasObject{r.velo, r.filete, r.punto, r.cuando, r.titulo}
+	if r.unirse != nil {
+		objs = append(objs, r.unirse)
+	}
+	return r.aro.Antes(objs...)
 }
 func (r *filaEventoRenderer) Destroy() {}
 func (r *filaEventoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.velo.Resize(t)
+	x := espacio4 + LadoPuntoFila + espacio3
+	r.filete.Hidden = !r.f.conFilete
+	if r.f.conFilete {
+		r.filete.Move(fyne.NewPos(x, 0))
+		r.filete.Resize(fyne.NewSize(max(t.Width-x-espacio4, 0), tema.Borde))
+	}
 	r.punto.Move(fyne.NewPos(espacio4, espacio2+arribaPuntoFila))
 	r.punto.Resize(fyne.NewSize(LadoPuntoFila, LadoPuntoFila))
-	x := espacio4 + LadoPuntoFila + espacio3
-	cabe := max(t.Width-x-espacio4, 0)
+	der := t.Width - espacio4
+	if r.unirse != nil {
+		// En pantallas muy estrechas (< 340 px) colapsa a icono para dejar sitio al título.
+		r.unirse.sinTxt = t.Width < 340
+		m := r.unirse.MinSize()
+		r.unirse.Move(fyne.NewPos(der-m.Width, (t.Height-m.Height)/2))
+		r.unirse.Resize(m)
+		der -= m.Width + espacio2
+	}
+	cabe := max(der-x, 0)
 	ui.Truncar(r.cuando, r.f.cuando, tema.TextoSM, ui.Normal, cabe)
 	ui.ColocarTexto(r.cuando, tema.TextoSM, x, espacio2)
-	ui.Truncar(r.titulo, r.f.titulo, tema.TextoMD, ui.Normal, cabe)
+	ui.Truncar(r.titulo, r.f.titulo, tema.TextoMD, ui.Medio, cabe)
 	ui.ColocarTexto(r.titulo, tema.TextoMD, x, espacio2+tema.TextoSM.Linea)
 }
 
@@ -1204,6 +1253,7 @@ func (r *filaEventoRenderer) Refresh() {
 		fondo = tema.Color("bg-subtle", v)
 		r.velo.FillColor = fondo
 	}
+	r.filete.FillColor = tema.Color("border-subtle", v)
 	r.punto.FillColor = tintaPunto(r.f.marcas, fondo)
 	r.cuando.Color = tema.Color("text-muted", v)
 	r.titulo.Color = tintaTitulo(r.f.marcas, v)

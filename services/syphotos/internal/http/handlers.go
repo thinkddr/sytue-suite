@@ -185,7 +185,7 @@ func (h *Handlers) LineaDeTiempo(w http.ResponseWriter, r *http.Request) {
 		// Sytue AI. Solo valen ACOMPAÑANDO a una búsqueda: sin `q`, ampliar no
 		// tiene de qué partir, y aceptarlas sueltas dejaría listar la galería
 		// entera con un parámetro que parece de filtro.
-		for _, otro := range strings.Split(params.Get("tambien"), ",") {
+		for otro := range strings.SplitSeq(params.Get("tambien"), ",") {
 			otro = strings.TrimSpace(otro)
 			if otro == "" || len(otro) > 60 {
 				continue
@@ -472,7 +472,7 @@ func (h *Handlers) ParecidasAVarias(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ids []uuid.UUID
-	for _, s := range strings.Split(params.Get("ids"), ",") {
+	for s := range strings.SplitSeq(params.Get("ids"), ",") {
 		s = strings.TrimSpace(s)
 		if s == "" {
 			continue

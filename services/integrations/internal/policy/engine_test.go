@@ -186,7 +186,7 @@ func TestPolicyNoRuleEgressesAndCaches(t *testing.T) {
 		Policy: eng, Audit: sink, Log: slog.Default(),
 	})
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		resp, err := rt.HTTP.Get(srv.URL)
 		if err != nil {
 			t.Fatalf("GET %d: %v", i, err)

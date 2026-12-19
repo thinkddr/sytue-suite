@@ -17,6 +17,7 @@ package compartir
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -162,9 +163,7 @@ func (d *Dialogo) cargar() {
 		if d.personas == nil && err == nil {
 			d.personas = []api.PersonaCompartida{}
 		}
-		for k, v := range caras {
-			d.caras[k] = v
-		}
+		maps.Copy(d.caras, caras)
 		d.pintar()
 	})
 }
@@ -341,8 +340,7 @@ func grupo(etiqueta string, control fyne.CanvasObject, debajo ...fyne.CanvasObje
 }
 
 func codigo(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0

@@ -64,7 +64,7 @@ func TestLaEntradaDeMailSeAbreConLaPuertaComun(t *testing.T) {
 	}
 	var tablas []string
 	for _, m := range conPolitica {
-		for _, tabla := range strings.Split(m[1], ",") {
+		for tabla := range strings.SplitSeq(m[1], ",") {
 			tablas = append(tablas, strings.Trim(strings.TrimSpace(tabla), "'"))
 		}
 	}

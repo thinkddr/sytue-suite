@@ -55,7 +55,7 @@ func salto(t *testing.T, origen, destino string, saltosPrevios int) (*http.Reque
 		return req
 	}
 	via := make([]*http.Request, 0, saltosPrevios)
-	for i := 0; i < saltosPrevios; i++ {
+	for range saltosPrevios {
 		via = append(via, mk(origen))
 	}
 	return mk(destino), via

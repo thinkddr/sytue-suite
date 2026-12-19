@@ -6,6 +6,7 @@ package contacts
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -98,9 +99,7 @@ func (s *Snapshot) RestoreLatest(current TrashIndex, uids []string) (TrashIndex,
 	}
 	state := current
 	state.Values = make(map[string]Removal, len(current.Values))
-	for id, value := range current.Values {
-		state.Values[id] = value
-	}
+	maps.Copy(state.Values, current.Values)
 	ultimo := map[string]ContactView{}
 	for _, person := range people {
 		if person.BookDeleted || person.DeletedAt == nil || !slices.Contains(uids, person.UID) {

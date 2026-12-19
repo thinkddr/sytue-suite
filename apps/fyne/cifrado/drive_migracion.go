@@ -177,9 +177,15 @@ func AbrirBovedaDeSesion(ctx context.Context, suite *sesion.Suite, product strin
 		return nil, pqvault.ErrSignin
 	}
 	session := sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}
+	// Solo Mail registra clave de firma en Sytue ID (ADR 0087, ADR 0095).
+	var registro pqvault.Registry
+	if product == "mail" {
+		registro = api.NewAccount(suite.URL("id"), session, nil)
+	}
 	cfg := pqvault.Config{
-		Scope:  storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product},
-		Server: api.NewDrive(suite.URL("drive"), session, nil), Registry: api.NewAccount(suite.URL("id"), session, nil),
+		Scope:     storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product},
+		Server:    api.NewDrive(suite.URL("drive"), session, nil),
+		Registry:  registro,
 		UnlockKey: clave,
 	}
 	if vaciar != nil {

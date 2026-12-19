@@ -69,10 +69,8 @@ func (m *mockResolver) LookupCNAME(_ context.Context, host string) (string, erro
 
 func TestZonaPlataforma(t *testing.T) {
 	cfg := config.Config{
-		PublicURL: "https://web.sytue.eu",
-		Sitios: config.Sitios{
-			SitesDomain: "sites.sytue.eu",
-		},
+		PublicURL:   "https://web.sytue.eu",
+		SitesDomain: "sites.sytue.eu",
 	}
 	svc := Nuevo(nil, cfg, nil, nil, nil)
 
@@ -126,9 +124,10 @@ func TestZonaPlataformaSaleDelHostDelProductoSeLlameComoSeLlame(t *testing.T) {
 // web (ahí viven también los túneles NAS y las apps de Cloud de otros clientes), y un
 // dominio propio que ya apuntaba por CNAME a la zona anterior de las webs sigue enrutado.
 func TestElDominioDeClientesEsDeLaPlataforma(t *testing.T) {
-	svc := Nuevo(nil, config.Config{PublicURL: "https://web.sytue.eu", Sitios: config.Sitios{
+	svc := Nuevo(nil, config.Config{
+		PublicURL:   "https://web.sytue.eu",
 		SitesDomain: "sites.clientes.example", SitesDomainAnterior: "sites.sytue.eu", DominioDeClientes: "clientes.example",
-	}}, nil, nil, nil)
+	}, nil, nil, nil)
 	for host, reservado := range map[string]bool{
 		"clientes.example": true, "nas-acme.clientes.example": true, "tienda.sites.clientes.example": true,
 		"tienda.sites.sytue.eu": true, "panaderia-aurora.es": false, "otroclientes.example": false,
@@ -164,11 +163,9 @@ func TestRecorridoDominioHermetico(t *testing.T) {
 
 	res := newMockResolver()
 	cfg := config.Config{
-		PublicURL: "https://web.sytue.localhost",
-		Sitios: config.Sitios{
-			SitesDomain: "sites.sytue.localhost",
-		},
-		IPApex: "198.51.100.22",
+		PublicURL:   "https://web.sytue.localhost",
+		SitesDomain: "sites.sytue.localhost",
+		IPApex:      "198.51.100.22",
 	}
 
 	svc := Nuevo(nil, cfg, nil, nil, nil).
@@ -275,10 +272,8 @@ func TestRecorridoDominioHermetico(t *testing.T) {
 
 func TestToDTO(t *testing.T) {
 	cfg := config.Config{
-		Sitios: config.Sitios{
-			SitesDomain: "sites.sytue.eu",
-		},
-		IPApex: "198.51.100.22",
+		SitesDomain: "sites.sytue.eu",
+		IPApex:      "198.51.100.22",
 	}
 	svc := Nuevo(nil, cfg, nil, nil, nil)
 

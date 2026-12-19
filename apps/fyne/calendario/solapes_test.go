@@ -20,7 +20,7 @@ func conHoras(uid string, ini, fin time.Time, mods ...func(*api.Event)) Ocurrenc
 	for _, m := range mods {
 		m(&ev)
 	}
-	return Ocurrencia{Instance: api.Instance{Event: ev, Start: ini, End: fin}}
+	return Ocurrencia{Event: ev, Start: ini, End: fin}
 }
 
 // TestSolapesComoLaWeb: los mismos casos que `lib/solapes.test.ts`. Tocar el borde no es

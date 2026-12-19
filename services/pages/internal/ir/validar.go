@@ -195,11 +195,11 @@ var (
 )
 
 func partir(d string) (string, string) {
-	i := strings.Index(d, ":")
-	if i < 0 {
+	before, after, ok := strings.Cut(d, ":")
+	if !ok {
 		return d, ""
 	}
-	return d[:i], d[i+1:]
+	return before, after
 }
 
 func comprobar(v any, desc, path, nodo string, r *registro) {
@@ -1085,8 +1085,8 @@ func (s *semantica) color(v, path string) {
 	if v == "" {
 		return
 	}
-	if strings.HasPrefix(v, "$") {
-		tok := strings.TrimPrefix(v, "$")
+	if after, ok := strings.CutPrefix(v, "$"); ok {
+		tok := after
 		if _, ok := s.s.Theme.Colors[tok]; !ok {
 			s.r.add(path, "token")
 		}

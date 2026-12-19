@@ -22,11 +22,19 @@ import (
 )
 
 // carpetasDePrueba pone XDG_CONFIG_HOME y XDG_STATE_HOME en temporales y devuelve las
-// rutas del sobre y de la clave.
+// rutas del sobre y de la clave. En contenedores Linux mínimos sin `/etc/machine-id` ni
+// `/var/lib/dbus/machine-id` (p. ej. buildpack-deps en CI) fija un machine-id de prueba.
 func carpetasDePrueba(t *testing.T) (sesion, clave string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if _, err := leerMachineID(); err != nil {
+		prev := leerMachineID
+		leerMachineID = func() ([]byte, error) {
+			return []byte("0123456789abcdef0123456789abcdef"), nil
+		}
+		t.Cleanup(func() { leerMachineID = prev })
+	}
 	sesion, clave, err := rutasDelFichero()
 	if err != nil {
 		t.Fatal(err)

@@ -22,7 +22,7 @@ func (p lifetimeJournalPort) Call(ctx context.Context, scope storage.Scope, meth
 func TestJournalOwnerLifetimeSurvivesFinishedConstructionButNotRevokedSession(t *testing.T) {
 	identity := fixtureIdentity()
 	calls := 0
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method Method, _ []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method Method, _ []byte) ([]byte, error) {
 		if method != JournalKeys {
 			return nil, ErrRejected
 		}

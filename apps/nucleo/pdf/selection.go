@@ -31,7 +31,7 @@ func ParsePageSelection(spec string, total int) ([]int, error) {
 		)
 	}
 	var out []int
-	for _, trozo := range strings.Split(spec, ",") {
+	for trozo := range strings.SplitSeq(spec, ",") {
 		trozo = strings.TrimSpace(trozo)
 		if trozo == "" {
 			continue

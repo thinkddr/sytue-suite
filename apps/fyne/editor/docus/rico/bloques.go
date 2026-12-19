@@ -275,7 +275,7 @@ func (c *caminante) contenedor(n *html.Node, e Estilo, tipo Tipo, nivel, prof in
 		c.bloque(h, e, tipo, nivel, prof+1)
 	}
 	if n.FirstChild == nil && n.DataAtom != atom.Body && !deLista(n) {
-		c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, Lugar: Lugar{cont: n}}) // <p></p>: una línea vacía
+		c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, cont: n}) // <p></p>: una línea vacía
 	}
 	cerrar()
 }
@@ -368,7 +368,7 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 		return
 	}
 	if esFigura(n) {
-		c.emitir(Bloque{Tipo: Figura, Ilustracion: figuraDe(n), Base: e, Lugar: Lugar{cont: n.Parent, primero: n, ultimo: n}})
+		c.emitir(Bloque{Tipo: Figura, Ilustracion: figuraDe(n), Base: e, cont: n.Parent, primero: n, ultimo: n})
 		return
 	}
 	dentro := aplicar(e, n)
@@ -392,7 +392,7 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 		c.contenedor(n, dentro, tipo, nivel, prof)
 		c.marca = ""
 	case atom.Hr:
-		c.emitir(Bloque{Tipo: Regla, Base: e, Lugar: Lugar{cont: n.Parent, primero: n, ultimo: n}})
+		c.emitir(Bloque{Tipo: Regla, Base: e, cont: n.Parent, primero: n, ultimo: n})
 	case atom.Div:
 		if r := regionDe(n); r != "" && c.region == "" {
 			c.region, c.oculta = r, r == Encabezado && tieneAtributo(n, "data-first-page-different")
@@ -401,7 +401,7 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 			return
 		}
 		if tieneAtributo(n, "data-page-break") {
-			c.emitir(Bloque{Tipo: SaltoPagina, Base: e, Lugar: Lugar{cont: n.Parent, primero: n, ultimo: n}})
+			c.emitir(Bloque{Tipo: SaltoPagina, Base: e, cont: n.Parent, primero: n, ultimo: n})
 			return
 		}
 		c.contenedor(n, dentro, tipo, nivel, prof)
@@ -477,7 +477,7 @@ func (c *caminante) marcaDe(li *html.Node) string {
 // vinetaCSS es la viñeta de un `list-style-type` con una cadena (`'- '`, la de una lista
 // importada de Pages), sin las comillas ni el espacio de detrás; "" si no lleva.
 func vinetaCSS(estilo string) string {
-	for _, decl := range strings.Split(estilo, ";") {
+	for decl := range strings.SplitSeq(estilo, ";") {
 		prop, valor, _ := strings.Cut(decl, ":")
 		if strings.TrimSpace(prop) != "list-style-type" {
 			continue

@@ -244,6 +244,8 @@ export const mt: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Agħżel kuntatt mil-lista biex tara l-kard tiegħu, jew oħloq wieħed ġdid.',
   'detail.sendEmail': 'Ibgħat email',
+  'detail.call': 'Ċempel',
+  'detail.copy': 'Ikkopja',
   'detail.meeting': 'Oħloq laqgħa',
   'detail.meetingTitle': "Laqgħa ma' {name}",
   'detail.copyEmail': 'Ikkopja l-email',

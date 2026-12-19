@@ -36,7 +36,7 @@ func decodificarDiccionarioPatrones(cuerpo []byte) ([]*mapaBits, error) {
 	patrones := make([]*mapaBits, n)
 	for g := range patrones {
 		p := nuevoMapaBits(pw, ph)
-		for y := 0; y < ph; y++ {
+		for y := range ph {
 			copy(p.px[y*pw:(y+1)*pw], todo.px[y*todo.ancho+g*pw:])
 		}
 		patrones[g] = p
@@ -87,8 +87,8 @@ func regionSemitonos(cuerpo []byte, patrones []*mapaBits) (*regionJBIG2, error) 
 	if err != nil {
 		return nil, err
 	}
-	for mg := 0; mg < gh; mg++ {
-		for ng := 0; ng < gw; ng++ {
+	for mg := range gh {
+		for ng := range gw {
 			if g := gris[mg*gw+ng]; g < len(patrones) {
 				x, y := celda(mg, ng)
 				componerJBIG2(m, patrones[g], x, y, op)
@@ -101,8 +101,8 @@ func regionSemitonos(cuerpo []byte, patrones []*mapaBits) (*regionJBIG2, error) 
 // mapaSkip es HSKIP (6.6.5.1): 1 donde el patrón caería entero fuera.
 func mapaSkip(gw, gh int, fuera func(mg, ng int) bool) *mapaBits {
 	skip := nuevoMapaBits(gw, gh)
-	for mg := 0; mg < gh; mg++ {
-		for ng := 0; ng < gw; ng++ {
+	for mg := range gh {
+		for ng := range gw {
 			if fuera(mg, ng) {
 				skip.px[mg*gw+ng] = 1
 			}

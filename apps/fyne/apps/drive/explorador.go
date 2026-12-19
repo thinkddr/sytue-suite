@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Canalones de la zona de contenido, medidos: la lista va con `px-3` (10,5) y la
@@ -714,14 +715,22 @@ func (e *Explorador) conVeloSoltar(cuerpo fyne.CanvasObject, v tema.Variante) fy
 	if !e.Arrastrando || e.SinRed() {
 		return cuerpo
 	}
-	fondo := tema.Color("bg", v)
-	fondo.A = uint8(float32(fondo.A) * 0.9)
+	fondo := tokens.Aplanar(tema.Color("primary", v), 0.08, tema.Color("bg", v))
+	fondo.A = 236
 	placa := canvas.NewRectangle(fondo)
 	placa.CornerRadius = RadioVeloSoltar
 	glifo := glifoCon(glifoSubir, 24, tema.Color("primary-text", v)).Objeto()
-	caja := container.NewGridWrap(fyne.NewSize(LadoGlifoSoltar, LadoGlifoSoltar), container.NewCenter(glifo))
+	chipFondo := canvas.NewRectangle(tema.Color("selected", v))
+	chipFondo.CornerRadius = tema.RadioLG
+	caja := container.NewGridWrap(fyne.NewSize(LadoGlifoSoltar, LadoGlifoSoltar), container.NewStack(chipFondo, container.NewCenter(glifo)))
 	texto := ui.NuevoRotulo(e.t("files.dropHere"), tema.TextoBase, ui.SemiNegrita, "text")
-	centro := container.NewCenter(container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, caja, texto))
+	bordeTarjeta := tokens.Aplanar(tema.Color("primary", v), 0.4, tema.Color("border", v))
+	tarjeta := ui.NuevaCaja(tema.Color("surface", v), bordeTarjeta, tema.RadioXL)
+	contenidoTarjeta := container.New(
+		ui.Margen{Izq: tema.Espacio(7), Arr: tema.Espacio(5), Der: tema.Espacio(7), Abj: tema.Espacio(5)},
+		container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, caja, texto),
+	)
+	centro := container.NewCenter(dentroDeCaja(tarjeta, 0, contenidoTarjeta))
 	m := MargenVeloSoltar
 	velo := container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, container.NewStack(
 		placa, ui.NuevoBordeDiscontinuo(GrosorVeloSoltar, RadioVeloSoltar, "primary"), centro))
@@ -749,7 +758,15 @@ func (e *Explorador) vacio(v tema.Variante) fyne.CanvasObject {
 	// qué se haría aquí aunque ahora no se pueda.
 	cta := ui.NuevoBoton(e.t("files.empty.cta"), e.AlSubir).Con(ui.Primario, ui.TallaSM)
 	cta.Inerte = e.SinRed()
-	x.Accion = conGlifo(cta, glifoSubir, v)
+	conGlifo(cta, glifoSubir, v)
+	if e.AlNuevaCarpeta != nil {
+		nueva := ui.NuevoBoton(e.t("files.new.folder"), e.AlNuevaCarpeta).Con(ui.Secundario, ui.TallaSM)
+		nueva.Inerte = e.SinRed()
+		conGlifo(nueva, glifoCarpeta, v)
+		x.Accion = container.New(ui.Fila{Hueco: tema.Espacio(2)}, cta, nueva)
+	} else {
+		x.Accion = cta
+	}
 	return centrar(x, v)
 }
 
@@ -1403,8 +1420,8 @@ func (esqueletoLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 func (e *Explorador) rejilla(v tema.Variante) fyne.CanvasObject {
 	e.tarjetas = e.tarjetas[:0]
 	rej := &rejillaVirtual{
-		rejillaDrive: rejillaDrive{rej: ui.RejillaTarjetas(e.Ventana, HuecoRejilla, CortesRejillaDrive), ancho: &e.anchoRejilla},
-		e:            e, elementos: e.Visibles(), hechas: map[int]tarjetaPintada{}, desde: -1,
+		rej: ui.RejillaTarjetas(e.Ventana, HuecoRejilla, CortesRejillaDrive), ancho: &e.anchoRejilla,
+		e: e, elementos: e.Visibles(), hechas: map[int]tarjetaPintada{}, desde: -1,
 	}
 	rej.c = container.New(rej)
 	var interior fyne.CanvasObject = rej.c

@@ -74,8 +74,7 @@ func ParseContactsCSV(r io.Reader) (contacts []Contact, skipped int, err error) 
 			// Una fila MALFORMADA (csv.ParseError) se salta sin abortar; un error
 			// del lector subyacente (p. ej. cuerpo demasiado grande por el
 			// MaxBytesReader de la capa HTTP) SI aborta.
-			var pe *csv.ParseError
-			if errors.As(rerr, &pe) {
+			if _, ok := errors.AsType[*csv.ParseError](rerr); ok {
 				skipped++
 				continue
 			}
@@ -391,7 +390,7 @@ func desan(s string) string {
 // splitMulti separa el valor multi-correo de Google (" ::: ") y descarta vacios.
 func splitMulti(v string) []string {
 	var out []string
-	for _, part := range strings.Split(v, ":::") {
+	for part := range strings.SplitSeq(v, ":::") {
 		if p := strings.TrimSpace(part); p != "" {
 			out = append(out, p)
 		}

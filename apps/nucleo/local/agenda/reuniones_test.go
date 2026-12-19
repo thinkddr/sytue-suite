@@ -5,6 +5,7 @@ package agenda_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -115,9 +116,7 @@ func (g *googleConSala) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var cambio map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&cambio)
 			g.sala(r, cambio, ev)
-			for k, v := range cambio {
-				ev[k] = v
-			}
+			maps.Copy(ev, cambio)
 			g.poner(ev)
 			escribir(ev)
 		}

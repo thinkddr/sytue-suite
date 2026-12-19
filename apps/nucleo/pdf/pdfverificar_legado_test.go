@@ -84,7 +84,7 @@ func claveRSACortaDePrueba(t *testing.T, bits int) *rsa.PrivateKey {
 		if p.Cmp(q) == 0 || n.BitLen() != bits || d == nil {
 			continue
 		}
-		return &rsa.PrivateKey{PublicKey: rsa.PublicKey{N: n, E: 65537}, D: d, Primes: []*big.Int{p, q}}
+		return &rsa.PrivateKey{N: n, E: 65537, D: d, Primes: []*big.Int{p, q}}
 	}
 }
 

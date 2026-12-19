@@ -22,8 +22,8 @@ import (
 func pngDePrueba(t *testing.T, ancho, alto int, conAlfa bool) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, ancho, alto))
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			a := byte(255)
 			if conAlfa && x < ancho/2 {
 				a = 0
@@ -45,8 +45,8 @@ func pngDePrueba(t *testing.T, ancho, alto int, conAlfa bool) []byte {
 func jpegDePrueba(t *testing.T, ancho, alto int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, ancho, alto))
-	for y := 0; y < alto; y++ {
-		for x := 0; x < ancho; x++ {
+	for y := range alto {
+		for x := range ancho {
 			img.SetRGBA(x, y, color.RGBA{R: byte(x), G: byte(y), B: 200, A: 255})
 		}
 	}

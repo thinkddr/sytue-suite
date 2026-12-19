@@ -112,9 +112,9 @@ func (e *Editor) conectorEn(p punto) string {
 	}
 	d := e.m.Diapos[e.activa]
 	rs := rutasConectores(d.Conectores, d.Cajas, float64(e.m.AltoEscenario()))
-	for i := len(rs) - 1; i >= 0; i-- {
-		if distancia(p, rs[i].r.puntos) <= holguraConector {
-			return rs[i].c.ID
+	for _, r := range slices.Backward(rs) {
+		if distancia(p, r.r.puntos) <= holguraConector {
+			return r.c.ID
 		}
 	}
 	return ""

@@ -1124,8 +1124,7 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		p.o.Resize(m)
 		x += m.Width + hueco
 	}
-	for i := len(r.der) - 1; i >= 0; i-- {
-		p := r.der[i]
+	for _, p := range slices.Backward(r.der) {
 		m := p.o.MinSize()
 		der -= m.Width
 		p.o.Move(fyne.NewPos(der, y+p.baja))
@@ -1365,11 +1364,12 @@ func imagenCursor(dibujo func(color.NRGBA) *iconos.Dibujo) image.Image {
 }
 
 func nuevaAsa(t *Tarjeta) *asaArrastre {
-	a := &asaArrastre{t: t, Boton: ui.Boton{
+	a := &asaArrastre{
+		t:        t,
 		Rotulo:   t.tr.T("history.move", nil) + ": " + t.nota.Rotulo(t.tr),
 		Variante: ui.Fantasma, Talla: ui.TallaSM,
 		Icono: iconos.Arrastrar, TamIcono: GlifoAsa, SoloIcono: true, Atenuado: true,
-	}}
+	}
 	a.AlPulsar = func() { llamar1(t.AlMenu, fyne.CanvasObject(a)) }
 	a.ExtendBaseWidget(a)
 	return a

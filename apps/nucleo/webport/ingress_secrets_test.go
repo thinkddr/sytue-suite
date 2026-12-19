@@ -25,7 +25,7 @@ func TestIngressSecretsUseCentralIsolatedOwnerAndExactRawJSON(t *testing.T) {
 	name := "org.sytue.ingress.key.v1." + string(bytes.Repeat([]byte("a"), 64))
 	original := []byte(`{"v":1,"exact":900719925474099312345}`)
 	var saved []byte
-	port := storagePort{sourcePort: sourcePort{id: "isolated", identity: identity}, handle: func(method Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: "isolated", identity: identity, handle: func(method Method, raw []byte) ([]byte, error) {
 		switch method {
 		case IngressSecretWrite:
 			var input struct {

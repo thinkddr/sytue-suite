@@ -352,8 +352,11 @@ func TestEnUnTelefonoElCarrilEsUnaTiraArriba(t *testing.T) {
 	if got := e.carril.Size(); got.Height != 89 || got.Width != e.raiz.Size().Width {
 		t.Errorf("la tira mide %v y tiene que ir a lo ancho con 89 de alto", got)
 	}
-	if e.deslizZona.Position().Y != 89 || e.deslizZona.Position().X != 0 {
-		t.Errorf("la zona empieza en %v y va debajo de la tira", e.deslizZona.Position())
+	if e.deslizZona.Position().Y != 0 || e.deslizZona.Position().X != 0 {
+		t.Errorf("la zona empieza en %v y ocupa la parte superior sobre la tira inferior", e.deslizZona.Position())
+	}
+	if e.carril.Position().Y != e.deslizZona.Size().Height {
+		t.Errorf("la tira inferior empieza en y=%v, quiero justo bajo la zona (%v)", e.carril.Position().Y, e.deslizZona.Size().Height)
 	}
 	if !e.carril.tira || e.carril.desliz.Direction != container.ScrollHorizontalOnly {
 		t.Error("las miniaturas de la tira se deslizan de lado")

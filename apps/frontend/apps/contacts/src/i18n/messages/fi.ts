@@ -205,6 +205,8 @@ export const fi: AppCatalog<typeof en> = {
   'detail.emptyTitle': 'Valitse yhteystieto',
   'detail.emptyDescription': 'Valitse yhteystieto luettelosta nähdäksesi sen kortin tai luo uusi.',
   'detail.sendEmail': 'Lähetä sähköpostia',
+  'detail.call': 'Soita',
+  'detail.copy': 'Kopioi',
   'detail.meeting': 'Luo tapaaminen',
   'detail.meetingTitle': 'Tapaaminen: {name}',
   'detail.copyEmail': 'Kopioi sähköpostiosoite',

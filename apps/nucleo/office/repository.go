@@ -323,7 +323,7 @@ type storedOperation struct {
 	AuthorSub  string          `json:"author_sub"`
 	Lamport    int64           `json:"lamport"`
 	Op         json.RawMessage `json:"op"`
-	CreatedAt  time.Time       `json:"created_at,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
 }
 
 type storedVersion struct {

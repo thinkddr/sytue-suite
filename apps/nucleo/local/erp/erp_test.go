@@ -28,8 +28,7 @@ func abrir(t *testing.T, dir string) (*api.ERP, *Almacen) {
 }
 
 func estado(err error) int {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Status
 	}
 	return 0

@@ -197,7 +197,7 @@ func TestCatalogoDeProductosEstaReservado(t *testing.T) {
 func entradasSinOrg(t *testing.T, src, app, cuerpo string) []string {
 	t.Helper()
 	var out []string
-	for _, crudo := range strings.Split(cuerpo, ",") {
+	for crudo := range strings.SplitSeq(cuerpo, ",") {
 		e := strings.TrimSpace(crudo)
 		switch {
 		case e == "":

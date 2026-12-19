@@ -1048,4 +1048,11 @@ export const hu: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'A címet nem sikerült kimásolni',
   'reader.viewPlain': 'Megjelenítés egyszerű szövegként',
   'reader.viewFormatted': 'Megjelenítés formázással',
+  'list.group.today': 'Ma',
+  'list.group.yesterday': 'Tegnap',
+  'list.group.thisWeek': 'Ezen a héten',
+  'list.group.thisMonth': 'Ebben a hónapban',
+  'list.group.older': 'Régebbiek',
+  'reader.quickReplyPlaceholder': 'Válasz neki: {name}…',
+  'reader.quickReplyExpand': 'Teljes szerkesztő megnyitása',
 };

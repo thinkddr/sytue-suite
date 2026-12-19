@@ -126,7 +126,7 @@ func TestResourceConcurrentBookingsSingleWinner(t *testing.T) {
 	results := make([]store.BookingResult, n)
 	errs := make([]error, n)
 	start := make(chan struct{})
-	for i := 0; i < n; i++ {
+	for i := range n {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -141,7 +141,7 @@ func TestResourceConcurrentBookingsSingleWinner(t *testing.T) {
 	wg.Wait()
 
 	accepted := 0
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if errs[i] != nil {
 			t.Fatalf("goroutine %d: BookResource error: %v", i, errs[i])
 		}

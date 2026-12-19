@@ -9,6 +9,26 @@
 /* Los tonos de recurso se comparten con el resto de la suite. */
 .pages-site-card {
   background: var(--sytue-card-blue);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 150ms var(--ease-standard),
+    box-shadow 150ms var(--ease-standard),
+    transform 150ms var(--ease-standard);
+}
+@media (hover: hover) {
+  .pages-site-card:hover {
+    border-color: var(--sytue-border-strong);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pages-site-card {
+    transition: none;
+  }
+  .pages-site-card:hover {
+    transform: none;
+  }
 }
 .pages-site-card:nth-child(9n + 2) {
   background: var(--sytue-card-violet);
@@ -36,5 +56,16 @@
 }
 .pages-site-preview {
   color: var(--sytue-text);
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--sytue-surface) 74%, transparent);
+}
+
+/* Objetivos táctiles (WCAG 2.5.5) en pantallas táctiles sin alterar escritorio. */
+@media (pointer: coarse) {
+  main
+    :where(button, select, a[href], input:not([type='checkbox'], [type='radio'])):not(
+      :where(.sr-only:not(:focus))
+    ) {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

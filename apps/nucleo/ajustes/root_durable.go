@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -122,7 +123,7 @@ func abrirRaizDurable(ancla *os.Root, ruta string, op operacionesDurables) (*Rai
 	if limpia == "." {
 		return r, nil
 	}
-	for _, nombre := range strings.Split(limpia, string(filepath.Separator)) {
+	for nombre := range strings.SplitSeq(limpia, string(filepath.Separator)) {
 		hijo, pasoCambiado, err := r.avanzarComponente(actual, nombre)
 		if pasoCambiado {
 			cambiado = true
@@ -260,8 +261,8 @@ func (r *RaizDurable) Borrar(nombre string) error {
 
 func (r *RaizDurable) cerrar() error {
 	var errs []error
-	for i := len(r.raices) - 1; i >= 0; i-- {
-		errs = append(errs, r.raices[i].Close())
+	for _, v := range slices.Backward(r.raices) {
+		errs = append(errs, v.Close())
 	}
 	r.raices = nil
 	return errors.Join(errs...)

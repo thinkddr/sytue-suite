@@ -84,10 +84,10 @@ func (r *Repository) UploadAttachment(ctx context.Context, registro, campo, nomb
 		if n >= dominio.MaxAdjuntosPorCampo {
 			return "", fichaAdjunto{}, errorDe(dominio.ErrLimite)
 		}
-		f := fichaAdjunto{BasesAttachment: api.BasesAttachment{
+		f := fichaAdjunto{
 			ID: uuid.NewString(), RecordID: registro, FieldID: campo, Name: nombre, Mime: tipo, Size: e.Tamano,
 			HasThumb: conMiniatura(tipo), CreatedBy: r.scope.Subject, CreatedAt: time.Now().UTC(),
-		}}
+		}
 		if r.filas != nil {
 			// Sin motor no hay subida que lo apunte después (contenidoDeAdjunto): la ficha
 			// cita ya su fichero, que se guarda con ella.

@@ -222,9 +222,9 @@ const sovereignty = [
       </div>
       <div class="grid gap-6 md:grid-cols-3">
         {integration.map((f) => (
-          <div class="border-border bg-surface-raised hover:border-border-strong rounded-lg border p-6 shadow-[var(--shadow-xs)] transition-colors">
+          <div class="border-border bg-surface-raised hover:border-border-strong rounded-lg border p-6 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] motion-reduce:transform-none">
             <span
-              class="bg-info-bg text-info-text grid h-9 w-9 place-items-center rounded-md"
+              class="sytue-badge-ring bg-info-bg text-info-text grid h-9 w-9 place-items-center rounded-md"
               aria-hidden="true"
             >
               <Glifo d={f.d} size={18} />
@@ -253,9 +253,9 @@ const sovereignty = [
       </div>
       <div class="grid gap-4">
         {sovereignty.map((s) => (
-          <div class="border-border bg-surface hover:border-border-strong flex items-start gap-4 rounded-lg border p-5 transition-colors">
+          <div class="border-border bg-surface hover:border-border-strong flex items-start gap-4 rounded-lg border p-5 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-150 hover:shadow-[var(--shadow-sm)]">
             <span
-              class="bg-info-bg text-info-text mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md"
+              class="sytue-badge-ring bg-info-bg text-info-text mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md"
               aria-hidden="true"
             >
               <Glifo d={s.d} size={16} />

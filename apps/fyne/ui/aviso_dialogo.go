@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
@@ -19,8 +21,8 @@ func (p *PilaAvisos) dialogoEncima() *Dialogo {
 		return nil
 	}
 	capas := c.Overlays().List()
-	for i := len(capas) - 1; i >= 0; i-- {
-		if cp, ok := capas[i].(*capa); ok {
+	for _, capa0 := range slices.Backward(capas) {
+		if cp, ok := capa0.(*capa); ok {
 			if d, ok := cp.panel.(*Dialogo); ok {
 				return d
 			}

@@ -21,7 +21,7 @@
  *     en qué submenú vive «albaranes», basta con escribirlo.
  */
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
-import type { JSX, TargetedSubmitEvent } from 'preact';
+import type { HTMLAttributes, InputHTMLAttributes, JSX, TargetedSubmitEvent } from 'preact';
 import {
   abrirPaleta,
   FranjaPeticion,
@@ -3601,7 +3601,7 @@ function CampoDeFormulario({
         return (
           <input
             id={id}
-            type={tipoDeInput(campo.tipo)}
+            {...({ type: tipoDeInput(campo.tipo) } as InputHTMLAttributes<HTMLInputElement>)}
             inputMode={campo.tipo === 'dinero' ? 'decimal' : undefined}
             step={campo.tipo === 'dinero' ? '0.01' : undefined}
             value={valor}
@@ -3643,7 +3643,9 @@ function CampoDeFormulario({
   );
 }
 
-function tipoDeInput(tipo: Campo['tipo']): string {
+function tipoDeInput(
+  tipo: Campo['tipo'],
+): 'date' | 'datetime-local' | 'email' | 'tel' | 'url' | 'number' | 'text' {
   switch (tipo) {
     case 'fecha':
       return 'date';
@@ -3959,7 +3961,7 @@ const ROTULO_CATEGORIA = {
  */
 const TARJETA_PULSABLE = 'sytue-focus-ring-inset hover:border-border-strong cursor-pointer';
 
-function tarjetaPulsable(accion: (() => void) | null): JSX.HTMLAttributes<HTMLDivElement> {
+function tarjetaPulsable(accion: (() => void) | null): HTMLAttributes<HTMLDivElement> {
   if (!accion) return {};
   return {
     role: 'button',

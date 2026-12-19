@@ -4,6 +4,8 @@
 package drive
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -339,8 +341,7 @@ func (c *CabeceraVista) colocarAIzquierda(l linea, y, ancho float32) {
 func (c *CabeceraVista) colocarADerecha(l linea, y, ancho float32) {
 	canalon := CanalonCabecera(c.Ventana)
 	derecha := ancho - canalon
-	for i := len(l.hijos) - 1; i >= 0; i-- {
-		o := l.hijos[i]
+	for _, o := range slices.Backward(l.hijos) {
 		if o == fyne.CanvasObject(c.Ruta) {
 			// `grow`: la ruta se lleva lo que quede, y se recorta si no cabe.
 			resto := max(derecha-canalon+HuecoAcciones-HuecoCabecera, 0)

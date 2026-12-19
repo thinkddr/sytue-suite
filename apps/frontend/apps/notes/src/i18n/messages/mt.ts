@@ -643,4 +643,9 @@ export const mt: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Neħħi l-għażla tan-nota',
   'shortcuts.group.notes': 'Noti',
   'shortcuts.group.daily': 'Djarju',
+  'agenda.createNote': 'Oħloq nota tal-laqgħa',
+  'note.readingTime': '{count} min qari',
+  'note.outline': 'Werrej',
+  'note.copyCode': 'Ikkopja l-kodiċi',
+  'note.codeCopied': 'Ikkupjat',
 };

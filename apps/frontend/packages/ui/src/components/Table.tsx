@@ -79,9 +79,9 @@ export function Table<Row>({
       <table class="w-full border-collapse text-base">
         {caption ? <caption class="sr-only">{caption}</caption> : null}
         <thead>
-          {/* Cabecera blanca con rótulos atenuados en seminegrita, escritos como se
-              escriben: la de un listado de oficina. */}
-          <tr class="border-border bg-surface border-b">
+          {/* Cabecera tintada (`bg-header`) con rótulos atenuados en seminegrita:
+              separa la cabecera de las filas de datos sin añadir sombras (colors.css). */}
+          <tr class="border-border bg-header border-b">
             {selectable ? <th scope="col" class="w-10 px-3 py-2.5" /> : null}
             {columns.map((col) => {
               const isSorted = sortKey === col.key;
@@ -185,7 +185,7 @@ export function Table<Row>({
         </tbody>
         {summaryRow ? (
           <tfoot>
-            <tr class="border-border border-t">
+            <tr class="border-border bg-header border-t">
               {selectable ? <td class="px-3 py-2.5" /> : null}
               {columns.map((col) => (
                 <td

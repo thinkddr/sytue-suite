@@ -49,7 +49,7 @@ type botSet struct {
 
 func newBotSet(data string) *botSet {
 	b := &botSet{byGram: make(map[uint16][]string, 2048)}
-	for _, line := range strings.Split(data, "\n") {
+	for line := range strings.SplitSeq(data, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

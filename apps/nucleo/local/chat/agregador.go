@@ -890,11 +890,9 @@ func (a *Agregador) Listen(ctx context.Context, _ []string, alLlegar func(api.Ro
 		if err != nil {
 			continue
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			a.escucharCuenta(ctx, cuenta, p, alLlegar)
-		}()
+		})
 	}
 	<-ctx.Done()
 	wg.Wait()

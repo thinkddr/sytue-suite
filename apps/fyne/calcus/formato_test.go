@@ -16,8 +16,6 @@ import (
 // espacio duro, y el vector se escribe con uno normal.
 func sinNBSP(s string) string { return strings.ReplaceAll(s, "\u00a0", " ") }
 
-func ent(n int) *int { return &n }
-
 // TestLosPresetsSonLosDeLaWeb son los vectores de `applyNumFmt` en
 // `packages/office/test/sheets-format.test.ts`, más los casos de redondeo y de millares que
 // un `strconv` a secas haría mal.
@@ -31,8 +29,8 @@ func TestLosPresetsSonLosDeLaWeb(t *testing.T) {
 		{FormatoNum{ID: "percent"}, 0.5, "50 %"},
 		{FormatoNum{ID: "number"}, 1234.5, "1234,50"},
 		{FormatoNum{ID: "thousands"}, 1234.5, "1.234,50"},
-		{FormatoNum{ID: "number", Decimales: ent(0)}, 1234.4, "1234"},
-		{FormatoNum{ID: "percent", Decimales: ent(1)}, 0.1234, "12,3 %"},
+		{FormatoNum{ID: "number", Decimales: new(0)}, 1234.4, "1234"},
+		{FormatoNum{ID: "percent", Decimales: new(1)}, 0.1234, "12,3 %"},
 		{FormatoNum{ID: "general"}, 1234.5, "1234.5"},
 		{FormatoNum{ID: "custom", Mascara: "#,##0.00;(#,##0.00)"}, -1234.5, "(1.234,50)"},
 		{FormatoNum{ID: "custom"}, 1234.5, "1234.5"},

@@ -691,9 +691,10 @@ func (t *TPV) catalogo(v tema.Variante, ancho float32) (fyne.CanvasObject, float
 }
 
 // categorias es `.erp-tpv-categories`: «Todos» y una por categoría; la elegida, llena.
+// En teléfono corre en una sola fila desplazable para no tapar el catálogo de productos.
 func (t *TPV) categorias(cats []string, ancho float32) (fyne.CanvasObject, float32) {
 	boton := func(rotulo, valor string) pieza {
-		variante := ui.Fantasma
+		variante := ui.Secundario
 		if t.Categoria == valor {
 			variante = ui.Primario
 		}
@@ -707,6 +708,13 @@ func (t *TPV) categorias(cats []string, ancho float32) (fyne.CanvasObject, float
 	ps = append(ps, boton(t.t("list.all"), ""))
 	for _, c := range cats {
 		ps = append(ps, boton(c, c))
+	}
+	if t.movil() {
+		botones := make([]fyne.CanvasObject, len(ps))
+		for i, p := range ps {
+			botones[i] = p.obj
+		}
+		return ui.NuevoDesplazaLado(container.New(ui.Fila{Hueco: HuecoDos}, botones...), 0, nil), TactilTPV
 	}
 	an, al := medidasDe(ps)
 	pos, ocupa := Envolver(an, al, HuecoDos, HuecoDos, ancho)

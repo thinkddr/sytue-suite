@@ -153,7 +153,7 @@ func htmlToParagraphs(fragment string) []string {
 	withBreaks := reLineBreak.ReplaceAllString(reBlockClose.ReplaceAllString(fragment, "\n"), "\n")
 	text := html.UnescapeString(reAnyTag.ReplaceAllString(withBreaks, ""))
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}

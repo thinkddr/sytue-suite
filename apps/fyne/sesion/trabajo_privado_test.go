@@ -724,7 +724,7 @@ func (transport *changingQueueTransport) RoundTrip(request *http.Request) (*http
 		if err := transport.s.Sesion.AdoptarCon(request.Context(), transport.next); err != nil {
 			return nil, err
 		}
-		state := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: transport.scope, Mode: "legacy"}}
+		state := storage.AppMigrationState{Version: 1, Scope: transport.scope, Mode: "legacy"}
 		raw, err := json.Marshal(state)
 		if err != nil {
 			return nil, err

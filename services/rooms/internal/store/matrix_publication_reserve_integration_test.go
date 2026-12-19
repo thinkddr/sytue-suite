@@ -17,7 +17,7 @@ import (
 
 func signedPublicationFixture(t *testing.T, f *authorityFixture, transaction string) publication.SignedRequest {
 	t.Helper()
-	value := publication.SignedRequest{Request: publication.Request{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:" + f.scope.Product, Scope: f.scope, Target: f.target, TransactionID: transaction, CipherSHA256: strings.Repeat("b", 64), AuthorityGeneration: 1}}
+	value := publication.SignedRequest{Version: 1, Domain: "org.sytue.publication.admission.v1", Namespace: "storage:" + f.scope.Product, Scope: f.scope, Target: f.target, TransactionID: transaction, CipherSHA256: strings.Repeat("b", 64), AuthorityGeneration: 1}
 	value.Signatures = matrixprooftest.Sign(t, f.gate.keys.Device, value, f.gate.keys.Origin.UserID, f.gate.keys.Origin.DeviceID.String())
 	return value
 }

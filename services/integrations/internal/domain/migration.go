@@ -3,7 +3,10 @@
 
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // MigrationSource es el SaaS del que se importa contenido.
 type MigrationSource string
@@ -108,12 +111,7 @@ func (s MigrationSource) Domains() []MigrationDomain {
 
 // Supports dice si el origen sabe migrar ese tipo de contenido.
 func (s MigrationSource) Supports(d MigrationDomain) bool {
-	for _, v := range s.Domains() {
-		if v == d {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.Domains(), d)
 }
 
 // Valid indica si el dominio es uno de los soportados EN ESTA OLA (por algún

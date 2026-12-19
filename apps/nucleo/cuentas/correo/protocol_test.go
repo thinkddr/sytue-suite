@@ -86,13 +86,11 @@ func scriptServer(t *testing.T, encrypted bool, script func(net.Conn)) (Server, 
 			if err != nil {
 				return
 			}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				defer func() { _ = conn.Close() }()
 				_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 				script(conn)
-			}()
+			})
 		}
 	}()
 	t.Cleanup(func() { _ = ln.Close(); <-done; wg.Wait() })

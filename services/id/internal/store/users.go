@@ -60,7 +60,7 @@ func (s *Store) CreateUser(ctx context.Context, q pg.Querier, u domain.User) (do
 		RETURNING ` + userCols
 	elegido := u.Username != ""
 	var ocupados map[string]bool
-	for intento := 0; intento < maxCarrerasUsername; intento++ {
+	for range maxCarrerasUsername {
 		username := u.Username
 		if !elegido {
 			var err error

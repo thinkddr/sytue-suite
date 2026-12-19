@@ -362,7 +362,7 @@ func TestIndiceDeAnclaComoLaWeb(t *testing.T) {
 			t.Errorf("indiceDeAncla(%q) = %d, quiero %d", id, got, w)
 		}
 	}
-	if got := idsDeHojas([]sheetData{{Name: "A"}, {Name: "A"}, {anclasHoja: anclasHoja{ID: "x"}, Name: "B"}}); strings.Join(got, "|") != "h:A|h:A#1|x" {
+	if got := idsDeHojas([]sheetData{{Name: "A"}, {Name: "A"}, {ID: "x", Name: "B"}}); strings.Join(got, "|") != "h:A|h:A#1|x" {
 		t.Errorf("idsDeHojas = %v", got)
 	}
 }

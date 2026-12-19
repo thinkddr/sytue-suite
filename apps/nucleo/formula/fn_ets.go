@@ -269,7 +269,7 @@ func etsInicio(y []float64, m int, mult bool) (nivel, tend float64, s []float64,
 		return y[0], (y[k] - y[0]) / float64(k), s, true
 	}
 	m1, m2 := 0.0, 0.0
-	for i := 0; i < m; i++ {
+	for i := range m {
 		m1 += y[i]
 		m2 += y[m+i]
 	}
@@ -278,7 +278,7 @@ func etsInicio(y []float64, m int, mult bool) (nivel, tend float64, s []float64,
 	tend = (m2 - m1) / float64(m)
 	nivel = m1 - (tend*float64(m+1))/2
 	// La estación inicial: la media de los dos primeros periodos, sin tendencia.
-	for i := 0; i < m; i++ {
+	for i := range m {
 		b1 := nivel + tend*float64(i+1)
 		b2 := nivel + tend*float64(i+1+m)
 		if !mult {
@@ -392,7 +392,7 @@ func etsAfinar(coste func(q [3]float64) float64, dim int, p [3]float64, mejor fl
 	for paso := 0.05; paso >= 1e-4; paso /= 2 {
 		for vuelta, mejora := 0, true; mejora && vuelta < 100; vuelta++ {
 			mejora = false
-			for k := 0; k < dim; k++ {
+			for k := range dim {
 				for _, signo := range [2]float64{1, -1} {
 					c := p
 					c[k] = math.Min(1, math.Max(0, c[k]+signo*paso))
@@ -439,13 +439,13 @@ func etsDetectarPeriodo(y []float64) int {
 		return 1
 	}
 	sx, sy := 0.0, 0.0
-	for i := 0; i < n; i++ {
+	for i := range n {
 		sx += float64(i)
 		sy += y[i]
 	}
 	mx, my := sx/float64(n), sy/float64(n)
 	sxx, sxy := 0.0, 0.0
-	for i := 0; i < n; i++ {
+	for i := range n {
 		dx := float64(i) - mx
 		sxx += dx * dx
 		sxy += dx * (y[i] - my)

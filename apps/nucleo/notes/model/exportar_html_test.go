@@ -15,17 +15,17 @@ import (
 func extraerVolcado(t *testing.T, doc string) volcadoEmbebido {
 	t.Helper()
 	const abre = `<script type="application/json" id="sytue-notepads-volcado">`
-	i := strings.Index(doc, abre)
-	if i < 0 {
+	_, after, ok := strings.Cut(doc, abre)
+	if !ok {
 		t.Fatalf("no hay volcado embebido en el fichero:\n%s", doc)
 	}
-	resto := doc[i+len(abre):]
-	j := strings.Index(resto, "</script>")
-	if j < 0 {
+	resto := after
+	before0, _, ok0 := strings.Cut(resto, "</script>")
+	if !ok0 {
 		t.Fatal("el script del volcado no se cierra")
 	}
 	var v volcadoEmbebido
-	if err := json.Unmarshal([]byte(strings.ReplaceAll(resto[:j], `<\/`, "</")), &v); err != nil {
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(before0, `<\/`, "</")), &v); err != nil {
 		t.Fatalf("el volcado embebido no es JSON válido: %v", err)
 	}
 	return v
@@ -37,11 +37,11 @@ func extraerVolcado(t *testing.T, doc string) volcadoEmbebido {
 // pánico: el test moriría con una traza en vez de decir qué falta.
 func parteVisible(t *testing.T, doc string) string {
 	t.Helper()
-	i := strings.Index(doc, `<script type="application/json"`)
-	if i < 0 {
+	before, _, ok := strings.Cut(doc, `<script type="application/json"`)
+	if !ok {
 		t.Fatalf("el fichero no lleva volcado embebido:\n%s", doc)
 	}
-	return doc[:i]
+	return before
 }
 
 // LO QUE HACE ÚTIL ESTE FORMATO: una nota cifrada no se puede PINTAR —el

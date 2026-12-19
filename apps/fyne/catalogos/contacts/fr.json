@@ -67,6 +67,8 @@
   "detail.addLabel": "Ajouter un libellé",
   "detail.addressCopied": "Adresse postale copiée",
   "detail.allLabelsAssigned": "Ce contact possède déjà tous les libellés.",
+  "detail.call": "Appeler",
+  "detail.copy": "Copier",
   "detail.copyEmail": "Copier l’adresse",
   "detail.copyFailed": "Impossible de copier",
   "detail.copyValue": "Copier {value}",

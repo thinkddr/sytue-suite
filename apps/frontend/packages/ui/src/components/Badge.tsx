@@ -2,13 +2,13 @@
  * Badge / Tag — etiquetas de estado o conteo (no leidos, roles, presencia).
  * Comunica con texto + color (no solo color). docs/design.md §9.
  */
-import type { JSX } from 'preact';
+import type { HTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 
 export type BadgeTone =
   'neutral' | 'primary' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
-export interface BadgeProps extends JSX.HTMLAttributes<HTMLSpanElement> {
+export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
   /**
    * Píldora. Por defecto NO: la insignia es un rectángulo de esquina corta, como el
@@ -70,6 +70,7 @@ export function Badge({
               // tenía por dónde recortar; ahora su texto acaba en «…» (ver abajo). En
               // Fyne, `ui.Insignia` ya recortaba así.
               'max-w-full px-1.5 py-1 text-xs font-medium',
+              'sytue-badge-ring',
               pill ? 'rounded-pill' : 'rounded-sm',
               tones[tone],
             ),

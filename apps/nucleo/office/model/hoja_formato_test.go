@@ -228,7 +228,7 @@ func TestEstilosXlsxDeExcel(t *testing.T) {
 // hacen crecer el modelo ni tumban la importación.
 func TestFormatoHostil(t *testing.T) {
 	var cf, dv strings.Builder
-	for i := 0; i < 5000; i++ {
+	for range 5000 {
 		cf.WriteString(`<conditionalFormatting sqref="A1:A9"><cfRule type="duplicateValues" dxfId="0" priority="1"/></conditionalFormatting>`)
 		dv.WriteString(`<dataValidation type="list" sqref="B1:B3"><formula1>"a,b"</formula1></dataValidation>`)
 	}

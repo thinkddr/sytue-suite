@@ -174,10 +174,10 @@ func TestUnCuadernoCifradoSeLeeYSeEscribeCifrado(t *testing.T) {
 	if n, _ := p.nota("n1"); !n.Cifrada || n.Rotulo(p.tr) != p.tr.T("crypto.locked", nil) {
 		t.Fatal("cerrado, la nota se lee")
 	}
-	if err := p.editar("n1", Parche{Titulo: ptr("otro")}, true); err == nil {
+	if err := p.editar("n1", Parche{Titulo: new("otro")}, true); err == nil {
 		t.Error("cerrado, se puede cambiar el título")
 	}
-	if err := p.editar("n1", Parche{Fijada: ptr(true)}, true); err != nil {
+	if err := p.editar("n1", Parche{Fijada: new(true)}, true); err != nil {
 		t.Fatal(err)
 	}
 	if c := falso.ultima(t, "PUT /notes/n1/encrypted"); c["content_cipher"] != cifrado {
@@ -190,7 +190,7 @@ func TestUnCuadernoCifradoSeLeeYSeEscribeCifrado(t *testing.T) {
 	if n.Titulo != "Diario" || n.Cifrada {
 		t.Fatalf("abierto, la nota es %q (cifrada %v)", n.Titulo, n.Cifrada)
 	}
-	if err := p.editar("n1", Parche{Titulo: ptr("Diario de viaje")}, true); err != nil {
+	if err := p.editar("n1", Parche{Titulo: new("Diario de viaje")}, true); err != nil {
 		t.Fatal(err)
 	}
 	c := falso.ultima(t, "PUT /notes/n1/encrypted")

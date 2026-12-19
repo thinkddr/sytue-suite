@@ -26,6 +26,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Las vistas del diario, como `VISTAS_DIARIO` de la web.
@@ -570,33 +571,286 @@ func (p *Pantalla) esteDia(v tema.Variante) fyne.CanvasObject {
 		container.New(ui.Margen{Izq: margenX, Der: margenX, Arr: tema.Espacio(2), Abj: tema.Espacio(10)}, cuerpo))
 }
 
-// agendaDia es la agenda del día desde Sytue Calendar; sin eventos, nada.
+// agendaDia es la agenda del día desde Sytue Calendar en una tarjeta serena vinculada
+// (`.notes-agenda`), con acento vertical primario, hora tabular y botón en un toque para
+// crear la nota de reunión preestructurada. Sin eventos, nada.
 func (p *Pantalla) agendaDia(v tema.Variante, interior float32) fyne.CanvasObject {
 	if len(p.dia.agenda) == 0 {
 		return nil
 	}
-	// Las mismas filas que las notas (`.notes-agenda`): el glifo del calendario en la
-	// columna fija, el nombre y la hora a la derecha. Sin caja; una raya fina al final.
-	bloques := make([]ui.Bloque, 0, len(p.dia.agenda)+1)
-	for _, e := range p.dia.agenda {
+	bloques := make([]ui.Bloque, 0, len(p.dia.agenda))
+	puedeCrear := p.puedeCapturar() && !p.bloqueado
+	sup := tema.Color(ui.FondoHoja(), v)
+	fondoTarjeta := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.40), sup)
+	acentoBar := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("primary", v), 0.70), fondoTarjeta)
+	for _, ev := range p.dia.agenda {
+		e := ev
 		hora := p.tr.T("agenda.allDay", nil)
 		if !e.DiaCompleto {
 			hora = i18n.FormatTime(p.loc, e.Inicio.Local())
 		}
 		ruta := e.Ruta
-		nombre := ui.NuevoEnlace(e.Nombre, tema.TextoBase, ui.Normal, "text-muted", func() {
+		bar := canvas.NewRectangle(acentoBar)
+		bar.CornerRadius = 1.5
+		bar.SetMinSize(fyne.NewSize(3, tema.Espacio(4)))
+		horaObj := container.New(&anchoMinimo{ancho: tema.Espacio(11)},
+			lineaTok(hora, tema.TextoXS, ui.Medio, "text-subtle", v))
+		nombre := ui.NuevoEnlace(e.Nombre, tema.TextoSM, ui.Medio, "text", func() {
 			if p.AbrirCalendar != nil {
 				p.AbrirCalendar(ruta)
 			}
 		})
-		glifo := container.NewCenter(Icono(iconos.Calendario, 14, "text-subtle", v))
-		fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Elastico: 2, AlturaFila: tema.Espacio(8)},
-			glifo, nombre, lineaTok(hora, tema.TextoXS, ui.Normal, "text-subtle", v))
-		bloques = append(bloques, ui.Bloque{Obj: fila})
+		hijos := []fyne.CanvasObject{container.NewCenter(bar), horaObj, nombre}
+		derecha := 0
+		if puedeCrear {
+			crear := enVozBaja(ui.NuevoBotonIcono(iconos.Lapiz, p.tr.T("agenda.createNote", nil)+": "+e.Nombre, func() {
+				p.crearNotaReunion(e)
+			}))
+			hijos = append(hijos, crear)
+			derecha = 1
+		}
+		fila := container.New(ui.FilaAuto{
+			Hueco:      tema.Espacio(2.5),
+			Derecha:    derecha,
+			Elastico:   3,
+			AlturaFila: ui.SueloTactil(tema.Espacio(9)),
+		}, hijos...)
+		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2)}, fila), Margen: tema.Espacio(0.5)})
 	}
-	raya := canvas.NewRectangle(tema.Color("border-subtle", v))
-	raya.SetMinSize(fyne.NewSize(1, tema.Borde))
-	bloques[len(bloques)-1].Margen = tema.Espacio(2)
-	bloques = append(bloques, ui.Bloque{Obj: raya})
-	return container.New(ui.Margen{Arr: tema.Espacio(1)}, ui.AlAnchoFluido(interior, ui.PilaBloques(bloques...)))
+	bloques[len(bloques)-1].Margen = 0
+	pad := tema.Espacio(1.5)
+	cuerpo := container.New(ui.Margen{Izq: pad, Der: pad, Arr: pad, Abj: pad},
+		ui.AlAnchoFluido(max(interior-2*pad-2*tema.Borde, 1), ui.PilaBloques(bloques...)))
+	caja := ui.NuevaCaja(fondoTarjeta, tema.Color("border-subtle", v), tema.RadioXL)
+	tarjeta := container.New(&marcoSimple{caja: caja}, append(caja.Objetos(), cuerpo)...)
+	return container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(2)}, ui.AlAnchoFluido(interior, tarjeta))
+}
+
+// crearNotaReunion crea en un toque una nota de reunión preestructurada para `e` en el
+// cuaderno diario abierto (`onCrearNotaReunion` en NotebookDashboard.tsx).
+func (p *Pantalla) crearNotaReunion(e api.EventoAgenda) {
+	if !p.puedeCapturar() || p.bloqueado || p.creando {
+		return
+	}
+	escapado := html.EscapeString(e.Nombre)
+	in := api.NoteInput{
+		Kind:    "text",
+		Title:   e.Nombre,
+		Content: `<p><strong>` + escapado + `</strong></p><ul><li></li></ul><div class="task-row"><input type="checkbox"> <span></span></div>`,
+	}
+	id := p.activo.ID
+	p.lanzar(func() error {
+		return p.crearEn(in, id, func() {
+			if p.activo.ID == id {
+				p.enfoque = "all"
+			}
+		})
+	})
+}
+
+// anchoMinimo garantiza un ancho mínimo en la columna de hora de la agenda (`min-w-[2.75rem]`).
+type anchoMinimo struct{ ancho float32 }
+
+func (a *anchoMinimo) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	m := objs[0].MinSize()
+	return fyne.NewSize(max(m.Width, a.ancho), m.Height)
+}
+
+func (a *anchoMinimo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	m := objs[0].MinSize()
+	objs[0].Move(fyne.NewPos(0, (t.Height-m.Height)/2))
+	objs[0].Resize(fyne.NewSize(t.Width, m.Height))
+}
+
+// marcoSimple coloca una `ui.Caja` de fondo y borde detrás del último hijo.
+type marcoSimple struct{ caja *ui.Caja }
+
+func (m *marcoSimple) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	s := objs[len(objs)-1].MinSize()
+	return fyne.NewSize(s.Width+2*tema.Borde, s.Height+2*tema.Borde)
+}
+
+func (m *marcoSimple) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	m.caja.Redimensionar(t)
+	h := objs[len(objs)-1]
+	h.Move(fyne.NewPos(tema.Borde, tema.Borde))
+	h.Resize(fyne.NewSize(max(t.Width-2*tema.Borde, 0), max(t.Height-2*tema.Borde, 0)))
+}
+
+// nuevaTiraSemana construye la cinta editorial de siete días del diario (`.notes-week`):
+// marco suave `bg-bg-subtle/45 border-border-subtle rounded-xl p-1`, día activo sentado
+// sobre `surface` con sombra `xs`, círculo en `primary` si el día activo es hoy (o en
+// tinta `text` si es otro día), y punto de 6 px indicando notas o tareas pendientes.
+func (p *Pantalla) nuevaTiraSemana(elegida time.Time, inerte bool, v tema.Variante) fyne.CanvasObject {
+	hoy := time.Now()
+	celdas := make([]fyne.CanvasObject, 0, 7)
+	for i := -3; i <= 3; i++ {
+		d := elegida.AddDate(0, 0, i)
+		marcaNum, extra := p.marcaDia(d, elegida)
+		celda := nuevaCeldaSemanaDiario(p.loc, d, elegida, hoy, inerte, marcaNum, extra, func() {
+			llamar1(p.lateral.AlDia, d.Format(time.DateOnly))
+		})
+		marcaDrop := canvas.NewRectangle(color.Transparent)
+		marcaDrop.StrokeWidth, marcaDrop.StrokeColor, marcaDrop.CornerRadius = tema.AnilloFoco, tema.Color("primary", v), tema.RadioLG
+		marcaDrop.Hide()
+		celdas = append(celdas, container.NewStack(celda, marcaDrop))
+		p.dia.marcasDestino = append(p.dia.marcasDestino, marcaDrop)
+	}
+	fila := container.New(ui.Rejilla{Fijas: 7, Hueco: tema.Espacio(0.5)}, celdas...)
+	p.dia.semana, p.dia.semanaDia = fila, elegida
+	sup := tema.Color(ui.FondoHoja(), v)
+	fondoTira := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.45), sup)
+	caja := ui.NuevaCaja(fondoTira, tema.Color("border-subtle", v), tema.RadioXL)
+	pad := tema.Espacio(1)
+	dentro := container.New(ui.Margen{Izq: pad, Der: pad, Arr: pad, Abj: pad}, fila)
+	return container.New(&marcoSimple{caja: caja}, append(caja.Objetos(), dentro)...)
+}
+
+func mismoDiaLocal(a, b time.Time) bool {
+	return a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day()
+}
+
+// celdaSemanaDiario es un día dentro de la cinta editorial `.notes-week`.
+type celdaSemanaDiario struct {
+	ui.Pulsable
+	inicial string
+	numero  string
+	activo  bool
+	hoy     bool
+	marca   int // 0: nada, 1: con notas, 2: con pendientes
+}
+
+func nuevaCeldaSemanaDiario(l i18n.Locale, d, elegida, hoy time.Time, inerte bool, marca int, extra string, alPulsar func()) *celdaSemanaDiario {
+	c := &celdaSemanaDiario{
+		inicial: strings.ToUpper(i18n.WeekdaysNarrow(l)[(int(d.Weekday())+6)%7]),
+		numero:  strconv.Itoa(d.Day()),
+		activo:  mismoDiaLocal(d, elegida),
+		hoy:     mismoDiaLocal(d, hoy),
+		marca:   marca,
+	}
+	c.Inerte = inerte
+	c.Nombre = i18n.FormatFullDate(l, d)
+	if extra != "" {
+		c.Nombre += " · " + extra
+	}
+	c.AlPulsar = alPulsar
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+var (
+	escalonInicialSemana = tema.Escalon{Tam: 11, Linea: 13}
+	puntoSemanaDiario    = tema.Espacio(1.5) // 6 px (`h-1.5 w-1.5`)
+)
+
+func (c *celdaSemanaDiario) pesoNumero() ui.Peso {
+	if c.activo || c.hoy {
+		return ui.SemiNegrita
+	}
+	return ui.Medio
+}
+
+func (c *celdaSemanaDiario) MinSize() fyne.Size {
+	h := 2*tema.Espacio(1.5) + escalonInicialSemana.Linea + 2*tema.Espacio(1) + ui.CirculoSemana + puntoSemanaDiario
+	return fyne.NewSize(ui.LadoDiaFecha, ui.SueloTactil(h))
+}
+
+func (c *celdaSemanaDiario) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &celdaSemanaDiarioRenderer{
+		c:       c,
+		sombra:  ui.NuevaSombra(tema.SombraXS, tema.RadioLG),
+		fondo:   canvas.NewRectangle(color.NRGBA{}),
+		circulo: canvas.NewRectangle(color.NRGBA{}),
+		inicial: ui.Texto(c.inicial, escalonInicialSemana, ui.SemiNegrita, tema.Color("text-subtle", v)),
+		numero:  ui.Texto(c.numero, ui.NumeroSemana, c.pesoNumero(), tema.Color("text-muted", v)),
+		punto:   canvas.NewRectangle(color.NRGBA{}),
+		aro:     ui.NuevoAro(tema.RadioLG, ui.SinHueco, v).Abierto(),
+	}
+	r.fondo.CornerRadius = tema.RadioLG
+	r.circulo.CornerRadius = ui.CirculoSemana / 2
+	r.punto.CornerRadius = puntoSemanaDiario / 2
+	r.objetos = r.aro.Antes(r.sombra.Objeto(), r.fondo, r.circulo, r.inicial, r.numero, r.punto)
+	r.Refresh()
+	return r
+}
+
+type celdaSemanaDiarioRenderer struct {
+	c               *celdaSemanaDiario
+	sombra          *ui.Sombra
+	fondo, circulo  *canvas.Rectangle
+	inicial, numero *canvas.Text
+	punto           *canvas.Rectangle
+	aro             *ui.Aro
+	objetos         []fyne.CanvasObject
+}
+
+func (r *celdaSemanaDiarioRenderer) MinSize() fyne.Size           { return r.c.MinSize() }
+func (r *celdaSemanaDiarioRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *celdaSemanaDiarioRenderer) Destroy()                     {}
+
+func (r *celdaSemanaDiarioRenderer) Layout(t fyne.Size) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if r.c.activo {
+		r.sombra.Objeto().Show()
+		r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
+	} else {
+		r.sombra.Objeto().Hide()
+	}
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
+	y := tema.Espacio(1.5)
+	wIni := ui.Medir(r.inicial.Text, escalonInicialSemana, ui.SemiNegrita).Width
+	ui.ColocarTexto(r.inicial, escalonInicialSemana, (t.Width-wIni)/2, y)
+	y += escalonInicialSemana.Linea + tema.Espacio(1)
+	r.circulo.Move(fyne.NewPos((t.Width-ui.CirculoSemana)/2, y))
+	r.circulo.Resize(fyne.NewSize(ui.CirculoSemana, ui.CirculoSemana))
+	wNum := ui.Medir(r.numero.Text, ui.NumeroSemana, r.c.pesoNumero()).Width
+	ui.ColocarTexto(r.numero, ui.NumeroSemana, (t.Width-wNum)/2, y+(ui.CirculoSemana-ui.NumeroSemana.Linea)/2)
+	y += ui.CirculoSemana + tema.Espacio(1)
+	r.punto.Move(fyne.NewPos((t.Width-puntoSemanaDiario)/2, y))
+	r.punto.Resize(fyne.NewSize(puntoSemanaDiario, puntoSemanaDiario))
+	r.aro.Colocar(t)
+}
+
+func (r *celdaSemanaDiarioRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	c := r.c
+	sup := tema.Color("surface", v)
+	r.fondo.FillColor = color.NRGBA{}
+	switch {
+	case c.activo:
+		r.fondo.FillColor = sup
+	case c.Encima() && !c.Inerte:
+		r.fondo.FillColor = tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), 0.04), sup)
+	}
+	r.circulo.FillColor = color.NRGBA{}
+	tinta := tema.Color("text-muted", v)
+	switch {
+	case c.activo && c.hoy:
+		r.circulo.FillColor = tema.Color("primary", v)
+		tinta = tema.Color("on-primary", v)
+	case c.activo:
+		r.circulo.FillColor = tema.Color("text", v)
+		tinta = sup
+	case c.hoy:
+		tinta = tema.Color("primary-text", v)
+	}
+	if c.Inerte {
+		tinta.A /= 2
+	}
+	r.numero.Color = tinta
+	r.inicial.Color = tema.Color("text-subtle", v)
+	r.punto.FillColor = color.NRGBA{}
+	switch c.marca {
+	case 1:
+		r.punto.FillColor = tema.Color("border-strong", v)
+	case 2:
+		r.punto.FillColor = tema.Color("primary", v)
+	}
+	r.aro.Pintar(v)
+	r.aro.Ver(c.Enfocado())
+	for _, o := range []fyne.CanvasObject{r.fondo, r.circulo, r.inicial, r.numero, r.punto} {
+		o.Refresh()
+	}
 }

@@ -232,6 +232,8 @@ export const lv: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Izvēlieties kontaktu no saraksta, lai redzētu tā kartīti, vai izveidojiet jaunu.',
   'detail.sendEmail': 'Sūtīt e-pastu',
+  'detail.call': 'Zvanīt',
+  'detail.copy': 'Kopēt',
   'detail.meeting': 'Izveidot sanāksmi',
   'detail.meetingTitle': 'Sanāksme ar {name}',
   'detail.copyEmail': 'Kopēt e-pasta adresi',

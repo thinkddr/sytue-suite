@@ -355,7 +355,7 @@ func (c *CabeceraTabla) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &cabeceraTablaRenderer{
 		c:     c,
-		base:  canvas.NewRectangle(tema.Color("surface", v)),
+		base:  canvas.NewRectangle(tema.Color("header-bg", v)),
 		linea: canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.objetos = []fyne.CanvasObject{r.base}
@@ -471,7 +471,7 @@ func (r *cabeceraTablaRenderer) Layout(t fyne.Size) {
 
 func (r *cabeceraTablaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color("surface", v)
+	r.base.FillColor = tema.Color("header-bg", v)
 	r.linea.FillColor = tema.Color("border", v)
 	for i, col := range r.c.t.Columnas {
 		r.rotulos[i].Pintar(tema.Color("text-muted", v))
@@ -737,7 +737,7 @@ func (p *PieTabla) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &pieTablaRenderer{
 		p:     p,
-		base:  canvas.NewRectangle(tema.Color("surface", v)),
+		base:  canvas.NewRectangle(tema.Color("header-bg", v)),
 		linea: canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.objetos = []fyne.CanvasObject{r.base, r.linea}
@@ -797,7 +797,7 @@ func (r *pieTablaRenderer) Layout(t fyne.Size) {
 
 func (r *pieTablaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color("surface", v)
+	r.base.FillColor = tema.Color("header-bg", v)
 	r.linea.FillColor = tema.Color("border", v)
 	for i := range r.celdas {
 		if i < len(r.p.t.Resumen) {

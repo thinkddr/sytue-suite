@@ -243,8 +243,7 @@ func EstadoDe(err error, hayRed bool, elementos int) Estado {
 	if !hayRed {
 		return SinConexion
 	}
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusUnauthorized:
 			return SinSesion

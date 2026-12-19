@@ -73,24 +73,23 @@ export function FilaPasskey({
   const [borrador, setBorrador] = useState(llave.name);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState(false);
-  const boton = useRef<HTMLDivElement>(null);
+  const campoRef = useRef<HTMLInputElement>(null);
+  const botonRenombrarRef = useRef<HTMLButtonElement>(null);
   const campoId = `pk-renombrar-${llave.id}`;
 
-  // Al abrir, el foco al campo; al cerrar, de vuelta al botón que lo abrió. Por id y
-  // por contenedor, no por `ref` del control: `Input` y `Button` no la reenvían. El
-  // «devolver» es estado y no un ref que se muta en el efecto: el compilador de React
-  // se salta un componente que lo hace.
+  // Al abrir, el foco al campo; al cerrar, de vuelta al botón que lo abrió. En Preact 11
+  // `Input` y `Button` reenvían `ref` nativamente. El «devolver» es estado y no un ref
+  // que se muta en el efecto: el compilador de React se salta un componente que lo hace.
   const [devolverFoco, setDevolverFoco] = useState(false);
   useEffect(() => {
     if (editando) {
-      const campo = document.getElementById(campoId) as HTMLInputElement | null;
-      campo?.focus();
-      campo?.select();
+      campoRef.current?.focus();
+      campoRef.current?.select();
     } else if (devolverFoco) {
-      boton.current?.querySelector('button')?.focus();
+      botonRenombrarRef.current?.focus();
       setDevolverFoco(false);
     }
-  }, [editando, devolverFoco, campoId]);
+  }, [editando, devolverFoco]);
 
   function cerrar(): void {
     setEditando(false);
@@ -137,6 +136,7 @@ export function FilaPasskey({
           </label>
           <div class="min-w-0 flex-1">
             <Input
+              ref={campoRef}
               id={campoId}
               value={borrador}
               maxLength={60}
@@ -174,9 +174,10 @@ export function FilaPasskey({
         <p class="text-text-muted text-xs">{detallePasskey(t, locale, llave)}</p>
       </div>
       {/* `ml-auto`: cuando bajan a su renglón siguen a la derecha, bajo su columna. */}
-      <div class="ml-auto flex shrink-0 gap-1" ref={boton}>
+      <div class="ml-auto flex shrink-0 gap-1">
         {/* El texto visible es el verbo; el nombre accesible dice CUÁL. */}
         <Button
+          ref={botonRenombrarRef}
           variant="ghost"
           aria-label={t('security.passkeys.rename_named', { name: nombre })}
           onClick={abrir}

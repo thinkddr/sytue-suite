@@ -624,4 +624,9 @@ export const et: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Tühista märkme valik',
   'shortcuts.group.notes': 'Märkmed',
   'shortcuts.group.daily': 'Päevik',
+  'agenda.createNote': 'Loo koosoleku märge',
+  'note.readingTime': '{count} min lugemist',
+  'note.outline': 'Sisukord',
+  'note.copyCode': 'Kopeeri kood',
+  'note.codeCopied': 'Kopeeritud',
 };

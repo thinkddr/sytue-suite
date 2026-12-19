@@ -43,7 +43,7 @@ func TestCalendarSourcePreservesScopeCapabilitiesAndOriginalBytes(t *testing.T) 
 			w.Header().Set("X-Sytue-Source-SHA256", row.SHA256)
 			_, _ = w.Write(data)
 		default:
-			_ = json.NewEncoder(w).Encode(storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1}, Shared: false, MaxBodyBytes: model.MaxRowBytes, PrivateIngressReady: false})
+			_ = json.NewEncoder(w).Encode(storage.AppMigrationState{Version: 1, Scope: scope, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: 1, Shared: false, MaxBodyBytes: model.MaxRowBytes, PrivateIngressReady: false})
 		}
 	}))
 	defer server.Close()

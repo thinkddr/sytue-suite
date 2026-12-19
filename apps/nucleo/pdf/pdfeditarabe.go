@@ -5,6 +5,7 @@ package pdf
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -741,8 +742,7 @@ func bordesDeUnion(glifos []glifo, visual bool, f *fuentePDF, a *aprendizArabe) 
 			break
 		}
 	}
-	for k := len(orden) - 1; k >= 0; k-- {
-		i := orden[k]
+	for _, i := range slices.Backward(orden) {
 		if u := unionDeUnidad(letrasDeGlifo(glifos[i].texto)); u != marcaTransparente {
 			bordes[1] = uneConSiguiente(forma(glifos[i]))
 			break

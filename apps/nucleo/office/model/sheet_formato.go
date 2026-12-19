@@ -271,7 +271,7 @@ func (r rango) valido() bool {
 // partesSqref lee un `sqref` de OOXML («A1:A3 C1 E5:F9») a rangos válidos.
 func partesSqref(s string) []rango {
 	var out []rango
-	for _, p := range strings.Fields(s) {
+	for p := range strings.FieldsSeq(s) {
 		if r, ok := leerRango(p); ok && r.valido() {
 			out = append(out, r)
 		}

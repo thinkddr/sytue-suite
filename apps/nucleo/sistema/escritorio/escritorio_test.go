@@ -23,11 +23,11 @@ func TestElToastLlevaSuEnlaceYNoRompeLasComillas(t *testing.T) {
 	guion := guionToast("eu.sytue.mail", "sytue-mail:/_aviso?clave=ab&x=1", titulo, cuerpo)
 
 	const abre = "$xml.LoadXml('"
-	i := strings.Index(guion, abre)
-	if i < 0 {
+	_, after, ok := strings.Cut(guion, abre)
+	if !ok {
 		t.Fatalf("el guion no carga el XML:\n%s", guion)
 	}
-	resto := guion[i+len(abre):]
+	resto := after
 	fin := strings.IndexAny(resto, "'‘’‚‛")
 	if fin < 0 || !strings.HasPrefix(resto[fin:], "')\n") {
 		t.Fatalf("la cadena de PowerShell se cierra antes de tiempo: %q", resto)
@@ -64,13 +64,13 @@ func TestElToastLlevaSuEnlaceYNoRompeLasComillas(t *testing.T) {
 	// no hay AUMID) puede cerrar la cadena de CreateToastNotifier('…').
 	guionApp := guionToast("Sytue d’essai", "sytue-mail:/_aviso?clave=ab", "Hola", "Mundo")
 	const abreNotif = "CreateToastNotifier('"
-	j := strings.Index(guionApp, abreNotif)
-	if j < 0 {
+	_, after0, ok0 := strings.Cut(guionApp, abreNotif)
+	if !ok0 {
 		t.Fatalf("el guion no llama a CreateToastNotifier:\n%s", guionApp)
 	}
-	restoApp := guionApp[j+len(abreNotif):]
-	finApp := strings.Index(restoApp, "').Show(")
-	if finApp < 0 || restoApp[:finApp] != "Sytue d’’essai" {
+	restoApp := after0
+	before1, _, ok1 := strings.Cut(restoApp, "').Show(")
+	if !ok1 || before1 != "Sytue d’’essai" {
 		t.Fatalf("el appID deja comillas tipográficas sin escapar en CreateToastNotifier: %q", restoApp)
 	}
 }

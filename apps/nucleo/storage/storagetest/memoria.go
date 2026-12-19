@@ -122,9 +122,9 @@ func (m *Memoria) StorageObjectHistory(_ context.Context, sala, cursor string, l
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var indices []storage.Reference
-	for i := len(m.orden) - 1; i >= 0; i-- {
-		if m.records[m.orden[i]].Role == "index" {
-			indices = append(indices, m.orden[i])
+	for _, v := range slices.Backward(m.orden) {
+		if m.records[v].Role == "index" {
+			indices = append(indices, v)
 		}
 	}
 	if desde > len(indices) {

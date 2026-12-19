@@ -18,10 +18,10 @@
  * dos líneas para una frase de confirmación pesaban más que lo que decían. El filete
  * aparece justo cuando hace falta decir «hay más por debajo».
  */
-import type { ComponentChildren, JSX } from 'preact';
+import { createPortal, type ComponentChildren, type JSX, type Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
 import { useT } from '@sytue/i18n/preact';
+import { useRefCombinado } from '../lib/combinarRefs.js';
 import { cx } from '../lib/cx.js';
 import { useUltimo } from '../lib/useUltimo.js';
 import { useMobileBack } from '../lib/useMobileBack.js';
@@ -64,6 +64,8 @@ export interface ModalProps {
    * invisible, con el foco dentro.
    */
   container?: Element | null | undefined;
+  /** Referencia al panel `role="dialog"` (reenvío nativo de Preact 11). */
+  ref?: Ref<HTMLDivElement>;
 }
 
 const sizes: Record<ModalSize, string> = {
@@ -230,9 +232,11 @@ export function Modal({
   dismissable = true,
   onCloseButtonClick,
   container,
+  ref: refExterna,
 }: ModalProps): JSX.Element | null {
   const t = useT();
   const panelRef = useRef<HTMLDivElement>(null);
+  const asignarPanelRef = useRefCombinado(panelRef, refExterna);
   const cuerpoRef = useRef<HTMLDivElement>(null);
   const avisosRef = useDialogToasts();
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
@@ -483,7 +487,7 @@ export function Modal({
         aria-hidden="true"
       />
       <div
-        ref={panelRef}
+        ref={asignarPanelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -51,3 +51,82 @@ test('el aviso de la fusión no se anuncia como alerta; un fallo, sí', () => {
   render(null, host);
   host.remove();
 });
+
+test('si falta la clave del puente (`signin`), el aviso ofrece iniciar sesión llevando clavePuente', async () => {
+  const { unlockBridgeVersion, unwrapVaultInBridge } =
+    await import('@sytue/offline/matrix/unlock-bridge');
+  const clave = 'K'.repeat(43) + '_' + 'q'.repeat(43);
+  const idOrigin = 'https://id.sytue.eu';
+  const escuchas = new Set<(event: MessageEvent) => void>();
+  const win = {
+    location: { origin: 'https://certipdf.sytue.eu' },
+    addEventListener: (_: string, fn: (event: MessageEvent) => void) => void escuchas.add(fn),
+    removeEventListener: (_: string, fn: (event: MessageEvent) => void) => void escuchas.delete(fn),
+  };
+  const aLaApp = (data: unknown, source: unknown) => {
+    for (const fn of escuchas) fn({ data, origin: idOrigin, source } as MessageEvent);
+  };
+  const doc = {
+    createElement: () => {
+      const frame = {
+        hidden: false,
+        tabIndex: 0,
+        src: '',
+        setAttribute: () => {},
+        remove: () => {},
+        contentWindow: {
+          postMessage: (peticion: { id: string }) =>
+            queueMicrotask(() =>
+              aLaApp(
+                {
+                  type: 'sytue-e2e-result',
+                  id: peticion.id,
+                  ok: false,
+                  error: 'signin',
+                  handoff_key: clave,
+                },
+                frame.contentWindow,
+              ),
+            ),
+        },
+      };
+      return frame;
+    },
+    body: {
+      appendChild: (frame: { contentWindow: unknown }) =>
+        queueMicrotask(() =>
+          aLaApp({ type: 'sytue-e2e-ready', v: unlockBridgeVersion }, frame.contentWindow),
+        ),
+    },
+  };
+  await unwrapVaultInBridge(
+    {
+      idOrigin,
+      subject: '0f3c',
+      win: win as unknown as NonNullable<Parameters<typeof unwrapVaultInBridge>[0]['win']>,
+      doc: doc as unknown as NonNullable<Parameters<typeof unwrapVaultInBridge>[0]['doc']>,
+      timeoutMs: 1000,
+    },
+    { tenant: 'acme', product: 'drive', wrappers: [] },
+  );
+
+  const t = docsT('es');
+  const destinos: string[] = [];
+  const host = document.body.appendChild(document.createElement('div'));
+  try {
+    const aviso = avisoDeFirma(t, new PqVaultError('signin'));
+    expect(aviso.entrar).toBe(catalogs.es['matrix.signIn']);
+    render(<FalloDeFirma aviso={aviso} navegar={(u) => destinos.push(u)} />, host);
+    const boton = host.querySelector<HTMLButtonElement>('button');
+    expect(boton?.textContent?.trim()).toBe(catalogs.es['matrix.signIn']);
+    boton!.click();
+    expect(destinos).toHaveLength(1);
+    const url = new URL(destinos[0]!, 'https://certipdf.sytue.eu');
+    expect(url.pathname).toBe('/auth/login');
+    expect(url.searchParams.get('unlock')).toBe('1');
+    expect(url.searchParams.get('key')).toBe(clave);
+  } finally {
+    render(null, host);
+    host.remove();
+  }
+});

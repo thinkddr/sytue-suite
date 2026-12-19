@@ -30,9 +30,8 @@ func EnTandas[T any](items []T, hacer func(T) error, enParalelo int) (hechos, fa
 	cupo := make(chan struct{}, enParalelo)
 	for _, x := range items {
 		cupo <- struct{}{}
-		wg.Add(1)
-		go func() {
-			defer func() { <-cupo; wg.Done() }()
+		wg.Go(func() {
+			defer func() { <-cupo }()
 			err := hacer(x)
 			mu.Lock()
 			defer mu.Unlock()
@@ -41,7 +40,7 @@ func EnTandas[T any](items []T, hacer func(T) error, enParalelo int) (hechos, fa
 			} else {
 				hechos = append(hechos, x)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return hechos, fallidos

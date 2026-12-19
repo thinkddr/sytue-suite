@@ -615,17 +615,17 @@ func numFmtSpecFor(numFmtID, code string) *numFmtSpec {
 	case "", "0":
 		return nil // General
 	case "1":
-		return &numFmtSpec{ID: "number", Decimals: ptr(0)}
+		return &numFmtSpec{ID: "number", Decimals: new(0)}
 	case "2":
-		return &numFmtSpec{ID: "number", Decimals: ptr(2)}
+		return &numFmtSpec{ID: "number", Decimals: new(2)}
 	case "3":
-		return &numFmtSpec{ID: "thousands", Decimals: ptr(0)}
+		return &numFmtSpec{ID: "thousands", Decimals: new(0)}
 	case "4":
-		return &numFmtSpec{ID: "thousands", Decimals: ptr(2)}
+		return &numFmtSpec{ID: "thousands", Decimals: new(2)}
 	case "9":
-		return &numFmtSpec{ID: "percent", Decimals: ptr(0)}
+		return &numFmtSpec{ID: "percent", Decimals: new(0)}
 	case "10":
-		return &numFmtSpec{ID: "percent", Decimals: ptr(2)}
+		return &numFmtSpec{ID: "percent", Decimals: new(2)}
 	case "14", "15", "16", "17", "22":
 		return &numFmtSpec{ID: "date"}
 	}
@@ -641,15 +641,15 @@ func codeToNumFmtSpec(code string) *numFmtSpec {
 	lower := strings.ToLower(c)
 	switch {
 	case strings.Contains(c, "€") || strings.Contains(c, "$") || strings.Contains(lower, "usd") || strings.Contains(lower, "eur"):
-		return &numFmtSpec{ID: "currency", Decimals: ptr(decimalsInCode(c))}
+		return &numFmtSpec{ID: "currency", Decimals: new(decimalsInCode(c))}
 	case strings.Contains(c, "%"):
-		return &numFmtSpec{ID: "percent", Decimals: ptr(decimalsInCode(c))}
+		return &numFmtSpec{ID: "percent", Decimals: new(decimalsInCode(c))}
 	case strings.ContainsAny(lower, "dmy") && (strings.Contains(lower, "d") || strings.Contains(lower, "y")):
 		return &numFmtSpec{ID: "date"}
 	case strings.Contains(c, "#,##0") || strings.Contains(c, "#,###"):
-		return &numFmtSpec{ID: "thousands", Decimals: ptr(decimalsInCode(c))}
+		return &numFmtSpec{ID: "thousands", Decimals: new(decimalsInCode(c))}
 	case strings.Contains(c, "0"):
-		return &numFmtSpec{ID: "number", Decimals: ptr(decimalsInCode(c))}
+		return &numFmtSpec{ID: "number", Decimals: new(decimalsInCode(c))}
 	}
 	return nil
 }
@@ -684,5 +684,3 @@ func decimalsInCode(code string) int {
 	}
 	return n
 }
-
-func ptr(i int) *int { return &i }

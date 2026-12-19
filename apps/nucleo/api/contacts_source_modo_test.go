@@ -19,7 +19,7 @@ func TestContactsPrivateStorageModeAdmiteCompartidasYNoOtraPersona(t *testing.T)
 		if storage.ValidateRequestScope(r.Header, scope) != nil || r.Method != http.MethodGet || r.URL.Path != "/api/v1/private-storage/migration" {
 			t.Errorf("petición %s %s", r.Method, r.URL.Path)
 		}
-		state := PrivateAppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}, Shared: true}
+		state := PrivateAppMigrationState{Version: 1, Scope: scope, Mode: "legacy", Shared: true}
 		if otra {
 			state.Scope.Subject = "bob"
 		}

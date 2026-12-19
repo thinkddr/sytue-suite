@@ -73,7 +73,7 @@ func MinutosDeLectura(palabras int) int {
 // recuento, con los mismos vectores (`docus-herramientas.json`).
 func TextoPlanoDeDescarga(texto string) string {
 	var lineas []string
-	for _, l := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(texto, "\r\n", "\n"), "\r", "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(strings.ReplaceAll(texto, "\r\n", "\n"), "\r", "\n"), "\n") {
 		l = strings.TrimRightFunc(l, EsBlancoJS)
 		if strings.TrimFunc(l, EsBlancoJS) != "" {
 			lineas = append(lineas, l)

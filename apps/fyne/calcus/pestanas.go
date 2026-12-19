@@ -124,7 +124,7 @@ func (p *Pestanas) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &pestanasRenderer{
 		p:     p,
-		fondo: canvas.NewRectangle(tema.Color("surface", v)),
+		fondo: canvas.NewRectangle(tema.Color("bg-subtle", v)),
 		linea: canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.objetos = []fyne.CanvasObject{r.fondo, r.linea, p.tira, p.mas, p.copiar, p.borrar, p.teclado, p.resumen}
@@ -158,8 +158,25 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 		der -= HuecoPestanas
 	}
 	// `items-center` centra los botones de la cinta en el alto útil de la barra.
+	// En teléfono táctil vertical la barra crece a 44 dp (en `lienzo.go`) y los botones
+	// suben al suelo táctil; en apaisado bajo se mantienen dentro del alto real sin salirse.
 	lado := editor.LadoBotonCinta
-	for _, b := range []*editor.BotonCinta{r.p.teclado, r.p.borrar, r.p.copiar, r.p.mas} {
+	if ui.EsTactil() && alto >= ui.SueloTactil(editor.LadoBotonCinta) {
+		lado = ui.SueloTactil(editor.LadoBotonCinta)
+	}
+	enMovil := ui.EsTactil() && t.Width > 0 && t.Width < ui.CorteMD
+	botones := []*editor.BotonCinta{r.p.teclado, r.p.borrar, r.p.copiar, r.p.mas}
+	if enMovil {
+		r.p.teclado.Hide()
+		r.p.borrar.Hide()
+		r.p.copiar.Hide()
+		botones = []*editor.BotonCinta{r.p.mas}
+	} else {
+		r.p.teclado.Show()
+		r.p.borrar.Show()
+		r.p.copiar.Show()
+	}
+	for _, b := range botones {
 		der -= lado
 		b.Move(fyne.NewPos(der, tema.Borde+(alto-lado)/2))
 		b.Resize(fyne.NewSize(lado, lado))
@@ -172,7 +189,7 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 func (r *pestanasRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	lz := r.p.lz
-	r.fondo.FillColor = tema.Color("surface", v)
+	r.fondo.FillColor = tema.Color("bg-subtle", v)
 	r.linea.FillColor = tema.Color("border", v)
 	res := r.p.resumen
 	res.texto = r.p.Resumen()
@@ -484,8 +501,8 @@ func (r *tiraRenderer) Layout(tam fyne.Size) {
 	r.t.chevron.Hide()
 	for _, ph := range r.t.pestanas {
 		m := MedidaPestanaHoja(ph.nombre, ph.activa)
-		m.Height = min(m.Height, alto)
-		ph.Move(fyne.NewPos(x, (alto-m.Height)/2))
+		m.Height = alto
+		ph.Move(fyne.NewPos(x, 0))
 		ph.Resize(m)
 		x += m.Width
 		if ph.activa { // el ▾, pegado a su pestaña: van en el mismo `<span>`
@@ -668,13 +685,14 @@ func (ph *pestanaHoja) CreateRenderer() fyne.WidgetRenderer {
 	r := &pestanaHojaRenderer{
 		ph:        ph,
 		aro:       ui.NuevoAro(0, ui.SinHueco, v), // `sytue-focus-ring` sin redondeo
+		fondo:     canvas.NewRectangle(color.NRGBA{}),
 		texto:     ui.Texto("", EscalonPestanas, ui.Normal, color.NRGBA{}),
-		indicador: canvas.NewRectangle(tema.Color("indicator", v)),
+		indicador: canvas.NewRectangle(tema.Color("product-sheets", v)),
 		banda:     canvas.NewRectangle(color.NRGBA{}),
 	}
-	r.indicador.CornerRadius = GrosorIndicador / 2 // `rounded-full`
+	r.indicador.CornerRadius = GrosorIndicador / 2
 	r.banda.CornerRadius = GrosorBandaColor / 2
-	r.objetos = r.aro.Antes(r.texto, r.banda, r.indicador)
+	r.objetos = r.aro.Antes(r.fondo, r.texto, r.banda, r.indicador)
 	r.Refresh()
 	return r
 }
@@ -682,6 +700,7 @@ func (ph *pestanaHoja) CreateRenderer() fyne.WidgetRenderer {
 type pestanaHojaRenderer struct {
 	ph        *pestanaHoja
 	aro       *ui.Aro
+	fondo     *canvas.Rectangle
 	texto     *canvas.Text
 	indicador *canvas.Rectangle
 	banda     *canvas.Rectangle
@@ -697,11 +716,13 @@ func (r *pestanaHojaRenderer) Destroy()                     {}
 
 func (r *pestanaHojaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
 	peso := pesoPestana(r.ph.activa)
 	ui.Truncar(r.texto, r.ph.nombre, EscalonPestanas, peso, t.Width-2*MargenPestana)
 	ui.ColocarTexto(r.texto, EscalonPestanas, MargenPestana, (t.Height-EscalonPestanas.Linea)/2)
-	r.indicador.Move(fyne.NewPos(SangriaIndicador, t.Height-GrosorIndicador))
-	r.indicador.Resize(fyne.NewSize(max(t.Width-2*SangriaIndicador, 0), GrosorIndicador))
+	r.indicador.Move(fyne.NewPos(0, 0))
+	r.indicador.Resize(fyne.NewSize(t.Width, GrosorIndicador))
 	r.banda.Move(fyne.NewPos(SangriaIndicador, t.Height-GrosorBandaColor))
 	r.banda.Resize(fyne.NewSize(max(t.Width-2*SangriaIndicador, 0), GrosorBandaColor))
 }
@@ -709,19 +730,21 @@ func (r *pestanaHojaRenderer) Layout(t fyne.Size) {
 func (r *pestanaHojaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	ph := r.ph
-	// `text-text font-medium` la activa; `text-text-muted hover:text-text` el resto.
 	token := "text-muted"
 	if ph.activa || ph.encima {
 		token = "text"
 	}
 	r.texto.Color = tema.Color(token, v)
 	r.texto.FontSource = pesoPestana(ph.activa).Cara()
-	r.indicador.FillColor = tema.Color("indicator", v)
+	r.indicador.FillColor = tema.Color("product-sheets", v)
 	if ph.activa {
+		r.fondo.FillColor = tema.Color("surface", v)
 		r.indicador.Show()
 	} else {
+		r.fondo.FillColor = color.NRGBA{}
 		r.indicador.Hide()
 	}
+	r.fondo.Refresh()
 	if c, ok := editor.Hex(ph.color); ok {
 		r.banda.FillColor = c
 		r.banda.Show()

@@ -165,7 +165,7 @@ func idiomasDeTesseract(ctx context.Context, ruta string) ([]string, error) {
 		return nil, err
 	}
 	var idiomas []string
-	for _, l := range strings.Split(string(out), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		l = strings.TrimSpace(l)
 		// La primera línea es «List of available languages in "…" (N):».
 		if l == "" || strings.ContainsAny(l, " :\"") {

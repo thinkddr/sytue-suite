@@ -178,17 +178,6 @@
       "description": "catalog.astro declara el intervalo >=X.Y.Z <MAYOR+1 exigido por check-toolchain-versions.sh. Se actualiza su mínimo conservando el intervalo; la estrategia global pin lo convertiría en una versión exacta y rompería ese contrato."
     },
     {
-      "matchManagers": [
-        "npm",
-        "bun"
-      ],
-      "matchPackageNames": [
-        "preact"
-      ],
-      "allowedVersions": "<11.0.0",
-      "description": "Astro 7 + Preact 10.x: Preact 11 ya es GA; se conserva la línea 10.x por la política de compatibilidad de CONVENTIONS §3."
-    },
-    {
       "matchPackageNames": [
         "oven/bun",
         "oven-sh/setup-bun"

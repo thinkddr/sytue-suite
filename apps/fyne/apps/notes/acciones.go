@@ -106,12 +106,10 @@ func previo(n api.Note) Parche {
 		enlaces = []api.NoteLink{}
 	}
 	return Parche{
-		Titulo: &n.Title, Contenido: &n.Content, Marcada: &n.Checked, Cancelada: ptr(n.CancelledAt != nil),
+		Titulo: &n.Title, Contenido: &n.Content, Marcada: &n.Checked, Cancelada: new(n.CancelledAt != nil),
 		Fijada: &n.Pinned, Plegada: &n.Collapsed, Datos: n.Data, Enlaces: enlaces,
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // lanzar corre una escritura en su rutina. El error ya lo ha avisado ella misma
 // (`fallo`); aquí solo se descarta, que es lo que el `void` hace en la web.
@@ -193,14 +191,14 @@ func baseNueva(in api.NoteInput, cuantas int) api.NoteInput {
 		in.Kind = "text"
 	}
 	if in.Col == nil {
-		in.Col = ptr(cuantas % NumColumnas)
+		in.Col = new(cuantas % NumColumnas)
 	}
 	paso := 24 + (cuantas%6)*28
 	if in.X == nil {
-		in.X = ptr(paso)
+		in.X = new(paso)
 	}
 	if in.Y == nil {
-		in.Y = ptr(paso)
+		in.Y = new(paso)
 	}
 	return in
 }
@@ -553,8 +551,8 @@ func (p *Pantalla) restaurarPosiciones(inversas []posicionNota) error {
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	var err error
-	for i := len(inversas) - 1; i >= 0; i-- {
-		err = errors.Join(err, p.svc.MoveNote(ctx, inversas[i].id, inversas[i].pos))
+	for _, inversa := range slices.Backward(inversas) {
+		err = errors.Join(err, p.svc.MoveNote(ctx, inversa.id, inversa.pos))
 	}
 	return err
 }
@@ -712,13 +710,13 @@ func (p *Pantalla) duplicar(n Nota) error {
 	c := baseEnClaro(n)
 	return p.crearEnConOriginal(api.NoteInput{
 		Kind: c.Kind, Title: c.Title, Content: c.Content, Data: c.Data, Links: c.Links,
-		Col: ptr(c.Col), X: ptr(c.X + 20), Y: ptr(c.Y + 20),
+		Col: new(c.Col), X: new(c.X + 20), Y: new(c.Y + 20),
 	}, "", nil, n.Crudo.ContentCipher)
 }
 
 // nuevaDentro crea una nota agrupada bajo otra (`tree.newInside`).
 func (p *Pantalla) nuevaDentro(padre Nota) error {
-	return p.crear(api.NoteInput{Kind: "text", GroupID: ptr(padre.ID)})
+	return p.crear(api.NoteInput{Kind: "text", GroupID: new(padre.ID)})
 }
 
 // sacar saca una nota de su grupo sin moverla de sitio (`tree.unnest`).
@@ -763,7 +761,7 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	if n.Fijada {
 		fijar = "note.unpin"
 	}
-	entrada(fijar, func() { p.lanzar(func() error { return p.editar(n.ID, Parche{Fijada: ptr(!n.Fijada)}, true) }) })
+	entrada(fijar, func() { p.lanzar(func() error { return p.editar(n.ID, Parche{Fijada: new(!n.Fijada)}, true) }) })
 	if p.hayRed() && p.svc != nil {
 		entrada("reminder.set", func() { p.dialogoRecordatorio(n) })
 	}
@@ -867,7 +865,7 @@ func (p *Pantalla) entradasDeTarea(n Nota, enArbol bool, entrada func(clave stri
 			cancelar = "task.reopen"
 		}
 		entrada(cancelar, func() {
-			p.lanzar(func() error { return p.editar(n.ID, Parche{Cancelada: ptr(!n.Cancelada)}, true) })
+			p.lanzar(func() error { return p.editar(n.ID, Parche{Cancelada: new(!n.Cancelada)}, true) })
 		})
 	}
 	if !enArbol && p.puedeConvertir(n) {

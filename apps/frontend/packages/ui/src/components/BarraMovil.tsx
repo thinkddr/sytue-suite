@@ -14,9 +14,8 @@
  * Cast; un banco sin Shell— pinta la barra de 44 de siempre, con el mismo marcado.
  * Es la pieza de `ui.BarraMovil` en Fyne.
  */
-import { createContext } from 'preact';
+import { createContext, createPortal } from 'preact';
 import type { ComponentChildren, JSX } from 'preact';
-import { createPortal } from 'preact/compat';
 import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';

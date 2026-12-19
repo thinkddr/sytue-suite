@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -708,14 +709,14 @@ func Cartel(tr *i18n.Translator, n Nota, v tema.Variante) fyne.CanvasObject {
 
 // juntar une los rótulos en una línea, como el `Resumen` de Diapos.
 func juntar(s []string) string {
-	out := ""
+	var out strings.Builder
 	for i, x := range s {
 		if i > 0 {
-			out += ", "
+			out.WriteString(", ")
 		}
-		out += x
+		out.WriteString(x)
 	}
-	return out
+	return out.String()
 }
 
 // rejillaVentana es una `ui.Rejilla` con cortes que se resuelven AL COLOCAR contra la

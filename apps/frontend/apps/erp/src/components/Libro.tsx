@@ -70,34 +70,42 @@ export function AsientoCompacto({
         <span class="text-text mr-auto truncate text-sm font-medium">{asiento.concepto}</span>
         <Badge tone={asiento.estado === 'anulado' ? 'danger' : 'success'}>{asiento.estado}</Badge>
       </header>
-      <table class="w-full text-sm">
-        <thead class="text-text-subtle text-left">
-          <tr>
-            <th scope="col" class="py-1 font-medium">
-              {t('ledger.account')}
-            </th>
-            <th scope="col" class="py-1 font-medium">
-              {t('ledger.concept')}
-            </th>
-            <th scope="col" class="py-1 text-right font-medium">
-              {t('ledger.debit')}
-            </th>
-            <th scope="col" class="py-1 text-right font-medium">
-              {t('ledger.credit')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {(asiento.apuntes ?? []).map((ap, i) => (
-            <tr key={`${asiento.id}-${i}`} class="border-border border-t">
-              <td class="text-text py-1 font-mono text-xs">{ap.cuenta}</td>
-              <td class="text-text-muted truncate py-1">{ap.concepto ?? ''}</td>
-              <td class="text-text py-1 text-right tabular-nums">{importe(ap.debe, locale)}</td>
-              <td class="text-text py-1 text-right tabular-nums">{importe(ap.haber, locale)}</td>
+      <div class="-mx-1 overflow-x-auto px-1">
+        <table class="w-full min-w-[26rem] text-sm">
+          <thead class="text-text-subtle text-left">
+            <tr>
+              <th scope="col" class="py-1 font-medium">
+                {t('ledger.account')}
+              </th>
+              <th scope="col" class="py-1 font-medium">
+                {t('ledger.concept')}
+              </th>
+              <th scope="col" class="py-1 text-right font-medium">
+                {t('ledger.debit')}
+              </th>
+              <th scope="col" class="py-1 text-right font-medium">
+                {t('ledger.credit')}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {(asiento.apuntes ?? []).map((ap, i) => (
+              <tr key={`${asiento.id}-${i}`} class="border-border border-t">
+                <td class="text-text py-1.5 font-mono text-xs whitespace-nowrap">{ap.cuenta}</td>
+                <td class="text-text-muted max-w-[16rem] truncate py-1.5 pr-2">
+                  {ap.concepto ?? ''}
+                </td>
+                <td class="text-text py-1.5 text-right whitespace-nowrap tabular-nums">
+                  {importe(ap.debe, locale)}
+                </td>
+                <td class="text-text py-1.5 text-right whitespace-nowrap tabular-nums">
+                  {importe(ap.haber, locale)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -123,7 +131,7 @@ function CabeceraPeriodo({
       <h1 class="text-text text-2xl font-semibold">{titulo}</h1>
       <select
         aria-label={t('ledger.period')}
-        class="sytue-focus-ring border-border bg-surface text-text rounded px-2 py-1 text-xs"
+        class="sytue-focus-ring border-border bg-surface text-text rounded-control min-h-8 border px-2.5 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:text-sm"
         value={periodo}
         onChange={(e) => onPeriodo((e.target as HTMLSelectElement).value as Periodo)}
       >

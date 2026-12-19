@@ -110,28 +110,39 @@ office() {
   pantalla=$(caja 3.25 4.25 20.75 16.25 2)
   hueco=$(caja 5.75 6.75 18.25 13.75 0.01)
   base=$(caja 1.25 17.25 22.75 19.75 1.25)
+  local paralelo_max="${SYTUE_BRANDING_JOBS:-4}" fallo=0 pid
+  local -a pids=()
   for toml in "$root"/apps/fyne/cmd-local/*/FyneApp.toml; do
-    local app origen tesela cuna
+    local app origen
     app=$(basename "$(dirname "$toml")")
     origen="$root/apps/fyne/cmd/$app/Icon.png"
     [ -f "$origen" ] || {
       echo "gen-iconos-fyne: cmd-local/$app no tiene en cmd/$app el icono de su producto" >&2
       exit 1
     }
-    # La tesela, a un octavo de la esquina, y la cuña, en la esquina de abajo (fuera del
-    # glifo y del contorno).
-    tesela=$("$im" "$origen" -format '%[pixel:p{128,128}]' info:)
-    cuna=$("$im" "$origen" -format '%[pixel:p{1000,1000}]' info:)
-    "$im" "$origen" \
-      \( -size 1024x1024 "xc:$tesela" -fill "$cuna" -draw 'polygon 1024,358 1024,1024 358,1024' \) \
-      \( -size 1024x1024 xc:black -fill white -draw "circle $cx,$cx $((cx + r + INSIGNIA_HUECO)),$cx" \) \
-      -composite \
-      \( -size 1024x1024 xc:none -fill white -draw "circle $cx,$cx $((cx + r)),$cx" \
-      -fill "$negro" -draw "circle $cx,$cx $((cx + r - INSIGNIA_ARO)),$cx" \
-      -fill white -draw "$pantalla" -fill "$negro" -draw "$hueco" -fill white -draw "$base" \) \
-      -composite -alpha off "${SIN_TROZOS[@]}" "$root/apps/fyne/cmd-local/$app/Icon.png"
+    (
+      # La tesela, a un octavo de la esquina, y la cuña, en la esquina de abajo (fuera del
+      # glifo y del contorno).
+      tesela=$("$im" "$origen" -format '%[pixel:p{128,128}]' info:)
+      cuna=$("$im" "$origen" -format '%[pixel:p{1000,1000}]' info:)
+      "$im" "$origen" \
+        \( -size 1024x1024 "xc:$tesela" -fill "$cuna" -draw 'polygon 1024,358 1024,1024 358,1024' \) \
+        \( -size 1024x1024 xc:black -fill white -draw "circle $cx,$cx $((cx + r + INSIGNIA_HUECO)),$cx" \) \
+        -composite \
+        \( -size 1024x1024 xc:none -fill white -draw "circle $cx,$cx $((cx + r)),$cx" \
+        -fill "$negro" -draw "circle $cx,$cx $((cx + r - INSIGNIA_ARO)),$cx" \
+        -fill white -draw "$pantalla" -fill "$negro" -draw "$hueco" -fill white -draw "$base" \) \
+        -composite -alpha off "${SIN_TROZOS[@]}" "$root/apps/fyne/cmd-local/$app/Icon.png"
+    ) &
+    pids+=("$!")
     n=$((n + 1))
+    if [ "${#pids[@]}" -ge "$paralelo_max" ]; then
+      pid="${pids[0]}"; pids=("${pids[@]:1}")
+      wait "$pid" || fallo=1
+    fi
   done
+  for pid in "${pids[@]}"; do wait "$pid" || fallo=1; done
+  [ "$fallo" -eq 0 ] || exit 1
   echo "gen-iconos-fyne: $n iconos de Sytue Office"
 }
 
@@ -150,15 +161,27 @@ alfa=$(grep -o -- '--sytue-product-tile-ring: rgba([^)]*), [0-9.]*' "$css" | sed
 n=0
 # <directorio de cmd>:<clave de la marca>. El mismo reparto que `productoDe` en
 # `apps/fyne/sesion/esquemas_test.go`, que falla si aquí se cruza un color.
+paralelo_max="${SYTUE_BRANDING_JOBS:-4}"
+fallo_con=0
+pids_con=()
 for par in calcus:sheets calendar:calendar certipdf:pdf contacts:contacts diapos:slides \
            docus:docs drive:drive erp:erp hub:one mail:mail notes:notes photos:photos rooms:rooms \
            cast:cast bases:bases; do
   dir="$root/apps/fyne/cmd/${par%%:*}"; marca="$root/branding/marks/${par##*:}-maskable.svg"
   [ -d "$dir" ] || continue
-  glifo=$(grep -o 'transform="translate(256 256)[^"]*"' "$marca")
-  anillo="<g $glifo><rect x=\"3.5\" y=\"3.5\" width=\"33\" height=\"33\" rx=\"9.5\" ry=\"9.5\" fill=\"none\" stroke=\"rgb($tinta)\" stroke-opacity=\"$alfa\" stroke-width=\"1\"/></g>"
-  sed "s|</svg>|$anillo</svg>|" "$marca" |
-    magick -density 576 svg:- -resize 1024x1024 -alpha off "${SIN_FECHA[@]}" "$dir/Icon.png"
+  (
+    glifo=$(grep -o 'transform="translate(256 256)[^"]*"' "$marca")
+    anillo="<g $glifo><rect x=\"3.5\" y=\"3.5\" width=\"33\" height=\"33\" rx=\"9.5\" ry=\"9.5\" fill=\"none\" stroke=\"rgb($tinta)\" stroke-opacity=\"$alfa\" stroke-width=\"1\"/></g>"
+    sed "s|</svg>|$anillo</svg>|" "$marca" |
+      magick -density 576 svg:- -resize 1024x1024 -alpha off "${SIN_FECHA[@]}" "$dir/Icon.png"
+  ) &
+  pids_con+=("$!")
   n=$((n + 1))
+  if [ "${#pids_con[@]}" -ge "$paralelo_max" ]; then
+    pid="${pids_con[0]}"; pids_con=("${pids_con[@]:1}")
+    wait "$pid" || fallo_con=1
+  fi
 done
+for pid in "${pids_con[@]}"; do wait "$pid" || fallo_con=1; done
+[ "$fallo_con" -eq 0 ] || exit 1
 echo "gen-iconos-fyne: $n iconos de apps de Fyne"

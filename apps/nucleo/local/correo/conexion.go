@@ -163,8 +163,7 @@ func credencialCon(ctx context.Context, secretos Secretos, red Red, c Cuenta) (c
 		}
 		t, err := OAuthMicrosoftCorreo(c.ClienteOAuth).Renovar(ctx, hc, refresco)
 		if err != nil {
-			var errRed net.Error
-			if errors.As(err, &errRed) {
+			if _, ok := errors.AsType[net.Error](err); ok {
 				return credencial{}, ErrSinRed
 			}
 			return credencial{}, ErrAcceso
@@ -304,8 +303,7 @@ func mandarSMTP(ctx context.Context, secretos Secretos, red Red, c Cuenta, de st
 	}
 	if auth != nil {
 		if err := cli.Auth(auth); err != nil {
-			var se *smtp.SMTPError
-			if errors.As(err, &se) {
+			if _, ok := errors.AsType[*smtp.SMTPError](err); ok {
 				return ErrAcceso
 			}
 			return conCausa(ErrSinRed, "", err)
@@ -327,8 +325,7 @@ func mandarSMTP(ctx context.Context, secretos Secretos, red Red, c Cuenta, de st
 		return ErrEnvioIncierto
 	}
 	if err := w.Close(); err != nil {
-		var se *smtp.SMTPError
-		if errors.As(err, &se) {
+		if se, ok := errors.AsType[*smtp.SMTPError](err); ok {
 			return fmt.Errorf("%w: %s", ErrRechazado, se.Message)
 		}
 		return ErrEnvioIncierto
@@ -347,8 +344,7 @@ func conCausa(categoria error, detalle string, causa error) error {
 }
 
 func errorSMTP(err error) error {
-	var se *smtp.SMTPError
-	if errors.As(err, &se) {
+	if se, ok := errors.AsType[*smtp.SMTPError](err); ok {
 		return fmt.Errorf("%w: %s", ErrRechazado, se.Message)
 	}
 	return conCausa(ErrSinRed, "", err)

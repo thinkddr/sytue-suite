@@ -215,7 +215,7 @@ func TestSearchEventsKeyset(t *testing.T) {
 
 	const total = 7
 	base := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
-	for i := 0; i < total; i++ {
+	for i := range total {
 		uid := "k-" + string(rune('a'+i))
 		if _, _, err := st.CreateEvent(ctx, searchEvent(cal.ID, uid, "Sprint review", "", "", base.Add(time.Duration(i)*time.Hour))); err != nil {
 			t.Fatalf("crear %s: %v", uid, err)

@@ -1,5 +1,8 @@
 {
   "agenda.empty": "L-ebda avveniment li ġej",
+  "agenda.filterAll": "Kollha",
+  "agenda.filterGuests": "B’persuni mistiedna",
+  "agenda.filterVideo": "Sejħa bil-vidjo",
   "agenda.noMatches": "L-ebda riżultat",
   "agenda.search": "Fittex avvenimenti",
   "availability.copied": "Id-disponibbiltà ġiet ikkupjata",
@@ -501,6 +504,9 @@
   "shortcuts.prev": "Il-perjodu ta' qabel",
   "shortcuts.title": "Shortcuts tat-tastiera",
   "shortcuts.today": "Mur għal-lum",
+  "sidebar.happeningNow": "Għaddej bħalissa",
+  "sidebar.inMinutes": "Fi {count} min",
+  "sidebar.nextUp": "Li jmiss",
   "subscribe.aria": "Abbona f'kalendarju permezz ta' URL",
   "subscribe.byUrl": "Abbona permezz ta' URL (.ics)",
   "subscribe.defaultName": "Kalendarju abbonat",

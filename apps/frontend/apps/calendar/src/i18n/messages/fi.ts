@@ -521,4 +521,10 @@ export const fi: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Tiedot kopioitu',
   'popover.copyFailed': 'Tietoja ei voitu kopioida.',
   'popover.emailGuests': 'Kirjoita vieraille',
+  'agenda.filterAll': 'Kaikki',
+  'agenda.filterVideo': 'Videopuhelu',
+  'agenda.filterGuests': 'Vieraita',
+  'sidebar.nextUp': 'Seuraavaksi',
+  'sidebar.happeningNow': 'Käynnissä nyt',
+  'sidebar.inMinutes': '{count} min päästä',
 };

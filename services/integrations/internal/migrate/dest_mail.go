@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -93,8 +95,7 @@ func (s *SytueMail) ImportMessage(ctx context.Context, folderID string, raw []by
 		ID string `json:"id"`
 	}
 	err = s.call(ctx, http.MethodPost, "/api/v1/messages/import", bytes.NewReader(raw), hdr, &out)
-	var se *suiteError
-	if asSuiteError(err, &se) && definitiveImport(se.status) {
+	if se, ok := errors.AsType[*suiteError](err); ok && definitiveImport(se.status) {
 		// Que el destino lo rechace por el propio mensaje (no es un correo, es
 		// demasiado grande, no cabe en la cuota) es definitivo: reintentarlo daría
 		// lo mismo. Lo demás (503 porque ningún dispositivo de la bóveda puede
@@ -124,9 +125,7 @@ func (s *SytueMail) call(ctx context.Context, method, path string, body io.Reade
 	if err != nil {
 		return err
 	}
-	for k, vs := range hdr {
-		req.Header[k] = vs
-	}
+	maps.Copy(req.Header, hdr)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 

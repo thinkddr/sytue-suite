@@ -13,8 +13,7 @@
  * ponytail: alto del menú estimado (nº de ítems) para decidir el volteo; si algún
  * día los ítems varían mucho de alto, medir tras montar.
  */
-import type { JSX } from 'preact';
-import { createPortal } from 'preact/compat';
+import { createPortal, type JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { MenuItem, MenuSeparator, limitesViewport, useFitInViewport } from '@sytue/ui';
 import { MoreGlyph } from './glyphs.js';

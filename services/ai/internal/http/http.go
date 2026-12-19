@@ -78,13 +78,7 @@ func NewRouter(d Deps) http.Handler {
 	// router. Se toma el MAYOR de los dos modos: con el del interactivo, una
 	// petición en modo calidad moriría a los 75 s con un error del router —sin
 	// pista de qué la mató— en vez del 504 que sí explica lo que pasó.
-	plazo := d.Cfg.Timeout
-	if d.Cfg.TimeoutCalidad > plazo {
-		plazo = d.Cfg.TimeoutCalidad
-	}
-	if d.Cfg.TimeoutPages > plazo {
-		plazo = d.Cfg.TimeoutPages
-	}
+	plazo := max(d.Cfg.TimeoutPages, max(d.Cfg.TimeoutCalidad, d.Cfg.Timeout))
 	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: plazo + 15*time.Second})
 	httpx.MountHealth(r, d.Cfg.Version, 3*time.Second)
 
@@ -206,8 +200,8 @@ func rateLimitKey(r *http.Request) string {
 // clientIP extrae una IP de cliente razonable para el fallback del rate-limit.
 func clientIP(r *http.Request) string {
 	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		if i := strings.IndexByte(fwd, ','); i >= 0 {
-			return strings.TrimSpace(fwd[:i])
+		if before, _, ok := strings.Cut(fwd, ","); ok {
+			return strings.TrimSpace(before)
 		}
 		return strings.TrimSpace(fwd)
 	}

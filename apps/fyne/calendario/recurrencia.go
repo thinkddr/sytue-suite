@@ -78,7 +78,7 @@ func LeerRRule(s string) (Recurrencia, bool) {
 		return Recurrencia{}, false
 	}
 	m := map[string]string{}
-	for _, kv := range strings.Split(s, ";") {
+	for kv := range strings.SplitSeq(s, ";") {
 		k, v, ok := strings.Cut(kv, "=")
 		if ok && k != "" && v != "" {
 			m[strings.ToUpper(k)] = strings.TrimSpace(v)
@@ -429,7 +429,7 @@ func alcancesDe(o Ocurrencia, borrar bool) []string {
 	if borrar || !reglaCruda(o) {
 		return todos
 	}
-	for _, kv := range strings.Split(strings.TrimPrefix(strings.TrimSpace(o.Event.RRule), "RRULE:"), ";") {
+	for kv := range strings.SplitSeq(strings.TrimPrefix(strings.TrimSpace(o.Event.RRule), "RRULE:"), ";") {
 		if k, _, _ := strings.Cut(kv, "="); strings.EqualFold(strings.TrimSpace(k), "COUNT") {
 			return []string{AlcanceEste, AlcanceTodos}
 		}

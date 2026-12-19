@@ -5,3 +5,26 @@
 @import '@sytue/ui/styles.css';
 
 @source '../**/*.{astro,ts,tsx}';
+
+/*
+ * Póster de tarjeta de vídeo: borde sutil para que los fotogramas claros no se fundan
+ * con el fondo, con realce táctil al pasar el puntero sin mover la rejilla.
+ */
+.sytue-cast-poster {
+  border: 1px solid var(--sytue-border-subtle);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.group:hover .sytue-cast-poster,
+.group:focus-visible .sytue-cast-poster {
+  border-color: var(--sytue-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sytue-cast-poster {
+    transition: none;
+  }
+}

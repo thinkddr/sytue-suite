@@ -59,8 +59,7 @@ func TestAppSourceRejectsNilWithoutCallingAnAPI(t *testing.T) {
 }
 
 func TestAppSourcePreservesOriginalContextScopeEpochAndStream(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	scope := storage.Scope{Tenant: "tenant", Subject: "alice", Product: "calendar"}
 	started := time.Date(2026, 10, 30, 1, 0, 0, 0, time.UTC)
 	epoch := "cc0d13ef-c18d-455c-bb4e-60275f253d0b"

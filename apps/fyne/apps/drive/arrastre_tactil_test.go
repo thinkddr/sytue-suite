@@ -39,7 +39,7 @@ func TestElAsaTactilConservaElOrigenAlReciclarFilaYCancelaOtraVista(t *testing.T
 	w := test.NewWindow(container.NewWithoutLayout(fila, tarjeta))
 	t.Cleanup(w.Close)
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(tarjeta).AddXY(50, 70)
-	drag := &fyne.DragEvent{PointEvent: fyne.PointEvent{AbsolutePosition: pos}, Dragged: fyne.NewDelta(20, 10)}
+	drag := &fyne.DragEvent{AbsolutePosition: pos, Dragged: fyne.NewDelta(20, 10)}
 	fila.asa.Dragged(drag)
 	fila.el = Elemento{ID: "fila-reciclada"}
 	fila.asa.Dragged(drag)

@@ -92,8 +92,8 @@ func TestElLibroYElBalanceSeAcotanPorPeriodo(t *testing.T) {
 		desde, hasta := RangoDePeriodo(c.periodo, time.Now())
 		var pedidas []string
 		for _, v := range sf.vistas() {
-			if strings.HasPrefix(v, "GET "+c.ruta+"?") {
-				pedidas = append(pedidas, strings.TrimPrefix(v, "GET "+c.ruta+"?"))
+			if after, ok := strings.CutPrefix(v, "GET "+c.ruta+"?"); ok {
+				pedidas = append(pedidas, after)
 			}
 		}
 		if len(pedidas) != 2 || strings.Contains(pedidas[0], "desde") ||

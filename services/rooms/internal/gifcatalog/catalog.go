@@ -223,12 +223,13 @@ func (c *Catalog) Search(ctx context.Context, text, cursor string) (Page, error)
 		}
 	}
 	q := params()
-	terms := `filemime:"image/gif" filesize:<8192 haswbstatement:P275=Q6938433`
-	for _, term := range strings.Fields(text) {
-		terms += " " + strconv.Quote(term)
+	var terms strings.Builder
+	terms.WriteString(`filemime:"image/gif" filesize:<8192 haswbstatement:P275=Q6938433`)
+	for term := range strings.FieldsSeq(text) {
+		terms.WriteString(" " + strconv.Quote(term))
 	}
 	q.Set("generator", "search")
-	q.Set("gsrsearch", terms)
+	q.Set("gsrsearch", terms.String())
 	q.Set("gsrnamespace", "6")
 	q.Set("gsrlimit", strconv.Itoa(pageSize))
 	q.Set("gsroffset", strconv.Itoa(offset))

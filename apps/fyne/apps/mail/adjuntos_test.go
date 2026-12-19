@@ -133,7 +133,7 @@ func TestLaDescargaQueFallaSeDice(t *testing.T) {
 	Guardar = func(string, io.Reader) error { return errors.New("no queda espacio") }
 	t.Cleanup(func() { Guardar = antes })
 
-	b.descargarAdjunto(Mensaje{}, AdjuntoVisible{Adjunto: eml.Adjunto{Nombre: "informe.pdf"}})
+	b.descargarAdjunto(Mensaje{}, AdjuntoVisible{Nombre: "informe.pdf"})
 	av := b.P.Avisos.Avisos()
 	if len(av) == 0 || av[len(av)-1].Tono != ui.AvisoPeligro || av[len(av)-1].Titulo != tr.T("reader.downloadFailed", nil) ||
 		!strings.Contains(av[len(av)-1].Descripcion, "informe.pdf") {

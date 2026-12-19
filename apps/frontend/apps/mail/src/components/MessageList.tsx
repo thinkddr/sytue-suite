@@ -16,6 +16,7 @@ import {
   Input,
   List,
   ListItem,
+  MASCARA_SCROLL_X,
   Skeleton,
   Spinner,
   EmptyState,
@@ -24,6 +25,7 @@ import {
   cx,
   Checkbox,
   Resaltado,
+  useScrollRestante,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { useT, type MailMessageKey } from '../i18n/index.js';
@@ -33,6 +35,7 @@ import {
   FILTROS_RAPIDOS,
   ROLES_SALIENTES,
   fullDate,
+  grupoDeFecha,
   quienDeLaFila,
   shortDate,
   conversationLabels,
@@ -40,6 +43,7 @@ import {
   labelDot,
   type Conversation,
   type FiltroRapido,
+  type GrupoDeFecha,
 } from './utils.js';
 import { Glyph } from './glyphs.js';
 import { BatchActionBar } from './BatchActionBar.js';
@@ -69,6 +73,8 @@ interface Props {
   /** Filtro rápido activo (la lista ya llega filtrada) y su cambio. */
   filtro: FiltroRapido;
   onFiltro: (filtro: FiltroRapido) => void;
+  /** Conteos vivos de cada filtro rápido sobre la lista cargada (opcional). */
+  filterCounts?: { noLeidas: number; destacadas: number; conAdjuntos: number } | undefined;
   /**
    * El filtro ya pidió sus páginas automáticas sin encontrar nada y quedan más: el
    * vacío ofrece «Cargar más» (otra tanda) en lugar de «Ver todas», que sigue a mano
@@ -190,6 +196,14 @@ const ROTULO_FILTRO = {
   destacadas: 'filter.starred',
   conAdjuntos: 'filter.attachments',
 } as const satisfies Record<FiltroRapido, string>;
+
+const ROTULO_GRUPO_FECHA = {
+  today: 'list.group.today',
+  yesterday: 'list.group.yesterday',
+  thisWeek: 'list.group.thisWeek',
+  thisMonth: 'list.group.thisMonth',
+  older: 'list.group.older',
+} as const satisfies Record<GrupoDeFecha, MailMessageKey>;
 export const CONVERSATION_LIST_ID = 'mail-conversations';
 
 /**
@@ -276,6 +290,7 @@ export function MessageList({
   conversations,
   filtro,
   onFiltro,
+  filterCounts,
   onMasFiltro,
   loading,
   error,
@@ -336,6 +351,7 @@ export function MessageList({
   // acercarse (rootMargin 200px). El botón de respaldo cubre teclado/sin-IO.
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const barraFiltros = useScrollRestante<HTMLDivElement>();
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
@@ -361,6 +377,8 @@ export function MessageList({
         <SectionHeader
           // Titula la vista entera (bandeja/etiqueta/busqueda): es el h1 de la
           // pagina. El asunto del lector es un h2 por debajo de el.
+          // Sin raya inferior: queda una sola división bajo los filtros rápidos.
+          class="border-b-0! max-md:py-2"
           level={1}
           title={heading}
           actions={
@@ -405,7 +423,7 @@ export function MessageList({
         {franja}
         <form
           role="search"
-          class="border-border flex items-center gap-2 border-b px-4 py-2.5"
+          class="flex items-center gap-2 px-4 py-1.5"
           onSubmit={(e: Event) => e.preventDefault()}
         >
           {/* El `flex-1` va en esta caja y no en el `Input`: con `leadingIcon` el campo
@@ -441,29 +459,48 @@ export function MessageList({
             </Button>
           ) : null}
         </form>
-        {/* Filtros rápidos: conmutadores (`aria-pressed`), uno a la vez; pulsar el
-            activo vuelve a «todas». Filtran lo ya cargado, sin otra consulta.
-            `flex-wrap`: en alemán («Mit Anhängen», «Ungelesen»…) no caben en la
-            columna estrecha de la lista de una tableta, y el panel los recortaba
-            sin forma de llegar al último (barrido móvil de producción, iPad Mini). */}
+        {/* Filtros rápidos en una sola fila desplazable (cero saltos huérfanos en columnas
+            estrechas ni en 360-390 px). Esquina corta de control (`rounded-control`,
+            docs/design.md §1.0.1) y recuento tabular integrado sin píldora anidada. */}
         <div
+          ref={barraFiltros.ref}
           role="group"
           aria-label={t('filter.group')}
-          class="border-border flex flex-wrap items-center gap-1 border-b px-4 py-1.5"
+          class={cx(
+            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1 overflow-x-auto border-b px-4 py-1.5 [&::-webkit-scrollbar]:hidden',
+            barraFiltros.queda && MASCARA_SCROLL_X,
+          )}
         >
           {FILTROS_RAPIDOS.filter((f) => f !== 'todas').map((f) => {
             const activo = filtro === f;
+            const totalFiltro = filterCounts ? filterCounts[f] : undefined;
             return (
-              <Button
+              <button
                 key={f}
                 type="button"
-                size="xs"
-                variant={activo ? 'secondary' : 'ghost'}
                 aria-pressed={activo}
                 onClick={() => onFiltro(activo ? 'todas' : f)}
+                class={cx(
+                  'sytue-focus-ring rounded-control inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
+                  activo
+                    ? 'bg-selected text-primary-text font-semibold'
+                    : 'text-text-muted hover:bg-bg-subtle hover:text-text bg-transparent font-medium',
+                )}
               >
-                {t(ROTULO_FILTRO[f])}
-              </Button>
+                <span>{t(ROTULO_FILTRO[f])}</span>
+                {totalFiltro !== undefined && totalFiltro > 0 ? (
+                  <span
+                    class={cx(
+                      'text-[11px] leading-none tabular-nums',
+                      activo
+                        ? 'text-primary-text/85 font-semibold'
+                        : 'text-text-subtle font-normal',
+                    )}
+                  >
+                    {totalFiltro}
+                  </span>
+                ) : null}
+              </button>
             );
           })}
         </div>
@@ -504,7 +541,7 @@ export function MessageList({
           «+» de Redactar, que flota encima en el teléfono. */}
       <div
         ref={scrollRef}
-        class="sytue-reserva-flotante relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        class="sytue-reserva-flotante relative min-h-0 flex-1 scroll-pt-8 overflow-x-hidden overflow-y-auto"
         aria-busy={loading}
       >
         {loading ? (
@@ -604,340 +641,317 @@ export function MessageList({
         ) : (
           <>
             <List id={CONVERSATION_LIST_ID} selectable label={t('list.region', { folder: name })}>
-              {conversations.map((conv, index) => {
-                const email = conv.latest;
-                const vuelve = pospuestos?.get(conv.threadId);
-                // Lo vuelto de «Pospuestos» está arriba por su hora de vuelta: es la
-                // que se enseña, con el reloj, como la etiqueta «Pospuesto» de Gmail.
-                const volvio = vuelve ? undefined : email.unsnoozedAt;
-                const fecha = fechaDeOrden(email);
-                const unread = conv.unread;
-                const quien = quienDeLaFila(t, email, ROLES_SALIENTES.has(rolCarpeta ?? ''));
-                const sender = quien.texto;
-                const subject = email.subject || t('common.noSubject');
-                const convLabels = labels.length ? conversationLabels(conv, labels) : [];
-                return (
-                  <ListItem
-                    key={conv.threadId}
-                    index={index}
-                    // Separador 1px entre filas: la vista Mail usa borde (§3.7/§5.1).
-                    // `group` habilita las acciones de triaje al hover/foco.
-                    class={cx(
-                      // El filete es un `::after` RECTO a todo el ancho del panel y no el
-                      // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
-                      // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
-                      // arriba en las dos esquinas de cada fila. El borde transparente
-                      // conserva el píxel de alto que ocupaba.
-                      "group after:bg-border relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-['']",
-                      // Una fila MARCADA con la casilla se pinta como elegida, igual
-                      // que la conversación abierta. Antes lo único que la señalaba
-                      // era la propia casilla, de 16 px: con la selección repartida
-                      // por la lista no había forma de ver de un vistazo qué va a
-                      // recibir la acción en lote. La abierta se sigue distinguiendo
-                      // por su borde izquierdo primario, que esto no toca.
-                      selected.has(conv.threadId) && 'bg-selected',
-                    )}
-                    selected={conv.threadId === selectedThreadId}
-                    unread={unread}
-                    onClick={() => onSelect(conv)}
-                    onLongPress={() => onToggleSelect(conv.threadId, index, false)}
-                    // Con la selección en marcha, deslizar no actúa: el dedo está
-                    // marcando filas, y archivar una por el camino sería un susto.
-                    deslizarDerecha={selectionActive ? null : accionDeslizar(t, gestoDerecha, conv)}
-                    deslizarIzquierda={
-                      selectionActive ? null : accionDeslizar(t, gestoIzquierda, conv)
-                    }
-                    onKeyDown={(e: KeyboardEvent) => {
-                      // Teclas sobre los botones de acción de la fila: no seleccionar.
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelect(conv);
-                      }
-                    }}
-                    leading={
-                      // Columna de no-leido (punto naranja, 8px) reservada siempre
-                      // para que leidos y no-leidos alineen el avatar; el estado no
-                      // se comunica solo por color (texto en negrita + "No leído").
-                      <span class="flex items-center gap-1">
-                        {/* Checkbox de selección: visible al hover/foco o con la
-                            selección activa (patrón Gmail; no ensucia en reposo). */}
-                        {!readOnly ? (
-                          <Checkbox
-                            checked={selected.has(conv.threadId)}
-                            aria-label={t('list.selectConversation', { subject })}
-                            class={cx(
-                              // 24px con el dedo (WCAG 2.5.8, como el resto de la
-                              // suite): a 16px la casilla queda pegada a la fila
-                              // que abre la conversación, y el fallo de puntería
-                              // no marca — abre el correo.
-                              'border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-6 pointer-coarse:w-6',
-                              selected.has(conv.threadId) || selectionActive
-                                ? 'opacity-100'
-                                : // Sin hover (móvil/táctil) la casilla quedaba invisible
-                                  // y la selección múltiple era inalcanzable: no había
-                                  // forma de marcar la PRIMERA conversación, que es la
-                                  // que enciende `selectionActive`.
-                                  'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
-                            )}
-                            // SIN `preventDefault()`, y esa era justo la avería: la
-                            // casilla nunca se veía marcada. El navegador marca el
-                            // input ANTES de despachar el click y lo REVIERTE al
-                            // terminar si alguien llama a `preventDefault()`; esa
-                            // reversión llegaba después del re-render de Preact, así
-                            // que el DOM se quedaba en `checked=false` para siempre.
-                            // Medido en producción el 2026-09-13: la barra de lote
-                            // decía «1 seleccionada» —el estado era correcto— y las
-                            // dieciocho casillas seguían con `checked=false`.
-                            //
-                            // `stopPropagation` sí hace falta: sin él, marcar abre
-                            // también la conversación. Y el click es el evento y no
-                            // `change` porque `shiftKey` —el rango— solo viaja aquí.
-                            onClick={(e: MouseEvent) => {
-                              e.stopPropagation(); // no abrir la conversación
-                              onToggleSelect(conv.threadId, index, e.shiftKey);
-                            }}
-                          />
-                        ) : null}
-                        <span
-                          class={`h-2 w-2 shrink-0 rounded-full ${unread ? 'bg-primary-600' : 'bg-transparent'}`}
-                          aria-hidden="true"
-                        />
-                        {/* El logo de la web del remitente, si su dominio lo tiene
-                            (Proton, Apple Mail). En SPAM no: ahí abundan los
-                            remitentes suplantados, y el logo de un banco en un
-                            correo falso le presta una credibilidad que no tiene. */}
-                        <Avatar
-                          name={quien.avatar}
-                          src={enSpam ? undefined : senderLogoUrl(quien.correo)}
-                          logo
-                          size="md"
-                        />
-                      </span>
-                    }
-                    title={
-                      <span class="flex w-full min-w-0 items-center gap-1">
-                        {unread ? <span class="sr-only">{t('list.unreadPrefix')}</span> : null}
-                        {/* El PESO es lo que separa leído de no leído de un vistazo, y
-                            no lo hacía: ListItem pinta el título en 600 si es no leído
-                            y en 500 si no, y un escalón de 100 a 14 px no se percibe —
-                            la bandeja se leía como un bloque uniforme. Poniendo el 400
-                            aquí (elemento propio, gana al heredado) el salto pasa a ser
-                            400 → 600, que es el de cualquier cliente de correo. */}
-                        <span
-                          class={cx('truncate', unread ? 'text-text font-bold' : 'font-normal')}
-                          title={sender}
+              {(() => {
+                let ultimoGrupo: GrupoDeFecha | null = null;
+                const ahora = new Date();
+                const agruparPorFecha = !pospuestos && conversations.length > 1;
+                return conversations.map((conv, index) => {
+                  const email = conv.latest;
+                  const vuelve = pospuestos?.get(conv.threadId);
+                  // Lo vuelto de «Pospuestos» está arriba por su hora de vuelta: es la
+                  // que se enseña, con el reloj, como la etiqueta «Pospuesto» de Gmail.
+                  const volvio = vuelve ? undefined : email.unsnoozedAt;
+                  const fecha = fechaDeOrden(email);
+                  const grupo = agruparPorFecha ? grupoDeFecha(fecha, ahora) : null;
+                  const mostrarSeparador = grupo !== null && grupo !== ultimoGrupo;
+                  if (grupo !== null) ultimoGrupo = grupo;
+                  const unread = conv.unread;
+                  const quien = quienDeLaFila(t, email, ROLES_SALIENTES.has(rolCarpeta ?? ''));
+                  const sender = quien.texto;
+                  const subject = email.subject || t('common.noSubject');
+                  const convLabels = labels.length ? conversationLabels(conv, labels) : [];
+                  return (
+                    <>
+                      {mostrarSeparador ? (
+                        <div
+                          key={`grp:${grupo}:${index}`}
+                          role="presentation"
+                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none"
                         >
-                          <Resaltado texto={sender} consulta={resalte} />
-                        </span>
-                        {/* Cuenta el hilo ENTERO, que es lo que abre el lector: el
-                            listado trae `thread_count` agregado en su propia
-                            consulta. Antes contaba solo lo plegado de ESTA carpeta y
-                            la fila decía «2» para un hilo que se abría con cinco. */}
-                        {conv.total > 1 ? (
-                          <span
-                            class="sytue-meta shrink-0 tabular-nums"
-                            title={t('list.messagesInThread', { count: conv.total })}
-                          >
-                            {conv.total}
-                          </span>
-                        ) : null}
-                        {/* La flecha de «respondido», discreta, como en Apple Mail: el
-                            hilo ya tiene contestación y no hace falta abrirlo para
-                            saberlo. Es la marca `\Answered` de IMAP, la misma que
-                            enseñan Thunderbird o el iPhone. */}
-                        {conv.answered ? (
-                          <span
-                            class="text-text-subtle shrink-0"
-                            title={t('list.answered')}
-                            role="img"
-                            aria-label={t('list.answered')}
-                          >
-                            <Glyph name="reply" size={14} />
-                          </span>
-                        ) : null}
-                        {conv.flagged ? (
-                          // El mismo glifo que pinta el botón de destacar de esta fila
-                          // (más abajo). Antes era el carácter «★» (U+2605) puesto a
-                          // pelo: un dingbat de fuente, que hereda el peso de la
-                          // tipografía en vez del grosor de trazo del sistema de
-                          // iconos y que algunas plataformas presentan a color.
-                          <span
-                            class="text-warning-text shrink-0"
-                            role="img"
-                            aria-label={t('action.starred')}
-                          >
-                            <Glyph name="star" filled size={16} />
-                          </span>
-                        ) : null}
-                        {/* La fecha va en la línea del remitente, a la derecha, como
-                            en cualquier cliente de móvil: antes era una columna
-                            propia que robaba ancho a las tres líneas de texto. */}
-                        {vuelve ? (
-                          // Pospuesto: cuándo vuelve, con el reloj de «Posponer» para
-                          // que no se lea como la fecha de llegada.
-                          <time
-                            class="sytue-meta text-primary-text ml-auto inline-flex shrink-0 items-center gap-1 pl-2 whitespace-nowrap tabular-nums"
-                            dateTime={vuelve}
-                            title={t('snooze.done', { date: fullDate(locale, vuelve) })}
-                          >
-                            <Glyph name="clock" size={14} />
-                            <span aria-hidden="true">{shortDate(locale, vuelve)}</span>
-                            <span class="sr-only">
-                              {t('snooze.done', { date: fullDate(locale, vuelve) })}
-                            </span>
-                          </time>
-                        ) : (
-                          <time
-                            class={cx(
-                              'sytue-meta ml-auto shrink-0 pl-2 whitespace-nowrap tabular-nums',
-                              volvio && 'inline-flex items-center gap-1',
-                              unread ? 'text-text font-semibold' : 'text-text-subtle font-normal',
-                            )}
-                            dateTime={fecha}
-                            title={
-                              volvio
-                                ? t('snooze.returned', { date: fullDate(locale, volvio) })
-                                : fullDate(locale, fecha)
-                            }
-                          >
-                            {volvio ? (
-                              <>
-                                <Glyph name="clock" size={14} />
-                                <span aria-hidden="true">{shortDate(locale, fecha)}</span>
-                                <span class="sr-only">
-                                  {t('snooze.returned', { date: fullDate(locale, volvio) })}
-                                </span>
-                              </>
-                            ) : (
-                              shortDate(locale, fecha)
-                            )}
-                          </time>
+                          {t(ROTULO_GRUPO_FECHA[grupo])}
+                        </div>
+                      ) : null}
+                      <ListItem
+                        key={conv.threadId}
+                        index={index}
+                        // Separador 1px entre filas: la vista Mail usa borde (§3.7/§5.1).
+                        // `group` habilita las acciones de triaje al hover/foco.
+                        class={cx(
+                          // El filete es un `::after` RECTO a todo el ancho del panel y no el
+                          // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
+                          // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
+                          // arriba en las dos esquinas de cada fila. El borde transparente
+                          // conserva el píxel de alto que ocupaba.
+                          "group after:bg-border-subtle relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-['']",
+                          // Tinte sutil en no leídas para separar de un vistazo sin competir con la selección.
+                          unread && !selected.has(conv.threadId) && 'sytue-mail-row-unread',
+                          // Una fila MARCADA con la casilla se pinta como elegida, igual
+                          // que la conversación abierta.
+                          selected.has(conv.threadId) && 'bg-selected',
                         )}
-                      </span>
-                    }
-                    subtitle={
-                      <span class="flex w-full min-w-0 flex-col gap-0.5">
-                        <span class="flex w-full min-w-0 items-center gap-2">
-                          <span
-                            class={cx(
-                              'min-w-0 flex-1 truncate',
-                              unread ? 'text-text font-semibold' : 'text-text-muted font-normal',
-                            )}
-                            title={subject}
-                          >
-                            <Resaltado texto={subject} consulta={resalte} />
-                          </span>
-                          {/* Un CLIP, no un Badge de texto: el Badge era el elemento
-                              de más peso de la fila, gastado en el dato menos
-                              importante. El nombre accesible sigue en `aria-label`. */}
-                          {conv.hasAttachment ? (
+                        selected={conv.threadId === selectedThreadId}
+                        unread={unread}
+                        onClick={() => onSelect(conv)}
+                        onLongPress={() => onToggleSelect(conv.threadId, index, false)}
+                        // Con la selección en marcha, deslizar no actúa: el dedo está
+                        // marcando filas, y archivar una por el camino sería un susto.
+                        deslizarDerecha={
+                          selectionActive ? null : accionDeslizar(t, gestoDerecha, conv)
+                        }
+                        deslizarIzquierda={
+                          selectionActive ? null : accionDeslizar(t, gestoIzquierda, conv)
+                        }
+                        onKeyDown={(e: KeyboardEvent) => {
+                          // Teclas sobre los botones de acción de la fila: no seleccionar.
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelect(conv);
+                          }
+                        }}
+                        leading={
+                          // Avatar (32px, moderado) con la casilla superpuesta al pasar el
+                          // puntero, al enfocar, al tocar el avatar o con selección activa:
+                          // recupera 24-36px de ancho útil en cada fila sin perder teclado ni
+                          // accesibilidad táctil (diana de 44×44 px en pointer-coarse).
+                          <span class="flex items-center gap-1.5">
                             <span
-                              class="text-text-subtle shrink-0"
-                              title={t('list.attachment')}
-                              role="img"
-                              aria-label={t('list.attachment')}
-                            >
-                              <Glyph name="paperclip" size={14} />
-                            </span>
-                          ) : null}
-                        </span>
-                        {/* Extracto y acciones de triaje se RELEVAN en el mismo
-                            hueco. Las acciones colgaban de la fecha, se desbordaban
-                            por la izquierda y aterrizaraban sobre el asunto: lo tapaban
-                            y le robaban el clic. Aquí no tapan nada —el extracto se
-                            aparta— y no reservan ancho, así que el asunto conserva
-                            todo el suyo.
-                            El `max-w-full overflow-x-auto` no es adorno: la barra
-                            llega a seis acciones y en filas estrechas sobresalía de
-                            la fila +13/+53px (iPhone SE / iPad Mini) — INVISIBLE
-                            pero inflando el scrollWidth que recorta la lista. El
-                            barrido nocturno lo lleva en rojo desde que aprendió a
-                            nombrar culpables ocultos (runs 2138 y siguientes). Con
-                            el tope, la barra se queda DENTRO de la fila y el exceso
-                            se recorre dentro (foco te lleva al botón, gesto en
-                            táctil), sin scrollbar que ensucie el reveal. */}
-                        <span class="relative flex h-6 min-h-[24px] w-full min-w-0 items-center">
-                          <span class="text-text-subtle min-w-0 flex-1 truncate font-normal transition-opacity duration-150 group-focus-within:opacity-0 group-hover:opacity-0">
-                            {email.preview ? (
-                              <Resaltado texto={email.preview} consulta={resalte} />
-                            ) : (
-                              t('list.noPreview')
-                            )}
-                          </span>
-                          {!readOnly ? (
-                            <span
-                              role="group"
-                              aria-label={t('list.rowActions', { subject })}
-                              class="pointer-events-none invisible absolute inset-y-0 left-0 flex max-w-full [scrollbar-width:none] items-center gap-0.5 overflow-x-auto opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 [&::-webkit-scrollbar]:hidden"
-                            >
-                              <RowAction
-                                label={conv.flagged ? t('action.unstar') : t('action.star')}
-                                pressed={conv.flagged}
-                                onAct={() => onToggleFlag(conv)}
-                                class={conv.flagged ? 'text-warning-text' : undefined}
-                              >
-                                <Glyph name="star" filled={conv.flagged} size={16} />
-                              </RowAction>
-                              <RowAction
-                                label={unread ? t('action.markRead') : t('action.markUnread')}
-                                onAct={() => onToggleSeen(conv)}
-                              >
-                                {/* Metáfora coherente con la acción: abrir (leído) / cerrar (no leído). */}
-                                <Glyph name={unread ? 'read' : 'unread'} size={16} />
-                              </RowAction>
-                              {onArchive ? (
-                                <RowAction
-                                  label={t('action.archive')}
-                                  onAct={() => onArchive(conv)}
-                                >
-                                  <Glyph name="archive" size={16} />
-                                </RowAction>
-                              ) : null}
-                              {onTrash ? (
-                                <RowAction label={t('action.trash')} onAct={() => onTrash(conv)}>
-                                  <Glyph name="trash" size={16} />
-                                </RowAction>
-                              ) : null}
-                              {onSpam ? (
-                                <RowAction label={t('action.spam')} onAct={() => onSpam(conv)}>
-                                  <Glyph name="spam" size={16} />
-                                </RowAction>
-                              ) : null}
-                              {onNotSpam ? (
-                                <RowAction
-                                  label={t('action.notSpam')}
-                                  onAct={() => onNotSpam(conv)}
-                                >
-                                  <Glyph name="spam" size={16} />
-                                </RowAction>
-                              ) : null}
-                            </span>
-                          ) : null}
-                        </span>
-                        {convLabels.length > 0 ? (
-                          <span class="mt-0.5 flex flex-wrap items-center gap-1">
-                            {convLabels.map((l) => (
+                              class={`h-1.5 w-1.5 shrink-0 rounded-full ${unread ? 'bg-primary-600' : 'bg-transparent'}`}
+                              aria-hidden="true"
+                            />
+                            <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
                               <span
-                                key={l.id}
-                                class="border-border bg-bg-subtle text-text-muted text-2xs inline-flex max-w-[10rem] items-center gap-1 rounded-sm border px-1.5 py-px leading-tight"
-                                title={l.name}
+                                class={cx(
+                                  'ring-border-subtle inline-flex rounded-full ring-1 transition-opacity duration-150',
+                                  selected.has(conv.threadId) || selectionActive
+                                    ? 'opacity-0'
+                                    : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',
+                                )}
                               >
-                                <span
-                                  class="h-1.5 w-1.5 shrink-0 rounded-full"
-                                  style={{ background: labelDot(l.color) }}
-                                  aria-hidden="true"
+                                <Avatar
+                                  name={quien.avatar}
+                                  src={enSpam ? undefined : senderLogoUrl(quien.correo)}
+                                  logo
+                                  size="sm"
                                 />
-                                <span class="truncate">{l.name}</span>
                               </span>
-                            ))}
+                              {!readOnly ? (
+                                <Checkbox
+                                  checked={selected.has(conv.threadId)}
+                                  aria-label={t('list.selectConversation', { subject })}
+                                  class={cx(
+                                    'border-border-strong accent-primary absolute h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-5 pointer-coarse:w-5',
+                                    selected.has(conv.threadId) || selectionActive
+                                      ? 'opacity-100'
+                                      : 'opacity-0 group-focus-within/avatar:opacity-100 group-hover/avatar:opacity-100 focus-visible:opacity-100',
+                                  )}
+                                  onClick={(e: MouseEvent) => {
+                                    e.stopPropagation(); // no abrir la conversación
+                                    onToggleSelect(conv.threadId, index, e.shiftKey);
+                                  }}
+                                />
+                              ) : null}
+                            </span>
                           </span>
-                        ) : null}
-                      </span>
-                    }
-                  />
-                );
-              })}
+                        }
+                        title={
+                          <span class="relative flex w-full min-w-0 items-center gap-1.5">
+                            {unread ? <span class="sr-only">{t('list.unreadPrefix')}</span> : null}
+                            <span
+                              class={cx(
+                                'min-w-0 truncate',
+                                unread ? 'text-text font-bold' : 'font-normal',
+                              )}
+                              title={sender}
+                            >
+                              <Resaltado texto={sender} consulta={resalte} />
+                            </span>
+                            {conv.total > 1 ? (
+                              <span
+                                class="border-border-subtle bg-surface-sunken text-text-muted rounded-control inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center border px-1 text-[11px] font-semibold tabular-nums"
+                                title={t('list.messagesInThread', { count: conv.total })}
+                              >
+                                {conv.total}
+                              </span>
+                            ) : null}
+                            <span class="ms-auto flex shrink-0 items-center gap-1.5 pl-2">
+                              {conv.answered ? (
+                                <span
+                                  class="text-text-subtle shrink-0"
+                                  title={t('list.answered')}
+                                  role="img"
+                                  aria-label={t('list.answered')}
+                                >
+                                  <Glyph name="reply" size={14} />
+                                </span>
+                              ) : null}
+                              {conv.flagged ? (
+                                <span
+                                  class="text-warning-text shrink-0"
+                                  role="img"
+                                  aria-label={t('action.starred')}
+                                >
+                                  <Glyph name="star" filled size={15} />
+                                </span>
+                              ) : null}
+                              {vuelve ? (
+                                <time
+                                  class="sytue-meta text-primary-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"
+                                  dateTime={vuelve}
+                                  title={t('snooze.done', { date: fullDate(locale, vuelve) })}
+                                >
+                                  <Glyph name="clock" size={14} />
+                                  <span aria-hidden="true">{shortDate(locale, vuelve)}</span>
+                                  <span class="sr-only">
+                                    {t('snooze.done', { date: fullDate(locale, vuelve) })}
+                                  </span>
+                                </time>
+                              ) : (
+                                <time
+                                  class={cx(
+                                    'sytue-meta shrink-0 whitespace-nowrap tabular-nums',
+                                    volvio && 'inline-flex items-center gap-1',
+                                    unread
+                                      ? 'text-text font-semibold'
+                                      : 'text-text-subtle font-normal',
+                                  )}
+                                  dateTime={fecha}
+                                  title={
+                                    volvio
+                                      ? t('snooze.returned', { date: fullDate(locale, volvio) })
+                                      : fullDate(locale, fecha)
+                                  }
+                                >
+                                  {volvio ? (
+                                    <>
+                                      <Glyph name="clock" size={14} />
+                                      <span aria-hidden="true">{shortDate(locale, fecha)}</span>
+                                      <span class="sr-only">
+                                        {t('snooze.returned', { date: fullDate(locale, volvio) })}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    shortDate(locale, fecha)
+                                  )}
+                                </time>
+                              )}
+                            </span>
+                            {!readOnly ? (
+                              <span
+                                role="group"
+                                aria-label={t('list.rowActions', { subject })}
+                                class="bg-surface-raised border-border-subtle rounded-control pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
+                              >
+                                <RowAction
+                                  label={conv.flagged ? t('action.unstar') : t('action.star')}
+                                  pressed={conv.flagged}
+                                  onAct={() => onToggleFlag(conv)}
+                                  class={conv.flagged ? 'text-warning-text' : undefined}
+                                >
+                                  <Glyph name="star" filled={conv.flagged} size={15} />
+                                </RowAction>
+                                <RowAction
+                                  label={unread ? t('action.markRead') : t('action.markUnread')}
+                                  onAct={() => onToggleSeen(conv)}
+                                >
+                                  <Glyph name={unread ? 'read' : 'unread'} size={15} />
+                                </RowAction>
+                                {onArchive ? (
+                                  <RowAction
+                                    label={t('action.archive')}
+                                    onAct={() => onArchive(conv)}
+                                  >
+                                    <Glyph name="archive" size={15} />
+                                  </RowAction>
+                                ) : null}
+                                {onTrash ? (
+                                  <RowAction label={t('action.trash')} onAct={() => onTrash(conv)}>
+                                    <Glyph name="trash" size={15} />
+                                  </RowAction>
+                                ) : null}
+                                {onSpam ? (
+                                  <RowAction label={t('action.spam')} onAct={() => onSpam(conv)}>
+                                    <Glyph name="spam" size={15} />
+                                  </RowAction>
+                                ) : null}
+                                {onNotSpam ? (
+                                  <RowAction
+                                    label={t('action.notSpam')}
+                                    onAct={() => onNotSpam(conv)}
+                                  >
+                                    <Glyph name="spam" size={15} />
+                                  </RowAction>
+                                ) : null}
+                              </span>
+                            ) : null}
+                          </span>
+                        }
+                        subtitle={
+                          <span class="flex w-full min-w-0 flex-col gap-0.5">
+                            <span class="flex w-full min-w-0 items-center gap-2">
+                              <span
+                                class={cx(
+                                  'min-w-0 flex-1 truncate',
+                                  unread
+                                    ? 'text-text font-semibold'
+                                    : 'text-text-muted font-normal',
+                                )}
+                                title={subject}
+                              >
+                                <Resaltado texto={subject} consulta={resalte} />
+                              </span>
+                              {conv.hasAttachment ? (
+                                <span
+                                  class="text-text-subtle shrink-0"
+                                  title={t('list.attachment')}
+                                  role="img"
+                                  aria-label={t('list.attachment')}
+                                >
+                                  <Glyph name="paperclip" size={14} />
+                                </span>
+                              ) : null}
+                            </span>
+                            <span class="text-text-subtle block min-w-0 truncate text-[13px] leading-snug font-normal">
+                              {email.preview ? (
+                                <Resaltado texto={email.preview} consulta={resalte} />
+                              ) : (
+                                t('list.noPreview')
+                              )}
+                            </span>
+                            {convLabels.length > 0 ? (
+                              <span class="mt-0.5 flex flex-wrap items-center gap-1">
+                                {convLabels.slice(0, 2).map((l) => {
+                                  const dot = labelDot(l.color);
+                                  return (
+                                    <span
+                                      key={l.id}
+                                      class="sytue-mail-label-chip text-text rounded-control inline-flex max-w-[10rem] items-center gap-1 border px-1.5 py-px text-[11px] leading-tight font-medium"
+                                      style={{ '--chip-dot': dot }}
+                                      title={l.name}
+                                    >
+                                      <span
+                                        class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                        style={{ background: dot }}
+                                        aria-hidden="true"
+                                      />
+                                      <span class="truncate">{l.name}</span>
+                                    </span>
+                                  );
+                                })}
+                                {convLabels.length > 2 ? (
+                                  <span class="border-border-subtle bg-surface-sunken text-text-subtle rounded-control inline-flex items-center border px-1.5 py-px text-[11px] leading-tight font-medium tabular-nums">
+                                    +{convLabels.length - 2}
+                                  </span>
+                                ) : null}
+                              </span>
+                            ) : null}
+                          </span>
+                        }
+                      />
+                    </>
+                  );
+                });
+              })()}
             </List>
 
             {/* Sentinel + respaldo de paginación. */}

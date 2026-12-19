@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -257,7 +257,7 @@ func (s *Suite) prepararTransicionPrivada(ctx context.Context, cancel context.Ca
 			ids = append(ids, id)
 		}
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.Sort(ids)
 	type participantAt struct {
 		id    uint64
 		value privateTransitionParticipant

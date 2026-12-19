@@ -631,4 +631,9 @@ export const nl: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Selectie opheffen',
   'shortcuts.group.notes': 'Notities',
   'shortcuts.group.daily': 'Dagboek',
+  'agenda.createNote': 'Vergadernotitie maken',
+  'note.readingTime': '{count} min leestijd',
+  'note.outline': 'Inhoudsopgave',
+  'note.copyCode': 'Code kopiëren',
+  'note.codeCopied': 'Gekopieerd',
 };

@@ -177,7 +177,7 @@ func plannedSourceFixture(t *testing.T) (*PlannedSource, *plannedBackend, *plann
 	backend.rows = slices.Clone(plan.Backend)
 	slices.SortFunc(backend.rows, sourceRowCompare)
 	now := time.Now().UTC()
-	backend.state = SnapshotState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: plan.Scope, Mode: "frozen", Epoch: plan.Epoch, StartedAt: &now, Rows: plan.Counts.BackendRows, Blobs: plan.Counts.BackendBlobs}}
+	backend.state = SnapshotState{Version: 1, Scope: plan.Scope, Mode: "frozen", Epoch: plan.Epoch, StartedAt: &now, Rows: plan.Counts.BackendRows, Blobs: plan.Counts.BackendBlobs}
 	ref := model.SourcePlanReference{Epoch: plan.Epoch, Link: storage.Reference{RoomID: "!photos:test", EventID: "$saved_plan"}}
 	control := &plannedControl{routing: model.SourcePlanRouting{Scope: plan.Scope, Plan: &ref}}
 	encoded, _ := json.Marshal(plan)

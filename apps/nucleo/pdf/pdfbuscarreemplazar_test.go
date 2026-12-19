@@ -34,7 +34,7 @@ func TestReemplazarCambiaTodasLasPaginas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("el documento reemplazado no abre: %v", err)
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		texto, _ := d2.TextoPlano(i)
 		if strings.Contains(texto, "Acme") {
 			t.Errorf("página %d sigue diciendo Acme: %q", i+1, texto)

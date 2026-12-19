@@ -45,9 +45,9 @@ func (c *cacheAnotada) Retirar(_ context.Context, tenant string) error {
 }
 
 func namespaceDeTenant(tenant string) *corev1.Namespace {
-	return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-" + tenant, Labels: map[string]string{
+	return &corev1.Namespace{Name: "tenant-" + tenant, Labels: map[string]string{
 		"app.kubernetes.io/part-of": "sytue-one", "sytue.eu/namespace-kind": "tenant", "sytue.eu/tenant": tenant,
-	}}}
+	}}
 }
 
 // Al purgar un tenant se borra SU namespace, se espera a que desaparezca y se retira
@@ -58,10 +58,10 @@ func namespaceDeTenant(tenant string) *corev1.Namespace {
 func TestLaPurgaBorraElNamespaceDelTenantYSoloEse(t *testing.T) {
 	p, cs := newTestPlatform()
 	ctx := context.Background()
-	ajeno := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tenant-ajeno"}}
+	ajeno := &corev1.Namespace{Name: "tenant-ajeno"}
 	for _, ns := range []*corev1.Namespace{
 		namespaceDeTenant("acme"), namespaceDeTenant("otra"), ajeno,
-		{ObjectMeta: metav1.ObjectMeta{Name: "kube-system"}},
+		{Name: "kube-system"},
 	} {
 		if _, err := cs.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{}); err != nil {
 			t.Fatal(err)

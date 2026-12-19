@@ -601,8 +601,8 @@ func cartesiano(g Grafico, d datosGrafico, w, h float64) []marca {
 			bajada := "L" + numSVG(cent(xc(len(s.Valores)-1))) + " " + numSVG(cent(suelo)) + "L" + numSVG(cent(xc(0))) + " " + numSVG(cent(suelo))
 			if apilado {
 				var b strings.Builder
-				for i := len(base[k]) - 1; i >= 0; i-- {
-					b.WriteString("L" + numSVG(cent(xc(i))) + " " + numSVG(cent(f.y(e, base[k][i]))))
+				for i, v := range slices.Backward(base[k]) {
+					b.WriteString("L" + numSVG(cent(xc(i))) + " " + numSVG(cent(f.y(e, v))))
 				}
 				bajada = b.String()
 			}

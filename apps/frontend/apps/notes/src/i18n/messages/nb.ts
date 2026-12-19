@@ -628,4 +628,9 @@ export const nb: AppCatalog<typeof en> = {
   'shortcuts.deselect': 'Fjern markeringen',
   'shortcuts.group.notes': 'Notater',
   'shortcuts.group.daily': 'Dagbok',
+  'agenda.createNote': 'Opprett møtenotat',
+  'note.readingTime': '{count} min lesing',
+  'note.outline': 'Innhold',
+  'note.copyCode': 'Kopier kode',
+  'note.codeCopied': 'Kopiert',
 };

@@ -341,7 +341,7 @@ func (c Config) S3Configured() bool {
 // splitLista parte una lista separada por comas descartando lo vacío.
 func splitLista(v string) []string {
 	out := []string{}
-	for _, p := range strings.Split(v, ",") {
+	for p := range strings.SplitSeq(v, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}

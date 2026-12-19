@@ -308,7 +308,7 @@ func (f storageFileIO) prepareFile(ctx context.Context, job string, state *stora
 		return ErrStorageSourceChanged
 	}
 	rootLevel := fileRootLevel(fileBlocks(state.Request.SizeBytes))
-	for level := 0; level < rootLevel; level++ {
+	for level := range rootLevel {
 		if len(state.Frontier[level]) != 0 {
 			if err := f.flush(ctx, job, state, level); err != nil {
 				return err

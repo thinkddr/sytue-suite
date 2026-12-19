@@ -394,10 +394,10 @@ func (s *State) Diff(target *State, actor string, baseCounter, baseLamport uint6
 	next := func() (Dot, uint64) { counter++; lamport++; return Dot{Actor: actor, Counter: counter}, lamport }
 	ops := make([]Op, 0, len(current)-pre-suf+len(desired)-pre-suf)
 	anchors := make(map[Dot]Dot, len(desired))
-	for i := 0; i < pre; i++ {
+	for i := range pre {
 		anchors[desired[i].Dot] = current[i].Dot
 	}
-	for i := 0; i < suf; i++ {
+	for i := range suf {
 		anchors[desired[len(desired)-1-i].Dot] = current[len(current)-1-i].Dot
 	}
 	for _, e := range current[pre : len(current)-suf] {

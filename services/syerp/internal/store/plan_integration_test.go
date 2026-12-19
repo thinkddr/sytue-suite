@@ -195,7 +195,7 @@ func TestTiempoDeListado(t *testing.T) {
 		}
 		var total time.Duration
 		const n = 9
-		for i := 0; i < n; i++ {
+		for range n {
 			inicio := time.Now()
 			if err := fn(); err != nil {
 				t.Fatalf("%s: %v", nombre, err)
@@ -248,7 +248,7 @@ func TestPaginarNoSaltaNiRepite(t *testing.T) {
 	// el desempate por `id` no funcionara, filas con el mismo instante se
 	// pisarían entre páginas.
 	const total = 130
-	for i := 0; i < total; i++ {
+	for range total {
 		crear(ctx, t, st, contacto, `{"nombre":"Repetido","tipo":"persona"}`)
 	}
 
@@ -392,7 +392,7 @@ func TestPaginarOrdenadoNoSaltaNiRepite(t *testing.T) {
 	contacto := modelo(t, c, "contacto")
 
 	const total = 70
-	for i := 0; i < total; i++ {
+	for i := range total {
 		// Ciudades repetidas a propósito: sin el desempate por `id`, las filas
 		// con la misma ciudad podrían salir en distinto orden en cada página.
 		crear(ctx, t, st, contacto, fmt.Sprintf(
@@ -401,7 +401,7 @@ func TestPaginarOrdenadoNoSaltaNiRepite(t *testing.T) {
 
 	vistos := map[string]int{}
 	cursor := ""
-	for paginas := 0; paginas < 20; paginas++ {
+	for range 20 {
 		pag, err := st.Listar(ctx, store.Filtro{
 			Modelo: "contacto", Orden: "ciudad", Limite: 20, Cursor: cursor,
 		})
@@ -441,7 +441,7 @@ func TestCosteDeOrdenar(t *testing.T) {
 		}
 		var total time.Duration
 		const n = 9
-		for i := 0; i < n; i++ {
+		for range n {
 			inicio := time.Now()
 			if _, err := st.Listar(ctx, f); err != nil {
 				t.Fatalf("%s: %v", nombre, err)

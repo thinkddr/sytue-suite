@@ -30,8 +30,7 @@ func n43() []byte {
 }
 
 func codigo(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		return e.Code()
 	}
 	return ""

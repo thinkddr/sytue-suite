@@ -5,6 +5,7 @@ package syerphttp
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -142,10 +143,5 @@ func (h *Handlers) Mayor(w http.ResponseWriter, r *http.Request) {
 // facturaAbierta dice si una factura está emitida y sin cobrar: la única a la que tiene
 // sentido mandarle un recordatorio de pago.
 func facturaAbierta(reg store.Registro) bool {
-	for _, e := range store.EstadosAbiertos {
-		if reg.Estado == e {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(store.EstadosAbiertos, reg.Estado)
 }

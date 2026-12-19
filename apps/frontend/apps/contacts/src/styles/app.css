@@ -5,3 +5,14 @@
 @import '@sytue/ui/styles.css';
 
 @source '../**/*.{astro,ts,tsx}';
+
+/*
+ * Cabecera alfabética A–Z de la lista: banda sutil y legible con el acento primario
+ * para escanear secciones al desplazar sin cambiar el alto de 28 px de la lista virtual.
+ */
+.sytue-contacts-letter {
+  background-color: var(--sytue-bg-subtle);
+  border-top: 1px solid var(--sytue-border-subtle);
+  border-bottom: 1px solid var(--sytue-border-subtle);
+  color: var(--sytue-primary-text);
+}

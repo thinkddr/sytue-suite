@@ -57,8 +57,10 @@ type googleEvent struct {
 }
 
 func (g googleEvent) event(collection string) Event {
-	e := Event{Resource: Resource{ID: g.ID, ETag: g.ETag, ProviderURL: safeProviderURL(g.HTMLLink)}, CollectionID: collection, Summary: g.Summary, Description: g.Description, Location: g.Location, Start: g.Start.parse(), End: g.End.parse(), TimeZone: g.Start.TimeZone, AllDay: g.Start.Date != "", Recurrence: g.Recurrence}
-	e.ReadOnly = g.Status == "cancelled" || g.RecurringID != "" || len(g.Recurrence) > 0 || (g.EventType != "" && g.EventType != "default")
+	e := Event{
+		ID: g.ID, ETag: g.ETag, ProviderURL: safeProviderURL(g.HTMLLink), CollectionID: collection, Summary: g.Summary, Description: g.Description, Location: g.Location, Start: g.Start.parse(), End: g.End.parse(), TimeZone: g.Start.TimeZone, AllDay: g.Start.Date != "", Recurrence: g.Recurrence,
+		ReadOnly: g.Status == "cancelled" || g.RecurringID != "" || len(g.Recurrence) > 0 || (g.EventType != "" && g.EventType != "default"),
+	}
 	for _, a := range g.Attendees {
 		e.Attendees = append(e.Attendees, Attendee{Email: a.Email, Name: a.Name})
 	}
@@ -91,8 +93,10 @@ type graphEvent struct {
 }
 
 func (g graphEvent) event(collection string) Event {
-	e := Event{Resource: Resource{ID: g.ID, ETag: g.ETag, ProviderURL: safeProviderURL(g.WebLink)}, CollectionID: collection, Summary: g.Subject, Description: plainContent(g.Body.Content, g.Body.ContentType), Location: g.Location.Name, Start: g.Start.parse(), End: g.End.parse(), TimeZone: g.Start.TimeZone, AllDay: g.AllDay}
-	e.ReadOnly = g.Cancelled || g.Type != "singleInstance" && g.Type != ""
+	e := Event{
+		ID: g.ID, ETag: g.ETag, ProviderURL: safeProviderURL(g.WebLink), CollectionID: collection, Summary: g.Subject, Description: plainContent(g.Body.Content, g.Body.ContentType), Location: g.Location.Name, Start: g.Start.parse(), End: g.End.parse(), TimeZone: g.Start.TimeZone, AllDay: g.AllDay,
+		ReadOnly: g.Cancelled || g.Type != "singleInstance" && g.Type != "",
+	}
 	for _, a := range g.Attendees {
 		e.Attendees = append(e.Attendees, Attendee{Email: a.Address.Email, Name: a.Address.Name})
 	}
@@ -130,7 +134,7 @@ func (c *Client) googleCalendars(ctx context.Context) (Page[Collection], error) 
 		Next string `json:"nextPageToken"`
 	}
 	page := ""
-	for rounds := 0; rounds < 20; rounds++ {
+	for range 20 {
 		wire.Items = nil
 		wire.Next = ""
 		if err := c.json(ctx, http.MethodGet, query(googleCalendar+"/users/me/calendarList", url.Values{"maxResults": {"250"}, "pageToken": {page}}), nil, &wire, nil); err != nil {
@@ -171,7 +175,7 @@ func (c *Client) graphCollections(ctx context.Context, service string) (Page[Col
 		Next string `json:"@odata.nextLink"`
 	}
 	target := query(graph+path, url.Values{"$top": {"100"}})
-	for rounds := 0; rounds < 20; rounds++ {
+	for range 20 {
 		wire.Items = nil
 		wire.Next = ""
 		if err := c.json(ctx, http.MethodGet, target, nil, &wire, nil); err != nil {

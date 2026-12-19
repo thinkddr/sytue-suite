@@ -97,7 +97,7 @@ func gammap(a, x float64) float64 {
 	if x < a+1 {
 		ap, del := a, 1/a
 		suma := del
-		for n := 0; n < 300; n++ {
+		for range 300 {
 			ap++
 			del *= x / ap
 			suma += del
@@ -175,7 +175,7 @@ func binomPmf(j, n, p float64) float64 {
 
 // solveInc invierte por bisección una función creciente en [lo, hi].
 func solveInc(f func(x float64) float64, p, lo, hi float64) float64 {
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		if m := (lo + hi) / 2; f(m) < p {
 			lo = m
 		} else {
@@ -685,9 +685,7 @@ func init() {
 	// Una COPIA: el registro es ahora un var de paquete y lo de abajo le añade
 	// entradas; sin clonar, el segundo init lo dejaría tocado para siempre.
 	t := maps.Clone(funcionesDistribuciones)
-	for nombre, f := range funcionesRegresiones {
-		t[nombre] = f
-	}
+	maps.Copy(t, funcionesRegresiones)
 	// Las heredadas son las modernas con otro nombre; algunas insertan el «acumulado» que
 	// su firma antigua no tenía.
 	for viejo, nuevo := range map[string]string{

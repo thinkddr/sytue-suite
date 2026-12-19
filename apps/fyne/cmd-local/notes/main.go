@@ -49,6 +49,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -354,12 +355,7 @@ var errNoEsVolcado = errors.New("notes: el fichero no es un volcado de cuaderno"
 
 func esVolcado(nombre string) bool {
 	ext := strings.ToLower(path.Ext(strings.ReplaceAll(nombre, `\`, "/")))
-	for _, e := range extensionesVolcado {
-		if ext == e {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(extensionesVolcado, ext)
 }
 
 // Textos propios de esta edición (§5.14): español e inglés aquí; los otros veinticuatro

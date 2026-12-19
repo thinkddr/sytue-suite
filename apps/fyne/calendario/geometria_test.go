@@ -97,7 +97,7 @@ func TestSemanasEsSliceWeeks(t *testing.T) {
 
 func TestLimitarEsLimitWeekRows(t *testing.T) {
 	tr := func(col, ancho, fila int) Tramo[string] {
-		return Tramo[string]{Barra: Barra[string]{Fila: fila}, Col: col, Ancho: ancho}
+		return Tramo[string]{Fila: fila, Col: col, Ancho: ancho}
 	}
 	vis, ocultas := Limitar([]Tramo[string]{tr(0, 2, 0), tr(0, 2, 1), tr(0, 2, 2), tr(0, 2, 3)}, 2, 7)
 	if len(vis) != 2 || ocultas[0] != 2 || ocultas[1] != 2 || ocultas[3] != 0 {

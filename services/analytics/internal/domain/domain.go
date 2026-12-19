@@ -15,6 +15,7 @@ package domain
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -158,10 +159,8 @@ func CleanEventName(name string, allowlist []string) string {
 	if autoEvents[name] {
 		return name
 	}
-	for _, a := range allowlist {
-		if a == name {
-			return name
-		}
+	if slices.Contains(allowlist, name) {
+		return name
 	}
 	return ""
 }

@@ -15,11 +15,12 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { DocKind } from '@sytue/api-clients';
 import { LOCALE_NAMES, LOCALES, isLocale } from '@sytue/i18n';
-import { IconButton, useUltimo } from '@sytue/ui';
+import { Icon, IconButton, useUltimo } from '@sytue/ui';
 import { EditorIcon } from '../icons';
 import { MIN_ZOOM, MAX_ZOOM, clampZoom } from '../canvas/metrics';
 import { ponerCapaDelFolio } from '../canvas/exec';
-import { paginaHtml } from '../pagedecor';
+import { medidasPagina, paginaHtml } from '../pagedecor';
+import { dispatchSlidesMobileAction } from '../slides/mando';
 import { RecuentoDialog, type RecuentoDocumento } from '../dialogs/RecuentoDialog';
 import {
   cifrasDelTexto,
@@ -134,9 +135,19 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
   const setZoom = (next: number): void => {
     ctx.setUi({ zoom: clampZoom(next) });
   };
+  const fitWidth = (): void => {
+    const main = document.querySelector<HTMLElement>('[data-editor-main]');
+    const pageW = medidasPagina(ctx.pageSetup).w;
+    if (!main || main.clientWidth <= 0) {
+      setZoom(100);
+      return;
+    }
+    const pct = Math.floor(((main.clientWidth - 64) / pageW) * 100);
+    setZoom(Math.round(pct / 10) * 10);
+  };
 
   return (
-    <div class="sytue-sheet-corners border-border bg-surface text-text-muted flex h-[var(--editor-status-h)] shrink-0 items-center gap-4 border-t px-3 text-xs [--sytue-sheet-tl:0px] [--sytue-sheet-tr:0px]">
+    <div class="sytue-sheet-corners border-border bg-surface text-text-muted flex h-[var(--editor-status-h)] shrink-0 items-center gap-4 border-t px-3 text-xs [--sytue-sheet-tl:0px] [--sytue-sheet-tr:0px] max-md:hidden">
       <span class="shrink-0 whitespace-nowrap">
         {t(POSITION_KEY[ctx.kind] ?? 'status.page', { page, pages })}
       </span>
@@ -177,13 +188,24 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
         </>
       )}
 
-      {/* EL DESLIZADOR CEDE. Con el dedo los dos botones miden 44 px, y con el rótulo más
-          largo —«Diapositiva 1 de 3»— el grupo se salía 4 px de la barra a 320. De todo
-          lo que hay aquí, el deslizador es lo único que puede medir menos sin dejar de
-          servir (los botones de al lado hacen lo mismo paso a paso), y nunca menos de
-          44 px, que sigue siendo una diana para el dedo; ni el rótulo ni el porcentaje
-          parten en dos líneas, que la barra mide 28 px. */}
+      {ctx.kind === 'presentation' && (
+        <button
+          type="button"
+          onClick={() => dispatchSlidesMobileAction('notas')}
+          class="hover:text-text sytue-focus-ring inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm whitespace-nowrap"
+          title={t('slides.notes')}
+        >
+          <EditorIcon name="comment" size="sm" />
+          <span>{t('slides.notes')}</span>
+        </button>
+      )}
+
       <div class="ml-auto flex min-w-0 items-center gap-1">
+        {esDocumento && (
+          <IconButton size="sm" label={t('view.fitWidth')} onClick={fitWidth}>
+            <Icon name="fitWidth" size={14} />
+          </IconButton>
+        )}
         <IconButton
           size="sm"
           label={t('status.zoom.out')}

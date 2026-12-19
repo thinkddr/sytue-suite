@@ -61,7 +61,7 @@ func (f *fakeCanje) DeFuera(context.Context, string, domain.ListFilter) ([]domai
 }
 
 func enlaceDe(rol domain.Role) *store.EnlaceCanjeable {
-	return &store.EnlaceCanjeable{LinkID: "l1", ShareResolution: domain.ShareResolution{DocumentID: "d1", Tenant: "acme", Role: rol}}
+	return &store.EnlaceCanjeable{LinkID: "l1", DocumentID: "d1", Tenant: "acme", Role: rol}
 }
 
 func canjear(t *testing.T, fc *fakeCanje, claims *authn.Claims) int {

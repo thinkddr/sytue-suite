@@ -255,8 +255,8 @@ const intentosPorServicio = 3
 // esClaveRepetida: el servidor rechazó una sentencia por una clave única (23505). Es
 // un PgError, así que la transacción del servicio se deshizo entera.
 func esClaveRepetida(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 func moverServicio(ctx context.Context, pool pg.Database, source, target string, revokers ...callaccess.Revoker) (ServiceResult, error) {

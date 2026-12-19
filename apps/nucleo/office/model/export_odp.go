@@ -5,6 +5,7 @@ package model
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -181,12 +182,8 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 		out.WriteString(`</draw:page>`)
 	}
 	out.WriteString(`</office:presentation>`)
-	for name, data := range w.media {
-		b.media[name] = data
-	}
-	for name, data := range mw.media {
-		b.media[name] = data
-	}
+	maps.Copy(b.media, w.media)
+	maps.Copy(b.media, mw.media)
 	return w.styles.String() + st.String(), out.String(), stylesDoc, b.media
 }
 

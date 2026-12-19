@@ -182,17 +182,11 @@ func NewQueueWorker(st *store.Store, almacen AlmacenDeLaCola, sender Sender, log
 // Run arranca el bucle de drenado hasta que el contexto se cancele.
 func (q *QueueWorker) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for i := 0; i < q.workers; i++ {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			q.loop(ctx, id)
-		}(i)
+	for i := range q.workers {
+		wg.Go(func() { q.loop(ctx, i) })
 	}
 	// GC periódico de la tabla de rate-limit (anti-crecimiento ilimitado).
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		t := time.NewTicker(5 * time.Minute)
 		defer t.Stop()
 		for {
@@ -205,13 +199,11 @@ func (q *QueueWorker) Run(ctx context.Context) {
 				q.recuperarColgadas(ctx)
 			}
 		}
-	}()
+	})
 	// Despertar los hilos pospuestos vencidos: vuelven a Recibidos sin leer. Una sola
 	// goroutine por réplica basta (SKIP LOCKED reparte entre réplicas) y el ritmo del
 	// sondeo de la cola es de sobra: posponer se elige al minuto, no al segundo.
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		t := time.NewTicker(q.pollInterval)
 		defer t.Stop()
 		for {
@@ -222,7 +214,7 @@ func (q *QueueWorker) Run(ctx context.Context) {
 				q.despertarPospuestos(ctx)
 			}
 		}
-	}()
+	})
 	wg.Wait()
 }
 
@@ -1049,8 +1041,7 @@ func (s *SMTPSender) deliverTo(ctx context.Context, host, mailFrom string, rcpts
 			aceptados++
 			continue
 		}
-		var respuesta *gosmtp.SMTPError
-		if !errors.As(err, &respuesta) {
+		if _, ok := errors.AsType[*gosmtp.SMTPError](err); !ok {
 			// No contestó el servidor (red, protocolo): la sesión ya no sirve y no
 			// se ha entregado nada a nadie.
 			return false, err
@@ -1209,8 +1200,7 @@ func sendSMTPData(c *gosmtp.Client, body []byte) (bool, error) {
 		return false, errors.Join(ErrSMTPAmbiguous, err)
 	}
 	if err := w.Close(); err != nil {
-		var failure *gosmtp.SMTPError
-		if errors.As(err, &failure) {
+		if _, ok := errors.AsType[*gosmtp.SMTPError](err); ok {
 			return isPermanent(err), err
 		}
 		return false, errors.Join(ErrSMTPAmbiguous, err)
@@ -1237,8 +1227,7 @@ func (s *SMTPSender) mxHosts(ctx context.Context, dom string) []string {
 
 // isPermanent clasifica un error SMTP como permanente (5xx) vs temporal (4xx).
 func isPermanent(err error) bool {
-	var smtpErr *gosmtp.SMTPError
-	if errors.As(err, &smtpErr) {
+	if smtpErr, ok := errors.AsType[*gosmtp.SMTPError](err); ok {
 		return smtpErr.Code >= 500 && smtpErr.Code < 600
 	}
 	return false

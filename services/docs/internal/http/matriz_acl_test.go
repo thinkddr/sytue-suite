@@ -4,6 +4,7 @@
 package http
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,7 +87,7 @@ func leerMatrizACL(t *testing.T) map[string]domain.Role {
 		t.Fatal("docs/security.md no tiene la tabla de la matriz ACL de documentos (marcas matriz-acl:documentos)")
 	}
 	out := map[string]domain.Role{}
-	for _, linea := range strings.Split(texto[i:j], "\n") {
+	for linea := range strings.SplitSeq(texto[i:j], "\n") {
 		m := reFilaACL.FindStringSubmatch(strings.TrimSpace(linea))
 		if m == nil {
 			continue
@@ -131,12 +132,10 @@ func TestMatrizACLDeDocumentosCoincideConElServicio(t *testing.T) {
 						fs.perms = []domain.Permission{{PrincipalKind: domain.PrincipalUser, PrincipalID: "owner", Role: rol}}
 					}
 					params := map[string]string{"id": "d1"}
-					for k, v := range r.params {
-						params[k] = v
-					}
+					maps.Copy(params, r.params)
 					target := "/v1/x" + r.target
 					rec := httptest.NewRecorder()
-					metodo := strings.SplitN(ruta, " ", 2)[0]
+					metodo, _, _ := strings.Cut(ruta, " ")
 					pasa := ejecutarSinPanico(func() {
 						r.h(newHandler(fs))(rec, req(t, metodo, target, ownerClaims(), params, r.body))
 					})

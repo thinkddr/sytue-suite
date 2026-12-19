@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Una tarjeta de mensaje del hilo: `ThreadMessage` de `MessageReader.tsx`.
@@ -266,13 +267,15 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 			util-2*tema.Borde-2*margenAvisoX-TallaGlifoLector-huecoAviso)
 		alto += altoAviso(len(aviso)) + bajoAviso
 	}
-	lineas = repartirPre(texto, tema.TextoBase, ui.Normal, util)
+	// Medida editorial (~68 ch): en escritorio el texto plano no se desparrama a 1400 px.
+	anchoProsa := min(util, 540)
+	lineas = repartirPre(texto, tema.TextoBase, ui.Normal, anchoProsa)
 	alto += float32(len(lineas)) * LineaCuerpo
 	if cita != "" {
 		conCita = true
 		alto += aireCita + altoBotonCita()
 		if t.citaAbierta {
-			citadas = repartirPre(cita, tema.TextoBase, ui.Normal, util)
+			citadas = repartirPre(cita, tema.TextoBase, ui.Normal, max(anchoProsa-sangriaCita, tema.Rem))
 			alto += aireCita + float32(len(citadas))*LineaCuerpo
 		}
 	}
@@ -363,8 +366,9 @@ func (t *TarjetaMensaje) altoAdjuntos(ancho float32) float32 {
 		return 0
 	}
 	filas := max(len(vis), 1)
+	altoAdj := altoEnlaceAdjunto()
 	alto := aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
-		float32(filas)*AltoEnlaceAdjunto + float32(filas-1)*huecoAdjuntos
+		float32(filas)*altoAdj + float32(filas-1)*huecoAdjuntos
 	// Las filas en las que «Guardar en Drive» no cabe junto al nombre y baja de renglón.
 	if t.L.AlGuardarEnDrive != nil {
 		util, drive := t.anchoUtilCuerpo(ancho), t.medidaGuardarEnDrive()
@@ -405,13 +409,20 @@ func (t *TarjetaMensaje) altoPie(ancho float32) float32 {
 	return aireAcciones + n*lado + (n-1)*HuecoBarraLector
 }
 
+// sangriaCita y barraCitaAncho son el `border-l-2 pl-3.5` de la cita desplegada.
+const (
+	barraCitaAncho float32 = 2
+	sangriaCita    float32 = 14
+)
+
 // CreateRenderer compone la tarjeta. Termina en Refresh (regla 7 de `ui.go`).
 func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tarjetaRenderer{
 		t:         t,
-		caja:      ui.NuevaCaja(fondoTarjetaMensaje(v), tema.Color("border", v), tema.RadioLG),
+		caja:      ui.NuevaCaja(fondoTarjetaMensaje(v, t.Expandida), tema.Color("border", v), tema.RadioLG),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
+		barraCita: canvas.NewRectangle(tema.Color("border", v)),
 		avatar:    ui.NuevoAvatar(""),
 		nombre:    ui.Texto("", tema.TextoRaiz, ui.Normal, tema.Color("text", v)),
 		fecha:     ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
@@ -453,6 +464,7 @@ type tarjetaRenderer struct {
 	t             *TarjetaMensaje
 	caja          *ui.Caja
 	velo          *canvas.Rectangle
+	barraCita     *canvas.Rectangle
 	avatar        *ui.Avatar
 	nombre, fecha *canvas.Text
 	sub           []*canvas.Text // las líneas de `text-sm` bajo el remitente
@@ -589,8 +601,15 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		y += altoBotonCita()
 		if len(r.citadas) > 0 {
 			y += aireCita
+			r.barraCita.Show()
+			r.barraCita.Move(fyne.NewPos(x, y))
+			r.barraCita.Resize(fyne.NewSize(barraCitaAncho, float32(len(r.citadas))*LineaCuerpo))
+			y, zonas = colocarTramos(r.citadas, r.trozosCita, r.lineasCita, x+sangriaCita, y, zonas)
+		} else {
+			r.barraCita.Hide()
 		}
-		y, zonas = colocarTramos(r.citadas, r.trozosCita, r.lineasCita, x, y, zonas)
+	} else {
+		r.barraCita.Hide()
 	}
 	t.zonas = zonas
 	if r.carga.Visible() {
@@ -618,14 +637,15 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 		r.rotuloAdj.Colocar(x, y)
 	}
 	y += tema.TextoXS.Linea + bajoRotuloAdj
+	altoAdj := altoEnlaceAdjunto()
 	if r.info {
 		ancho := 2*tema.Borde + 2*margenXEnlace + TallaGlifoLector + huecoAdjuntos +
 			ui.Medir(r.infoTexto.Text, tema.TextoSM, ui.Normal).Width
-		ui.MoverCaja(r.infoCaja, fyne.NewPos(x, y), fyne.NewSize(min(ancho, util), AltoEnlaceAdjunto))
+		ui.MoverCaja(r.infoCaja, fyne.NewPos(x, y), fyne.NewSize(min(ancho, util), altoAdj))
 		ix := x + tema.Borde + margenXEnlace
-		r.infoIcono.Colocar(ix, y+(AltoEnlaceAdjunto-TallaGlifoLector)/2, TallaGlifoLector)
-		ui.ColocarTexto(r.infoTexto, tema.TextoSM, ix+TallaGlifoLector+huecoAdjuntos, y+(AltoEnlaceAdjunto-tema.TextoSM.Linea)/2)
-		return y + AltoEnlaceAdjunto
+		r.infoIcono.Colocar(ix, y+(altoAdj-TallaGlifoLector)/2, TallaGlifoLector)
+		ui.ColocarTexto(r.infoTexto, tema.TextoSM, ix+TallaGlifoLector+huecoAdjuntos, y+(altoAdj-tema.TextoSM.Linea)/2)
+		return y + altoAdj
 	}
 	for i, f := range r.filasAdj {
 		if i > 0 {
@@ -651,7 +671,7 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 			f.drive.Move(fyne.NewPos(x, y+bajoEnlaceAdjunto))
 			y += bajoEnlaceAdjunto + md.Height
 		default:
-			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y-AltoEnlaceAdjunto+(AltoEnlaceAdjunto-md.Height)/2))
+			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y-altoAdj+(altoAdj-md.Height)/2))
 		}
 	}
 	return y
@@ -679,18 +699,27 @@ func textos(l []*canvas.Text, n int, e tema.Escalon, c color.NRGBA) ([]*canvas.T
 	return l, true
 }
 
-// fondoTarjetaMensaje es la superficie de la tarjeta del mensaje: en claro,
-// blanco (surface), destacando sobre el fondo (bg) del lector.
-func fondoTarjetaMensaje(v tema.Variante) color.NRGBA {
+// fondoTarjetaMensaje es la superficie de la tarjeta del mensaje: abierta destaca sobre
+// el papel del lector; plegada baja un escalón silencioso (`.sytue-mail-thread-collapsed`).
+func fondoTarjetaMensaje(v tema.Variante, expandida bool) color.NRGBA {
+	base := tema.Color("surface-raised", v)
 	if v == tema.Claro {
-		return tema.Color("surface", v)
+		base = tema.Color("surface", v)
 	}
-	return tema.Color("surface-raised", v)
+	if expandida {
+		return base
+	}
+	return tokens.Aplanar(tema.Color("bg-subtle", v), 0.4, base)
 }
 
 func (r *tarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(fondoTarjetaMensaje(v), tema.Color("border", v))
+	borde := tema.Color("border", v)
+	if !r.t.Expandida {
+		borde = tema.Color("border-subtle", v)
+	}
+	r.caja.Pintar(fondoTarjetaMensaje(v, r.t.Expandida), borde)
+	r.barraCita.FillColor = tema.Color("border", v)
 	r.velo.FillColor = color.NRGBA{}
 	if r.t.encima {
 		r.velo.FillColor = tema.Color("bg-subtle", v)
@@ -717,9 +746,10 @@ func (r *tarjetaRenderer) pintarCabecera(v tema.Variante) bool {
 		r.avatar.Foto = t.L.Logo(m.De[0].Correo)
 	}
 	peso := r.peso()
+	// ADR 0092 y MessageReader.tsx: no leído es tinta plena + negrita, no color primario.
 	tinta, tintaFecha := tema.Color("text", v), tema.Color("text-subtle", v)
 	if !m.Leido {
-		tinta, tintaFecha = tema.Color("primary-text", v), tema.Color("primary-text", v)
+		tintaFecha = tinta
 	}
 	r.nombre.Color, r.nombre.FontSource = tinta, peso.Cara()
 	r.fecha.Color, r.fecha.FontSource = tintaFecha, peso.Cara()
@@ -881,7 +911,7 @@ func (r *tarjetaRenderer) montar() {
 	if r.fmto != nil {
 		r.objetos = append(r.objetos, r.fmto.objetos()...)
 	}
-	r.objetos = append(r.objetos, r.botonCita)
+	r.objetos = append(r.objetos, r.botonCita, r.barraCita)
 	for _, l := range r.citadas {
 		r.objetos = append(r.objetos, l)
 	}
@@ -909,7 +939,7 @@ func (r *tarjetaRenderer) montar() {
 // haga falta en vez de salirse por el borde.
 func repartirPre(texto string, e tema.Escalon, p ui.Peso, cabe float32) []string {
 	var out []string
-	for _, parrafo := range strings.Split(texto, "\n") {
+	for parrafo := range strings.SplitSeq(texto, "\n") {
 		if strings.TrimSpace(parrafo) == "" {
 			out = append(out, "")
 			continue

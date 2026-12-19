@@ -293,6 +293,11 @@ type Folio struct {
 	panelCampo    *ui.Emergente
 	opcionesCampo []*ui.ElementoMenu
 	entradaCampo  *ui.Entrada
+	// modoMovil activa el reflujo de lectura/edición al ancho de la vista (OnlyOffice Mobile)
+	// sin modificar `pagina` ni el HTML serializado; modoLectura bloquea la edición.
+	modoMovil    bool
+	modoLectura  bool
+	anchoReflujo float32
 }
 
 var (
@@ -311,6 +316,14 @@ func NuevoFolio(ctx *editor.Contexto) *Folio {
 	// Sin las sombras que `container.Scroll` pinta en el borde por donde sigue el
 	// contenido: la web no las tiene, y sobre el greige se ven como una raya oscura.
 	f.envoltorio = container.NewThemeOverride(f.scroll, tema.SinSombras{})
+	if ctx != nil {
+		f.modoMovil = ctx.ModoMovil
+		f.modoLectura = ctx.ModoLectura
+		ctx.AlModoMovil = func(reflujo, lectura bool) {
+			f.PonerModoMovil(reflujo)
+			f.PonerModoLectura(lectura)
+		}
+	}
 	f.scroll.OnScrolled = func(off fyne.Position) {
 		unidad, total := f.paginas()
 		cambioPag := unidad != f.ultimaPagUnidad || total != f.ultimaPagTotal
@@ -460,9 +473,57 @@ var (
 	reScript   = regexp.MustCompile(`(?is)<script.*?</script>`)
 )
 
+// MargenReflujo es el margen horizontal cómodo en modo «Vista móvil» (reflujo).
+const MargenReflujo float32 = 18
+
+// AireReflujo es el aire vertical alrededor del papel en vista móvil.
+const AireReflujo float32 = 10
+
+// enReflujo dice si el folio se maqueta fluido al ancho de la vista móvil.
+func (f *Folio) enReflujo() bool {
+	return f.modoMovil && f.caja == nil && f.anchoReflujo > 0
+}
+
+// ModoMovil indica si el modo reflujo móvil está activo.
+func (f *Folio) ModoMovil() bool { return f.modoMovil }
+
+// PonerModoMovil activa o desactiva el reflujo al ancho de la vista sin alterar `f.pagina`.
+func (f *Folio) PonerModoMovil(activo bool) {
+	if f.modoMovil == activo {
+		return
+	}
+	f.modoMovil = activo
+	if activo && f.anchoReflujo == 0 && f.Size().Width > 0 {
+		f.anchoReflujo = max(f.Size().Width-2*AireReflujo, 180)
+	}
+	if f.ctx != nil {
+		f.ctx.ModoMovil = activo
+	}
+	f.remaquetar()
+	f.pag.Refresh()
+	f.scroll.Refresh()
+	f.Refresh()
+}
+
+// PonerModoLectura activa o desactiva el modo lectura móvil (solo lectura visual).
+func (f *Folio) PonerModoLectura(activo bool) {
+	if f.modoLectura == activo {
+		return
+	}
+	f.modoLectura = activo
+	if f.ctx != nil {
+		f.ctx.ModoLectura = activo
+	}
+	f.refrescarCaret()
+	f.Refresh()
+}
+
 func (f *Folio) escala() float32 {
 	if f.caja != nil {
 		return f.caja.Escala
+	}
+	if f.enReflujo() {
+		return 1
 	}
 	if f.ctx == nil || f.ctx.Zoom <= 0 {
 		return 1
@@ -470,17 +531,20 @@ func (f *Folio) escala() float32 {
 	return float32(f.ctx.Zoom) / 100
 }
 
-func (f *Folio) conRegla() bool { return f.ctx != nil && f.ctx.Regla }
+func (f *Folio) conRegla() bool { return f.ctx != nil && f.ctx.Regla && !f.enReflujo() }
 
 // editable dice si se puede escribir: el documento se entiende y el permiso lo deja.
 func (f *Folio) editable() bool {
-	return f.doc != nil && f.doc.Editable() && (f.ctx == nil || !f.ctx.SoloLectura) && f.previa == nil && !f.rellenando
+	return f.doc != nil && f.doc.Editable() && (f.ctx == nil || !f.ctx.SoloLectura) && f.previa == nil && !f.rellenando && !f.modoLectura
 }
 
 // altoPapel es el folio continuo: el contenido con sus dos márgenes, y un A4 como mínimo.
 func (f *Folio) altoPapel() float32 {
 	if f.caja != nil {
 		return f.caja.Alto
+	}
+	if f.enReflujo() {
+		return max(f.alto+2*MargenReflujo+32, 240)
 	}
 	_, alto := f.pagina.medidas()
 	m := f.pagina.margenes()
@@ -491,6 +555,9 @@ func (f *Folio) altoPapel() float32 {
 func (f *Folio) anchoTexto() float32 {
 	if f.caja != nil {
 		return max(f.caja.Ancho-2*f.caja.Relleno, 1)
+	}
+	if f.enReflujo() {
+		return max(f.anchoReflujo-2*MargenReflujo, 140)
 	}
 	ancho, _ := f.pagina.medidas()
 	m := f.pagina.margenes()
@@ -745,7 +812,15 @@ func (r *folioRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	r.f.envoltorio.Move(fyne.NewPos(0, 0))
 	r.f.envoltorio.Resize(t)
-	r.f.ajusteInicial(t.Width)
+	if r.f.modoMovil && t.Width > 0 {
+		nuevo := max(t.Width-2*AireReflujo, 180)
+		if nuevo != r.f.anchoReflujo {
+			r.f.anchoReflujo = nuevo
+			r.f.remaquetar()
+		}
+	} else {
+		r.f.ajusteInicial(t.Width)
+	}
 	if seguirCursor {
 		r.f.asegurarVisible()
 	}
@@ -776,6 +851,10 @@ func (p *pagina) origen() (x, y float32) {
 	if f.caja != nil {
 		return f.caja.Relleno * z, 0
 	}
+	if f.enReflujo() {
+		izq := max((p.Size().Width-f.anchoReflujo)/2, 0)
+		return izq + MargenReflujo, AireReflujo + MargenReflujo
+	}
 	ancho, _ := f.pagina.medidas()
 	izq := max((p.Size().Width-ancho*z)/2, 0)
 	arr := AireFolio
@@ -792,6 +871,9 @@ func (p *pagina) MinSize() fyne.Size {
 	z := f.escala()
 	if f.caja != nil {
 		return fyne.NewSize(f.caja.Ancho*z, f.caja.Alto*z)
+	}
+	if f.enReflujo() {
+		return fyne.NewSize(f.anchoReflujo, 2*AireReflujo+f.altoPapel())
 	}
 	alto := 2*AireFolio + f.altoPapel()*z
 	if f.conRegla() {
@@ -907,8 +989,12 @@ func (r *paginaRenderer) Layout(t fyne.Size) {
 	}
 	z := f.escala()
 	anchoPag, _ := f.pagina.medidas()
-	izq := max((t.Width-anchoPag*z)/2, 0)
 	arr := AireFolio
+	if f.enReflujo() {
+		anchoPag = f.anchoReflujo
+		arr = AireReflujo
+	}
+	izq := max((t.Width-anchoPag*z)/2, 0)
 	if f.conRegla() {
 		// La regla va pegada encima del folio y se desplaza con él, como en la web
 		// (allí `sticky` no convive con el transform del zoom).
@@ -1003,6 +1089,11 @@ func pintarVentana(f *Folio, papel fyne.Position, v tema.Variante, yMinPapel, yM
 	if f.caja != nil {
 		ox, oy = f.pag.origen()
 		n = 0 // una caja no tiene páginas: ni cortes ni número
+	} else if f.enReflujo() {
+		ox, oy = papel.X+MargenReflujo, papel.Y+MargenReflujo
+		yMin, yMax = yMinPapel-MargenReflujo, yMaxPapel-MargenReflujo
+		anchoPag = f.anchoReflujo
+		n = 0 // el reflujo móvil es flujo continuo sin cortes de página A4
 	}
 
 	usadas := map[string]*canvas.Image{}

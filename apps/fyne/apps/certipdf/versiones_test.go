@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -76,12 +77,7 @@ func (s *servicioDeVersiones) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 func (s *servicioDeVersiones) vio(peticion string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, v := range s.vistas {
-		if v == peticion {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.vistas, peticion)
 }
 
 // abrirVersiones abre el diálogo sobre /PDF/a.pdf del servicio y espera a la lista.

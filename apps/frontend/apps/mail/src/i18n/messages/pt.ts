@@ -1047,4 +1047,11 @@ export const pt: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Não foi possível copiar o endereço',
   'reader.viewPlain': 'Mostrar como texto simples',
   'reader.viewFormatted': 'Mostrar com formatação',
+  'list.group.today': 'Hoje',
+  'list.group.yesterday': 'Ontem',
+  'list.group.thisWeek': 'Esta semana',
+  'list.group.thisMonth': 'Este mês',
+  'list.group.older': 'Anteriores',
+  'reader.quickReplyPlaceholder': 'Responder a {name}…',
+  'reader.quickReplyExpand': 'Abrir editor completo',
 };

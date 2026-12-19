@@ -5,6 +5,7 @@ package chat
 
 import (
 	"slices"
+	"strings"
 	"sync"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -71,13 +72,14 @@ func (c *cargados) buscar(q string, limite int) []api.RoomsMessage {
 	var out []api.RoomsMessage
 	for _, canal := range c.por {
 		for _, m := range canal {
-			texto := m.Body + "\n" + m.AuthorName
+			var texto strings.Builder
+			texto.WriteString(m.Body + "\n" + m.AuthorName)
 			for _, a := range m.Attachments {
-				texto += "\n" + a.Name
+				texto.WriteString("\n" + a.Name)
 			}
 			todos := true
 			for _, t := range terminos {
-				if !buscar.Contiene(texto, t) {
+				if !buscar.Contiene(texto.String(), t) {
 					todos = false
 					break
 				}

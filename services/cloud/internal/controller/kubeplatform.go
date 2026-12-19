@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"strings"
 	"time"
@@ -164,7 +165,7 @@ func (p *KubePlatform) EnsureNamespace(ctx context.Context, namespace, tenant st
 		"pod-security.kubernetes.io/warn":    "restricted",
 	}
 	ns := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{Name: namespace, Labels: nsLabels},
+		Name: namespace, Labels: nsLabels,
 	}
 	if err := p.upsertNamespace(ctx, ns); err != nil {
 		return err
@@ -213,13 +214,11 @@ func (p *KubePlatform) ensureTenantRegistrySecret(ctx context.Context, namespace
 		return fmt.Errorf("controller: serializar credencial del registry: %w", err)
 	}
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      tenantRegistrySecretName,
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant, "app.kubernetes.io/managed-by": "sytue-cloud"},
-		},
-		Type: corev1.SecretTypeDockerConfigJson,
-		Data: map[string][]byte{corev1.DockerConfigJsonKey: dockerConfig},
+		Name:      tenantRegistrySecretName,
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant, "app.kubernetes.io/managed-by": "sytue-cloud"},
+		Type:      corev1.SecretTypeDockerConfigJson,
+		Data:      map[string][]byte{corev1.DockerConfigJsonKey: dockerConfig},
 	}
 	api := p.cs.CoreV1().Secrets(namespace)
 	existing, getErr := api.Get(ctx, sec.Name, metav1.GetOptions{})
@@ -278,11 +277,9 @@ func (p *KubePlatform) ensureResourceQuota(ctx context.Context, namespace, tenan
 		}
 	}
 	rq := &corev1.ResourceQuota{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tenant-quota",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant, "sytue.eu/plan": string(quota.Plan)},
-		},
+		Name:      "tenant-quota",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant, "sytue.eu/plan": string(quota.Plan)},
 		Spec: corev1.ResourceQuotaSpec{
 			Hard: corev1.ResourceList{
 				corev1.ResourceRequestsCPU:            resource.MustParse(quota.RequestCPU),
@@ -319,11 +316,9 @@ func (p *KubePlatform) ensureResourceQuota(ctx context.Context, namespace, tenan
 // request, 1/512Mi limit).
 func (p *KubePlatform) ensureLimitRange(ctx context.Context, namespace, tenant string) error {
 	lr := &corev1.LimitRange{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tenant-limits",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant},
-		},
+		Name:      "tenant-limits",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant},
 		Spec: corev1.LimitRangeSpec{
 			Limits: []corev1.LimitRangeItem{{
 				Type: corev1.LimitTypeContainer,
@@ -370,11 +365,9 @@ func (p *KubePlatform) ensureLimitRange(ctx context.Context, namespace, tenant s
 // (§0.7).
 func (p *KubePlatform) ensureNetworkPolicies(ctx context.Context, namespace, tenant string) error {
 	deny := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "default-deny-all",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant},
-		},
+		Name:      "default-deny-all",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{}, // todos los pods
 			PolicyTypes: []networkingv1.PolicyType{
@@ -400,11 +393,9 @@ func (p *KubePlatform) ensureNetworkPolicies(ctx context.Context, namespace, ten
 	except = append(except, clusterCIDRs...)
 
 	allow := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-ingress-and-dns",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant},
-		},
+		Name:      "allow-ingress-and-dns",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{
 				MatchLabels: map[string]string{"sytue.eu/component": "cloud-app"},
@@ -439,11 +430,9 @@ func (p *KubePlatform) ensureNetworkPolicies(ctx context.Context, namespace, ten
 	postgrestPort := intstr.FromInt32(3000)
 	pgPort := intstr.FromInt32(5432)
 	allowManaged := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-managed-ingress",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant},
-		},
+		Name:      "allow-managed-ingress",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{
 				MatchLabels: map[string]string{"sytue.eu/component": "cloud-managed-service"},
@@ -510,11 +499,9 @@ func (p *KubePlatform) ensureNetworkPolicies(ctx context.Context, namespace, ten
 	// escucha donde quiere, y lo que de verdad acota la superficie es que Traefik
 	// solo enruta hacia donde hay un Ingress.
 	allowPublished := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "allow-published-apps",
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant},
-		},
+		Name:      "allow-published-apps",
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{publishedLabel: "true"}},
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
@@ -573,11 +560,9 @@ func ensureProjectNetworkPolicy(ctx context.Context, cs kubernetes.Interface, na
 	}
 
 	np := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      projectPolicyName(projectID),
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/tenant": tenant, projectLabel: projectID},
-		},
+		Name:      projectPolicyName(projectID),
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/tenant": tenant, projectLabel: projectID},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{MatchLabels: sameProject},
 			PolicyTypes: []networkingv1.PolicyType{
@@ -733,13 +718,11 @@ func (p *KubePlatform) applySecret(ctx context.Context, spec AppSpec, name strin
 		data[k] = []byte(v)
 	}
 	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: spec.Namespace,
-			Labels:    appLabels(spec),
-		},
-		Type: corev1.SecretTypeOpaque,
-		Data: data,
+		Name:      name,
+		Namespace: spec.Namespace,
+		Labels:    appLabels(spec),
+		Type:      corev1.SecretTypeOpaque,
+		Data:      data,
 	}
 	api := p.cs.CoreV1().Secrets(spec.Namespace)
 	existing, err := api.Get(ctx, name, metav1.GetOptions{})
@@ -782,9 +765,7 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 
 	selector := map[string]string{"sytue.eu/deployment": spec.DeploymentID}
 	podLabels := appLabels(spec)
-	for k, v := range selector {
-		podLabels[k] = v
-	}
+	maps.Copy(podLabels, selector)
 
 	port := clampPort(spec.Port)
 	// Un AppSpec sin tamaño resuelto (llamada antigua o test) degrada al básico en
@@ -805,7 +786,7 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 		Env:   append(env, corev1.EnvVar{Name: "TMPDIR", Value: "/tmp"}),
 		EnvFrom: []corev1.EnvFromSource{{
 			SecretRef: &corev1.SecretEnvSource{
-				LocalObjectReference: corev1.LocalObjectReference{Name: name},
+				Name: name,
 			},
 		}},
 		SecurityContext: &corev1.SecurityContext{
@@ -832,22 +813,18 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 			},
 		},
 		ReadinessProbe: &corev1.Probe{
-			ProbeHandler: corev1.ProbeHandler{
-				HTTPGet: &corev1.HTTPGetAction{Path: healthPath, Port: intstr.FromInt32(port)},
-			},
+			HTTPGet:             &corev1.HTTPGetAction{Path: healthPath, Port: intstr.FromInt32(port)},
 			InitialDelaySeconds: 3, PeriodSeconds: 5, FailureThreshold: 6,
 		},
 		LivenessProbe: &corev1.Probe{
-			ProbeHandler: corev1.ProbeHandler{
-				HTTPGet: &corev1.HTTPGetAction{Path: healthPath, Port: intstr.FromInt32(port)},
-			},
+			HTTPGet:             &corev1.HTTPGetAction{Path: healthPath, Port: intstr.FromInt32(port)},
 			InitialDelaySeconds: 10, PeriodSeconds: 15, FailureThreshold: 4,
 		},
 		VolumeMounts: []corev1.VolumeMount{{Name: "tmp", MountPath: "/tmp"}},
 	}
 
 	dep := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: spec.Namespace, Labels: appLabels(spec)},
+		Name: name, Namespace: spec.Namespace, Labels: appLabels(spec),
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: selector},
@@ -865,9 +842,9 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 					Containers: []corev1.Container{container},
 					Volumes: []corev1.Volume{{
 						Name: "tmp",
-						VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
+						EmptyDir: &corev1.EmptyDirVolumeSource{
 							SizeLimit: &tmpSize,
-						}},
+						},
 					}},
 				},
 			},
@@ -894,7 +871,7 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 func (p *KubePlatform) applyService(ctx context.Context, spec AppSpec, name string) error {
 	port := clampPort(spec.Port)
 	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: spec.Namespace, Labels: appLabels(spec)},
+		Name: name, Namespace: spec.Namespace, Labels: appLabels(spec),
 		Spec: corev1.ServiceSpec{
 			Type:     corev1.ServiceTypeClusterIP,
 			Selector: map[string]string{"sytue.eu/deployment": spec.DeploymentID},
@@ -932,11 +909,9 @@ const (
 // apunta al colector de la plataforma. Idempotente.
 func (p *KubePlatform) ensureAnalyticsAlias(ctx context.Context, namespace string) error {
 	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      analyticsServiceName,
-			Namespace: namespace,
-			Labels:    map[string]string{"sytue.eu/component": "analytics-alias"},
-		},
+		Name:      analyticsServiceName,
+		Namespace: namespace,
+		Labels:    map[string]string{"sytue.eu/component": "analytics-alias"},
 		Spec: corev1.ServiceSpec{
 			Type:         corev1.ServiceTypeExternalName,
 			ExternalName: p.cfg.AnalyticsIngestHost,
@@ -1008,8 +983,8 @@ func (p *KubePlatform) applyIngress(ctx context.Context, spec AppSpec, name stri
 			},
 		})
 		rules = append(rules, networkingv1.IngressRule{
-			Host:             h,
-			IngressRuleValue: networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{Paths: paths}},
+			Host: h,
+			HTTP: &networkingv1.HTTPIngressRuleValue{Paths: paths},
 		})
 	}
 
@@ -1063,12 +1038,10 @@ func (p *KubePlatform) applyIngress(ctx context.Context, spec AppSpec, name stri
 	}
 
 	ing := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        name,
-			Namespace:   spec.Namespace,
-			Labels:      appLabels(spec),
-			Annotations: annotations,
-		},
+		Name:        name,
+		Namespace:   spec.Namespace,
+		Labels:      appLabels(spec),
+		Annotations: annotations,
 		Spec: networkingv1.IngressSpec{
 			IngressClassName: &className,
 			Rules:            rules,
@@ -1114,7 +1087,7 @@ func (p *KubePlatform) applyHPA(ctx context.Context, spec AppSpec, name string) 
 	}
 
 	hpa := &autoscalingv2.HorizontalPodAutoscaler{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: spec.Namespace, Labels: appLabels(spec)},
+		Name: name, Namespace: spec.Namespace, Labels: appLabels(spec),
 		Spec: autoscalingv2.HorizontalPodAutoscalerSpec{
 			ScaleTargetRef: autoscalingv2.CrossVersionObjectReference{
 				APIVersion: "apps/v1", Kind: "Deployment", Name: name,
@@ -1320,9 +1293,7 @@ func appLabels(spec AppSpec) map[string]string {
 	if spec.ProjectID != "" {
 		base[projectLabel] = spec.ProjectID
 	}
-	for k, v := range spec.Labels {
-		base[k] = v
-	}
+	maps.Copy(base, spec.Labels)
 	return base
 }
 

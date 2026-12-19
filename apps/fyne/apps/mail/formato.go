@@ -389,7 +389,7 @@ func HTMLDeTexto(texto string) string {
 		return ""
 	}
 	var b strings.Builder
-	for _, l := range strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(texto, "\r\n", "\n"), "\n") {
 		if l == "" {
 			b.WriteString("<div><br/></div>")
 			continue

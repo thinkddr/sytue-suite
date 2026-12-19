@@ -251,7 +251,7 @@ func TestLoad_laCredencialDePlataformaNoSaleDelProveedor(t *testing.T) {
 				continue
 			}
 			// El dominio que escribe el manifiesto: lo que queda del host tras el último campo.
-			host := strings.SplitN(strings.TrimPrefix(tmpl, "https://"), "/", 2)[0]
+			host, _, _ := strings.Cut(strings.TrimPrefix(tmpl, "https://"), "/")
 			sufijo := host[strings.LastIndex(host, "}")+1:]
 			for _, hostil := range hostiles {
 				valores := map[string]string{}

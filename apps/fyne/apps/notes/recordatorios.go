@@ -5,6 +5,7 @@ package notes
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,9 +162,7 @@ func (p *Pantalla) guardarRecordatorio(nota string, in *api.NoteReminderInput) e
 			return
 		}
 		m := make(map[string]api.NoteReminder, len(p.recordatorios)+1)
-		for k, x := range p.recordatorios {
-			m[k] = x
-		}
+		maps.Copy(m, p.recordatorios)
 		if in != nil {
 			m[nota] = r
 		} else {

@@ -130,7 +130,7 @@ func TestEmailVerification_ResendRateLimited(t *testing.T) {
 	// loginLimiter = 10/min con ráfaga 10 por IP; agotada la ráfaga, la siguiente
 	// petición desde la misma IP (RemoteAddr del test) se frena con 429.
 	got429 := false
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		rr, _ := l.do(t, http.MethodPost, "/api/v1/me/email/verify/send", tok, nil)
 		if rr.Code == http.StatusTooManyRequests {
 			got429 = true

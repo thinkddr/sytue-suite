@@ -344,7 +344,7 @@ func validarAuthz(req authzRequest, client domain.Client) (code, desc string, ok
 			return "invalid_request", "code_challenge_method debe ser S256", false
 		}
 	}
-	for _, sc := range strings.Fields(req.Scope) {
+	for sc := range strings.FieldsSeq(req.Scope) {
 		if !client.AllowsScope(sc) {
 			return "invalid_scope", "scope no permitido: " + sc, false
 		}

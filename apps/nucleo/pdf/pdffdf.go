@@ -140,7 +140,7 @@ func (d *PDFDoc) ExportarFDF(nombreFichero string) ([]byte, error) {
 			continue
 		}
 		n := raiz
-		for _, parte := range strings.Split(c.Nombre, ".") {
+		for parte := range strings.SplitSeq(c.Nombre, ".") {
 			hijo, ok := n.hijos[parte]
 			if !ok {
 				hijo = &nodoFDF{nombre: parte, hijos: map[string]*nodoFDF{}}

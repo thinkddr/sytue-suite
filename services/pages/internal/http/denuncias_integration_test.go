@@ -44,7 +44,7 @@ func TestUnaDenunciaExigeSuRetoYAvisaUnaVezPorHora(t *testing.T) {
 	verificador := altcha.New([]byte("clave-de-pruebas-de-32-bytes!!!!"), altcha.ConRepeticiones(st.RegistrarAltcha))
 	r := chi.NewRouter()
 	g := grupos{publico: r}
-	hd := &Handlers{Deps: Deps{Store: st, Altcha: verificador}}
+	hd := &Handlers{Store: st, Altcha: verificador}
 	montarPublicoTienda(g, hd)
 	montarDenuncias(g, hd)
 

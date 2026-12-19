@@ -116,12 +116,12 @@ func TestLasHerramientasDePresentarConLosVectoresDeLaWeb(t *testing.T) {
 // L enciende el láser: el punto sigue al ratón y el cursor se esconde; otra L lo apaga.
 func TestElPunteroLaser(t *testing.T) {
 	p := cincoDiapos(t)
-	p.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 50)}})
+	p.MouseMoved(&desktop.MouseEvent{Position: fyne.NewPos(100, 50)})
 	if p.laserEn != nil || p.Cursor() != desktop.DefaultCursor {
 		t.Fatal("sin láser, el ratón no deja punto y el cursor es el de siempre")
 	}
 	p.Runa('l')
-	p.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 50)}})
+	p.MouseMoved(&desktop.MouseEvent{Position: fyne.NewPos(100, 50)})
 	if !p.Laser || p.laserEn == nil || *p.laserEn != fyne.NewPos(100, 50) || p.Cursor() != desktop.HiddenCursor {
 		t.Fatalf("con L, el punto va donde el ratón y sin cursor: %v %v", p.laserEn, p.Cursor())
 	}

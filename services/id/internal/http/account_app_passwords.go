@@ -50,7 +50,7 @@ func generarClave(n int) (string, error) {
 		return "", err
 	}
 	var sb strings.Builder
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if i > 0 && i%4 == 0 {
 			sb.WriteByte('-')
 		}

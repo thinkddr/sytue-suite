@@ -104,15 +104,13 @@ func DeSujeto(ctx context.Context, httpc *http.Client, sujeto string, cuentas []
 		wg sync.WaitGroup
 	)
 	for _, s := range sesiones {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if Dispositivo(ctx, &sinRedirecciones, s.Homeserver, s.AccessToken) == nil {
 				mu.Lock()
 				cerrados++
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return len(sesiones), cerrados

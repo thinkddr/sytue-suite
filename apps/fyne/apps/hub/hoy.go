@@ -53,8 +53,9 @@ func sangriaHora() float32 { return (tema.TextoSM.Linea - tema.TextoXS.Linea) / 
 
 // MedidaEvento es el alto de una fila de evento: su `py-2` y la línea del resumen. Es
 // el mismo en las dos formas: el `marco:py-1` de Marco compensaba el relleno del cuerpo
-// de la tarjeta, que ya no está (`piezas.go`), y la tarjeta mide lo mismo.
-func MedidaEvento() float32 { return 2*AltoEvento + tema.TextoSM.Linea }
+// de la tarjeta, que ya no está (`piezas.go`), y la tarjeta mide lo mismo. En pantalla
+// táctil sube al suelo de 44 dp (WCAG 2.5.5) sin alterar el escritorio.
+func MedidaEvento() float32 { return ui.SueloTactil(2*AltoEvento + tema.TextoSM.Linea) }
 
 // AnchoColumnaHora es lo que mide la columna de la hora de una lista con esos rótulos:
 // el más ancho (`max-content`), sin bajar de `AnchoHora`.
@@ -214,7 +215,7 @@ func (r *eventoRenderer) Destroy()                     {}
 func (r *eventoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
-	y := AltoEvento
+	y := (t.Height - tema.TextoSM.Linea) / 2
 	ui.ColocarTexto(r.hora, tema.TextoXS, MargenEvento, y+sangriaHora())
 	x := MargenEvento + r.f.anchoHora() + HuecoEvento
 	fin := t.Width - MargenEvento

@@ -82,8 +82,8 @@ func preguntaCon(mensaje, valor, rotuloCancelar, rotuloAceptar, obligatorio stri
 	var asterisco *asteriscoObligatorio
 	if !permitirVacio {
 		asterisco = &asteriscoObligatorio{
-			Rotulo: Rotulo{Texto: "*", Escalon: tema.TextoSM, Peso: SemiNegrita, Token: "danger-text"},
-			leido:  obligatorio,
+			Texto: "*", Escalon: tema.TextoSM, Peso: SemiNegrita, Token: "danger-text",
+			leido: obligatorio,
 		}
 		asterisco.ExtendBaseWidget(asterisco)
 	}

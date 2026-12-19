@@ -92,7 +92,7 @@ func TestPptxMarcadoresHeredanFormato(t *testing.T) {
 		{"Lo suyo", "font-size:18px|color:#C00000", "text-align"},
 	} {
 		h := parrafo(c.texto)
-		for _, q := range strings.Split(c.quiero, "|") {
+		for q := range strings.SplitSeq(c.quiero, "|") {
 			if q != "" && !strings.Contains(h, q) {
 				t.Errorf("%s: falta %q en %s", c.texto, q, h)
 			}

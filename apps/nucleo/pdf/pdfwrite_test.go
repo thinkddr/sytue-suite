@@ -286,7 +286,7 @@ func TestObjetoCompartidoSeCopiaUnaSolaVez(t *testing.T) {
 	}
 	// Las tres páginas deben apuntar al MISMO objeto de fuente.
 	var refs []pdfRef
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		p, _ := d2.Pagina(i)
 		rec, ok := d2.resolver(p.dict["Resources"]).(pdfDict)
 		if !ok {

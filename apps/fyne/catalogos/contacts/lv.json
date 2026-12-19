@@ -71,6 +71,8 @@
   "detail.addLabel": "Pievienot birku",
   "detail.addressCopied": "Adrese nokopēta",
   "detail.allLabelsAssigned": "Šim kontaktam jau ir visas birkas.",
+  "detail.call": "Zvanīt",
+  "detail.copy": "Kopēt",
   "detail.copyEmail": "Kopēt e-pasta adresi",
   "detail.copyFailed": "Neizdevās nokopēt",
   "detail.copyValue": "Kopēt {value}",

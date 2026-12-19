@@ -232,7 +232,7 @@ func (e *Estilo) declarar(css string, bloque bool) []string {
 	var sin []string
 	// ponytail: parte por `;` a secas. Un `;` dentro de comillas o de url() daría una
 	// propiedad rara, que cae en «no entendida»: falla hacia el lado seguro.
-	for _, decl := range strings.Split(css, ";") {
+	for decl := range strings.SplitSeq(css, ";") {
 		prop, valor, ok := strings.Cut(decl, ":")
 		prop, valor = strings.ToLower(strings.TrimSpace(prop)), strings.TrimSpace(valor)
 		if prop == "" && !ok {
@@ -268,7 +268,7 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 			return false
 		}
 	case "text-decoration", "text-decoration-line":
-		for _, linea := range strings.Fields(valor) {
+		for linea := range strings.FieldsSeq(valor) {
 			switch linea {
 			case "underline":
 				e.Subrayado = true
@@ -458,7 +458,7 @@ func (e *Estilo) paradas(valor string) bool {
 // LeerParadas lee `--sytue-tabs`: «120px left, 600px right dot», en orden. nil si no se entiende.
 func LeerParadas(v string) []Parada {
 	var out []Parada
-	for _, s := range strings.Split(v, ",") {
+	for s := range strings.SplitSeq(v, ",") {
 		c := strings.Fields(s)
 		if len(c) < 2 || len(c) > 3 {
 			return nil

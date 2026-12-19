@@ -478,8 +478,10 @@ func importNumbers09(raiz *nodo09) (m *sheetModel, formulas int, omitido bool) {
 
 // hoja es la tabla como hoja del editor.
 func (t *tabla09) hoja(nombre string) sheetData {
-	sd := sheetData{Name: nombre, Cells: map[string]string{}}
-	sd.Merges = combinadasDeRangos(sanearCombinadas(t.combinadas))
+	sd := sheetData{
+		Name: nombre, Cells: map[string]string{},
+		Merges: combinadasDeRangos(sanearCombinadas(t.combinadas)),
+	}
 	for pos, v := range t.celdas {
 		ref := A1Ref(pos[0]+1, pos[1]+1)
 		switch {

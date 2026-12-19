@@ -181,15 +181,15 @@ func TestCensurarPlanosPintaLaCromaDeTodoLoQueToca(t *testing.T) {
 		t.Fatalf("debería pintar 10 píxeles: %d, %v", n, err)
 	}
 	var luma, croma []string
-	for y := 0; y < 7; y++ {
-		for x := 0; x < 9; x++ {
+	for y := range 7 {
+		for x := range 9 {
 			if m.Y[m.YOffset(x, y)] == 0 {
 				luma = append(luma, fmt.Sprint(x, y))
 			}
 		}
 	}
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 5; x++ {
+	for y := range 4 {
+		for x := range 5 {
 			switch cb, cr := m.Cb[y*m.CStride+x], m.Cr[y*m.CStride+x]; {
 			case cb == 128 && cr == 128:
 				croma = append(croma, fmt.Sprint(x, y))

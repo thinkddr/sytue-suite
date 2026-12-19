@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,8 +95,7 @@ func (q *consulta) despuesDe(cur string) error {
 		return malo
 	}
 	pred := "(r.created_at, r.id) > (" + q.add(c.T) + "::timestamptz, " + q.add(c.I) + "::uuid)"
-	for i := len(q.claves) - 1; i >= 0; i-- {
-		k := q.claves[i]
+	for i, k := range slices.Backward(q.claves) {
 		if c.K[i] == nil {
 			pred = "(" + k.expr + " IS NULL AND " + pred + ")"
 			continue

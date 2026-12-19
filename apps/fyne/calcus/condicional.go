@@ -504,16 +504,17 @@ func colorEnEscala(escala []string, t float64) string {
 func mezclarHex(a, b string, t float64) string {
 	ca, cb := hexRGB(a), hexRGB(b)
 	t = min(max(t, 0), 1)
-	out := "#"
+	var out strings.Builder
+	out.WriteString("#")
 	for i := range 3 {
 		v := min(max(float64(ca[i])+(float64(cb[i])-float64(ca[i]))*t, 0), 255)
 		h := strconv.FormatInt(int64(redondearJS(v)), 16)
 		if len(h) < 2 {
 			h = "0" + h
 		}
-		out += h
+		out.WriteString(h)
 	}
-	return out
+	return out.String()
 }
 
 func hexRGB(s string) [3]int64 {

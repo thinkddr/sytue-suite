@@ -106,7 +106,7 @@ func (c *Client) putStoragePQFragments(ctx context.Context, target storage.Publi
 	if err != nil {
 		return EventRef{}, err
 	}
-	for index := 0; index < count; index++ {
+	for index := range count {
 		first := index * pqc.StorageFragmentBytes
 		part := raw[first:min(first+pqc.StorageFragmentBytes, len(raw))]
 		envelope, err := pqc.SealStorageFragment(identity.Recipient(), record.Scope, target.RoomID, digest, index, count, part)

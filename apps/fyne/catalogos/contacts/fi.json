@@ -67,6 +67,8 @@
   "detail.addLabel": "Lisää tunniste",
   "detail.addressCopied": "Osoite kopioitu",
   "detail.allLabelsAssigned": "Tällä yhteystiedolla on jo kaikki tunnisteet.",
+  "detail.call": "Soita",
+  "detail.copy": "Kopioi",
   "detail.copyEmail": "Kopioi sähköpostiosoite",
   "detail.copyFailed": "Kopiointi ei onnistunut",
   "detail.copyValue": "Kopioi {value}",

@@ -148,14 +148,14 @@ func mismoGrupo(a, b *ical.Component, grupo []string) bool {
 func conservarFechas(a, de *ical.Component, nombre string) {
 	nuevas := map[string]bool{}
 	for i := range a.Props[nombre] {
-		for _, v := range strings.Split(fechasSemanticas(a.Props[nombre][i:i+1]), ",") {
+		for v := range strings.SplitSeq(fechasSemanticas(a.Props[nombre][i:i+1]), ",") {
 			nuevas[v] = true
 		}
 	}
 	var quedan []ical.Prop
 	for _, p := range de.Props[nombre] {
 		var valores []string
-		for _, crudo := range strings.Split(p.Value, ",") {
+		for crudo := range strings.SplitSeq(p.Value, ",") {
 			q := copiaPropiedad(p)
 			q.Value = strings.TrimSpace(crudo)
 			if v := fechasSemanticas([]ical.Prop{q}); v != "" && nuevas[v] {
@@ -171,7 +171,7 @@ func conservarFechas(a, de *ical.Component, nombre string) {
 	}
 	for _, p := range a.Props[nombre] {
 		var valores []string
-		for _, crudo := range strings.Split(p.Value, ",") {
+		for crudo := range strings.SplitSeq(p.Value, ",") {
 			q := copiaPropiedad(p)
 			q.Value = strings.TrimSpace(crudo)
 			if v := fechasSemanticas([]ical.Prop{q}); nuevas[v] {

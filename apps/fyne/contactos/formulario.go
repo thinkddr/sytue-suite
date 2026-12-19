@@ -379,8 +379,19 @@ func (f *formulario) rehacer() {
 	if f.alAsistir != nil {
 		f.cuerpo.Objects = append(f.cuerpo.Objects, f.asistente())
 	}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	separador := func() fyne.CanvasObject {
+		linea := canvas.NewRectangle(tema.Color("border-subtle", v))
+		return container.New(&fileteAlto{}, linea)
+	}
 	f.cuerpo.Objects = append(f.cuerpo.Objects,
+		// Identidad y trabajo: justo bajo la vista previa.
 		ui.GrupoCampo(f.p.t("form.fullName", nil), true, f.nombre, "", f.errNombre),
+		ui.GrupoCampo(f.p.t("field.organization", nil), false, f.org, "", ""),
+		ui.GrupoCampo(f.p.t("field.title", nil), false, f.cargo, "", ""),
+		ui.GrupoCampo(f.p.t("field.nickname", nil), false, f.apodo, "", ""),
+		// Canales de contacto.
+		separador(),
 		f.listaValores("field.email", &f.correos, &f.principalCorreo, tiposCorreo, rotulosLista{
 			marca: "form.emailPlaceholder", anadir: "form.addEmail", quitar: "form.removeEmail",
 			tipo: "form.emailTypeLabel", valor: "form.emailLabel",
@@ -389,20 +400,21 @@ func (f *formulario) rehacer() {
 			marca: "form.phonePlaceholder", anadir: "form.addPhone", quitar: "form.removePhone",
 			tipo: "form.phoneTypeLabel", valor: "form.phoneLabel",
 		}, ""),
-		f.listaDirecciones(),
 		f.listaValores("field.website", &f.webs, nil, tiposWeb, rotulosLista{
 			marca: "form.websitePlaceholder", anadir: "form.addWebsite", quitar: "form.removeWebsite",
 			tipo: "form.websiteTypeLabel", valor: "form.websiteLabel",
 		}, errWeb),
+		f.listaDirecciones(),
+		// Fechas y personas relacionadas.
+		separador(),
 		ui.GrupoCampo(f.p.t("field.birthday", nil), false, f.cumple, f.ayudaCumple(), ""),
 		ui.GrupoCampo(f.p.t("field.anniversary", nil), false, f.aniversario, "", ""),
 		f.listaValores("field.related", &f.relacionados, nil, tiposRelacion, rotulosLista{
 			marca: "form.relatedPlaceholder", anadir: "form.addRelated", quitar: "form.removeRelated",
 			tipo: "form.relatedTypeLabel", valor: "form.relatedLabel",
 		}, ""),
-		ui.GrupoCampo(f.p.t("field.organization", nil), false, f.org, "", ""),
-		ui.GrupoCampo(f.p.t("field.title", nil), false, f.cargo, "", ""),
-		ui.GrupoCampo(f.p.t("field.nickname", nil), false, f.apodo, "", ""),
+		// Nota adicional.
+		separador(),
 		ui.GrupoCampo(f.p.t("field.note", nil), false, f.nota, "", ""),
 	)
 	f.cuerpo.Refresh()
@@ -1060,4 +1072,19 @@ func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	dentro := objs[len(objs)-1]
 	dentro.Move(fyne.NewPos(e.margen, e.margen))
 	dentro.Resize(fyne.NewSize(max(t.Width-2*e.margen, 0), max(t.Height-2*e.margen, 0)))
+}
+
+// fileteAlto dibuja una línea divisoria horizontal de 1 px entre grupos del formulario.
+type fileteAlto struct{}
+
+func (*fileteAlto) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, tema.Borde)
+}
+
+func (*fileteAlto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if len(objs) == 0 {
+		return
+	}
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(t.Width, tema.Borde))
 }

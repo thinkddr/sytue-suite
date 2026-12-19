@@ -325,7 +325,7 @@ func TestAdjuntosIDOR(t *testing.T) {
 // campo no admite más ficheros de la cuenta.
 func TestAdjuntosBorradoYLimites(t *testing.T) {
 	e := nuevoEntornoDeAdjuntos(t)
-	for i := 0; i < domain.MaxAdjuntosPorCampo; i++ {
+	for i := range domain.MaxAdjuntosPorCampo {
 		if c := e.subir("ana", "acme", e.registro, e.campo, fmt.Sprintf("n%d.txt", i), []byte("hola")).Code; c != 201 {
 			t.Fatalf("subida %d: %d", i, c)
 		}

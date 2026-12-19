@@ -318,8 +318,7 @@ func (c *Cliente) autenticar(mecanismo string, inicial []byte, responder func(re
 		}
 		if fin, ok := esFinal(ts); ok {
 			if err := c.cerrarRespuesta("AUTHENTICATE", fin, ts); err != nil {
-				var es *ErrorServidor
-				if errors.As(err, &es) {
+				if _, ok := errors.AsType[*ErrorServidor](err); ok {
 					return fmt.Errorf("%w: %w", ErrAcceso, err)
 				}
 				return err

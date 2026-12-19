@@ -85,8 +85,8 @@ func esNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
 // esCheck: un 23514 es entrada inválida que se coló a la validación del dominio.
 func esCheck(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23514"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23514"
 }
 
 // Cursor es la posición de paginación: (fecha, id) del último devuelto.

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -257,8 +258,7 @@ func (p *Pantalla) volverALista() {
 // mensajeDeError es `mensajeDeError` de lib/api.ts: el mensaje traducido de un fallo de
 // la API, nunca el texto crudo del servidor.
 func (p *Pantalla) mensajeDeError(err error) string {
-	var e *api.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*api.Error](err); ok {
 		switch e.Status {
 		case http.StatusUnauthorized:
 			return p.t("err.session")
@@ -335,8 +335,8 @@ func (e extremos) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (e extremos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	x := t.Width
-	for i := len(objs) - 1; i >= 0; i-- {
-		m := objs[i].MinSize()
+	for i, obj := range slices.Backward(objs) {
+		m := obj.MinSize()
 		ancho := m.Width
 		if i == 0 {
 			ancho = max(x, 0)
@@ -345,8 +345,8 @@ func (e extremos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		if e.Centro {
 			y /= 2
 		}
-		objs[i].Move(fyne.NewPos(x-ancho, y))
-		objs[i].Resize(fyne.NewSize(ancho, m.Height))
+		obj.Move(fyne.NewPos(x-ancho, y))
+		obj.Resize(fyne.NewSize(ancho, m.Height))
 		x -= ancho + e.Hueco
 	}
 }

@@ -53,18 +53,15 @@ func NewCommitAckProxy(t *testing.T, dsn string) *CommitAckProxy {
 	proxy := &CommitAckProxy{upstream: net.JoinHostPort(u.Hostname(), port), listener: listener, dropped: make(chan struct{}, 1), connections: make(map[net.Conn]struct{})}
 	u.Host = listener.Addr().String()
 	proxy.dsn = u.String()
-	proxy.workers.Add(1)
-	go func() {
-		defer proxy.workers.Done()
+	proxy.workers.Go(func() {
 		for {
 			client, err := listener.Accept()
 			if err != nil {
 				return
 			}
-			proxy.workers.Add(1)
-			go func() { defer proxy.workers.Done(); proxy.forward(t.Context(), client) }()
+			proxy.workers.Go(func() { ; proxy.forward(t.Context(), client) })
 		}
-	}()
+	})
 	t.Cleanup(proxy.Close)
 	return proxy
 }

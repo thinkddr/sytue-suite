@@ -84,7 +84,7 @@ export function BatchActionBar({
   return (
     <Toolbar
       aria-label={t('batch.toolbar')}
-      innerRef={barra.ref}
+      ref={barra.ref}
       data-scroll-x
       class={cx(
         'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [&>*]:shrink-0',

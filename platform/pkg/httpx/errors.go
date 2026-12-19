@@ -6,6 +6,7 @@ package httpx
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 )
@@ -86,9 +87,7 @@ func (e *Error) WithParams(params map[string]any) *Error {
 	c.Params = nil
 	if len(params) > 0 {
 		c.Params = make(map[string]any, len(params))
-		for k, v := range params {
-			c.Params[k] = v
-		}
+		maps.Copy(c.Params, params)
 	}
 	return &c
 }
@@ -160,8 +159,7 @@ func AsError(err error) *Error {
 	if err == nil {
 		return nil
 	}
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
 	return ErrInternal.Wrap(err)

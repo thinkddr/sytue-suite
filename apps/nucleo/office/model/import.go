@@ -472,8 +472,8 @@ func importCSV(data []byte) string {
 // contenido entre coma, punto y coma y tabulador (coma por defecto).
 func detectDelimiter(text string) rune {
 	line := text
-	if i := strings.IndexByte(text, '\n'); i >= 0 {
-		line = text[:i]
+	if before, _, ok := strings.Cut(text, "\n"); ok {
+		line = before
 	}
 	best, bestN := ',', -1
 	for _, d := range []rune{',', ';', '\t'} {
@@ -605,13 +605,9 @@ type listStack struct {
 // item emite un <li> en el nivel del párrafo, abriendo o cerrando las sublistas
 // necesarias para llegar a él.
 func (s *listStack) item(p xpara) {
-	lvl := p.level
-	if lvl < 0 {
-		lvl = 0
-	}
-	if lvl > len(s.open) {
-		lvl = len(s.open) // sin saltos de nivel: un <ul> hijo directo de <ul> no es válido
-	}
+	lvl := min(max(p.level, 0),
+		// sin saltos de nivel: un <ul> hijo directo de <ul> no es válido
+		len(s.open))
 	for len(s.open) > lvl+1 {
 		s.pop()
 	}

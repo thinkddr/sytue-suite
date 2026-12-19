@@ -206,8 +206,8 @@ func contactProjection(row Row, person card.Contact) (Row, error) {
 		return Row{}, err
 	}
 	inputType := reflect.TypeFor[api.ContactInput]()
-	for i := 0; i < inputType.NumField(); i++ {
-		key := strings.Split(inputType.Field(i).Tag.Get("json"), ",")[0]
+	for field := range inputType.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		delete(fields, key)
 	}
 	raw, err := json.Marshal(person)

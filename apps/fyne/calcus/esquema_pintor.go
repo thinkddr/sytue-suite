@@ -5,6 +5,7 @@ package calcus
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -350,8 +351,7 @@ func (r *Rejilla) esquemaEn(p fyne.Position) (string, bool) {
 		return "", false
 	}
 	zs := r.r.canal.zonas
-	for i := len(zs) - 1; i >= 0; i-- {
-		z := zs[i]
+	for _, z := range slices.Backward(zs) {
 		if dentro(p, z.pos, z.tam) && p.X >= z.minX && p.Y >= z.minY {
 			return z.valor, true
 		}

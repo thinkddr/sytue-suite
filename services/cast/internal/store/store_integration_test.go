@@ -115,7 +115,7 @@ func TestOtraOrganizacionNoVeNada(t *testing.T) {
 	if err != nil || len(vs) != 0 {
 		t.Fatalf("la biblioteca de globex enseña %d vídeos de acme (%v)", len(vs), err)
 	}
-	if _, err := s.Actualizar(ctx, "globex", v.ID, domain.Cambios{Title: ptr("Robado")}); !errors.Is(err, domain.ErrNoExiste) {
+	if _, err := s.Actualizar(ctx, "globex", v.ID, domain.Cambios{Title: new("Robado")}); !errors.Is(err, domain.ErrNoExiste) {
 		t.Fatalf("globex editó un vídeo de acme: %v", err)
 	}
 }
@@ -302,7 +302,7 @@ func TestCicloDeVida(t *testing.T) {
 		t.Fatal(err)
 	}
 	dur := int64(90_000)
-	v, err := s.CambiarEstado(ctx, "acme", v.ID, store.Estado{A: domain.StatusReady, DurationMS: &dur, HlsKey: ptr("x/hls/master.m3u8"), PosterKey: ptr("x/poster.jpg")})
+	v, err := s.CambiarEstado(ctx, "acme", v.ID, store.Estado{A: domain.StatusReady, DurationMS: &dur, HlsKey: new("x/hls/master.m3u8"), PosterKey: new("x/poster.jpg")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestCicloDeVida(t *testing.T) {
 	if _, err := s.CambiarEstado(ctx, "acme", live.ID, store.Estado{A: domain.StatusProcessing}); err != nil {
 		t.Fatalf("un directo acabado se procesa como grabación: %v", err)
 	}
-	fallo, err := s.CambiarEstado(ctx, "acme", live.ID, store.Estado{A: domain.StatusFailed, Failure: ptr("ffmpeg: códec")})
+	fallo, err := s.CambiarEstado(ctx, "acme", live.ID, store.Estado{A: domain.StatusFailed, Failure: new("ffmpeg: códec")})
 	if err != nil || fallo.Failure == "" {
 		t.Fatalf("failed sin motivo: %+v %v", fallo, err)
 	}
@@ -343,8 +343,6 @@ func TestLosCheckDelEsquemaSonEntradaInvalida(t *testing.T) {
 		t.Fatalf("título vacío: %v", err)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func contiene(vs []domain.Video, id uuid.UUID) bool {
 	for _, v := range vs {
@@ -432,7 +430,7 @@ func TestColaDeTranscodificacion(t *testing.T) {
 	}
 	pre := v.ID.String() + "/"
 	dur, w, hgt, total := int64(2000), int32(1280), int32(720), int64(4096)
-	listoV, err := s.Terminar(ctx, j2.ID, store.Estado{DurationMS: &dur, Width: &w, Height: &hgt, HlsKey: ptr(pre + "hls/master.m3u8"), WebmKey: ptr(pre + "webm/720p.webm"), PosterKey: ptr(pre + "poster.jpg"), BytesTotal: &total})
+	listoV, err := s.Terminar(ctx, j2.ID, store.Estado{DurationMS: &dur, Width: &w, Height: &hgt, HlsKey: new(pre + "hls/master.m3u8"), WebmKey: new(pre + "webm/720p.webm"), PosterKey: new(pre + "poster.jpg"), BytesTotal: &total})
 	if err != nil || listoV.Status != domain.StatusReady || listoV.Failure != "" || listoV.HlsKey == "" || listoV.BytesTotal != total || listoV.Width == nil {
 		t.Fatalf("Terminar: %+v %v", listoV, err)
 	}
@@ -449,7 +447,7 @@ func TestColaDeTranscodificacion(t *testing.T) {
 	if vv, _ := s.EnOrganizacion(ctx, "acme", v.ID); vv.Status != domain.StatusReady {
 		t.Fatalf("pedir un póster sacó el vídeo de ready: %s", vv.Status)
 	}
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		yaToca()
 		if _, err := s.Reclamar(ctx, "replica"); err != nil {
 			t.Fatalf("reclamar póster %d: %v", i, err)
@@ -465,7 +463,7 @@ func TestColaDeTranscodificacion(t *testing.T) {
 	if _, err := s.Reclamar(ctx, "replica"); err != nil {
 		t.Fatal(err)
 	}
-	conPoster, err := s.Terminar(ctx, jp2.ID, store.Estado{PosterKey: ptr(pre + "poster-2.jpg")})
+	conPoster, err := s.Terminar(ctx, jp2.ID, store.Estado{PosterKey: new(pre + "poster-2.jpg")})
 	if err != nil || conPoster.Status != domain.StatusReady || conPoster.PosterKey != pre+"poster-2.jpg" {
 		t.Fatalf("póster terminado: %+v %v", conPoster, err)
 	}

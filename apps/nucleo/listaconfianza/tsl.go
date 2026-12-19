@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -183,12 +184,7 @@ func (p puntero) esLOTL() bool {
 	if p.tipo == tipoLOTL {
 		return true
 	}
-	for _, r := range p.reglas {
-		if r == reglasLOTL {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.reglas, reglasLOTL)
 }
 
 // esXML dice si el puntero lleva a la lista en XML (y no a su copia en PDF).

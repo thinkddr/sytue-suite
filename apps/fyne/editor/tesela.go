@@ -5,6 +5,7 @@ package editor
 
 import (
 	"image/color"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -503,10 +504,10 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 	s.estrella.Move(fyne.NewPos(MargenBotonTesela, MargenBotonTesela))
 	s.estrella.Resize(lado)
 	der := t.Width - MargenBotonTesela
-	for i := len(s.acciones) - 1; i >= 0; i-- {
+	for _, v := range slices.Backward(s.acciones) {
 		der -= LadoBotonTesela
-		s.acciones[i].Move(fyne.NewPos(der, MargenBotonTesela))
-		s.acciones[i].Resize(lado)
+		v.Move(fyne.NewPos(der, MargenBotonTesela))
+		v.Resize(lado)
 		der -= HuecoBotonesTesela
 	}
 }

@@ -82,7 +82,7 @@ func dianaDe(t *testing.T, l *Lateral, id string) diana {
 // arrastre es un paso de arrastre que empieza en `desde` (relativo a la pieza) y va por
 // `abs` en la ventana.
 func arrastre(desde, abs fyne.Position) *fyne.DragEvent {
-	return &fyne.DragEvent{PointEvent: fyne.PointEvent{Position: desde.AddXY(0, 2), AbsolutePosition: abs}, Dragged: fyne.NewDelta(0, 2)}
+	return &fyne.DragEvent{Position: desde.AddXY(0, 2), AbsolutePosition: abs, Dragged: fyne.NewDelta(0, 2)}
 }
 
 // Una categoría propia se arrastra por su CABECERA y, soltada sobre otra, se pone en su

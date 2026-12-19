@@ -4,6 +4,8 @@
 package builder
 
 import (
+	"maps"
+
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -118,40 +120,38 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 		"sytue.eu/component":           "cloud-build",
 		"sytue.eu/strategy":            "buildpacks",
 	}
-	for k, v := range spec.Labels {
-		labels[k] = v
-	}
+	maps.Copy(labels, spec.Labels)
 
 	volumes := []corev1.Volume{
-		{Name: "workspace", VolumeSource: corev1.VolumeSource{
+		{
+			Name:     "workspace",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("4Gi")},
-		}},
-		{Name: "layers", VolumeSource: corev1.VolumeSource{
+		},
+		{
+			Name:     "layers",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("4Gi")},
-		}},
-		{Name: "cache", VolumeSource: corev1.VolumeSource{
+		},
+		{
+			Name:     "cache",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity(firstNonEmpty(c.cacheVolumeSize, "8Gi"))},
-		}},
-		{Name: "tmp", VolumeSource: corev1.VolumeSource{
+		},
+		{
+			Name:     "tmp",
 			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("1Gi")},
-		}},
+		},
 	}
 	if spec.RegistrySecret != "" {
 		volumes = append(volumes, corev1.Volume{
 			Name: "docker-config",
-			VolumeSource: corev1.VolumeSource{
-				Secret: &corev1.SecretVolumeSource{
-					SecretName: spec.RegistrySecret,
-					Items:      []corev1.KeyToPath{{Key: ".dockerconfigjson", Path: "config.json"}},
-				},
+			Secret: &corev1.SecretVolumeSource{
+				SecretName: spec.RegistrySecret,
+				Items:      []corev1.KeyToPath{{Key: ".dockerconfigjson", Path: "config.json"}},
 			},
 		})
 	} else {
 		volumes = append(volumes, corev1.Volume{
-			Name: "docker-config",
-			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("16Mi")},
-			},
+			Name:     "docker-config",
+			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("16Mi")},
 		})
 	}
 
@@ -171,9 +171,8 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 	var principal corev1.Container
 	if spec.CacheSecret != "" && spec.CNBIntermedia != "" {
 		volumes = append(volumes, volumenCredencialCache(spec.CacheSecret), corev1.Volume{
-			Name: "transfer", VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("4Gi")},
-			},
+			Name:     "transfer",
+			EmptyDir: &corev1.EmptyDirVolumeSource{SizeLimit: ptrQuantity("4Gi")},
 		})
 		fases, principal = c.fasesConCache(spec, buildMounts)
 	} else {
@@ -210,14 +209,12 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 		})
 		volumes = append(volumes, corev1.Volume{
 			Name: "git-ssh",
-			VolumeSource: corev1.VolumeSource{
-				Secret: &corev1.SecretVolumeSource{
-					SecretName:  gitSSHSecretName(spec.Name),
-					DefaultMode: ptrInt32(0o400),
-					Items: []corev1.KeyToPath{
-						{Key: "id_rsa", Path: "id_rsa", Mode: ptrInt32(0o400)},
-						{Key: "known_hosts", Path: "known_hosts", Mode: ptrInt32(0o444)},
-					},
+			Secret: &corev1.SecretVolumeSource{
+				SecretName:  gitSSHSecretName(spec.Name),
+				DefaultMode: new(int32(0o400)),
+				Items: []corev1.KeyToPath{
+					{Key: "id_rsa", Path: "id_rsa", Mode: new(int32(0o400))},
+					{Key: "known_hosts", Path: "known_hosts", Mode: new(int32(0o444))},
 				},
 			},
 		})
@@ -226,19 +223,17 @@ func (c *KubeJobClient) buildpacksJob(spec JobSpec) *batchv1.Job {
 		gitClone.Env = append(gitClone.Env, corev1.EnvVar{
 			Name: "GIT_TOKEN",
 			ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-				LocalObjectReference: corev1.LocalObjectReference{Name: gitTokenSecretName(spec.Name)},
-				Key:                  "password",
+				Name: gitTokenSecretName(spec.Name),
+				Key:  "password",
 			}},
 		})
 	}
 
 	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        spec.Name,
-			Namespace:   spec.Namespace,
-			Labels:      labels,
-			Annotations: spec.Annotations,
-		},
+		Name:        spec.Name,
+		Namespace:   spec.Namespace,
+		Labels:      labels,
+		Annotations: spec.Annotations,
 		Spec: batchv1.JobSpec{
 			BackoffLimit:            &backoff,
 			TTLSecondsAfterFinished: &ttl,
@@ -374,11 +369,9 @@ func (c *KubeJobClient) fasesConCache(spec JobSpec, buildMounts []corev1.VolumeM
 func volumenCredencialCache(secret string) corev1.Volume {
 	return corev1.Volume{
 		Name: "cache-docker-config",
-		VolumeSource: corev1.VolumeSource{
-			Secret: &corev1.SecretVolumeSource{
-				SecretName: secret,
-				Items:      []corev1.KeyToPath{{Key: ".dockerconfigjson", Path: "config.json"}},
-			},
+		Secret: &corev1.SecretVolumeSource{
+			SecretName: secret,
+			Items:      []corev1.KeyToPath{{Key: ".dockerconfigjson", Path: "config.json"}},
 		},
 	}
 }

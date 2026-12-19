@@ -1065,4 +1065,11 @@ export const nl: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Het adres kon niet worden gekopieerd',
   'reader.viewPlain': 'Weergeven als platte tekst',
   'reader.viewFormatted': 'Weergeven met opmaak',
+  'list.group.today': 'Vandaag',
+  'list.group.yesterday': 'Gisteren',
+  'list.group.thisWeek': 'Deze week',
+  'list.group.thisMonth': 'Deze maand',
+  'list.group.older': 'Ouder',
+  'reader.quickReplyPlaceholder': 'Beantwoord {name}…',
+  'reader.quickReplyExpand': 'Volledige editor openen',
 };

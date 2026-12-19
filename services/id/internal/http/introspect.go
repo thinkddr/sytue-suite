@@ -5,6 +5,7 @@ package http
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
@@ -150,12 +151,7 @@ func (s *Server) introspectRefresh(r *http.Request, client domain.Client, token 
 
 // audienceContains indica si `aud` incluye el client dado.
 func audienceContains(aud []string, clientID string) bool {
-	for _, a := range aud {
-		if a == clientID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(aud, clientID)
 }
 
 // clientIDFromAud deduce el client destinatario del access token: la entrada del

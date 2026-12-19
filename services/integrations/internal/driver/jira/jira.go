@@ -123,7 +123,7 @@ func (*Driver) Query(ctx context.Context, inst connector.Instance, rt connector.
 	maxRows, pageSize := q.maxRows(), q.pageSize()
 	out := make([]map[string]any, 0, 128)
 	startAt := q.StartAt
-	for page := 0; page < maxPages; page++ {
+	for range maxPages {
 		ps := url.Values{
 			"jql":        {q.jql()},
 			"startAt":    {strconv.Itoa(startAt)},

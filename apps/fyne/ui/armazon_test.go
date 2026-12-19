@@ -375,8 +375,8 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 
 	// 1. Arrastrar hacia la derecha (+50px)
 	sep.Dragged(&fyne.DragEvent{
-		PointEvent: fyne.PointEvent{Position: fyne.NewPos(xEsperado+50, 100)},
-		Dragged:    fyne.Delta{DX: 50, DY: 0},
+		Position: fyne.NewPos(xEsperado+50, 100),
+		Dragged:  fyne.Delta{DX: 50, DY: 0},
 	})
 	sep.DragEnd()
 	if panel.Size().Width != 370 {
@@ -388,8 +388,8 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 
 	// 2. Acotación al mínimo (AnchoPanelMinimo = 180)
 	sep.Dragged(&fyne.DragEvent{
-		PointEvent: fyne.PointEvent{Position: fyne.NewPos(0, 100)},
-		Dragged:    fyne.Delta{DX: -500, DY: 0},
+		Position: fyne.NewPos(0, 100),
+		Dragged:  fyne.Delta{DX: -500, DY: 0},
 	})
 	sep.DragEnd()
 	if panel.Size().Width != AnchoPanelMinimo {
@@ -398,8 +398,8 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 
 	// 3. Acotación al máximo (ancho disponible - AnchoContenidoMinimo)
 	sep.Dragged(&fyne.DragEvent{
-		PointEvent: fyne.PointEvent{Position: fyne.NewPos(1280, 100)},
-		Dragged:    fyne.Delta{DX: 2000, DY: 0},
+		Position: fyne.NewPos(1280, 100),
+		Dragged:  fyne.Delta{DX: 2000, DY: 0},
 	})
 	sep.DragEnd()
 	maxEsperado := a.anchoMaximoPanel()

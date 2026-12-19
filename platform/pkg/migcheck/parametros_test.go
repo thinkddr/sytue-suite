@@ -213,7 +213,7 @@ func TestLaListaDeParametrosNoSeCopia(t *testing.T) {
 				return err
 			}
 			// Los comentarios pueden nombrarlo (para explicar por qué hace falta).
-			for _, linea := range strings.Split(string(src), "\n") {
+			for linea := range strings.SplitSeq(string(src), "\n") {
 				linea = strings.TrimSpace(linea)
 				if strings.HasPrefix(linea, "#") || strings.HasPrefix(linea, "//") ||
 					strings.HasPrefix(linea, "--") || strings.HasPrefix(linea, "*") {

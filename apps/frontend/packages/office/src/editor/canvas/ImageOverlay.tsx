@@ -297,7 +297,7 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
 
       {/* Mini-toolbar contextual. */}
       <Toolbar
-        innerRef={toolbarRef}
+        ref={toolbarRef}
         aria-label={t('image.toolbar')}
         class="sytue-popover-surface border-border absolute flex flex-col gap-1 rounded-lg border p-1 shadow-[var(--shadow-md)]"
         style={{

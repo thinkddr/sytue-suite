@@ -1063,4 +1063,11 @@ export const el: AppCatalog<typeof en> = {
   'reader.copyAddressFailed': 'Δεν ήταν δυνατή η αντιγραφή της διεύθυνσης',
   'reader.viewPlain': 'Εμφάνιση ως απλό κείμενο',
   'reader.viewFormatted': 'Εμφάνιση με μορφοποίηση',
+  'list.group.today': 'Σήμερα',
+  'list.group.yesterday': 'Χθες',
+  'list.group.thisWeek': 'Αυτή την εβδομάδα',
+  'list.group.thisMonth': 'Αυτόν τον μήνα',
+  'list.group.older': 'Παλαιότερα',
+  'reader.quickReplyPlaceholder': 'Απάντηση προς {name}…',
+  'reader.quickReplyExpand': 'Άνοιγμα πλήρους συντάκτη',
 };

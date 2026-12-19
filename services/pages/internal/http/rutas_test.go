@@ -41,7 +41,7 @@ func TestNingunaRutaQuedaTapada(t *testing.T) {
 	r.Route("/_pages", func(pub chi.Router) { g.publico = pub })
 	r.Route("/webhooks", func(wh chi.Router) { g.webhooks = wh })
 	g.borde = r
-	montarRutas(g, &Handlers{Deps: Deps{Store: store.New(nil)}})
+	montarRutas(g, &Handlers{Store: store.New(nil)})
 
 	sinRuta := func(metodo, camino string) bool {
 		w := httptest.NewRecorder()

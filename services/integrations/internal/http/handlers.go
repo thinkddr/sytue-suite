@@ -511,13 +511,14 @@ func blockedErr(err error) error {
 
 // toAPIError traduce errores de dominio/store a *httpx.Error canónicos.
 func toAPIError(err error) error {
+	// Un error que ya trae su estado y su mensaje para el administrador se respeta: sin
+	// esto acababa envuelto en un 500 opaco.
+	if _, ok := errors.AsType[*httpx.Error](err); ok {
+		return err
+	}
 	switch {
 	case err == nil:
 		return nil
-	// Un error que ya trae su estado y su mensaje para el administrador se respeta: sin
-	// esto acababa envuelto en un 500 opaco.
-	case errors.As(err, new(*httpx.Error)):
-		return err
 	case errors.Is(err, domain.ErrForbidden):
 		return httpx.ErrForbidden
 	case errors.Is(err, domain.ErrNotFound):

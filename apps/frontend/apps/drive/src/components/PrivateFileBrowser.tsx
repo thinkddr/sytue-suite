@@ -916,12 +916,12 @@ function PrivateFilesContent({
           subida la anuncia su barra. `pointer-events-none`: el drop llega al contenedor. */}
       {arrastrando ? (
         <div
-          class="border-primary bg-bg pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+          class="sytue-drive-dropzone border-primary pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
           aria-hidden="true"
           data-drive-velo
         >
-          <div class="text-text flex flex-col items-center gap-2">
-            <span class="text-primary-text grid h-12 w-12 place-items-center">
+          <div class="bg-surface border-primary/40 text-text flex flex-col items-center gap-2 rounded-xl border px-7 py-5 shadow-[var(--shadow-md)]">
+            <span class="bg-selected text-primary-text grid h-12 w-12 place-items-center rounded-lg">
               <Glyph name="upload" size={24} />
             </span>
             <span class="text-base font-semibold">{t('files.dropHere')}</span>
@@ -959,7 +959,7 @@ function PrivateFilesContent({
           }
         />
       ) : (
-        <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div class="bg-surface text-text border-border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2.5 sm:px-6">
           {/* La ruta entera con las migas de siempre (las de «Mi unidad» del Drive de
               servidor): antes era «←» y el nombre de la última carpeta, y volver tres
               niveles eran tres clics a ciegas. */}
@@ -975,7 +975,7 @@ function PrivateFilesContent({
               })),
             ]}
           />
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
             {/* «Ordenar» donde no hay cabeceras de columna: en la cuadrícula y en la
                 lista del teléfono (sus cabeceras de tamaño y fecha no se ven). */}
             {ordena ? (
@@ -985,7 +985,7 @@ function PrivateFilesContent({
             ) : null}
             {/* «Actualizar», no «Reintentar»: el botón está siempre en la barra, y con el rótulo
                 del reintento una carpeta sana parecía haber fallado. */}
-            <Button variant="secondary" disabled={busy || !initialized} onClick={refresh}>
+            <Button variant="secondary" size="sm" disabled={busy || !initialized} onClick={refresh}>
               {t('files.refresh')}
             </Button>
             {selectorVista}
@@ -1021,7 +1021,7 @@ function PrivateFilesContent({
         />
       ) : null}
       {section === 'my' ? (
-        <div class="px-4 pb-4">
+        <div class="px-4 pt-3 pb-3 sm:px-6">
           {/* Con su lupa, como el buscador de Mail, de Contactos y el de la nativa: sin
               ella era una caja vacía a lo ancho, y solo el rótulo decía que busca. */}
           <Input
@@ -1073,7 +1073,7 @@ function PrivateFilesContent({
           onClear={limpiarSeleccion}
           class="px-4"
         >
-          <div class="ml-auto flex flex-wrap items-center gap-2">
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:w-full sm:gap-2">
             <Button
               variant="secondary"
               size="sm"
@@ -1229,6 +1229,32 @@ function PrivateFilesContent({
           spot="emptyDrive"
           title={t(section === 'favorites' ? 'favorites.emptyTitle' : 'files.empty.title')}
           description={t(section === 'favorites' ? 'favorites.emptyBody' : 'files.empty.body')}
+          action={
+            section === 'my' ? (
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  leadingIcon={<Glyph name="upload" size={16} />}
+                  disabled={busy || !initialized}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {t('files.empty.cta')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<Glyph name="folder" size={16} />}
+                  disabled={busy || !initialized}
+                  onClick={() => {
+                    setName('');
+                    setEdit({ kind: 'create' });
+                  }}
+                >
+                  {t('files.new.folder')}
+                </Button>
+              </div>
+            ) : undefined
+          }
         />
       ) : visibles && visibles.length === 0 ? (
         <EmptyState

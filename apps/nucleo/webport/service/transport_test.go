@@ -19,12 +19,12 @@ import (
 func TestServiceTransportReusesNativeSourceValidationAndOnlyFixedOperations(t *testing.T) {
 	identity := fixtureIdentity()
 	sources := webport.NewSources()
-	state := storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: identity.Scope, Mode: "legacy"}, PrivateIngressReady: true, MaxBodyBytes: 1 << 20}
+	state := storage.AppMigrationState{Version: 1, Scope: identity.Scope, Mode: "legacy", PrivateIngressReady: true, MaxBodyBytes: 1 << 20}
 	body, _ := json.Marshal(state)
 	stream := strings.Repeat("b", 64)
 	offset := int64(0)
 	closed := false
-	port := storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method webport.Method, raw []byte) ([]byte, error) {
+	port := storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method webport.Method, raw []byte) ([]byte, error) {
 		switch method {
 		case webport.ServiceRequest:
 			if len(raw) < 4 {
@@ -93,7 +93,7 @@ func TestServiceTransportStreamsConsentMIMEOnlyOnceAndRetiresSource(t *testing.T
 	var port storagePort
 	calls := 0
 	retained := ""
-	port = storagePort{sourcePort: sourcePort{id: strings.Repeat("a", 64), identity: identity}, handle: func(method webport.Method, raw []byte) ([]byte, error) {
+	port = storagePort{id: strings.Repeat("a", 64), identity: identity, handle: func(method webport.Method, raw []byte) ([]byte, error) {
 		switch method {
 		case webport.ServiceRequest:
 			calls++

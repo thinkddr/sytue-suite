@@ -6,6 +6,7 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 )
@@ -46,9 +47,7 @@ func resumenDinT(ventas, resumen mj, pivots []any, protVentas mj, extra ...mj) m
 	extraV := mj{}
 	if protVentas != nil {
 		p := mj{"hasPassword": true}
-		for k, v := range protVentas {
-			p[k] = v
-		}
+		maps.Copy(p, protVentas)
 		extraV["protect"] = p
 	}
 	r := mj{"protect": mj{"hasPassword": true}}
@@ -263,9 +262,7 @@ func TestDinamicasYFormulasConElMismoDesplazamiento(t *testing.T) {
 // tabla dinámica de ellos en D1:E3, con lo que pinta.
 func datosDinT(celdas, perms mj, pivots []any) mj {
 	prot := mj{"hasPassword": true}
-	for k, v := range perms {
-		prot[k] = v
-	}
+	maps.Copy(prot, perms)
 	extra := mj{"protect": prot}
 	if pivots != nil {
 		extra["pivots"] = pivots
@@ -490,9 +487,7 @@ func TestDinamicasIlegiblesQueNoCambianNoEstorban(t *testing.T) {
 			}
 			// Escribir en la celda abierta.
 			celdas := mj{"A9": "libre"}
-			for k, v := range datosT {
-				celdas[k] = v
-			}
+			maps.Copy(celdas, datosT)
 			h["cells"] = celdas
 			if err := s.escribir(m, false, Proteccion{Quien: luis}); err != nil {
 				t.Fatalf("editar una celda abierta: %v", err)

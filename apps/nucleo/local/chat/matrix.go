@@ -409,8 +409,8 @@ func (s *salaMx) aplicarEstado(ev eventoMx) {
 
 func localpart(mxid string) string {
 	s := strings.TrimPrefix(mxid, "@")
-	if i := strings.IndexByte(s, ':'); i >= 0 {
-		return s[:i]
+	if before, _, ok := strings.Cut(s, ":"); ok {
+		return before
 	}
 	return s
 }

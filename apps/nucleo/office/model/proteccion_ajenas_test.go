@@ -6,6 +6,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -17,9 +18,7 @@ func resumenAjenasT(ventas, resumen, protVentas mj) mj {
 	extraV := mj{}
 	if protVentas != nil {
 		p := mj{"hasPassword": true}
-		for k, v := range protVentas {
-			p[k] = v
-		}
+		maps.Copy(p, protVentas)
 		extraV["protect"] = p
 	}
 	return libroT(
@@ -94,12 +93,8 @@ func TestFormulasBloqueadasSiguenALaHojaQueSeMueve(t *testing.T) {
 func TestFormulasBloqueadasNoSeReescribenAMano(t *testing.T) {
 	con := func(cambios mj) mj {
 		out := mj{}
-		for k, v := range resumenMovidoT {
-			out[k] = v
-		}
-		for k, v := range cambios {
-			out[k] = v
-		}
+		maps.Copy(out, resumenMovidoT)
+		maps.Copy(out, cambios)
 		return out
 	}
 	casos := []struct {
@@ -131,9 +126,7 @@ func TestFormulasBloqueadasNoSeReescribenAMano(t *testing.T) {
 func TestFormulasPropiasNoSeMuevenPorOtraHoja(t *testing.T) {
 	s := protegidaAjenasT(t, nil)
 	r := mj{}
-	for k, v := range resumenMovidoT {
-		r[k] = v
-	}
+	maps.Copy(r, resumenMovidoT)
 	r["A2"] = "<b>=SUM(ventas!B5:B6)*A10</b>"
 	if err := s.escribir(resumenAjenasT(ventasFilaT, r, nil), false, Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
 		t.Fatalf("quiero ErrProtegido y es %v", err)

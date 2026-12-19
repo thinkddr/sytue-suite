@@ -244,8 +244,7 @@ func (c *conversacionExterna) crearMeet() {
 }
 
 func (c *conversacionExterna) errorReunionTeams(err error, instancia string) string {
-	var apiErr *api.Error
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*api.Error](err); ok {
 		if apiErr.Code() == "external_meeting_unprotected" {
 			return "external.teamsMeeting.unprotected"
 		}

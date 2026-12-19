@@ -77,8 +77,8 @@ func TestLaFilaDelSelectorEsLaDeLaWeb(t *testing.T) {
 	}
 	// El glifo cae entero entre 10,5 y 26,5 (×2: 21 y 53) y el nombre empieza en 35,25.
 	minG, maxG, primeroNombre := 9999, -1, -1
-	for x := 0; x < 200; x++ {
-		for y := 0; y < 76; y++ {
+	for x := range 200 {
+		for y := range 76 {
 			if !conTinta(img.At(x, y)) {
 				continue
 			}
@@ -103,7 +103,7 @@ func TestLaFilaDelSelectorEsLaDeLaWeb(t *testing.T) {
 	img = pinta(t, 514, 40, carpeta)
 	galon, fuera := false, false
 	for x := 950; x < 1028; x++ {
-		for y := 0; y < 76; y++ {
+		for y := range 76 {
 			if conTinta(img.At(x, y)) {
 				galon = galon || x >= 979 && x < 1007
 				fuera = fuera || x >= 1008

@@ -128,7 +128,7 @@ func TestSubmitCleanup(t *testing.T) {
 
 func TestWaitSucceeded(t *testing.T) {
 	cs := fake.NewSimpleClientset(&batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "done", Namespace: "ns"},
+		Name: "done", Namespace: "ns",
 		Status: batchv1.JobStatus{
 			Conditions: []batchv1.JobCondition{
 				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
@@ -147,7 +147,7 @@ func TestWaitSucceeded(t *testing.T) {
 
 func TestWaitFailed(t *testing.T) {
 	cs := fake.NewSimpleClientset(&batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "bad", Namespace: "ns"},
+		Name: "bad", Namespace: "ns",
 		Status: batchv1.JobStatus{
 			Conditions: []batchv1.JobCondition{
 				{Type: batchv1.JobFailed, Status: corev1.ConditionTrue},

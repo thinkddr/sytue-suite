@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -484,9 +485,7 @@ func (a *Almacen) Duplicar(ctx context.Context, m *catalogo.Modelo, id string) (
 			return err
 		}
 		copia := make(map[string]any, len(orig.Data))
-		for k, v := range orig.Data {
-			copia[k] = v
-		}
+		maps.Copy(copia, orig.Data)
 		for _, k := range []string{"ref", "externo_id", "tpv_operacion", "tpv_huella", "sesion", "medio_pago"} {
 			delete(copia, k)
 		}
@@ -928,9 +927,9 @@ func (a *Almacen) BuscarPorEtiqueta(ctx context.Context, modelo, texto string) (
 		return "", err
 	}
 	q := plegar(strings.TrimSpace(texto))
-	for i := len(regs) - 1; i >= 0; i-- {
-		if plegar(regs[i].Etiqueta) == q || plegar(regs[i].Ref) == q {
-			return regs[i].ID, nil
+	for _, reg := range slices.Backward(regs) {
+		if plegar(reg.Etiqueta) == q || plegar(reg.Ref) == q {
+			return reg.ID, nil
 		}
 	}
 	return "", ErrNoEncontrado

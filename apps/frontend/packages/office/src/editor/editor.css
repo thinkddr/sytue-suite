@@ -12,14 +12,18 @@
      último: en Docus y Diapos salía el greige cálido antiguo (#e9e6dd) sobre un cromo frío. */
   --editor-canvas-bg-sepia: #ece4d2; /* modo lectura sepia (Vista) */
   --editor-page-bg: #ffffff; /* papel: blanco también en modo oscuro */
-  --editor-ruler-margin: rgba(15, 23, 42, 0.08);
+  /* Tinta neutra del folio (misma tinta fría de la paleta clara, 15, 29, 32):
+     fija, no de tema, porque el folio es blanco en los tres modos. Sustituye a la
+     mezcla anterior de slate (#475569 / 15,23,42) y grafito cálido (40,36,30). */
+  --editor-folio-ink: 15, 29, 32;
+  --editor-ruler-margin: rgba(var(--editor-folio-ink), 0.07);
   /* Tinta de la regla. Va aquí, fija, y no en tokens de TEMA: la regla se pinta sobre el
      papel, que es blanco en los dos temas, así que en oscuro los rótulos salían a 3,05:1
-     y los marcadores a 2,42:1 sobre blanco. Con la tinta de marca: 8,0:1 y los ticks
-     (grafismo, 3:1) a 3,7:1. */
-  --editor-ruler-ink: rgba(40, 36, 30, 0.8);
-  --editor-ruler-ink-hover: rgb(40, 36, 30);
-  --editor-ruler-border: rgba(40, 36, 30, 0.16);
+     y los marcadores a 2,42:1 sobre blanco. Con la tinta de marca: ≥8:1 y los ticks
+     (grafismo, 3:1) a ≥3,7:1. */
+  --editor-ruler-ink: rgba(var(--editor-folio-ink), 0.8);
+  --editor-ruler-ink-hover: rgb(var(--editor-folio-ink));
+  --editor-ruler-border: rgba(var(--editor-folio-ink), 0.16);
 
   /* Cuadrícula de Sheets, por el MISMO motivo que la tinta de la regla de arriba y
      con el mismo criterio: las celdas se pintan sobre --editor-page-bg, que es
@@ -28,9 +32,8 @@
      resultado era una línea casi blanca sobre papel blanco: en modo noche la
      cuadrícula desaparecía.
      0.22 y no 0.16 como la regla: la regla es un adorno del margen y estas líneas
-     son la estructura que se lee para saber en qué celda se está. Sobre blanco
-     queda en ~#d2cfcc, la banda en la que Excel y Numbers pintan la suya. */
-  --editor-grid-line: rgba(40, 36, 30, 0.22);
+     son la estructura que se lee para saber en qué celda se está. */
+  --editor-grid-line: rgba(var(--editor-folio-ink), 0.22);
 
   /* Tinta de las REFERENCIAS de una fórmula (Sheets): cada referencia distinta lleva su
      color, el mismo en el texto de la fórmula y en el marco que la señala en la rejilla.
@@ -51,7 +54,10 @@
   --editor-ref-fx-4: var(--editor-ref-4);
   --editor-ref-fx-5: var(--editor-ref-5);
   --editor-ref-fx-6: var(--editor-ref-6);
-  --editor-page-break: rgba(15, 23, 42, 0.3); /* línea de salto de página sobre papel blanco */
+  --editor-page-break: rgba(
+    var(--editor-folio-ink),
+    0.3
+  ); /* línea de salto de página sobre papel blanco */
 
   /* Métricas del cromo (§6). */
   --editor-header-h: 48px;
@@ -68,6 +74,20 @@
   --editor-page-w: 794px;
   --editor-page-h: 1123px;
   --editor-page-margin: 96px;
+
+  /* Acento semántico del producto (OnlyOffice Desktop Editors, 100 % tokens Sytue). */
+  --editor-app-accent: var(--sytue-product-docs, var(--sytue-indicator));
+}
+.sytue-editor[data-kind='spreadsheet'] {
+  --editor-app-accent: var(--sytue-product-sheets, var(--sytue-success));
+}
+.sytue-editor[data-kind='presentation'] {
+  --editor-app-accent: var(--sytue-product-slides, var(--sytue-warning));
+}
+
+/* Filete superior de 2 px en la cabecera: identidad discreta por app sin alterar la altura. */
+.sytue-editor-header {
+  box-shadow: inset 0 2px 0 var(--editor-app-accent);
 }
 
 /* En oscuro solo cambia el juego de la barra fx: el papel sigue siendo blanco, así que las
@@ -102,9 +122,9 @@
   font-family: var(--font-document);
   font-size: 16px;
   line-height: 1.5;
-  /* Tinta de las líneas de CONTENIDO (tablas, hr, blockquote): slate a baja
-     opacidad sobre el papel blanco — misma receta Compass que el cromo. */
-  --page-rule: rgba(15, 23, 42, 0.16);
+  /* Tinta de las líneas de CONTENIDO (tablas, hr, blockquote): tinta neutra de la
+     suite a baja opacidad sobre el papel blanco. */
+  --page-rule: rgba(var(--editor-folio-ink), 0.16);
   /* Caret en el acento de suite: --sytue-primary es LATÓN (Graphite & Brass);
      --sytue-accent (grafito) queda de reserva. */
   caret-color: var(--sytue-primary, var(--sytue-accent));
@@ -143,7 +163,7 @@
   margin: 0 0 0.5em;
   padding: 2px 0 2px 12px;
   border-left: 3px solid var(--page-rule); /* contenido, no cromo: misma tinta que hr/td */
-  color: #475569;
+  color: #43555a;
   font-style: italic;
 }
 /* list-style: revert devuelve viñeta/número que el reset global (Preflight) anula. */
@@ -171,7 +191,7 @@
   box-sizing: border-box;
   width: 0.95em;
   height: 0.95em;
-  border: 1.5px solid #475569;
+  border: 1.5px solid #43555a;
   border-radius: 3px;
   cursor: pointer;
 }
@@ -293,7 +313,7 @@
   padding: 0 4px;
   border: 1px solid var(--page-rule);
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.03); /* fondo tenue: distingue del texto normal */
+  background: rgba(var(--editor-folio-ink), 0.03); /* fondo tenue: distingue del texto normal */
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -374,7 +394,67 @@
    escritorio (6 + 44 + 2 + 11 + 4 y la línea), y el que mide la cinta nativa. */
 @media (width < 48rem) {
   .sytue-editor {
+    --editor-header-h: 52px;
     --editor-groups-h: 53px;
+  }
+}
+
+/* ---- Modo «Vista móvil» (reflujo al ancho del teléfono, al estilo OnlyOffice Mobile). ----
+   El folio A4 escalado al ~45 % obliga a hacer zoom o desplazarse de lado para leer una
+   línea. En vista móvil el papel fluye al ancho disponible con márgenes cómodos, letra
+   legible y tablas que se deslizan dentro del folio sin ensanchar la pantalla. El HTML
+   del documento NO se toca: al desactivar el reflujo vuelve el folio A4 exacto. */
+.sytue-page[data-mobile-reflow] {
+  width: 100% !important;
+  min-height: 100% !important;
+  max-width: 100%;
+  margin: 0 !important;
+  padding: 20px 18px 88px !important;
+  font-size: 16px;
+  line-height: 1.65;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--sytue-text) 6%, transparent),
+    0 0 0 1px var(--sytue-border);
+  overflow-wrap: break-word;
+}
+.sytue-page[data-mobile-reflow] h1 {
+  font-size: 1.55em;
+  line-height: 1.25;
+}
+.sytue-page[data-mobile-reflow] h2 {
+  font-size: 1.25em;
+  line-height: 1.3;
+}
+.sytue-page[data-mobile-reflow] h3 {
+  font-size: 1.08em;
+}
+.sytue-page[data-mobile-reflow] table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+  table-layout: auto;
+}
+.sytue-page[data-mobile-reflow] th,
+.sytue-page[data-mobile-reflow] td {
+  min-width: 5.5rem;
+}
+
+/* ---- Entrada suave de la hoja inferior móvil (respeta prefers-reduced-motion). ---- */
+@keyframes sytue-mobile-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.sytue-mobile-sheet-enter {
+  animation: sytue-mobile-sheet-up 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sytue-mobile-sheet-enter {
+    animation: none;
   }
 }
 

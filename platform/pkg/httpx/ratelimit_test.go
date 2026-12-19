@@ -18,7 +18,7 @@ func TestTokenBucketBurstAndRefill(t *testing.T) {
 	tb.now = func() time.Time { return now }
 
 	// Dos peticiones permitidas (burst), la tercera no.
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		res, _ := tb.Allow(context.Background(), "k")
 		if !res.Allowed {
 			t.Fatalf("petición %d debería permitirse", i)

@@ -96,7 +96,7 @@ func TestLaTarjetaPliegaLaCita(t *testing.T) {
 
 	fyne.DoAndWait(func() { test.Tap(r.botonCita) })
 	s := visto()
-	for _, linea := range strings.Split(texto, "\n") {
+	for linea := range strings.SplitSeq(texto, "\n") {
 		if strings.TrimSpace(linea) != "" && !strings.Contains(s, linea) {
 			t.Errorf("desplegada falta %q; pinta %q", linea, s)
 		}

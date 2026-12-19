@@ -46,8 +46,7 @@ func TestEspejoDeCampos(t *testing.T) {
 	// Comprobación por reflexión: ningún campo obligatorio debe llevar omitempty ni omitzero
 	comprobarStruct := func(nombre string, st reflect.Type, tabla map[string]string) {
 		tagsPorJSON := make(map[string]string)
-		for i := 0; i < st.NumField(); i++ {
-			f := st.Field(i)
+		for f := range st.Fields() {
 			tag := f.Tag.Get("json")
 			if tag != "" && tag != "-" {
 				partes := strings.Split(tag, ",")
@@ -68,10 +67,10 @@ func TestEspejoDeCampos(t *testing.T) {
 		}
 	}
 
-	comprobarStruct("Sitio", reflect.TypeOf(ir.Sitio{}), ir.CamposObjeto["sitio"])
-	comprobarStruct("Tema", reflect.TypeOf(ir.Tema{}), ir.CamposObjeto["tema"])
-	comprobarStruct("Pagina", reflect.TypeOf(ir.Pagina{}), ir.CamposObjeto["pagina"])
-	comprobarStruct("Layout", reflect.TypeOf(ir.Layout{}), ir.CamposObjeto["layout"])
-	comprobarStruct("Borde", reflect.TypeOf(ir.Borde{}), ir.CamposObjeto["borde"])
-	comprobarStruct("FondoImagen", reflect.TypeOf(ir.FondoImagen{}), ir.CamposObjeto["fondo_imagen"])
+	comprobarStruct("Sitio", reflect.TypeFor[ir.Sitio](), ir.CamposObjeto["sitio"])
+	comprobarStruct("Tema", reflect.TypeFor[ir.Tema](), ir.CamposObjeto["tema"])
+	comprobarStruct("Pagina", reflect.TypeFor[ir.Pagina](), ir.CamposObjeto["pagina"])
+	comprobarStruct("Layout", reflect.TypeFor[ir.Layout](), ir.CamposObjeto["layout"])
+	comprobarStruct("Borde", reflect.TypeFor[ir.Borde](), ir.CamposObjeto["borde"])
+	comprobarStruct("FondoImagen", reflect.TypeFor[ir.FondoImagen](), ir.CamposObjeto["fondo_imagen"])
 }

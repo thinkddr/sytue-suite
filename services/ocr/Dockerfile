@@ -45,9 +45,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # imagen—. Era el ÚNICO `FROM` fijado del repositorio que no apuntaba a un
 # índice: golang, oven/bun y distroless ya lo hacen.
 #
-# En amd64 no cambia ni un byte: `sha256:f3034a6e…`, el digest que había aquí,
-# es exactamente el miembro `linux/amd64` de este índice.
-FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251 AS runtime
+# En amd64 el manifiesto hijo del índice es `sha256:89752e4c…` (se mueve junto
+# con services/cast/Dockerfile.transcoder y los respaldos de publicar-imagen-go.sh).
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 
 # Tesseract 5 y los datos de los CINCO idiomas de producto (CONVENTIONS §13.1).
 # `osd` detecta orientación y escritura: sin él, una página escaneada del revés
@@ -68,11 +68,23 @@ FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2
 # repositorio. O sea que actualizar el digest no arregla nada: Debian publica el
 # parche en apt y no reconstruye la imagen. El `upgrade` es lo que lo trae, y de
 # paso cubre el siguiente CVE de la base sin que haya que volver aquí.
+#
+# En build cruzado bajo QEMU 8.2.2 (ver services/cast/Dockerfile.transcoder),
+# GNU grep muere al abrir `/proc/self/maps` (QEMU #2170) y rompe `passwd.postinst`
+# en `apt-get upgrade`; interponemos busybox solo durante apt y lo purgamos al salir.
+ARG BUILDARCH
+ARG TARGETARCH
 ARG SYTUE_SECURITY_REFRESH=2026-10-01
 RUN : "$SYTUE_SECURITY_REFRESH" \
  && apt-get update \
- && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends \
+ && if [ "${BUILDARCH:-}" != "${TARGETARCH:-}" ]; then \
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends busybox \
+      && ln -sf /bin/busybox /usr/local/bin/grep \
+      && ln -sf /bin/busybox /usr/local/bin/egrep \
+      && ln -sf /bin/busybox /usr/local/bin/fgrep; \
+    fi \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       tesseract-ocr \
       tesseract-ocr-osd \
       tesseract-ocr-spa \
@@ -80,6 +92,10 @@ RUN : "$SYTUE_SECURITY_REFRESH" \
       tesseract-ocr-fra \
       tesseract-ocr-deu \
       tesseract-ocr-ita \
+ && if [ "${BUILDARCH:-}" != "${TARGETARCH:-}" ]; then \
+      rm -f /usr/local/bin/grep /usr/local/bin/egrep /usr/local/bin/fgrep \
+      && DEBIAN_FRONTEND=noninteractive apt-get purge -y busybox; \
+    fi \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

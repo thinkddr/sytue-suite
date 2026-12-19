@@ -30,7 +30,7 @@ const (
 func NewRecoveryCodes() (display, hashes []string, err error) {
 	display = make([]string, 0, recoveryBatch)
 	hashes = make([]string, 0, recoveryBatch)
-	for i := 0; i < recoveryBatch; i++ {
+	for range recoveryBatch {
 		b := make([]byte, RecoveryCodeLen)
 		if _, err := rand.Read(b); err != nil {
 			return nil, nil, fmt.Errorf("domain: leer aleatoriedad: %w", err)

@@ -560,4 +560,10 @@ export const lv: AppCatalog<typeof en> = {
   'popover.detailsCopied': 'Informācija nokopēta',
   'popover.copyFailed': 'Informāciju neizdevās nokopēt.',
   'popover.emailGuests': 'Rakstīt uzaicinātajām personām',
+  'agenda.filterAll': 'Visi',
+  'agenda.filterVideo': 'Videozvans',
+  'agenda.filterGuests': 'Ar viesiem',
+  'sidebar.nextUp': 'Nākamais',
+  'sidebar.happeningNow': 'Notiek tagad',
+  'sidebar.inMinutes': 'Pēc {count} min',
 };

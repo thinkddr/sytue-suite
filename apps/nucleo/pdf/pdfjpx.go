@@ -226,7 +226,7 @@ func (img *imagenJPX) leerSIZ(b []byte) error {
 		return fmt.Errorf("jpx: SIZ dice %d componentes y no caben", n)
 	}
 	img.comps = make([]componenteJPX, n)
-	for k := 0; k < n; k++ {
+	for k := range n {
 		s := b[36+3*k]
 		img.comps[k] = componenteJPX{
 			bits:  int(s&0x7F) + 1,

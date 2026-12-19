@@ -63,7 +63,7 @@ func comoElFormulario(t *testing.T, cambiar func(*domain.Event)) string {
 // lineas son las líneas del VEVENT maestro de un VCALENDAR (sin plegar), sin DTSTAMP.
 func lineas(d string) map[string]bool {
 	out := map[string]bool{}
-	for _, l := range strings.Split(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(d, "\r\n ", ""), "\r\n") {
 		if l != "" && !strings.HasPrefix(l, "DTSTAMP") {
 			out[l] = true
 		}

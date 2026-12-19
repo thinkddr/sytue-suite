@@ -619,8 +619,7 @@ func (h *compatHandlers) googleStore(w http.ResponseWriter, r *http.Request, par
 // uploadError traduce el corte por tamaño máximo a 413 (el resto lo mapea
 // toAPIError, igual que en la subida nativa).
 func uploadError(err error) error {
-	var maxErr *http.MaxBytesError
-	if errors.As(err, &maxErr) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "The file is larger than the maximum allowed size.")
 	}
 	return err

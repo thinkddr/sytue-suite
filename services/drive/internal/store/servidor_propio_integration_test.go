@@ -86,7 +86,7 @@ func medirServerItems(t *testing.T, sinCompartido bool) {
 	}
 
 	var total time.Duration
-	for i := 0; i < vueltas; i++ {
+	for range vueltas {
 		inicio := time.Now()
 		items, err := st.ServerItems(alicia)
 		total += time.Since(inicio)

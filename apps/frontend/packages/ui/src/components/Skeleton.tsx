@@ -1,9 +1,9 @@
 /** Skeleton — placeholder de carga (aria-hidden; el contenedor usa aria-busy). */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, HTMLAttributes, JSX } from 'preact';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
 
-export interface SkeletonProps extends JSX.HTMLAttributes<HTMLDivElement> {
+export interface SkeletonProps extends HTMLAttributes<HTMLDivElement> {
   width?: string;
   height?: string;
   circle?: boolean;

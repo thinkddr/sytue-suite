@@ -123,7 +123,7 @@ func TestDocxFormatoIdaYVuelta(t *testing.T) {
 func declaracionesDe(h string) map[string]int {
 	out := map[string]int{}
 	for _, m := range regexp.MustCompile(`style="([^"]*)"`).FindAllStringSubmatch(h, -1) {
-		for _, d := range strings.Split(m[1], ";") {
+		for d := range strings.SplitSeq(m[1], ";") {
 			if d = strings.TrimSpace(d); d != "" {
 				out[d]++
 			}

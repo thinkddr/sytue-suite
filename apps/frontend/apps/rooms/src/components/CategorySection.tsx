@@ -10,7 +10,7 @@
  * El arrastrar-soltar NO es el único camino (WCAG AA): mover un canal tiene su entrada de
  * menú «Mover a…» en la fila, y reordenar/borrar/renombrar están en el menú de cabecera.
  */
-import type { ComponentChildren, JSX } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { cx, Badge, SIDEBAR_ACTION_CLASS, Glifo, Icon } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
@@ -53,7 +53,7 @@ export interface CategorySectionProps {
   draggable?: boolean;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  pointerDrag?: JSX.ButtonHTMLAttributes<HTMLButtonElement> | undefined;
+  pointerDrag?: ButtonHTMLAttributes<HTMLButtonElement> | undefined;
   pointerOver?: boolean;
   /** id estable para aria-controls (relaciona la cabecera con la lista). */
   bodyId: string;

@@ -1,5 +1,8 @@
 {
   "agenda.empty": "No upcoming events",
+  "agenda.filterAll": "All",
+  "agenda.filterGuests": "With guests",
+  "agenda.filterVideo": "Video call",
   "agenda.noMatches": "No matches",
   "agenda.search": "Search events",
   "availability.copied": "Availability copied",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Previous period",
   "shortcuts.title": "Keyboard shortcuts",
   "shortcuts.today": "Go to today",
+  "sidebar.happeningNow": "Happening now",
+  "sidebar.inMinutes": "In {count} min",
+  "sidebar.nextUp": "Up next",
   "subscribe.aria": "Subscribe to a calendar by URL",
   "subscribe.byUrl": "Subscribe by URL (.ics)",
   "subscribe.defaultName": "Subscribed calendar",

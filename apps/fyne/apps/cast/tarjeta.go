@@ -139,6 +139,10 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 	r := &tarjetaRenderer{t: t}
 	r.aro = ui.NuevoAro(radioTarjeta(), ui.SinHueco, v)
 	r.fondo = ui.NuevaCaja(tema.Color("surface-sunken", v), color.NRGBA{}, radioTarjeta())
+	r.marco = canvas.NewRectangle(color.Transparent)
+	r.marco.StrokeColor = tema.Color("border-subtle", v)
+	r.marco.StrokeWidth = 1
+	r.marco.CornerRadius = radioTarjeta()
 	glifo := iconos.Video
 	if t.Video.Kind == "live" {
 		glifo = iconos.Emitir
@@ -151,7 +155,7 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 	r.datos = ui.Texto(t.resumen(), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	r.objetos = append(r.objetos, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.fondo.Objetos()...)
-	r.objetos = append(r.objetos, r.glifo.Objeto(), r.poster)
+	r.objetos = append(r.objetos, r.glifo.Objeto(), r.poster, r.marco)
 
 	vid := t.Video
 	switch {
@@ -165,7 +169,7 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 	}
 	if vid.DurationMS > 0 && !vid.EnDirecto() {
 		texto := Duracion(time.Duration(vid.DurationMS) * time.Millisecond)
-		r.pildora = ui.NuevaCaja(color.NRGBA{A: 184}, color.NRGBA{}, tema.RadioSM)
+		r.pildora = ui.NuevaCaja(color.NRGBA{A: 204}, color.NRGBA{R: 255, G: 255, B: 255, A: 38}, tema.RadioSM)
 		r.duracion = ui.Texto(texto, tema.TextoXS, ui.Medio, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
 		r.objetos = append(r.objetos, r.pildora.Objetos()...)
 		r.objetos = append(r.objetos, r.duracion)
@@ -188,6 +192,7 @@ type tarjetaRenderer struct {
 	t        *Tarjeta
 	aro      *ui.Aro
 	fondo    *ui.Caja
+	marco    *canvas.Rectangle
 	glifo    *iconos.Dibujo
 	poster   *canvas.Raster
 	marca    *ui.Insignia
@@ -232,6 +237,8 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	ui.MoverCaja(r.fondo, fyne.NewPos(0, 0), caja)
 	r.poster.Move(fyne.NewPos(0, 0))
 	r.poster.Resize(caja)
+	r.marco.Move(fyne.NewPos(0, 0))
+	r.marco.Resize(caja)
 	r.t.cols.Store(math.Float32bits(t.Width))
 	r.glifo.Colocar((t.Width-32)/2, (alto-32)/2, 32)
 	if r.marca != nil {
@@ -273,8 +280,20 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 }
 
 func (r *tarjetaRenderer) Refresh() {
-	r.aro.CambiarRadio(radioTarjeta())
-	r.fondo.CambiarRadio(radioTarjeta())
+	v := r.t.v.Variante
+	encima := r.t.Encima() || r.t.Enfocado()
+	radio := radioTarjeta()
+	r.aro.CambiarRadio(radio)
+	r.fondo.CambiarRadio(radio)
+	r.marco.CornerRadius = radio
+	if encima {
+		r.marco.StrokeColor = tema.Color("border-strong", v)
+		r.titulo.Tinta = tema.Color("primary-text", v)
+	} else {
+		r.marco.StrokeColor = tema.Color("border-subtle", v)
+		r.titulo.Tinta = tema.Color("text", v)
+	}
+	r.marco.Refresh()
 	r.titulo.Escalon, r.titulo.Peso = escalonTituloTarjeta(), ui.PesoTitulo(4)
 	r.aro.Ver(r.t.Enfocado())
 	r.poster.Refresh()

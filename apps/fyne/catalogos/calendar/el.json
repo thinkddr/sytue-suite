@@ -1,5 +1,8 @@
 {
   "agenda.empty": "Κανένα επερχόμενο συμβάν",
+  "agenda.filterAll": "Όλα",
+  "agenda.filterGuests": "Με προσκεκλημένους",
+  "agenda.filterVideo": "Βιντεοκλήση",
   "agenda.noMatches": "Κανένα αποτέλεσμα",
   "agenda.search": "Αναζήτηση συμβάντων",
   "availability.copied": "Η διαθεσιμότητα αντιγράφηκε",
@@ -467,6 +470,9 @@
   "shortcuts.prev": "Προηγούμενη περίοδος",
   "shortcuts.title": "Συντομεύσεις πληκτρολογίου",
   "shortcuts.today": "Μετάβαση στο σήμερα",
+  "sidebar.happeningNow": "Σε εξέλιξη",
+  "sidebar.inMinutes": "Σε {count} λεπτά",
+  "sidebar.nextUp": "Επόμενο",
   "subscribe.aria": "Εγγραφή σε ημερολόγιο μέσω URL",
   "subscribe.byUrl": "Εγγραφή μέσω URL (.ics)",
   "subscribe.defaultName": "Ημερολόγιο συνδρομής",

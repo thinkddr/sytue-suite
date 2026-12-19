@@ -237,7 +237,7 @@ export function BarraConMas({
 
   return (
     <Toolbar
-      innerRef={fila}
+      ref={fila}
       aria-label={etiqueta}
       class={cx(BARRA_DE_EDICION, 'min-w-0 flex-nowrap overflow-hidden', clase)}
     >

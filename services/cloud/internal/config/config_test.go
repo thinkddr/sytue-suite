@@ -248,8 +248,10 @@ func TestUseKubeRunner(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := Config{RunnerMode: tc.mode}
-			c.Env = tc.env
+			c := Config{
+				RunnerMode: tc.mode,
+				Env:        tc.env,
+			}
 			if got := c.UseKubeRunner(); got != tc.want {
 				t.Fatalf("UseKubeRunner()=%v, se esperaba %v", got, tc.want)
 			}

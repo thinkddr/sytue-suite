@@ -101,9 +101,7 @@ func TestRegisterVaultKeySerializaLaBoveda(t *testing.T) {
 	var wg sync.WaitGroup
 	vistas := make([]int64, n)
 	for i := range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, _ = st.RegisterVaultKey(ctx, u.ID, "acme", "mail", func(actual *store.VaultKeyRow) (store.VaultKeyChange, error) {
 				prev, motivo := "", "alta"
 				if actual != nil {
@@ -112,7 +110,7 @@ func TestRegisterVaultKeySerializaLaBoveda(t *testing.T) {
 				}
 				return store.VaultKeyChange{KeyID: claveDePrueba(byte(i + 1)), PreviousKeyID: prev, PublicKey: []byte(`{}`), Reason: motivo}, nil
 			})
-		}()
+		})
 	}
 	wg.Wait()
 	hist, err := st.VaultKeys(ctx, u.ID, "acme", "mail")

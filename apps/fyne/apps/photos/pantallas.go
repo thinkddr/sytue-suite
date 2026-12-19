@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // AnchoBuscador es el `sm:w-64` del buscador por nombre.
@@ -439,8 +440,10 @@ var margenEstado = ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: te
 func estadoSoltar(v Vista) fyne.CanvasObject {
 	m := margenEstado
 	m.Izq, m.Der, m.Arr, m.Abj = m.Izq+tema.Borde, m.Der+tema.Borde, m.Arr+tema.Borde, m.Abj+tema.Borde
+	fondo := canvas.NewRectangle(tokens.Aplanar(tema.Color("primary", v.Variante), 0.08, tema.Color(ui.FondoHoja(), v.Variante)))
+	fondo.CornerRadius = tema.RadioMD
 	texto := ui.NuevoRotulo(v.Traduce("gallery.dropHere"), tema.TextoSM, ui.Normal, "primary-text")
-	return container.NewStack(ui.NuevoBordeDiscontinuo(tema.Borde, tema.RadioMD, "primary"),
+	return container.NewStack(fondo, ui.NuevoBordeDiscontinuo(tema.Borde, tema.RadioMD, "primary"),
 		container.New(m, container.New(centradoH{}, texto)))
 }
 
@@ -508,7 +511,8 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	if fila == nil {
 		fila = container.New(FilaEncoge{Hueco: tema.Espacio(3), RellenoY: tema.Espacio(2), Piezas: piezas}, hijos...)
 	}
-	return container.New(conFondo{}, canvas.NewRectangle(tema.Color(fondoCabeceraMes(), v.Variante)), fila)
+	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
+	return container.New(conFondo{}, canvas.NewRectangle(tema.Color(fondoCabeceraMes(), v.Variante)), fila, filete)
 }
 
 // fondoCabeceraMes es el `bg-[var(--sytue-sheet-bg)]` del `<h2>`: el color de la
@@ -517,8 +521,9 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 // lienzo.
 func fondoCabeceraMes() string { return ui.FondoHoja() }
 
-// conFondo pone el primer hijo (un rectángulo) de fondo a todo el ancho y el segundo
-// encima: el `bg-surface` del encabezado del mes, que en la web ocupa la sección entera.
+// conFondo pone el primer hijo (un rectángulo) de fondo a todo el ancho, el segundo
+// encima y, si existe un tercero, un filete inferior de 1 px para separar la cabecera
+// pegajosa de las fotos sin alterar su altura.
 type conFondo struct{}
 
 func (conFondo) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[1].MinSize() }
@@ -529,7 +534,12 @@ func (conFondo) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
 }
 
 func (conFondo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for _, o := range objs {
+	for i, o := range objs {
+		if i == 2 {
+			o.Move(fyne.NewPos(0, max(t.Height-tema.Borde, 0)))
+			o.Resize(fyne.NewSize(t.Width, tema.Borde))
+			continue
+		}
 		o.Move(fyne.NewPos(0, 0))
 		o.Resize(t)
 	}

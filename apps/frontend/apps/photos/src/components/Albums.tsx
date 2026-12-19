@@ -170,11 +170,11 @@ function Albumes({
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nav.albums')}>
       <div class={cx(PAGINA, 'flex min-h-full flex-col')}>
         <Nav t={t} locale={locale} activa="albums" />
-        <form onSubmit={(e) => void crear(e)} class="mb-6 flex gap-2">
+        <form onSubmit={(e) => void crear(e)} class="mb-6 flex flex-wrap gap-2 sm:flex-nowrap">
           {/* El campo de la casa, del alto de su botón: el de antes medía 28 px
               junto a uno de 32. El ancho va en el envoltorio porque `Input` trae
               el suyo (`w-full`). */}
-          <div class="w-64 max-w-full min-w-0">
+          <div class="min-w-0 flex-1 sm:w-64 sm:flex-none">
             <Input
               type="text"
               value={titulo}
@@ -351,30 +351,38 @@ export function TarjetaAlbum({ t, album: al }: { t: T; album: Album }): JSX.Elem
   return (
     <a
       href={`${RUTA}album?id=${encodeURIComponent(al.id)}`}
-      class="sytue-focus-ring block rounded-sm"
+      class="group sytue-focus-ring block rounded-lg"
     >
-      <div class="bg-bg-subtle border-border-subtle relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-sm border">
+      <div class="bg-bg-subtle border-border-subtle group-hover:border-border-strong relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border transition duration-150 group-hover:shadow-[var(--shadow-sm)]">
         {al.coverAssetId ? (
           <img
             src={urlDeVariante(al.coverAssetId, 'miniatura')}
             alt=""
             loading="lazy"
             decoding="async"
-            class="h-full w-full object-cover"
+            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
           />
         ) : (
-          <Icon name="album" size={32} class="text-text-subtle" />
+          <Icon
+            name="album"
+            size={32}
+            class="text-text-subtle transition-transform duration-150 group-hover:scale-105"
+          />
         )}
         {/* Tono `info` y no `primary`: el relleno de `primary` (`selected`) es
             translúcido y sobre una portada la insignia desaparecía. */}
         {al.shared ? (
-          <Badge tone="info" class="absolute start-2 top-2">
+          <Badge tone="info" class="absolute start-2 top-2 shadow-[var(--shadow-xs)]">
             {t('album.shared')}
           </Badge>
         ) : null}
       </div>
-      <div class="text-text mt-2 truncate text-sm font-semibold">{al.title}</div>
-      <div class="text-text-muted text-xs">{t('albums.count', { count: al.count })}</div>
+      <div class="text-text group-hover:text-primary-text mt-2 truncate text-sm font-semibold transition-colors duration-150">
+        {al.title}
+      </div>
+      <div class="text-text-muted text-xs tabular-nums">
+        {t('albums.count', { count: al.count })}
+      </div>
     </a>
   );
 }

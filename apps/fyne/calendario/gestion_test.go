@@ -256,8 +256,7 @@ func TestCrearCalendarioIgnoraDobleIntroYPermiteReintento(t *testing.T) {
 	devolverUI := make(chan func(), 4)
 	a.lanzar = func(f func(context.Context)) bool {
 		lanzados.Add(1)
-		trabajos.Add(1)
-		go func() { defer trabajos.Done(); f(a.vida) }()
+		trabajos.Go(func() { ; f(a.vida) })
 		return true
 	}
 	a.enUI = func(f func()) { devolverUI <- f }

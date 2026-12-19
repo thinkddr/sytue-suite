@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -207,8 +208,7 @@ func pintarSombra(capas []tema.CapaSombra, radio float32, tam fyne.Size, sinInte
 	out := image.NewNRGBA(image.Rect(0, 0, w, h))
 
 	// De atrás hacia delante: en CSS la PRIMERA sombra de la lista se pinta ENCIMA.
-	for i := len(capas) - 1; i >= 0; i-- {
-		c := capas[i]
+	for _, c := range slices.Backward(capas) {
 		plano := planoRedondeado(w, h, margen+c.DesplX, margen+c.DesplY, tam.Width, tam.Height, radio)
 		if desv := c.Desviacion(); desv > 0 {
 			plano = desenfocar(plano, w, h, float64(desv))

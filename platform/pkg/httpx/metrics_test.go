@@ -80,7 +80,7 @@ func TestLaRutaEtiquetaElPatronYNoElIdentificador(t *testing.T) {
 		r.Get("/orgs/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	})
 
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/orgs/org-"+strconv.Itoa(i), http.NoBody))
 		if rec.Code != http.StatusOK {

@@ -74,7 +74,7 @@ func (f *cipherHTTPFixture) PutCipherBlob(_ context.Context, product, id string,
 	}
 	sum := sha256.Sum256(data)
 	f.data = string(data)
-	f.blob = domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: id, Product: product, SizeBytes: size, SHA256: hex.EncodeToString(sum[:])}, OwnerSub: "private-owner", StorageKey: "private-internal-key"}
+	f.blob = domain.CipherBlob{ID: id, Product: product, SizeBytes: size, SHA256: hex.EncodeToString(sum[:]), OwnerSub: "private-owner", StorageKey: "private-internal-key"}
 	return f.blob, nil
 }
 

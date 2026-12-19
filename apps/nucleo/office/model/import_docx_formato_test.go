@@ -4,6 +4,7 @@
 package model
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -14,9 +15,7 @@ const wNS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/ma
 func importarDocx(t *testing.T, cuerpo string, partes map[string]string) string {
 	t.Helper()
 	files := map[string]string{"word/document.xml": `<w:document ` + wNS + `><w:body>` + cuerpo + `</w:body></w:document>`}
-	for k, v := range partes {
-		files[k] = v
-	}
+	maps.Copy(files, partes)
 	data, err := zipPackage(files)
 	if err != nil {
 		t.Fatal(err)

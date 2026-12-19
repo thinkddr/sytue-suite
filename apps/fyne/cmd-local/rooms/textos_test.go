@@ -14,7 +14,7 @@ func TestLaTablaDeRoomsCuadra(t *testing.T) {
 	for _, f := range tabla.Faltan() {
 		t.Error(f)
 	}
-	tipo := reflect.TypeOf(textos{})
+	tipo := reflect.TypeFor[textos]()
 	if tipo.NumField() != len(tablaTextos) {
 		t.Errorf("textos tiene %d campos y la tabla %d claves", tipo.NumField(), len(tablaTextos))
 	}

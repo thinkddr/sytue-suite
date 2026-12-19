@@ -4,7 +4,7 @@
  * La talla mínima es 24px (`xs`, el suelo de WCAG 2.5.8); de `sm` en adelante, >= 32px.
  * docs/design.md §9.
  */
-import type { JSX } from 'preact';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, JSX } from 'preact';
 import { cx } from '../lib/cx.js';
 import { Spinner } from './Spinner.js';
 
@@ -15,7 +15,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dang
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends Omit<
-  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  ButtonHTMLAttributes<HTMLButtonElement>,
   'size' | 'icon' | 'loading'
 > {
   variant?: ButtonVariant;
@@ -90,7 +90,7 @@ const base =
 // lo mismo, y la que se queda es la que no mueve nada de sitio.
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'bg-primary text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)]',
+    'sytue-btn-primary bg-primary text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)]',
   // CONTORNO, no el relleno primario. Lo fue desde los tres temas del 2026-10-04, y la
   // auditoría del 2026-11-24 lo encontró por todas partes: dos o tres botones del mismo
   // verde azulado juntos (Cancelar/Guardar, Duplicar/Editar, Ordenar/Nuevo/Subir) y la
@@ -98,11 +98,11 @@ const variants: Record<ButtonVariant, string> = {
   // temas y `border-strong` es el contorno de control (≥3:1). Su espejo nativo es
   // `ui.Secundario` (apps/fyne/ui/boton.go): se cambian a la vez.
   secondary: 'bg-surface text-text border border-border-strong hover:bg-bg-subtle active:bg-border',
-  ghost: 'bg-transparent text-primary-text hover:bg-selected active:bg-selected',
+  ghost: 'bg-transparent text-primary-text hover:bg-selected active:bg-selected-active',
   // Blanco y no `on-primary`: aquel es el rótulo del relleno PRIMARIO, y en oscuro es casi
   // negro. Sobre el rojo de peligro daría 3,7:1; el blanco, 5,1:1 en los tres temas.
   danger:
-    'bg-danger text-white hover:bg-[var(--sytue-danger-hover)] active:bg-[var(--sytue-danger-hover)]',
+    'sytue-btn-primary bg-danger text-white hover:bg-[var(--sytue-danger-hover)] active:bg-[var(--sytue-danger-active)]',
   // El peligro SIN relleno: la acción destructiva que no debe ser lo primero que se ve
   // —«Eliminar» en cada fila de una tabla, al pie de una hoja—. Tinta de peligro, sin
   // caja en reposo y el velo de peligro con el puntero o apretado; el relleno rojo de
@@ -111,7 +111,7 @@ const variants: Record<ButtonVariant, string> = {
   // va detrás en la hoja y le ganaba, así que 22 «Eliminar» salían del color de un
   // enlace. La otra salida era `danger` a secas: dos botones rojos macizos por fila en
   // la tabla de Plataforma. En Fyne es el `Destructivo` de `ui.Boton`, con estos tokens.
-  'danger-ghost': 'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg',
+  'danger-ghost': 'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg-active',
 };
 
 /**
@@ -250,14 +250,25 @@ export function Button({
   // verdad lo saca de la navegación y del orden de tabulación, y `aria-disabled` es lo
   // que se lo cuenta al lector de pantalla. Poner `disabled` a secas no haría nada.
   if (href !== undefined) {
+    const anchorRest = rest as unknown as Omit<
+      AnchorHTMLAttributes<HTMLAnchorElement>,
+      'href' | 'role'
+    >;
+    if (inerte) {
+      return (
+        <a
+          aria-disabled="true"
+          aria-busy={loading ? 'true' : undefined}
+          class={cx(klass, 'pointer-events-none opacity-50')}
+          {...anchorRest}
+          role={rest.role}
+        >
+          {inner}
+        </a>
+      );
+    }
     return (
-      <a
-        href={inerte ? undefined : href}
-        aria-disabled={inerte ? 'true' : undefined}
-        aria-busy={loading ? 'true' : undefined}
-        class={cx(klass, inerte && 'pointer-events-none opacity-50')}
-        {...(rest as unknown as JSX.HTMLAttributes<HTMLAnchorElement>)}
-      >
+      <a href={href} aria-busy={loading ? 'true' : undefined} class={klass} {...anchorRest}>
         {inner}
       </a>
     );

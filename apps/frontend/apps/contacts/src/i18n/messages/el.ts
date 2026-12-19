@@ -201,6 +201,8 @@ export const el: AppCatalog<typeof en> = {
   'detail.emptyDescription':
     'Επιλέξτε μια επαφή από τη λίστα για να δείτε την καρτέλα της ή δημιουργήστε μια νέα.',
   'detail.sendEmail': 'Αποστολή email',
+  'detail.call': 'Κλήση',
+  'detail.copy': 'Αντιγραφή',
   'detail.meeting': 'Δημιουργία σύσκεψης',
   'detail.meetingTitle': 'Σύσκεψη με {name}',
   'detail.copyEmail': 'Αντιγραφή του email',

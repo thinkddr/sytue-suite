@@ -156,10 +156,7 @@ var appRoleGrants = []string{
 	 END $$`,
 }
 
-// baseExterna usa un PostgreSQL ya en marcha (PGTEST_DSN) en vez de arrancar un
-// contenedor. Crea una base propia, vacía, y devuelve su DSN privilegiado y la
-// función que la borra.
-func baseExterna(ctx context.Context, dsnBase string) (string, func(), error) {
+func nombreBaseAleatorio() (string, error) {
 	// El nombre lo da crypto/rand y no el reloj ni el PID: los tests corren en
 	// paralelo dentro del mismo proceso y con el mismo servidor, y dos harness
 	// que nacieran en el mismo milisegundo compartirían base y se pisarían las
@@ -167,12 +164,26 @@ func baseExterna(ctx context.Context, dsnBase string) (string, func(), error) {
 	// solo a veces.
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", nil, fmt.Errorf("pgtest: nombre de base: %w", err)
+		return "", fmt.Errorf("pgtest: nombre de base: %w", err)
 	}
-	return crearBase(ctx, dsnBase, "pgtest_"+hex.EncodeToString(b[:]))
+	return "pgtest_" + hex.EncodeToString(b[:]), nil
+}
+
+// baseExterna usa un PostgreSQL ya en marcha (PGTEST_DSN) en vez de arrancar un
+// contenedor. Crea una base propia, vacía, y devuelve su DSN privilegiado y la
+// función que la borra.
+func baseExterna(ctx context.Context, dsnBase string) (string, func(), error) {
+	base, err := nombreBaseAleatorio()
+	if err != nil {
+		return "", nil, err
+	}
+	return crearBase(ctx, dsnBase, base)
 }
 
 func startNamedDatabase(ctx context.Context, fsys fs.FS, dir, dsnBase, base string) (*Harness, error) {
+	if envBase := os.Getenv("PGTEST_DSN"); usarPlantilla(envBase) {
+		return startConPlantilla(ctx, envBase, base, fsys, dir)
+	}
 	dsn, terminate, err := crearBase(ctx, dsnBase, base)
 	if err != nil {
 		return nil, err
@@ -199,9 +210,12 @@ func crearBase(ctx context.Context, dsnBase, base string) (string, func(), error
 	if err != nil {
 		return "", nil, err
 	}
+	return dsn, destructorDeBase(ctx, dsnBase, base), nil
+}
 
-	terminate := func() { //nolint:contextcheck // el teardown corre cuando el contexto del test ya terminó
-		termCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func destructorDeBase(ctx context.Context, dsnBase, base string) func() {
+	return func() {
+		termCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		a, err := pgx.Connect(termCtx, dsnBase)
 		if err != nil {
@@ -213,7 +227,6 @@ func crearBase(ctx context.Context, dsnBase, base string) (string, func(), error
 		// llenando de bases huérfanas a lo largo de una tanda de tests.
 		_, _ = a.Exec(termCtx, `DROP DATABASE IF EXISTS `+pgx.Identifier{base}.Sanitize()+` WITH (FORCE)`)
 	}
-	return dsn, terminate, nil
 }
 
 // conBaseDeDatos devuelve el mismo DSN apuntando a otra base de datos.
@@ -409,6 +422,13 @@ func New(t *testing.T, fsys fs.FS, dir string) *Harness {
 // Cada llamada crea su PROPIA base dentro de ese servidor y la borra al
 // terminar: los tests corren en paralelo y comparten servidor, no datos.
 func Start(ctx context.Context, fsys fs.FS, dir string) (*Harness, error) {
+	if dsnBase := os.Getenv("PGTEST_DSN"); usarPlantilla(dsnBase) {
+		base, err := nombreBaseAleatorio()
+		if err != nil {
+			return nil, err
+		}
+		return startConPlantilla(ctx, dsnBase, base, fsys, dir)
+	}
 	dsn, container, terminate, err := baseVacia(ctx)
 	if err != nil {
 		return nil, err
@@ -493,6 +513,15 @@ func terminarDeMontar(
 		return nil, err
 	}
 
+	return conectarPool(ctx, dsn, container, terminate)
+}
+
+func conectarPool(
+	ctx context.Context,
+	dsn string,
+	container *tcpostgres.PostgresContainer,
+	terminate func(),
+) (*Harness, error) {
 	appConn, err := withAppRole(dsn)
 	if err != nil {
 		terminate()

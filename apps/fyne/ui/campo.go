@@ -877,11 +877,23 @@ func (e *Entrada) Con(t TallaCampo) *Entrada {
 // ConPropia devuelve el mismo campo con las medidas de uno escrito a mano.
 func (e *Entrada) ConPropia(p CampoPropio) *Entrada {
 	e.Propia = &p
+	cambioCara := e.temaEd.peso != p.Peso
 	e.temaEd.escalon = p.Texto
 	e.temaEd.marcaMitad = p.MarcaDelTexto
 	e.temaEd.mono = p.Mono
 	e.temaEd.peso = p.Peso
 	e.editor.TextStyle.Monospace = p.Mono
+	if cambioCara {
+		// Fyne 2.8.5 cachea las caras de texto por ámbito del ThemeOverride (scopeID),
+		// y conserva el ámbito mientras Theme sea el mismo puntero: mudar `peso` en
+		// sitio deja la cara Regular que cacheó `NewThemeOverride` al construir la
+		// Entrada hasta el siguiente ClearFontCache. Asignar una copia nueva de
+		// `temaEditor` renueva el ámbito y libera el anterior.
+		nuevo := *e.temaEd
+		e.temaEd = &nuevo
+		e.env.Theme = e.temaEd
+		e.env.Refresh()
+	}
 	return e
 }
 

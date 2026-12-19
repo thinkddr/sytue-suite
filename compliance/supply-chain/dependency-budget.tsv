@@ -7,7 +7,7 @@ bun_overrides:apps/mobile/rooms/package.json	11
 bun_overrides:apps/mobile/suite/package.json	11
 bun_overrides:tools/astro-fyne/package.json	9
 bun_overrides:tools/renovate/package.json	14
-bun_packages:apps/frontend/bun.lock	947
+bun_packages:apps/frontend/bun.lock	946
 bun_packages:apps/mobile/rooms/bun.lock	203
 bun_packages:apps/mobile/suite/bun.lock	199
 bun_packages:test/e2e/bun.lock	29

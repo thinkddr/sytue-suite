@@ -28,8 +28,16 @@ function pintar(retirada = false) {
     render(
       <PasarABoveda
         locale="en"
-        onConfirm={() => void llamadas.vaciar++}
-        onKeep={retirada ? undefined : () => void llamadas.seguir++}
+        onConfirm={() => {
+          llamadas.vaciar++;
+        }}
+        onKeep={
+          retirada
+            ? undefined
+            : () => {
+                llamadas.seguir++;
+              }
+        }
       />,
       host,
     );

@@ -20,7 +20,7 @@ const ui = fileURLToPath(
   new URL("../../apps/frontend/packages/ui/", import.meta.url),
 );
 const tailwind = fileURLToPath(
-  new URL("../../apps/frontend/node_modules/.bin/tailwindcss", import.meta.url),
+  new URL("../../apps/frontend/scripts/compilar-tailwind.mjs", import.meta.url),
 );
 // Nunca una ruta fija y predecible en /tmp: otro usuario podría crearla antes (o
 // plantar un enlace) y recibir o sustituir lo que se escribe. Sin destino explícito se
@@ -43,10 +43,14 @@ escribir(
   entrada,
   `@import '${join(ui, "src/styles.css")}';\n@source '${join(ui, "test")}/muestrario*.tsx';\n`,
 );
-execFileSync(tailwind, ["-i", entrada, "-o", join(destino, "muestrario.css")], {
-  cwd: ui,
-  stdio: "inherit",
-});
+execFileSync(
+  "bun",
+  [tailwind, "-i", entrada, "-o", join(destino, "muestrario.css")],
+  {
+    cwd: ui,
+    stdio: "inherit",
+  },
+);
 
 escribir(
   join(destino, "index.html"),

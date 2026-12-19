@@ -2,12 +2,10 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "display": "@sytue/config — preset para apps Astro (extiende el base estricto)",
   "extends": "./tsconfig.base.json",
-  "contentMappers": [
-    {
-      "package": "@astrojs/ts-content-mapper",
-      "extensions": [".astro"]
-    }
-  ],
+  /* `contentMappers` (@astrojs/ts-content-mapper) se compone en
+     `apps/frontend/scripts/typecheck-astro.mjs` al invocar `tsc --runExternalCode`:
+     `oxlint --type-aware` (oxlint-tsgolint) carga cada `tsconfig.json` sin esa
+     bandera y rechaza cualquier config que declare `contentMappers`. */
   "compilerOptions": {
     "noEmit": true,
     "allowJs": true,

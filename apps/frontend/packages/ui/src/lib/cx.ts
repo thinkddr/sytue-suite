@@ -1,7 +1,7 @@
 /** Utilidad de clases condicionales para los componentes de @sytue/ui (cero dependencias). */
 export interface ClassSignalLike {
   readonly value: string | number | bigint | boolean | null | undefined;
-  peek(): string | number | bigint | boolean | null | undefined;
+  readonly peek: () => string | number | bigint | boolean | null | undefined;
 }
 
 export type ClassDictionary = Record<string, unknown>;
@@ -17,6 +17,10 @@ export type ClassValue =
   | ClassDictionary
   | ClassArray;
 
+function isClassArray(value: ClassValue): value is ClassArray {
+  return Array.isArray(value);
+}
+
 function isSignalLike(value: object): value is ClassSignalLike {
   return 'value' in value && typeof (value as { peek?: unknown }).peek === 'function';
 }
@@ -27,7 +31,7 @@ function appendClass(value: ClassValue, out: string[]): void {
     out.push(String(value));
     return;
   }
-  if (Array.isArray(value)) {
+  if (isClassArray(value)) {
     for (const item of value) appendClass(item, out);
     return;
   }

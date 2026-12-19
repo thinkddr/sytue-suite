@@ -170,7 +170,7 @@ func TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildNotesPlan(ctx, resources, source, gateway, routing, nil)
+	plan, err := buildNotesPlan(ctx, resources, source, gateway, routing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ownPlan, err := buildNotesPlan(ctx, own, source, gateway, routing, nil)
+		ownPlan, err := buildNotesPlan(ctx, own, source, gateway, routing)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -448,7 +448,7 @@ func TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recovered, err := buildNotesPlan(ctx, recoveredResources, source, gateway, routing, nil)
+	recovered, err := buildNotesPlan(ctx, recoveredResources, source, gateway, routing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,12 +506,13 @@ func notesFixtureWalk(object fyne.CanvasObject, visit func(fyne.CanvasObject)) {
 		}
 		seen[current] = true
 		visit(current)
-		if container, ok := current.(*fyne.Container); ok {
-			for _, child := range container.Objects {
+		switch node := current.(type) {
+		case *fyne.Container:
+			for _, child := range node.Objects {
 				walk(child)
 			}
-		} else if widget, ok := current.(fyne.Widget); ok {
-			for _, child := range fynetest.WidgetRenderer(widget).Objects() {
+		case fyne.Widget:
+			for _, child := range fynetest.WidgetRenderer(node).Objects() {
 				walk(child)
 			}
 		}

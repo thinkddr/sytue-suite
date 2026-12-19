@@ -610,7 +610,8 @@ try {
         });
       });
       await page.goto(URL);
-      await page.locator('article[data-note-id="nota-0"]').waitFor();
+      // En frío bajo contención del runner, Vite dev compila ~460 módulos en la primera carga.
+      await page.locator('article[data-note-id="nota-0"]').waitFor({ timeout: 60_000 });
       contextoActual.fase = 'tema';
       await assertFixtureTheme(page, colorScheme);
       assert.equal(await page.locator('html').getAttribute('data-app'), 'notes');

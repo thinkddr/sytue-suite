@@ -153,3 +153,32 @@ func TestElCampoPropioConPesoUsaLaCaraDelTituloWeb(t *testing.T) {
 		t.Error("Peso cero ha cambiado la cara del campo normal")
 	}
 }
+
+// TestElCampoPropioConPesoPintaSuCaraAntesDeCambiarTema: `NuevaEntrada` envuelve su
+// editor en un `ThemeOverride` con peso Normal; `ConPropia` con `SemiNegrita` tiene que
+// renovar ese ámbito para que la caché de caras de Fyne 2.8.5 no deje el campo pintando
+// Regular hasta el siguiente `SetTheme` (que vacía la caché de fuentes).
+func TestElCampoPropioConPesoPintaSuCaraAntesDeCambiarTema(t *testing.T) {
+	e := NuevaEntrada("Título").ConPropia(CampoPropio{
+		MargenX: 5, MargenY: 4, Texto: tema.TextoSM,
+		Peso: SemiNegrita, Radio: tema.RadioSM, Plano: true, FondoActivo: "bg-subtle",
+	})
+	e.Ancho = 220
+	e.PonerTexto("Resultados del trimestre")
+	w := test.NewTempWindow(t, e)
+	w.SetPadded(false)
+	w.Resize(e.MinSize())
+	antes := w.Canvas().Capture()
+
+	fyne.CurrentApp().Settings().SetTheme(tema.Sytue{})
+	despues := w.Canvas().Capture()
+
+	b := antes.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if px(antes, x, y) != px(despues, x, y) {
+				t.Fatalf("el campo con SemiNegrita cambia tras SetTheme (primer píxel en (%d,%d)): pintaba la cara cacheada antes de ConPropia", x, y)
+			}
+		}
+	}
+}

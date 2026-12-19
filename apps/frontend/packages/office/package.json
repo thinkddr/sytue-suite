@@ -14,7 +14,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc -p tsconfig.json --noEmit --runExternalCode"
+    "typecheck": "bun ../../scripts/typecheck-astro.mjs"
   },
   "dependencies": {
     "@astrojs/preact": "catalog:",

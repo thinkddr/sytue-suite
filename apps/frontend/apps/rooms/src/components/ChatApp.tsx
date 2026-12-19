@@ -2674,9 +2674,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
    * aquí solo se enseña la efímera —que no la ve nadie más— y los fallos. Enseñar las dos
    * duplicaría el texto en pantalla.
    */
-  function runRemoteCommand(name: string, arg: string): void {
-    void name;
-    void arg;
+  function runRemoteCommand(_name: string, _arg: string): void {
     toast.notify({ tone: 'info', title: t('matrix.unsupported') });
   }
 

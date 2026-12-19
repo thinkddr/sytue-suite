@@ -38,8 +38,7 @@ test('resource handoff requires an explicit app-specific approval before SSO', (
   expect(matrixNativeConsent({ ...preview, purpose: '' }, home, current).app).toBeUndefined();
 });
 
-const { resource_approved: omittedApproval, ...withoutApproval } = preview;
-void omittedApproval;
+const { resource_approved: _omittedApproval, ...withoutApproval } = preview;
 
 test('changed account, tenant, purpose, SSO origin and callback cannot bypass consent', () => {
   for (const changed of [

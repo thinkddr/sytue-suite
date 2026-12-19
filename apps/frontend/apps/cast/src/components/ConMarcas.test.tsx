@@ -81,7 +81,7 @@ test('los capítulos de la descripción, cada uno con su marca, llevan a su segu
 
 test('Compartir ofrece «Empezar en…» por donde iba el vídeo, y el enlace lleva «?t=»', async () => {
   const video = { id: 'v1', title: 'Charla', visibility: 'public', width: 1920, height: 1080 };
-  const h = await montar(
+  await montar(
     <ShareDialog t={t} video={video as Video} segundo={83.6} abierto cerrar={() => undefined} />,
   );
   const enlace = (): string => document.querySelector<HTMLInputElement>('input[readonly]')!.value;
@@ -93,7 +93,6 @@ test('Compartir ofrece «Empezar en…» por donde iba el vídeo, y el enlace ll
   const input = casilla!.querySelector('input') ?? document.getElementById(casilla!.htmlFor);
   await act(() => (input as HTMLInputElement).click());
   expect(enlace().endsWith('/watch/v1?t=83')).toBe(true);
-  void h;
 });
 
 test('sin haber empezado no hay «Empezar en…»', async () => {

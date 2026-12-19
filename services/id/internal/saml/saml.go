@@ -212,9 +212,13 @@ func (s *SP) parseResponse(r *http.Request, requestIDs []string) (*csaml.Asserti
 	if err != nil {
 		return nil, err
 	}
-	now := csaml.TimeNow()
+	clk := s.clock()
+	now := time.Now().UTC()
+	if clk != nil {
+		now = clk.Now().UTC()
+	}
 	responseEl := doc.Root()
-	responseSigned, err := validateOptionalSignature(responseEl, certs)
+	responseSigned, err := validateOptionalSignature(responseEl, certs, clk)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +235,7 @@ func (s *SP) parseResponse(r *http.Request, requestIDs []string) (*csaml.Asserti
 	}
 	for _, assertionEl := range assertionEls {
 		if !responseSigned {
-			assertionSigned, sigErr := validateOptionalSignature(assertionEl, certs)
+			assertionSigned, sigErr := validateOptionalSignature(assertionEl, certs, clk)
 			if sigErr != nil || !assertionSigned {
 				continue
 			}
@@ -284,7 +288,14 @@ func (s *SP) idpSigningCerts() ([]*x509.Certificate, error) {
 	return certs, nil
 }
 
-func validateOptionalSignature(el *etree.Element, certs []*x509.Certificate) (bool, error) {
+func (s *SP) clock() *dsig.Clock {
+	if s.inner != nil {
+		return s.inner.Clock
+	}
+	return nil
+}
+
+func validateOptionalSignature(el *etree.Element, certs []*x509.Certificate, clk *dsig.Clock) (bool, error) {
 	sigEl, err := findChild(el, nsDSig, "Signature")
 	if err != nil {
 		return false, err
@@ -295,8 +306,8 @@ func validateOptionalSignature(el *etree.Element, certs []*x509.Certificate) (bo
 	store := dsig.MemoryX509CertificateStore{Roots: certs}
 	validationCtx := dsig.NewDefaultValidationContext(&store)
 	validationCtx.IdAttribute = "ID"
-	if csaml.Clock != nil {
-		validationCtx.Clock = csaml.Clock
+	if clk != nil {
+		validationCtx.Clock = clk
 	}
 	if el.FindElement("./Signature/KeyInfo/X509Data/X509Certificate") == nil {
 		if sig := el.FindElement("./Signature"); sig != nil {

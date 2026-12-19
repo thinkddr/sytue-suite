@@ -166,8 +166,10 @@ func TestElRechazoParcialCierraALasHermanasSoloSiAvisa(t *testing.T) {
 			return tx.QueryRow(c.acme, `
 				INSERT INTO outbound (tenant, account_id, message_id, mail_from, recipients, blob_key, subject, auto_submitted,
 				                      state, attempts, last_error, bounce_pending, next_retry_at, created_at)
+				-- next_retry_at lleva el margen de 1 h de store.margenDelRebote (como la línea 204):
+				-- con 30 min sin sumar el margen, ClaimDue la reclamaba antes que a acta.
 				SELECT tenant, account_id, message_id, mail_from, ARRAY['eva@otro.example.test'], blob_key, subject, auto_submitted,
-				       'deferred', 1, 'SMTP error 550: 5.1.1 No such user', 'rechazo', now() + interval '30 minutes', created_at
+				       'deferred', 1, 'SMTP error 550: 5.1.1 No such user', 'rechazo', now() + interval '1 hour 30 minutes', created_at
 				FROM outbound WHERE tenant = 'acme' AND id = $1
 				RETURNING id`, acta).Scan(&eva)
 		}); err != nil {

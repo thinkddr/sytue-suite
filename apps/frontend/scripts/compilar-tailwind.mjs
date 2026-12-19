@@ -41,9 +41,21 @@ if (!inputArg || !outputArg) {
 }
 
 const frontendRoot = resolve(import.meta.dir, '..');
-const fromVite = createRequire(
-  resolve(frontendRoot, 'node_modules/@tailwindcss/vite/package.json'),
-);
+function resolverDesdeVite() {
+  for (const base of [
+    resolve(frontendRoot, 'package.json'),
+    resolve(frontendRoot, 'apps/portal/package.json'),
+  ]) {
+    try {
+      const req = createRequire(base);
+      return createRequire(req.resolve('@tailwindcss/vite'));
+    } catch {
+      // Con el linker aislado de Bun, @tailwindcss/vite vive en las apps y no en la raíz.
+    }
+  }
+  throw new Error('No se encontró @tailwindcss/vite en el workspace frontend');
+}
+const fromVite = resolverDesdeVite();
 const { compile, optimize } = await import(fromVite.resolve('@tailwindcss/node'));
 const { Scanner } = await import(fromVite.resolve('@tailwindcss/oxide'));
 

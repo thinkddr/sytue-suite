@@ -86,7 +86,11 @@ function montar(over: Partial<MesCompactoProps> & { inicial?: Date } = {}) {
     }, []);
     // El tirar para refrescar de AppShell, alrededor como en la app.
     const hojaRef = useRef<HTMLDivElement>(null);
-    usePullToRefresh(hojaRef, { alActualizar: () => void ll.refrescos++ });
+    usePullToRefresh(hojaRef, {
+      alActualizar: () => {
+        ll.refrescos++;
+      },
+    });
     return (
       <div ref={hojaRef}>
         <MesCompacto

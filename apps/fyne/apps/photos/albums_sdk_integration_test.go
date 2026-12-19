@@ -111,7 +111,7 @@ type privateAlbumSDKFixture struct {
 	open          func(privatePhotos.Crypto, *offline.Store) *privatePhotos.Repository
 }
 
-func newPrivateAlbumSDKFixture(t *testing.T, ctx context.Context, assetCount, memberCount int) privateAlbumSDKFixture {
+func newPrivateAlbumSDKFixture(ctx context.Context, t *testing.T, assetCount, memberCount int) privateAlbumSDKFixture {
 	t.Helper()
 	origin, err := matrixprooftest.DisposableHTTPOrigin(os.Getenv("SYTUE_NATIVE_PHOTOS_ALBUMS_URL"))
 	if err != nil {
@@ -207,7 +207,7 @@ func TestPrivateAlbumsAgainstSynapsePreserveRelationsAndResumeMetadata(t *testin
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 	defer cancel()
-	fixture := newPrivateAlbumSDKFixture(t, ctx, 2, 2)
+	fixture := newPrivateAlbumSDKFixture(ctx, t, 2, 2)
 	configuration, device, source, original := fixture.configuration, fixture.device, fixture.source, fixture.original
 	first, second, albumID := fixture.ids[0], fixture.ids[1], fixture.albumID
 	newJournal, open := fixture.newJournal, fixture.open
@@ -340,7 +340,7 @@ func TestPrivateAlbumMembershipAgainstSynapsePagedCheckpointAndRecovery(t *testi
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
 	defer cancel()
-	fixture := newPrivateAlbumSDKFixture(t, ctx, 3, 2)
+	fixture := newPrivateAlbumSDKFixture(ctx, t, 3, 2)
 	for _, id := range fixture.ids[:2] {
 		memberID, _ := model.MembershipID(fixture.albumID, id)
 		key := "album_asset/" + memberID

@@ -11,7 +11,7 @@
     "preview": "astro preview --port 4323",
     "start": "bun ./dist/server/entry.mjs",
     "test": "bun test",
-    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode"
+    "typecheck": "astro sync && bun ../../scripts/typecheck-astro.mjs"
   },
   "dependencies": {
     "@sytue/api-clients": "workspace:*",

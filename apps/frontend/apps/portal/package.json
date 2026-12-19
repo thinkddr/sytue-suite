@@ -12,7 +12,7 @@
     "start": "bun ./dist/server/entry.mjs",
     "astro": "astro",
     "test": "bun test",
-    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode"
+    "typecheck": "astro sync && bun ../../scripts/typecheck-astro.mjs"
   },
   "dependencies": {
     "@sytue/api-clients": "workspace:*",

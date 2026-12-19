@@ -45,7 +45,9 @@ type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provid
 const FUSION = catalogs.es['vault.releaseMerging'];
 
 const espías: { mockRestore: () => void }[] = [];
+const hosts: HTMLElement[] = [];
 afterEach(() => {
+  for (const h of hosts.splice(0)) render(null, h);
   render(null, document.body);
   document.body.innerHTML = '';
   for (const e of espías.splice(0)) e.mockRestore();
@@ -103,6 +105,7 @@ async function redactar(
     ...resto,
   } as unknown as PrivateMailApi;
   const host = document.createElement('div');
+  hosts.push(host);
   document.body.appendChild(host);
   // Como lo monta MailApp: cerrar no lo desmonta, lo vuelve a pintar con `open` en falso.
   const pintar = (abierto: boolean) =>

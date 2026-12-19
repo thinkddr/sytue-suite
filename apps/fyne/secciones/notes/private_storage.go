@@ -80,7 +80,7 @@ func notesPlan(ctx context.Context, resources *cifrado.Resources[*mx.Client], su
 	return cifrado.NewNotesApplicationPlan(ctx, resources, suite, suite.AvisarEscritura, nuevoNotepads(resources)) //nolint:contextcheck // Sus piezas viven lo que la cuenta (resources.Context), no esta petición.
 }
 
-func buildNotesPlan(ctx context.Context, resources *cifrado.Resources[*mx.Client], source records.Source, gateway *api.Drive, service transfer.CutoverService, onWrite func()) (cifrado.ApplicationPlan[*notepadsRepository], error) {
+func buildNotesPlan(ctx context.Context, resources *cifrado.Resources[*mx.Client], source records.Source, gateway *api.Drive, service transfer.CutoverService) (cifrado.ApplicationPlan[*notepadsRepository], error) {
 	var empty cifrado.ApplicationPlan[*notepadsRepository]
 	if resources == nil {
 		return empty, cifrado.ErrPrivateResources
@@ -89,7 +89,7 @@ func buildNotesPlan(ctx context.Context, resources *cifrado.Resources[*mx.Client
 		return empty, err
 	}
 	return cifrado.NewRecordApplicationPlan(ctx, resources, cifrado.RecordApplicationConfig[*notepadsRepository]{
-		Gateway: gateway, Source: source, Service: service, Historical: privateNotes.NewHistoricalSource, OnWrite: onWrite,
+		Gateway: gateway, Source: source, Service: service, Historical: privateNotes.NewHistoricalSource,
 		New: nuevoNotepads(resources), //nolint:contextcheck // Sus piezas viven lo que la cuenta (resources.Context), no esta petición.
 	})
 }

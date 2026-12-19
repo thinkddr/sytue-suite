@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --port 4325 --host",
     "start": "bun ./dist/server/entry.mjs",
-    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode",
+    "typecheck": "astro sync && bun ../../scripts/typecheck-astro.mjs",
     "test": "bun test"
   },
   "dependencies": {

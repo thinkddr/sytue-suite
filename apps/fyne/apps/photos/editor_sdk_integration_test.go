@@ -265,7 +265,7 @@ func TestPrivateEditorAgainstSynapseSavesAndReopensAfterLostACK(t *testing.T) {
 	if err := reopened.Initialize(ctx); err != nil {
 		t.Fatal(err)
 	}
-	application, window = mount(reopened)
+	application, _ = mount(reopened)
 	defer application.Cerrar()
 	application.AbrirEditor(foto, "")
 	if e := application.ed; e.cargando || e.pendiente == nil || e.base != api.RecetaVacia().Huella() || e.receta.Huella() != wanted || !e.sucia() {

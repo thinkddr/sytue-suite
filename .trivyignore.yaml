@@ -125,22 +125,27 @@ misconfigurations:
     expired_at: 2027-02-01
 
 vulnerabilities:
-  # OpenSSL en la base de las imágenes de frontal: `oven/bun:1.4.2-alpine` trae
-  # libcrypto3/libssl3 3.5.7-r0 y Alpine ya publica 3.5.8-r0.
+  # Busybox (busybox, busybox-binsh, ssl_client) en Alpine 3.24 sobre aarch64:
   #
-  # NO HAY A QUÉ SUBIR TODAVÍA, comprobado el 2026-09-05: el digest que fija el
-  # Dockerfile es el MISMO que sirve hoy `1.4.2-alpine` —o sea que upstream aún no
-  # ha reconstruido la imagen— y no existe ningún tag alpine posterior (el último
-  # publicado es 1.4.2). Meter un `apk upgrade` en el Dockerfile lo taparía a
-  # costa de romper la reproducibilidad que el pinning por digest existe para
-  # dar, y hay un gate que la vigila.
+  # Alpine 3.24 ya publicó `1.37.0-r35` en `x86_64` el 2026-12-18 (que es lo que
+  # instala `RUN apk upgrade --no-cache` de `apps/frontend/Dockerfile` en las
+  # imágenes amd64 de producción), pero el repositorio `v3.24/main/aarch64` —en
+  # el que construye y escanea el CI (`sytue-arm64`)— sigue en `1.37.0-r32`
+  # desde el 2026-12-15 (comprobado contra los 5 mirrors de Alpine el
+  # 2026-12-19). Como el secdb de Alpine ya marca ambos CVE como arreglados en
+  # 3.24 (`r33`/`r35`), Trivy los reporta solo en la arquitectura rezagada.
   #
-  # Y NO NOS ALCANZA: el fallo es un consumo de memoria sin límite en el
-  # SERVIDOR QUIC de OpenSSL. Estas imágenes sirven HTTP con bun por detrás de
-  # Traefik y no abren ningún puerto QUIC.
+  # Ninguno nos alcanza en ejecución: los pods de frontend ejecutan `bun`
+  # directamente detrás de Traefik; no invocan `wget` por FTP (`CVE-2026-124747`)
+  # ni expanden entrada no confiable en `/bin/sh` (`CVE-2026-38754`).
   #
-  # Fecha corta a propósito: en cuanto oven/bun reconstruya, esto vuelve a salir
-  # y lo que toca es repinchar el digest, no renovar la excepción.
-  - id: CVE-2026-14456
-    statement: "openssl 3.5.7-r0 en oven/bun:1.4.2-alpine; upstream no ha reconstruido la imagen y el fallo es del servidor QUIC, que estas imágenes no levantan"
-    expired_at: 2026-10-15
+  # Fecha corta a propósito (14 días): en cuanto Alpine `v3.24/main/aarch64`
+  # publique `1.37.0-r35`, `apk upgrade` lo instalará solo y estas dos entradas
+  # se retiran.
+  - id: CVE-2026-124747
+    statement: "busybox 1.37.0-r32 en Alpine 3.24 aarch64 (x86_64 ya trae 1.37.0-r35); rezago de empaquetado de Alpine y los contenedores Bun no invocan busybox wget FTP"
+    expired_at: 2027-01-02
+
+  - id: CVE-2026-38754
+    statement: "busybox 1.37.0-r32 en Alpine 3.24 aarch64 (x86_64 ya trae 1.37.0-r35); rezago de empaquetado de Alpine y los contenedores Bun no ejecutan /bin/sh sobre entrada no confiable"
+    expired_at: 2027-01-02

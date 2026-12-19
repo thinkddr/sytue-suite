@@ -191,8 +191,7 @@ export function getReceipts(channelId: string): Promise<{ receipts: Receipt[] }>
 }
 
 /** Vista previa (OpenGraph) de una URL http/https, cacheada + SSRF-safe en el backend. */
-export function unfurlLink(url: string): Promise<{ unfurl: LinkPreview }> {
-  void url;
+export function unfurlLink(_url: string): Promise<{ unfurl: LinkPreview }> {
   return Promise.reject(new MatrixSecurityError('unsupported'));
 }
 

@@ -142,15 +142,8 @@ test('conector anclado: mover la forma reubica el anclaje (auto)', () => {
     'straight',
   );
   const Bmoved: CRect = { x: 200, y: 200, w: 100, h: 100 }; // baja la forma destino
-  const after = connectorRoute(
-    { rect: A, anchor: 'auto' },
-    { rect: Bmoved, anchor: 'auto' },
-    'straight',
-  );
+  const from: ConnEnd = { rect: A, anchor: 'auto' };
+  const after = connectorRoute(from, { rect: Bmoved, anchor: 'auto' }, 'straight');
   // El anclaje se recalcula: la ruta cambia al mover la forma.
   expect(after.d).not.toBe(before.d);
 });
-
-// Uso de tipos para el linter/legibilidad (ConnEnd figura en las firmas).
-const _typecheck: ConnEnd = { point: { x: 0, y: 0 } };
-void _typecheck;

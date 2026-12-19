@@ -152,7 +152,7 @@ func verifyMailBrowserSession(ctx context.Context, t *testing.T, vector matrixpr
 	} else {
 		t.Log("MAIL_NATIVE_COMPAT_ORIGIN_REAL_DRAINED_PENDING_ZERO")
 	}
-	phase, err := http.NewRequestWithContext(ctx, http.MethodPost, apiOrigin+"/fixture/browser-phase", nil)
+	phase, err := http.NewRequestWithContext(ctx, http.MethodPost, apiOrigin+"/fixture/browser-phase", http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}

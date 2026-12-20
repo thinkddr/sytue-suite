@@ -2449,14 +2449,37 @@ function inversionNocturna(): string {
 /** El correo ya declara reglas propias para modo oscuro: invertirlo lo dejaría claro. */
 const SOPORTA_TEMA_OSCURO = /prefers-color-scheme\s*:\s*dark/i;
 
+/**
+ * Quita `<base>`, los `<meta http-equiv>` de CSP o refresco y los `<script>` hasta que
+ * no quede ninguno: al retirar uno se pueden juntar los trozos de otro
+ * (`<scr<script></script>ipt>`). El cierre admite atributos y espacios (`</script >`).
+ * Es defensa en profundidad: el iframe ya va sin `allow-scripts` y con CSP.
+ */
 function limpiarCabeceraAjena(fragmento: string): string {
-  return fragmento
-    .replace(/<base\b[^>]*>/gi, '')
-    .replace(
-      /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
-      '',
-    )
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  let limpio = fragmento;
+  let anterior: string;
+  do {
+    anterior = limpio;
+    limpio = limpio
+      .replace(/<base\b[^>]*>/gi, '')
+      .replace(
+        /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
+        '',
+      )
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '');
+  } while (limpio !== anterior);
+  return limpio;
+}
+
+/** Quita los manejadores `on…=` de unos atributos, también los que se juntan al quitar otro. */
+function sinManejadores(atributos: string): string {
+  let limpio = atributos;
+  let anterior: string;
+  do {
+    anterior = limpio;
+    limpio = limpio.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  } while (limpio !== anterior);
+  return limpio;
 }
 
 function atributosSegurosHtml(sinDoctype: string): string {
@@ -2499,10 +2522,7 @@ function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): str
     const estilosSueltos = antesDelBody.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi);
     if (estilosSueltos) headExtra = estilosSueltos.join('');
   }
-  const attrsBody = (mBodyOpen[1] ?? '').replace(
-    /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
-    '',
-  );
+  const attrsBody = sinManejadores(mBodyOpen[1] ?? '');
   const trasBodyOpen = sinDoctype.slice(mBodyOpen.index + mBodyOpen[0].length);
   // Se busca el ÚLTIMO `</body>` (no el primero): un comentario HTML o un correo
   // reenviado con `</body>` dentro no debe truncar el resto del mensaje.

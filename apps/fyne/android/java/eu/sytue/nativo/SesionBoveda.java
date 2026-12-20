@@ -164,6 +164,21 @@ final class SesionBoveda {
         estado = siguiente;
     }
 
+    /**
+     * Revoca la generación solo si el bloqueo está puesto, mirando y revocando bajo el
+     * mismo cerrojo: entre un {@link #bloqueo()} y un {@link #revocar()} separados otro
+     * hilo podría quitar el bloqueo.
+     *
+     * @return si revocó
+     */
+    synchronized boolean revocarSiBloqueada() throws IOException, GeneralSecurityException, JSONException {
+        if (!bloqueo()) {
+            return false;
+        }
+        revocar();
+        return true;
+    }
+
     private static boolean identidadCambio(String anterior, String siguiente) throws JSONException {
         JSONObject a = anterior.isEmpty() ? new JSONObject() : new JSONObject(anterior);
         JSONObject b = siguiente.isEmpty() ? new JSONObject() : new JSONObject(siguiente);

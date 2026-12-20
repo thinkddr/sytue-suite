@@ -1191,7 +1191,7 @@ func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, desde aj
 	}
 	vuelta := s.senalVueltaVigilar()
 	anterior := desde
-	comprobar := func() {
+	comprobar := func() { //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
 		if s.enFondo.Load() || !s.conductor().ProtectedDataAvailable() {
 			return
 		}

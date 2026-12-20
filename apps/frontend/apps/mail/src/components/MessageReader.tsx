@@ -2505,10 +2505,15 @@ function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): str
     const estilosSueltos = antesDelBody.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi);
     if (estilosSueltos) headExtra = estilosSueltos.join('');
   }
-  const attrsBody = (mBodyOpen[1] ?? '').replace(
-    /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
-    '',
-  );
+  let attrsBody = mBodyOpen[1] ?? '';
+  let attrsBodyPrev: string;
+  do {
+    attrsBodyPrev = attrsBody;
+    attrsBody = attrsBody.replace(
+      /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+      '',
+    );
+  } while (attrsBody !== attrsBodyPrev);
   const trasBodyOpen = sinDoctype.slice(mBodyOpen.index + mBodyOpen[0].length);
   // Se busca el ÚLTIMO `</body>` (no el primero): un comentario HTML o un correo
   // reenviado con `</body>` dentro no debe truncar el resto del mensaje.

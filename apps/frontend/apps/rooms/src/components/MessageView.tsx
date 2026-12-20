@@ -710,12 +710,12 @@ export function MessageView({
                   sub={m.author.id}
                   name={m.author.name}
                   ctx={tarjeta}
-                  class="rounded-full"
+                  class="rounded-[26%]"
                 >
-                  <Avatar name={m.author.name} size="sm" />
+                  <Avatar name={m.author.name} size="sm" squircle />
                 </PersonCard>
               ) : (
-                <Avatar name={m.author.name} size="sm" />
+                <Avatar name={m.author.name} size="sm" squircle />
               )
             ) : (
               <span

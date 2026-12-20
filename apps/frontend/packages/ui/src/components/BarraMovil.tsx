@@ -93,7 +93,7 @@ export interface BarraMovilProps {
    */
   soloEnLaTopbar?: boolean;
   /**
-   * Estilo circular minimalista para la cabecera móvil (Mail estilo Proton): botón
+   * Estilo circular minimalista para la cabecera móvil (estilos modernized): botón
    * redondo con superficie elevada y borde sutil, título limpio a 19 px y sin filete.
    */
   estiloCircular?: boolean | undefined;
@@ -115,17 +115,19 @@ export function BarraMovil({
   centro,
   acciones,
   soloEnLaTopbar = false,
-  estiloCircular = false,
+  estiloCircular,
   menuIcon,
 }: BarraMovilProps): JSX.Element | null {
   const unica = useContext(BarraUnicaContext);
+  const circular = estiloCircular ?? Boolean(unica);
   const t = useT();
   const claseCircular =
     'sytue-focus-ring bg-surface-raised border-border-subtle text-text hover:bg-bg-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]';
   // El mismo botón en las tres barras que había (AppShell, AdminShell y la cabecera de
-  // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18.
+  // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18, o el botón
+  // circular de 40 con el glifo corto de dos barras dentro de la cabecera móvil limpia.
   const inicio = volver ? (
-    estiloCircular ? (
+    circular ? (
       <button type="button" aria-label={t('ui.backToList')} onClick={volver} class={claseCircular}>
         <Icon name="chevronLeft" size={20} />
       </button>
@@ -135,7 +137,7 @@ export function BarraMovil({
       </Button>
     )
   ) : menu ? (
-    estiloCircular ? (
+    circular ? (
       <button
         id={menu.id}
         type="button"
@@ -147,7 +149,7 @@ export function BarraMovil({
         onClick={menu.alPulsar}
         class={cx(claseCircular, menu.aviso && 'relative')}
       >
-        {menuIcon ?? <Icon name="menu" size={20} />}
+        {menuIcon ?? <Icon name="menuShort" size={20} />}
         {menu.aviso ? (
           <span
             aria-hidden="true"
@@ -237,7 +239,7 @@ export function BarraMovil({
             ? createPortal(
                 <span
                   class={
-                    estiloCircular
+                    circular
                       ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
                       : 'text-md truncate font-semibold'
                   }
@@ -265,7 +267,7 @@ export function BarraMovil({
   return (
     <div
       class={
-        estiloCircular
+        circular
           ? 'sytue-mobilebar bg-surface text-text flex h-14 shrink-0 items-center gap-3 px-4 md:hidden'
           : centro === undefined
             ? 'sytue-mobilebar border-border bg-surface flex h-11 shrink-0 items-center gap-1.5 border-b px-4 md:hidden'
@@ -280,7 +282,7 @@ export function BarraMovil({
       ) : titulo ? (
         <span
           class={
-            estiloCircular
+            circular
               ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
               : 'truncate text-sm font-semibold'
           }

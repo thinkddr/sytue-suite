@@ -178,9 +178,16 @@ func (b *botonFiltro) FocusGained() {
 	}
 }
 
+func radioBotonFiltro() float32 {
+	if tema.EsMarco() {
+		return tema.RadioPill
+	}
+	return tema.Forma("radius-control")
+}
+
 func (b *botonFiltro) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := tema.Forma("radius-control")
+	radio := radioBotonFiltro()
 	fondo := canvas.NewRectangle(color.NRGBA{})
 	fondo.CornerRadius = radio
 	r := &botonFiltroRenderer{
@@ -224,8 +231,9 @@ func (r *botonFiltroRenderer) Layout(t fyne.Size) {
 func (r *botonFiltroRenderer) Refresh() {
 	b := r.b
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := tema.Forma("radius-control")
+	radio := radioBotonFiltro()
 	r.fondo.CornerRadius = radio
+	r.aro.CambiarRadio(radio)
 	switch {
 	case b.Activo:
 		sel := tema.Color("selected", v)

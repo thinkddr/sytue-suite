@@ -167,7 +167,7 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 	// cambia el idioma, por su marca de agua.
 	if p.buscadorAgenda == nil || p.buscadorAgendaEn != p.locale() {
 		b := ui.NuevaEntrada(p.t("search.events", nil))
-		b.Icono = iconos.Buscar
+		b.Icono, b.Busqueda = iconos.Buscar, true
 		b.PonerTexto(p.consultaAgenda)
 		b.AlCambiar(func(s string) {
 			p.consultaAgenda = s

@@ -662,9 +662,13 @@ func (f *filaResultado) fondo(v tema.Variante) color.NRGBA {
 
 func (f *filaResultado) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.RadioMD
+	if tema.EsMarco() {
+		radio = tema.Forma("radius-row")
+	}
 	r := &filaResultadoRenderer{
 		f:         f,
-		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, tema.RadioMD),
+		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, radio),
 		titulo:    Texto(f.titulo, tema.TextoBase, Medio, tema.Color("text", v)),
 		fragmento: Texto(f.fragmento, tema.TextoSM, Normal, tema.Color("text-muted", v)),
 	}
@@ -806,10 +810,11 @@ func (p *panelBarra) MinSize() fyne.Size {
 
 func (p *panelBarra) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.Forma("radius-card")
 	r := &panelBarraRenderer{
 		p:      p,
-		sombra: NuevaSombra(tema.SombraMD, tema.RadioLG),
-		caja:   NuevaCaja(tema.Color("menu-surface", v), tema.Color("border", v), tema.RadioLG),
+		sombra: NuevaSombra(tema.SombraMD, radio),
+		caja:   NuevaCaja(tema.Color("menu-surface", v), tema.Color("border", v), radio),
 	}
 	p.r = r
 	r.rehacer()
@@ -869,7 +874,7 @@ func (r *panelBarraRenderer) Layout(t fyne.Size) {
 		r.caja.CambiarRadio(0)
 		MoverCaja(r.caja, fyne.NewPos(-tema.Borde, 0), fyne.NewSize(t.Width+2*tema.Borde, t.Height))
 	} else {
-		r.caja.CambiarRadio(tema.RadioLG)
+		r.caja.CambiarRadio(tema.Forma("radius-card"))
 		MoverCaja(r.caja, fyne.NewPos(0, 0), t)
 	}
 	dentro := MargenPanel + tema.Borde

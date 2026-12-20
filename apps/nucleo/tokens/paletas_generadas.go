@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0x8cf870428beec40e
+const huellaGenerada uint64 = 0xd6f400195974f1a7
 
 var coloresGenerados = []string{"app", "cobalto"}
 

@@ -429,7 +429,7 @@ func (r *filaContactoRenderer) Refresh() {
 	// como el `tabIndex={parada}` de la web: si no, cada fila pintada sumaba dos.
 	r.casilla.EnElRecorrido(f.EsCursor && !f.OcultarCasilla)
 	r.boton.fueraDelRecorrido = !f.EsCursor
-	r.avatar.Nombre, r.avatar.Foto = f.Nombre, f.Foto
+	r.avatar.Nombre, r.avatar.Foto, r.avatar.Cuadrado = f.Nombre, f.Foto, f.OcultarCasilla || tema.EsMarco()
 	r.nombre.Color = tema.Color("text", v)
 	r.subtitulo.Color = tema.Color("text-muted", v)
 	r.subtitulo.Hidden = f.Subtitulo == ""

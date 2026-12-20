@@ -76,7 +76,7 @@ interface Props {
   onFiltro: (filtro: FiltroRapido) => void;
   /** Conteos vivos de cada filtro rápido sobre la lista cargada (opcional). */
   filterCounts?: { noLeidas: number; destacadas: number; conAdjuntos: number } | undefined;
-  /** Categoría activa de la bandeja de entrada en móvil (estilo Proton Mail). */
+  /** Categoría activa de la bandeja de entrada en móvil (estilo modernized). */
   categoria?: CategoriaBandeja | undefined;
   onCategoria?: ((categoria: CategoriaBandeja) => void) | undefined;
   /** No leídos por categoría de la bandeja para pintar el punto indicador. */
@@ -517,7 +517,7 @@ export function MessageList({
             </Button>
           ) : null}
         </form>
-        {/* Píldoras móviles estilo Proton Mail (Principal · Social · Promociones · Boletines
+        {/* Píldoras móviles estilo modernized (Principal · Social · Promociones · Boletines
             + Destacados / Con adjuntos desplazando a la derecha). */}
         {!searchMode && !mostrarBusquedaMovil ? (
           <div
@@ -591,14 +591,14 @@ export function MessageList({
           </div>
         ) : null}
         {/* Filtros rápidos de escritorio en una sola fila desplazable (cero saltos huérfanos
-            en columnas estrechas). Esquina corta de control (`rounded-control`,
-            docs/design.md §1.0.1) y recuento tabular integrado sin píldora anidada. */}
+            en columnas estrechas). En estilos modernized (Marco) adoptan píldora redondeada;
+            en Carril conservan `rounded-control`. */}
         <div
           ref={barraFiltros.ref}
           role="group"
           aria-label={t('filter.group')}
           class={cx(
-            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1 overflow-x-auto border-b px-4 py-1.5 max-md:hidden [&::-webkit-scrollbar]:hidden',
+            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5 max-md:hidden [&::-webkit-scrollbar]:hidden',
             barraFiltros.queda && MASCARA_SCROLL_X,
           )}
         >
@@ -612,7 +612,7 @@ export function MessageList({
                 aria-pressed={activo}
                 onClick={() => onFiltro(activo ? 'todas' : f)}
                 class={cx(
-                  'sytue-focus-ring rounded-control inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
+                  'sytue-focus-ring rounded-control marco:rounded-full marco:px-3 inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-3',
                   activo
                     ? 'bg-selected text-primary-text font-semibold'
                     : 'text-text-muted hover:bg-bg-subtle hover:text-text bg-transparent font-medium',
@@ -819,7 +819,7 @@ export function MessageList({
                         key={conv.threadId}
                         index={index}
                         // Separador 1px entre filas en escritorio; en móvil (<768px) la lista
-                        // estilo Proton va limpia sin filetes ni barra lateral.
+                        // estilo modernized va limpia sin filetes ni barra lateral.
                         class={cx(
                           // El filete es un `::after` RECTO a todo el ancho del panel y no el
                           // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
@@ -882,7 +882,7 @@ export function MessageList({
                                 />
                               )}
                             </button>
-                            {/* Escritorio (≥768px): punto de no leído + avatar 32px con
+                            {/* Escritorio (≥768px): punto de no leído + avatar squircle 32px con
                                 casilla superpuesta al pasar el puntero o con selección activa. */}
                             <span class="flex items-center gap-1.5 max-md:hidden">
                               <span
@@ -892,7 +892,7 @@ export function MessageList({
                               <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
                                 <span
                                   class={cx(
-                                    'ring-border-subtle inline-flex rounded-full ring-1 transition-opacity duration-150',
+                                    'ring-border-subtle inline-flex rounded-[26%] ring-1 transition-opacity duration-150',
                                     marcada || selectionActive
                                       ? 'opacity-0'
                                       : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',
@@ -902,6 +902,7 @@ export function MessageList({
                                     name={quien.avatar}
                                     src={enSpam ? undefined : senderLogoUrl(quien.correo)}
                                     logo
+                                    squircle
                                     size="sm"
                                   />
                                 </span>
@@ -1022,7 +1023,7 @@ export function MessageList({
                               <span
                                 role="group"
                                 aria-label={t('list.rowActions', { subject })}
-                                class="bg-surface-raised border-border-subtle rounded-control pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
+                                class="bg-surface-raised border-border-subtle rounded-control marco:rounded-full marco:px-1 pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
                               >
                                 <RowAction
                                   label={conv.flagged ? t('action.unstar') : t('action.star')}

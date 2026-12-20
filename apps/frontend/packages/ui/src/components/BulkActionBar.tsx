@@ -91,26 +91,33 @@ export function BulkActionBar({
       aria-label={label ?? t('ui.bulk.region')}
       class={cx(
         'border-border bg-bg-subtle flex flex-wrap items-center gap-1.5 border-b px-3 py-2',
-        // En el teléfono, UNA fila con tres partes: el recuento y el aspa FIJOS en los
-        // extremos y, entre ellos, solo las acciones deslizándose (ver abajo).
-        'max-md:flex-nowrap',
+        // En estilos modernized (Marco escritorio y móvil), superficie elevada redondeada
+        // con contorno sutil y aspa circular fija al final.
+        'marco:md:border-border-subtle marco:md:bg-surface-raised marco:md:mx-3 marco:md:my-2 marco:md:rounded-xl marco:md:border marco:md:shadow-[var(--shadow-sm)]',
+        'max-md:border-border-subtle max-md:bg-surface-raised max-md:mx-3 max-md:my-1.5 max-md:flex-nowrap max-md:rounded-full max-md:border max-md:py-1.5 max-md:shadow-[var(--shadow-sm)]',
         cls,
       )}
     >
       {/* Un único `aria-live` en la barra: el recuento se anuncia al cambiar sin
           robar el foco de la lista, que es donde se sigue marcando.
 
-          EN EL TELÉFONO SE VE SOLO EL NÚMERO, como en la barra contextual de Material o
-          la de Gmail. Con el recuento y el aspa fijos, «3 archivos seleccionados» deja
-          a 320 px menos sitio que un botón para las acciones (82 px para un «Descargar»
-          de 86, medido en la barra de Drive nativa). La frase sigue entera
-          para el lector (`sr-only`), y la región viva solo la contiene a ella: el número
-          visible va fuera, para que nadie oiga «3 seleccionados 3». */}
+          EN EL TELÉFONO SE VE SOLO EL NÚMERO, en cápsula primaria estilo modernized. Con el
+          recuento y el aspa fijos, «3 archivos seleccionados» deja a 320 px menos sitio
+          que un botón para las acciones. La frase sigue entera para el lector (`sr-only`),
+          y la región viva solo la contiene a ella: el número visible va fuera, para que
+          nadie oiga «3 seleccionados 3». */}
       <span class="text-text mr-1 flex items-center text-sm font-medium tabular-nums max-md:shrink-0">
-        <span class="max-md:sr-only" role="status" aria-live="polite">
+        <span
+          class="marco:md:bg-selected marco:md:text-primary-text marco:md:rounded-full marco:md:px-2.5 marco:md:py-0.5 marco:md:font-semibold max-md:sr-only"
+          role="status"
+          aria-live="polite"
+        >
           {countLabel}
         </span>
-        <span aria-hidden="true" class="text-base font-semibold md:hidden">
+        <span
+          aria-hidden="true"
+          class="bg-primary text-on-primary inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[13px] leading-none font-semibold tabular-nums md:hidden"
+        >
           {count}
         </span>
       </span>
@@ -145,7 +152,7 @@ export function BulkActionBar({
         title={t('ui.bulk.clear')}
         leadingIcon={<Icon name="close" size={16} />}
         onClick={onClear}
-        class="max-md:shrink-0"
+        class="marco:rounded-full max-md:shrink-0 max-md:rounded-full"
       />
     </Toolbar>
   );

@@ -181,12 +181,12 @@ func mostrarEmergenteEn(c fyne.Canvas, e *Emergente, coloca func(ventana, tam fy
 	return e
 }
 
-// radio es el `rounded-lg` de la carcasa, salvo a sangre.
+// radio es el `rounded-card` de la carcasa (12 en Marco, 8 en Carril), salvo a sangre.
 func (e *Emergente) radio() float32 {
 	if e.aSangre {
 		return 0
 	}
-	return tema.RadioLG
+	return tema.Forma("radius-card")
 }
 
 // primerEnfocable es el primer control del contenido, bajando por los contenedores y

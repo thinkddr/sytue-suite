@@ -85,7 +85,7 @@ type Bandeja struct {
 	Filtro        FiltroRapido
 	ConteosFiltro *ConteosFiltro
 	AlFiltrar     func(FiltroRapido)
-	// ModoMovil activa el diseño estilo Proton Mail (<768): sin cabecera repetida,
+	// ModoMovil activa el diseño estilo modernized (<768): sin cabecera repetida,
 	// píldoras de categorías, búsqueda plegable bajo demanda y filas limpias de dos líneas.
 	ModoMovil bool
 	// BusquedaMovilAbierta despliega el campo de búsqueda arriba en móvil (lupa del muelle).
@@ -792,7 +792,7 @@ func (r *bandejaRenderer) celdaDeConv(convIdx int) int {
 
 // reconstruirElementos aplana las conversaciones con sus separadores cronológicos
 // (`!pospuestos && conversations.length > 1` de MessageList.tsx) y el pie de carga.
-// En el diseño móvil estilo Proton Mail los separadores cronológicos se omiten.
+// En el diseño móvil estilo modernized los separadores cronológicos se omiten.
 func (r *bandejaRenderer) reconstruirElementos() {
 	b := r.b
 	n := len(b.Conversaciones)

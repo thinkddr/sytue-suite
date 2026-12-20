@@ -523,10 +523,7 @@ func (r *menuRenderer) Destroy() {}
 // `p-1` con su `-mx-1` y llega de borde a borde.
 func (r *menuRenderer) Layout(t fyne.Size) {
 	hoja := enHoja(r.m.ventana)
-	radio := tema.RadioLG
-	if hoja {
-		radio = tema.Forma("radius-card")
-	}
+	radio := tema.Forma("radius-card")
 	r.caja.CambiarRadio(radio)
 	r.marco.CornerRadius = radio
 	abajo := radio
@@ -930,8 +927,18 @@ func (r *elementoRenderer) Layout(t fyne.Size) {
 	}
 }
 
+func radioElementoMenu() float32 {
+	if tema.EsMarco() {
+		return tema.RadioLG
+	}
+	return tema.RadioMD
+}
+
 func (r *elementoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := radioElementoMenu()
+	r.caja.CambiarRadio(radio)
+	r.aro.CambiarRadio(radio)
 	fondo, texto, icono := r.e.colores(v)
 	r.fondo.hacia(fondo, r.pintarFondo)
 	r.aro.Pintar(v)

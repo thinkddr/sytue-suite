@@ -16,7 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// Medidas de las píldoras de categoría y de la barra flotante inferior móvil (estilo Proton Mail).
+// Medidas de las píldoras de categoría y de la barra flotante inferior móvil (estilo modernized).
 const (
 	AltoChipCategoria      float32 = 36
 	padXChipCategoria      float32 = 14
@@ -41,30 +41,13 @@ var (
 	tallaInsigniaDock    = tema.Escalon{Tam: 13, Linea: 16}
 )
 
-// colorSuperficieFlotante pinta las píldoras y botones redondos flotantes del muelle
-// inferior móvil con una ligera traslucidez sobre la lista desplazable.
+// colorSuperficieFlotante y colorBordeFlotante delegan en la superficie modernized común de ui.
 func colorSuperficieFlotante(v tema.Variante, pulsado, encima bool) color.NRGBA {
-	c := tema.Color("surface-raised", v)
-	if pulsado || encima {
-		c = tema.Color("bg-subtle", v)
-	}
-	if v == tema.Oscuro {
-		c.A = 232
-	} else {
-		c.A = 242
-	}
-	return c
+	return ui.ColorSuperficieFlotante(v, pulsado, encima)
 }
 
 func colorBordeFlotante(v tema.Variante) color.NRGBA {
-	if v == tema.Oscuro {
-		c := tema.Color("text", v)
-		c.A = 36
-		return c
-	}
-	c := tema.Color("border-strong", v)
-	c.A = 140
-	return c
+	return ui.ColorBordeFlotante(v)
 }
 
 // chipCategoria es una píldora redondeada de la franja horizontal móvil (Principal,
@@ -475,7 +458,7 @@ func (r *botonFlotanteCircularRenderer) Refresh() {
 }
 
 // capaFlotanteMail reparte el «+» clásico en escritorio (≥768) y los tres controles
-// flotantes estilo Proton («No leídos», buscar y redactar) en móvil (<768), dejando
+// flotantes estilo modernized («No leídos», buscar y redactar) en móvil (<768), dejando
 // libre el hueco central para que los toques y el scroll lleguen a la lista.
 type capaFlotanteMail struct {
 	p        *Pantalla

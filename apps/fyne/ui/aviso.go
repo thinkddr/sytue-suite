@@ -361,6 +361,9 @@ func (r *avisoRenderer) Layout(t fyne.Size) {
 
 func (r *avisoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.Forma("radius-card")
+	r.caja.CambiarRadio(radio)
+	r.a.sombra.CambiarRadio(radio)
 	r.caja.Pintar(tema.Color("surface-raised", v), tema.Color("border", v))
 	r.barra.FillColor = tema.Color(tonos[r.a.Tono].barra, v)
 	r.barra.Refresh()

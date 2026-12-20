@@ -303,7 +303,7 @@ export function SidebarItem({
     // radio 9 con la barra ámbar en «Carril» (theme.css, «Tokens de forma»).
     // El PESO va en cada estado y no aquí: el del ítem activo es un token de forma, y dos
     // utilidades de `font-weight` en el mismo elemento se resolverían por el orden de la hoja.
-    'rounded-nav relative flex items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-base pointer-coarse:min-h-[max(44px,2.75rem)]',
+    'rounded-nav relative flex items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-base max-md:rounded-full pointer-coarse:min-h-[max(44px,2.75rem)]',
     'transition-colors duration-150 focus-visible:outline-none',
     // El anillo del CROMO, no el global: sobre el carril el primario de foco no se
     // ve, y ahí el token es blanco.

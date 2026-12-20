@@ -961,10 +961,14 @@ func (e *Entrada) CreateRenderer() fyne.WidgetRenderer {
 	return e.r
 }
 
-// radio es el redondeo pedido o el de la hoja.
+// radio es el redondeo pedido o el de la hoja; en estilos modernized (Marco) los campos
+// de búsqueda adoptan forma de píldora en todas las tallas.
 func (e *Entrada) radio() float32 {
 	if e.Radio > 0 {
 		return e.Radio
+	}
+	if (e.Busqueda || e.SobreCromo) && tema.EsMarco() {
+		return tema.RadioPill
 	}
 	return tema.RadioMD
 }
@@ -1154,6 +1158,13 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 
 func (r *campoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if !r.arriba {
+		if radio := r.e.radio(); radio != r.radio {
+			r.radio = radio
+			r.caja.CambiarRadio(radio)
+			r.aro.CambiarRadio(radio)
+		}
+	}
 	relleno, borde, texto, pista := r.e.paleta()(v, r.e.Invalida, r.e.encima, r.e.inerte)
 	r.caja.Pintar(r.e.rellenoPropio(relleno, v), r.e.bordePropio(borde, v))
 	// En el carril el texto, el cursor, la marca de agua y el aro son los de allí; fuera,
@@ -1199,10 +1210,17 @@ func (e *Entrada) paleta() func(tema.Variante, bool, bool, bool) (color.NRGBA, c
 	return coloresDe(e.SobreCromo)
 }
 
+func (e *Entrada) esBusquedaModernized() bool {
+	return e.Busqueda && !e.EnCarril && !e.SobreCromo && e.Propia == nil && tema.EsMarco()
+}
+
 // bordePropio es el borde de un campo escrito a mano: su token, fijo, salvo con error.
 func (e *Entrada) bordePropio(borde color.NRGBA, v tema.Variante) color.NRGBA {
 	if p := e.Propia; p != nil && p.Borde != "" && !e.Invalida {
 		return atenuar(tema.Color(p.Borde, v), e.inerte)
+	}
+	if e.esBusquedaModernized() && !e.Invalida && !e.encima {
+		return atenuar(tema.Color("border-subtle", v), e.inerte)
 	}
 	return borde
 }
@@ -1211,6 +1229,9 @@ func (e *Entrada) bordePropio(borde color.NRGBA, v tema.Variante) color.NRGBA {
 func (e *Entrada) rellenoPropio(relleno color.NRGBA, v tema.Variante) color.NRGBA {
 	if p := e.Propia; p != nil && p.Relleno != "" {
 		return atenuar(tema.Color(p.Relleno, v), e.inerte)
+	}
+	if e.esBusquedaModernized() {
+		return atenuar(tema.Color("surface-raised", v), e.inerte)
 	}
 	return relleno
 }

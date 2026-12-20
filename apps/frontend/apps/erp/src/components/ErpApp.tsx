@@ -2023,14 +2023,14 @@ export function Lista({
               onInput={(e) => onBuscar((e.target as HTMLInputElement).value)}
               placeholder={t('list.searchPlaceholder')}
               aria-label={t('list.searchPlaceholder')}
-              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full"
+              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle marco:rounded-full marco:border-border-subtle marco:bg-surface-raised max-md:border-border-subtle max-md:bg-surface-raised w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-md:rounded-full max-sm:w-full"
             />
           </span>
 
           <div
             role="group"
             aria-label={t('list.viewOptions')}
-            class="border-border bg-surface-raised hidden rounded-md border p-0.5 sm:inline-flex"
+            class="border-border bg-surface-raised marco:rounded-full hidden rounded-md border p-0.5 sm:inline-flex"
           >
             <button
               type="button"
@@ -2038,7 +2038,7 @@ export function Lista({
               aria-pressed={vistaModo === 'tabla'}
               title={t('list.viewTable')}
               class={cx(
-                'sytue-focus-ring inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                'sytue-focus-ring marco:rounded-full inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                 vistaModo === 'tabla'
                   ? 'bg-selected text-text font-semibold shadow-xs'
                   : 'text-text-muted hover:text-text',
@@ -2053,7 +2053,7 @@ export function Lista({
               aria-pressed={vistaModo === 'tarjetas'}
               title={t('list.viewCards')}
               class={cx(
-                'sytue-focus-ring inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                'sytue-focus-ring marco:rounded-full inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                 vistaModo === 'tarjetas'
                   ? 'bg-selected text-text font-semibold shadow-xs'
                   : 'text-text-muted hover:text-text',

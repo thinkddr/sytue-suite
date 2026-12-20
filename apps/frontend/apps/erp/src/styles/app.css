@@ -90,14 +90,20 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0 0.875rem;
+  padding: 0 1rem;
   max-width: 25rem;
-  border: 1px solid var(--sytue-border-strong);
-  background: var(--sytue-surface);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--sytue-border-subtle);
+  background: var(--sytue-surface-raised);
+  border-radius: var(--radius-full);
   transition:
     border-color 140ms var(--ease-standard),
     box-shadow 140ms var(--ease-standard);
+}
+[data-forma='carril'] .erp-tpv-search {
+  padding: 0 0.875rem;
+  border-color: var(--sytue-border-strong);
+  background: var(--sytue-surface);
+  border-radius: var(--radius-md);
 }
 .erp-tpv-search:focus-within {
   border-color: var(--sytue-primary);
@@ -121,13 +127,16 @@
   color: var(--sytue-primary-text);
   padding: 0.5rem 0.875rem;
   border: 1px solid var(--sytue-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
   transition:
     background-color 120ms var(--ease-standard),
     border-color 120ms var(--ease-standard);
+}
+[data-forma='carril'] .erp-tpv-categories button {
+  border-radius: var(--radius-sm);
 }
 @media (hover: hover) {
   .erp-tpv-categories button:hover:not([aria-pressed='true']) {
@@ -157,7 +166,7 @@
   padding: 0;
   border: 1px solid var(--sytue-border-subtle);
   background: var(--sytue-card-blue);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   transition:
     border-color 120ms,
     background 120ms;

@@ -66,7 +66,7 @@ func NuevoExplorar(t *i18n.Translator) *Explorar {
 	e := &Explorar{T: t, Estado: Cargando}
 	e.ExtendBaseWidget(e)
 	e.caja = ui.NuevaEntrada(t.T("browse.searchPlaceholder", nil))
-	e.caja.Icono = iconos.Buscar
+	e.caja.Icono, e.caja.Busqueda = iconos.Buscar, true
 	e.caja.AlCambiar(func(s string) {
 		if e.AlBuscar != nil {
 			e.AlBuscar(s)

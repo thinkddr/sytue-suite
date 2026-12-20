@@ -204,7 +204,7 @@ func (p *Pantalla) barraLote() *ui.BarraDeLote {
 func (p *Pantalla) buscadorVivo() *ui.Entrada {
 	if p.buscador == nil {
 		p.buscador = ui.NuevaEntrada(p.t("list.search", nil))
-		p.buscador.Icono = iconos.Buscar // `leadingIcon={<Icon name="search" size={16} />}`
+		p.buscador.Icono, p.buscador.Busqueda = iconos.Buscar, true // `leadingIcon={<Icon name="search" size={16} />}`
 		p.buscador.PonerTexto(p.Busqueda)
 		p.buscador.AlCambiar(func(s string) {
 			if p.AlBuscar != nil && !p.callando {

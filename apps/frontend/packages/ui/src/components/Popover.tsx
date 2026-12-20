@@ -235,7 +235,7 @@ export function Popover({
         // `absolute`: la caja ya va en coordenadas de ventana.
         'sytue-pop-in sytue-popover-surface border-border fixed w-max max-w-[calc(100vw-16px)]',
         'max-h-[calc(var(--sytue-vvh,100dvh)-16px)] overflow-y-auto overscroll-contain',
-        'rounded-lg border p-4 shadow-[var(--shadow-md)] focus-visible:outline-none',
+        'rounded-card border p-4 shadow-[var(--shadow-md)] focus-visible:outline-none',
         // La orientación del volteo solo decide de qué lado CAE y desde dónde
         // escala la animación; la posición exacta la da `caja`.
         placement.side === 'bottom' ? 'origin-top' : 'origin-bottom',

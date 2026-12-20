@@ -22,6 +22,7 @@ const PATHS = {
   chevronRight: 'M8.5 5l7 7-7 7',
   chevronLeft: 'M15.5 5l-7 7 7 7',
   menu: 'M3.5 6.5h17M3.5 12h17M3.5 17.5h17',
+  menuShort: 'M4 8.5h16M4 15.5h10',
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   user: 'M12 3.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 20.5a8 8 0 0 1 16 0',
   settings:

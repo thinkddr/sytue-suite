@@ -110,7 +110,7 @@ func (a *App) abrirBusqueda() {
 	}
 	p := a.P
 	campo := ui.NuevaEntrada(p.t("search.placeholder", nil))
-	campo.Icono = iconos.Buscar
+	campo.Icono, campo.Busqueda = iconos.Buscar, true
 	var buscar func(string)
 	filtros, filtro := p.filtrosBusqueda(func() { buscar(strings.TrimSpace(campo.Texto())) })
 	zona := container.New(&minAlto{Alto: tema.Espacio(32)}) // `min-h-[8rem]`

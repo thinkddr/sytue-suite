@@ -200,7 +200,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// La insignia del icono es la del BINARIO (`Metadata().ID`), y en Sytue Mail la
 		// principal es Mail: el número es el suyo también con Contacts al frente.
 		Barra: func(b *ui.BarraSuite) {
-			b.ConCabeceraMovilLimpia()
 			insignia = b.PonerInsignia
 		},
 		// Con interfaz: lanzada por iOS solo para el widget, ni buzón ni el navegador para

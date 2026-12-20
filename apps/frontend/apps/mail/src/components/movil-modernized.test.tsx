@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Interfaz móvil estilo Proton Mail en web: píldoras de categoría con punto de no
+ * Interfaz móvil estilo modernized en web: píldoras de categoría con punto de no
  * leídos, estrella interactiva y avatar squircle en filas, búsqueda desplegable y
  * barra flotante inferior («No leídos [99+]», buscar, redactar).
  */

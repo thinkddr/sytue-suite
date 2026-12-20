@@ -208,7 +208,7 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 func (b *Barra) campoFiltro() *ui.Entrada {
 	if b.filtro == nil {
 		b.filtro = ui.NuevaEntrada(b.tr.T("filter.placeholder", nil)).Con(ui.CampoSM)
-		b.filtro.Ancho = AnchoFiltro
+		b.filtro.Ancho, b.filtro.Busqueda = AnchoFiltro, true
 		b.filtro.PonerTexto(b.Filtro)
 		b.filtro.AlCambiar(func(s string) { llamar1(b.AlFiltrar, s) })
 	}

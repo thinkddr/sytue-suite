@@ -51,8 +51,6 @@ const (
 	SilenciarD = "M18 8.5a6 6 0 1 0-12 0c0 5.5-2.2 7-2.2 7h16.4s-2.2-1.5-2.2-7ZM10.3 20a2 2 0 0 0 3.4 0M4 3l16 18"
 	// RedactarD es `compose`, el cuadro con lápiz de la barra flotante móvil.
 	RedactarD = "M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.5 3.5a2.12 2.12 0 0 1 3 3L12 16l-4 1 1-4Z"
-	// MenuCortoD es `menuShort`, las dos barras asimétricas del menú móvil.
-	MenuCortoD = "M4 8.5h16M4 15.5h10"
 	// BandejaEntradaD es `inboxTray`, la bandeja de la categoría «Principal».
 	BandejaEntradaD = "M3.5 13h5l1.5 2.5h4l1.5-2.5h5M5.2 5h13.6a1.5 1.5 0 0 1 1.48 1.25L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5l.72-6.75A1.5 1.5 0 0 1 5.2 5Z"
 	// MegafonoD es `megaphone`, el megáfono de la categoría «Promociones».
@@ -110,7 +108,7 @@ var glifosPropios = map[string]string{
 	"unread": SinLeerD, "read": LeidoD, "folder": CarpetaD, "spam": SpamD, "outbox": BandejaSalidaD,
 	"paperclip": ClipD, "reply": ResponderD, "replyAll": ResponderTodosD,
 	"forward": ReenviarD, "unsubscribe": BajaD, "filter": FiltroD, "mute": SilenciarD,
-	"compose": RedactarD, "menuShort": MenuCortoD, "inboxTray": BandejaEntradaD,
+	"compose": RedactarD, "inboxTray": BandejaEntradaD,
 	"megaphone": MegafonoD, "newsletter": BoletinD,
 	"alignLeft": AlinearIzqD, "alignCenter": CentrarD, "alignRight": AlinearDerD, "alignJustify": JustificarD, "bulletList": VinetasD, "numberList": NumerosD, "indent": SangrarD, "outdent": DesangrarD, "rule": ReglaD, "clearFormat": QuitarFormatoD,
 	"rowAbove": FilaEncimaD, "rowBelow": FilaDebajoD, "colBefore": ColAntesD,

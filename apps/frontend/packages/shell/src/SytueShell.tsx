@@ -66,9 +66,10 @@ export interface SytueShellProps {
    */
   locale?: Locale;
   /**
-   * Cabecera móvil minimalista (Mail estilo Proton): por debajo de 768 px funde la
-   * barra de la suite y `BarraMovil` en una sola barra sobre `bg-surface` con el botón
-   * circular de menú, el título de carpeta y el avatar de cuenta. Por defecto `false`.
+   * Cabecera móvil limpia (referencia Mail): por debajo de 768 px funde la barra de la
+   * suite y `BarraMovil` en una sola barra sobre `bg-surface` con botón circular de
+   * menú/volver, título limpio, selector de aplicaciones con el icono del producto y
+   * avatar de cuenta. Por defecto `true` en todas las apps de la suite.
    */
   cabeceraMovilLimpia?: boolean;
   /** Contenido renderizado bajo la topbar (la propia app). */
@@ -136,9 +137,11 @@ function SinOrganizacion(): JSX.Element | null {
 
 function OfflineStatus({
   compacto = false,
+  superficie = false,
   class: cls,
 }: {
   compacto?: boolean;
+  superficie?: boolean;
   class?: string;
 }): JSX.Element | null {
   const connectivity = useConnectivity();
@@ -151,7 +154,9 @@ function OfflineStatus({
     return (
       <span
         class={[
-          'border-chrome-border bg-chrome-hover inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
+          superficie
+            ? 'border-border-subtle bg-surface-raised inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border'
+            : 'border-chrome-border bg-chrome-hover inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
           cls,
         ]
           .filter(Boolean)
@@ -234,9 +239,10 @@ function BarraDeLaSuite({
 }
 
 /**
- * Cabecera única móvil limpia (Mail estilo Proton): sobre `bg-surface` sin filete,
- * con el botón circular de menú/volver a la izquierda, el título de la carpeta al lado
- * y el avatar de cuenta en un aro circular a la derecha.
+ * Cabecera única móvil limpia (referencia Mail para toda la suite): sobre `bg-surface`
+ * sin filete, con botón circular de menú/volver a la izquierda, título limpio (o nombre
+ * corto del producto si la app no monta `BarraMovil`), selector de aplicaciones circular
+ * con el icono del producto actual y avatar de cuenta circular a la derecha.
  */
 function BarraMovilLimpia({
   boveda,
@@ -245,6 +251,8 @@ function BarraMovilLimpia({
   boveda: VaultStatus | null;
   alDestinos: (d: DestinosBarra | null) => void;
 }): JSX.Element {
+  const { currentApp } = useShell();
+  const producto = nombreCorto(currentApp) ?? 'Sytue';
   const inicioRef = useRef<HTMLDivElement>(null);
   const medioRef = useRef<HTMLDivElement>(null);
   const accionesRef = useRef<HTMLDivElement>(null);
@@ -262,22 +270,26 @@ function BarraMovilLimpia({
   return (
     <header
       role="banner"
-      class="bg-surface text-text sticky top-0 flex items-center gap-3 px-4 md:hidden"
+      class="sytue-topbar-limpia bg-surface text-text sticky top-0 flex items-center gap-3 px-4 md:hidden"
       style={{
         height: 'var(--spacing-topbar)',
         zIndex: 'var(--z-topbar)',
         paddingTop: 'var(--sytue-safe-top, 0px)',
       }}
     >
-      <div ref={inicioRef} class="flex shrink-0 items-center" />
-      <div ref={medioRef} class="flex min-w-0 flex-1 items-center" />
-      <div class="flex shrink-0 items-center gap-1.5">
-        <div ref={accionesRef} class="flex shrink-0 items-center gap-1" />
-        <OfflineStatus compacto />
-        <VaultStatusButton status={boveda} />
-        <div class="bg-surface-raised border-border-subtle inline-flex h-10 w-10 items-center justify-center rounded-full border [&>button]:!h-full [&>button]:!min-h-0 [&>button]:!w-full [&>button]:!min-w-0 [&>button]:!rounded-full [&>button]:!p-0">
-          <AccountMenu />
-        </div>
+      <div ref={inicioRef} class="flex shrink-0 items-center empty:hidden" />
+      <div class="flex min-w-0 flex-1 items-center">
+        <div ref={medioRef} class="peer flex min-w-0 flex-1 items-center empty:hidden" />
+        <span class="text-text hidden truncate text-[19px] leading-tight font-semibold tracking-[-0.01em] peer-empty:block">
+          {producto}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <div ref={accionesRef} class="flex shrink-0 items-center gap-1 empty:hidden" />
+        <OfflineStatus compacto superficie />
+        <VaultStatusButton status={boveda} compacto />
+        <AppSwitcher circular />
+        <AccountMenu circular />
       </div>
     </header>
   );
@@ -290,7 +302,7 @@ export function SytueShell({
   accessToken,
   showSearch = true,
   locale,
-  cabeceraMovilLimpia = false,
+  cabeceraMovilLimpia = true,
   children,
 }: SytueShellProps): JSX.Element {
   const hub = useMemo(
@@ -334,9 +346,8 @@ export function SytueShell({
 
   const nativo = inNativeShell();
   const [destinosMovil, setDestinosMovil] = useState<DestinosBarra | null>(null);
-  // Por defecto la topbar muestra selector y buscador directos y cada app conserva su
-  // barra móvil debajo (`BarraUnicaContext = null`). Con `cabeceraMovilLimpia` (Mail),
-  // la barra móvil se porta a la cabecera limpia de 56 px para evitar dos barras.
+  // Por defecto (`cabeceraMovilLimpia = true`) todas las apps funden en <768 px su barra
+  // móvil dentro de la cabecera limpia de 56 px con selector de apps y cuenta circulares.
   const barraUnica = useMemo(
     () => (cabeceraMovilLimpia && !nativo ? { destinos: destinosMovil } : null),
     [cabeceraMovilLimpia, nativo, destinosMovil],

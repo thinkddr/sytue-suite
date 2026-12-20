@@ -41,7 +41,7 @@ func TestElContratoDelMenuEsElDeDropdownTsx(t *testing.T) {
 		{`<Icon name="chevronDown" size={14} />`, "la flecha del aviso"},
 		{"px-3 py-2 text-base", "la densidad normal de un ítem"},
 		{"px-2.5 py-1.5 text-sm", "la densidad densa de un ítem"},
-		{"'flex w-full items-center gap-2 rounded-md text-left", "la base de un ítem"},
+		{"'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left", "la base de un ítem"},
 		{"-mx-1 my-1 h-px", "el separador, que se come el relleno del panel"},
 	} {
 		if !strings.Contains(fuente, c.trozo) {
@@ -561,7 +561,7 @@ func TestLaOpcionEnfocadaConElTecladoLlevaElAro(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/ui/src/components/Dropdown.tsx")
 	for _, c := range []struct{ donde, trozo string }{
 		{hoja, ":where(:focus-visible) {\n  outline: none;\n  box-shadow: 0 0 0 2px var(--sytue-focus-ring);\n}"},
-		{fuente, `'flex w-full items-center gap-2 rounded-md text-left transition-colors duration-150',`},
+		{fuente, `'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left transition-colors duration-150',`},
 		{fuente, `'active:bg-border focus-visible:outline-none',`},
 		{fuente, `: 'text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle',`},
 	} {

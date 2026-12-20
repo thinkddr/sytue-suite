@@ -606,9 +606,29 @@ func (r *segmentadoRenderer) Layout(t fyne.Size) {
 	}
 }
 
+func (s *Segmentado) radios(m medidaSegmento) (carril, opcion float32) {
+	if tema.EsMarco() {
+		if s.Rejilla > 0 {
+			r := tema.Forma("radius-control")
+			return r, r
+		}
+		return tema.RadioPill, tema.RadioPill
+	}
+	if s.Talla == SegmentoSM {
+		return tema.RadioMD, tema.Forma("radius-control")
+	}
+	return tema.RadioMD, m.radio
+}
+
 func (r *segmentadoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	m := r.s.Talla.medida()
+	rCarril, rOpcion := r.s.radios(m)
+	r.aro.CambiarRadio(rCarril)
+	r.carril.CambiarRadio(rCarril)
+	r.activa.CambiarRadio(rOpcion)
+	r.encima.CambiarRadio(rOpcion)
+	r.sombra.CambiarRadio(rOpcion)
 	r.carril.Pintar(tema.Color(r.s.pista(), v), color.NRGBA{})
 	r.activa.Pintar(tema.Color("surface", v), color.NRGBA{})
 	if m.fondoEncima != "" {

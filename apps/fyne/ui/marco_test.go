@@ -82,8 +82,8 @@ func TestLaHojaFlotaEnElMarco(t *testing.T) {
 
 	marco := tema.Color("frame-from", tema.Claro)
 	separa, radio := tema.Forma("sheet-gap"), tema.Forma("radius-sheet")
-	if separa != 10 || radio != 8 {
-		t.Fatalf("la hoja se separa %v y redondea %v; la tabla de theme.css dice 10 y 8", separa, radio)
+	if separa != 10 || radio != 12 {
+		t.Fatalf("la hoja se separa %v y redondea %v; la tabla de theme.css dice 10 y 12", separa, radio)
 	}
 	x0, x1, y1 := tema.AnchoLateral, ancho-separa, alto-separa
 	mira(t, img, "el menú deja ver el marco", 5, 300, marco)
@@ -148,6 +148,7 @@ func TestElMarcoMovilProlongaLaBarraHastaLaHoja(t *testing.T) {
 			a := NuevoArmazon(contenidoDePrueba())
 			a.Menu, a.Titulo = NuevoLateral("Menú", nil), "Bandeja"
 			b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
+			b.cabeceraMovilLimpia = false
 			montado := b.Montar(a)
 			montado.Resize(fyne.NewSize(390, 360))
 			r := test.WidgetRenderer(a).(*armazonRenderer)
@@ -206,6 +207,7 @@ func TestElMarcoCubreLasAreasSegurasSinEstirarElDegradado(t *testing.T) {
 		a := NuevoArmazon(contenidoDePrueba())
 		a.Menu = NuevoLateral("Menú", nil)
 		b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
+		b.cabeceraMovilLimpia = false
 		montado := b.Montar(a).(*fyne.Container)
 		montado.Resize(tam)
 		montado.Move(segura)
@@ -500,9 +502,9 @@ func TestLaBarraEsParteDelMarco(t *testing.T) {
 	if !b.buscador.campo.EnCarril {
 		t.Error("el buscador de la barra de Marco va en velo, como el de la barra estrecha")
 	}
-	// Los botones de la barra son `rounded-control`: 4 px también en Marco.
-	if got, quiero := b.avisos.boton.Radio, tema.Forma("radius-control"); got != quiero || quiero != 4 {
-		t.Errorf("la campana redondea %v y `rounded-control` en Marco es %v (4)", got, quiero)
+	// Los botones de la barra son `rounded-control`: 8 px en Marco (estilos modernized).
+	if got, quiero := b.avisos.boton.Radio, tema.Forma("radius-control"); got != quiero || quiero != 8 {
+		t.Errorf("la campana redondea %v y `rounded-control` en Marco es %v (8)", got, quiero)
 	}
 }
 
@@ -523,6 +525,8 @@ func TestLasCabecerasDeMarcoNoLlevanFiletes(t *testing.T) {
 			tactil := ancho == 390
 			tactilDePrueba = &tactil
 			b := barraPruebaA(t, ancho)
+			b.cabeceraMovilLimpia = false
+			b.Refresh()
 			r := test.WidgetRenderer(b).(*barraSuiteRenderer)
 			movil := NuevaBarraMovil()
 			movil.AlMenu = func() {}
@@ -636,20 +640,20 @@ func TestLaTeselaVaSobrePlacaBlancaConElColorDeCadaApp(t *testing.T) {
 	}
 }
 
-// TestElMenuLlevaVeloYBarraEnLasDosFormas: el ítem del menú es `rounded-nav` —esquina de
-// 6, no una píldora—, con 10 de relleno, y el activo lleva el velo del menú con su texto
-// (`--sytue-nav-active-*`) Y la barra de «estás aquí» de 3 px, en Marco igual que en
-// Carril. Lo único que cambia entre las formas es el peso del activo: 600 en Marco, 500 en
-// Carril (`--sytue-nav-active-weight`). El botón usa la esquina compartida de 4 px.
-//
-// Hasta el ADR 0092 Marco lo pintaba en píldora (radio 999, relleno 14) y sin barra. VISTO
-// EN ROJO con el radio fijo de Carril en `FilaLateral.radio`, cuando las dos formas
-// diferían; hoy lo que vigila es que ninguna de las dos se salga de los tokens.
+// TestElMenuLlevaVeloYBarraEnLasDosFormas: el ítem del menú sigue los tokens de su forma
+// (`rounded-nav`: 12 en Marco modernized y 6 en Carril; `--sytue-nav-pad`: 12 en Marco y
+// 10 en Carril), con el velo del menú, su texto (`--sytue-nav-active-*`) y la barra de
+// «estás aquí» de 3 px en las dos formas. El botón usa `rounded-control` (8 en Marco, 4
+// en Carril).
 func TestElMenuLlevaVeloYBarraEnLasDosFormas(t *testing.T) {
 	for _, forma := range []struct {
-		nombre string
-		activo Peso
-	}{{"marco", SemiNegrita}, {"carril", Medio}} {
+		nombre                         string
+		activo                         Peso
+		radioNav, navPad, radioControl float32
+	}{
+		{"marco", SemiNegrita, tema.RadioXL, 12, tema.RadioLG},
+		{"carril", Medio, tema.RadioMD, 10, tema.RadioSM},
+	} {
 		tema.ElegirForma(forma.nombre)
 		t.Cleanup(tema.FormaDeLosGuardianes)
 		f := NuevaFilaLateral("Recibidos", iconoFalso(), nil)
@@ -658,11 +662,11 @@ func TestElMenuLlevaVeloYBarraEnLasDosFormas(t *testing.T) {
 		f.Resize(fyne.NewSize(AnchoUtilMenu, m.Height))
 		r := test.WidgetRenderer(f).(*filaRenderer)
 		f.Refresh()
-		if got := f.radio(); got != tema.RadioMD || r.caja.radio != tema.RadioMD {
-			t.Errorf("%s: la fila redondea %v (caja %v) y `rounded-nav` son 6", forma.nombre, got, r.caja.radio)
+		if got := f.radio(); got != forma.radioNav || r.caja.radio != forma.radioNav {
+			t.Errorf("%s: la fila redondea %v (caja %v) y `rounded-nav` son %v", forma.nombre, got, r.caja.radio, forma.radioNav)
 		}
-		if RellenoNav() != 10 {
-			t.Errorf("%s: el relleno del ítem es %v y `--sytue-nav-pad` son 10", forma.nombre, RellenoNav())
+		if RellenoNav() != forma.navPad {
+			t.Errorf("%s: el relleno del ítem es %v y `--sytue-nav-pad` son %v", forma.nombre, RellenoNav(), forma.navPad)
 		}
 		if f.Icono.Position().X != RellenoNav() {
 			t.Errorf("%s: el icono empieza en x=%v y quiero el relleno del ítem, %v", forma.nombre, f.Icono.Position().X, RellenoNav())
@@ -680,8 +684,8 @@ func TestElMenuLlevaVeloYBarraEnLasDosFormas(t *testing.T) {
 		// Los botones: `rounded-control`.
 		b := NuevoBoton("Redactar", nil)
 		rb := test.WidgetRenderer(b).(*botonRenderer)
-		if radioTalla(b.Talla) != 4 || rb.caja.radio != 4 {
-			t.Errorf("%s: el botón redondea %v y son 4 px", forma.nombre, rb.caja.radio)
+		if radioTalla(b.Talla) != forma.radioControl || rb.caja.radio != forma.radioControl {
+			t.Errorf("%s: el botón redondea %v y son %v px", forma.nombre, rb.caja.radio, forma.radioControl)
 		}
 	}
 }
@@ -754,10 +758,10 @@ func TestLosTitulosDeLaHoja(t *testing.T) {
 	}
 }
 
-// TestLaFilaDeListaEnMarco: la fila de `ListItem` es en Marco un píxel más alta por
-// arriba y por abajo, sin barra a la izquierda, y su velo —el de la elegida o el del
-// cursor— un bloque de esquina 6 (`--radius-row`) que se separa 6 de los bordes. En
-// Carril, lo de siempre.
+// TestLaFilaDeListaEnMarco: la fila de `ListItem` es en Marco (estilos modernized) dos
+// píxeles más alta por arriba y por abajo, sin barra a la izquierda, y su velo —el de la
+// elegida o el del cursor— un bloque de esquina 8 (`--radius-row`) que se separa 8 de los
+// bordes. En Carril, lo de siempre.
 func TestLaFilaDeListaEnMarco(t *testing.T) {
 	velo, barra := canvas.NewRectangle(magenta), canvas.NewRectangle(magenta)
 	ColocarVeloFila(velo, barra, 300, 50)
@@ -769,47 +773,47 @@ func TestLaFilaDeListaEnMarco(t *testing.T) {
 	carril := MedidaFilaLista(true, 0)
 	enMarco(t)
 	ColocarVeloFila(velo, barra, 300, 50)
-	if BarraFila() != 0 || RellenoYFila() != AltoFila+1 || InicioFila() != MargenFila ||
-		velo.Position().X != 6 || velo.Size().Width != 288 || velo.CornerRadius != tema.RadioMD || !barra.Hidden {
+	if BarraFila() != 0 || RellenoYFila() != AltoFila+2 || InicioFila() != MargenFila ||
+		velo.Position().X != 8 || velo.Size().Width != 284 || velo.CornerRadius != tema.RadioLG || !barra.Hidden {
 		t.Errorf("Marco: barra %v, relleno %v, inicio %v, velo en %v de %v con radio %v",
 			BarraFila(), RellenoYFila(), InicioFila(), velo.Position().X, velo.Size().Width, velo.CornerRadius)
 	}
-	if got := MedidaFilaLista(true, 0); got != carril+2 {
-		t.Errorf("la fila mide %v en Marco y %v en Carril: tienen que ser dos píxeles más", got, carril)
+	if got := MedidaFilaLista(true, 0); got != carril+4 {
+		t.Errorf("la fila mide %v en Marco y %v en Carril: tienen que ser cuatro píxeles más", got, carril)
 	}
-	if got, quiero := AltoFilaTabla(), 2*(AltoCelda+1)+tema.TextoBase.Linea+tema.Borde; got != quiero {
+	if got, quiero := AltoFilaTabla(), 2*(AltoCelda+2)+tema.TextoBase.Linea+tema.Borde; got != quiero {
 		t.Errorf("la fila de tabla mide %v y en Marco son %v", got, quiero)
 	}
 }
 
 // TestLaTarjetaDeRecursoEsNeutraEnLasDosFormas: una tarjeta que dice su tono (`Card` con
 // `tone`) es un panel como las demás —superficie blanca, tinta del texto y su filete—, en
-// Marco igual que en Carril, y su esquina es `rounded-card`: 8. El color del recurso va en
-// su icono (`TonoSolido`), no en la tarjeta. Solo `Solida` la rellena, y eso lo pide quien
-// la construye, no la forma.
-//
-// Hasta el ADR 0092 Marco la pintaba de color pleno, sin borde y con esquina de 16. VISTO
-// EN ROJO con `rolFondo` devolviendo el sólido del tono cuando la forma es Marco.
+// Marco igual que en Carril, y su esquina sigue `rounded-card` (12 en Marco modernized,
+// 8 en Carril). El color del recurso va en su icono (`TonoSolido`), no en la tarjeta.
+// Solo `Solida` la rellena, y eso lo pide quien la construye, no la forma.
 func TestLaTarjetaDeRecursoEsNeutraEnLasDosFormas(t *testing.T) {
 	v := tema.Claro
-	for _, forma := range []string{"carril", "marco"} {
-		tema.ElegirForma(forma)
+	for _, forma := range []struct {
+		nombre string
+		radio  float32
+	}{{"carril", tema.RadioLG}, {"marco", tema.RadioXL}} {
+		tema.ElegirForma(forma.nombre)
 		t.Cleanup(tema.FormaDeLosGuardianes)
 		panel, recurso := NuevaTarjeta("Resumen", nil), NuevaTarjeta("Resumen", nil)
 		recurso.Tono = TarjetaVioleta
 		for nombre, x := range map[string]*Tarjeta{"sin tono": panel, "con tono": recurso} {
 			if x.rolFondo() != "surface" || x.ColorTexto(v) != tema.Color("text", v) || x.borde(v).A == 0 {
 				t.Errorf("%s, %s: pinta `%s`, tinta %v y borde %v; quiero el panel blanco con su filete",
-					forma, nombre, x.rolFondo(), x.ColorTexto(v), x.borde(v))
+					forma.nombre, nombre, x.rolFondo(), x.ColorTexto(v), x.borde(v))
 			}
 		}
-		if radioTarjeta() != tema.RadioLG || tema.RadioLG != 8 {
-			t.Errorf("%s: `rounded-card` son 8 y sale %v", forma, radioTarjeta())
+		if radioTarjeta() != forma.radio {
+			t.Errorf("%s: `rounded-card` son %v y sale %v", forma.nombre, forma.radio, radioTarjeta())
 		}
 		solida := NuevaTarjeta("Resumen", nil)
 		solida.Tono, solida.Solida = TarjetaVioleta, true
 		if solida.rolFondo() != "card-solid-violet" || solida.ColorTexto(v) != tema.Color("on-card-solid-violet", v) {
-			t.Errorf("%s: la tarjeta sólida pinta `%s`; quiero el relleno de su tono", forma, solida.rolFondo())
+			t.Errorf("%s: la tarjeta sólida pinta `%s`; quiero el relleno de su tono", forma.nombre, solida.rolFondo())
 		}
 	}
 }
@@ -964,10 +968,10 @@ func TestTodasLasAppsNativasCompartenMargenDeHojaEnMarco(t *testing.T) {
 			t.Errorf("%v en escritorio: tam = %v, quiero %v", p, got, quiero)
 		}
 		m.Resize(fyne.NewSize(390, 844))
-		if got, quiero := contenido.Position(), fyne.NewPos(0, barra); got != quiero {
+		if got, quiero := contenido.Position(), fyne.NewPos(0, AltoBarraMovilCircular); got != quiero {
 			t.Errorf("%v en móvil: pos = %v, quiero %v", p, got, quiero)
 		}
-		if got, quiero := contenido.Size(), fyne.NewSize(390, 844-barra); got != quiero {
+		if got, quiero := contenido.Size(), fyne.NewSize(390, 844-AltoBarraMovilCircular); got != quiero {
 			t.Errorf("%v en móvil: tam = %v, quiero %v", p, got, quiero)
 		}
 		b.Parar()

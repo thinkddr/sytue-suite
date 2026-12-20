@@ -15,7 +15,7 @@ import { cx } from '../lib/cx.js';
 import { useNavDrawer } from '../lib/useNavDrawer.js';
 import { useMobileBack } from '../lib/useMobileBack.js';
 import { IndicadorRefrescoTactil, usePullToRefresh } from '../lib/usePullToRefresh.js';
-import { BarraMovil } from './BarraMovil.js';
+import { BarraMovil, useBarraUnica } from './BarraMovil.js';
 import { ResizablePanel } from './ResizablePanel.js';
 
 export interface AppShellProps {
@@ -56,9 +56,9 @@ export interface AppShellProps {
    * señal, `indicator`) en la esquina de la hamburguesa. Abierto, el nombre sigue siendo «Cerrar navegación».
    */
   mobileNavNotice?: string;
-  /** Muestra el título en la barra móvil también con la lista a la vista (Mail estilo Proton). */
+  /** Muestra el título en la barra móvil también con la lista a la vista (estilos modernized). */
   mobileTitleInList?: boolean;
-  /** Botón de navegación circular y título limpio en la barra móvil (Mail estilo Proton). */
+  /** Botón de navegación circular y título limpio en la barra móvil (estilos modernized). */
   mobileCircularNav?: boolean;
   /** Icono alternativo para el botón de menú móvil cuando `mobileCircularNav` está activo. */
   mobileMenuIcon?: ComponentChildren;
@@ -99,10 +99,11 @@ export function AppShell({
   mobileBarActions,
   mobileNavNotice,
   mobileTitleInList = false,
-  mobileCircularNav = false,
+  mobileCircularNav,
   mobileMenuIcon,
   class: cls,
 }: AppShellProps): JSX.Element {
+  const enBarraUnica = useBarraUnica();
   const [open, setOpen] = useState(false);
   const hojaRef = useRef<HTMLDivElement>(null);
   const refresco = usePullToRefresh(hojaRef);
@@ -171,7 +172,7 @@ export function AppShell({
                 // debajo de ella en la pila. Sigue tapando el contenido, que es
                 // lo que se quería: el contenido no declara z, así que el de la
                 // sidebar (1030) le gana igual.
-                'max-md:fixed max-md:bottom-0 max-md:left-0',
+                'max-md:fixed max-md:bottom-0 max-md:left-0 max-md:overflow-hidden max-md:rounded-r-2xl max-md:shadow-2xl',
                 'z-[var(--z-sidebar)]',
                 open ? 'sytue-drawer-in' : 'max-md:hidden',
               )}
@@ -225,10 +226,12 @@ export function AppShell({
                   : undefined
               }
               centro={mobileBarCenter}
-              // Con panel secundario visible, el título sobra salvo que la app pida
-              // mostrarlo en la cabecera móvil (`mobileTitleInList`, Mail estilo Proton).
+              // En la cabecera móvil única (o si la app lo pide en su barra propia),
+              // el título se muestra también con la lista a la vista.
               titulo={
-                title && (!secondaryPanel || detailOpen || mobileTitleInList) ? title : undefined
+                title && (!secondaryPanel || detailOpen || mobileTitleInList || enBarraUnica)
+                  ? title
+                  : undefined
               }
               acciones={mobileBarActions}
               estiloCircular={mobileCircularNav}

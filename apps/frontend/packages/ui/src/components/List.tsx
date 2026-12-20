@@ -222,6 +222,7 @@ export function ListItem({
         // le quitaría al aro de foco su esquina de 4 px.
         'sytue-row mx-[var(--sytue-row-inset)] flex items-center gap-3 border-l-[length:var(--sytue-row-bar)] text-base',
         'px-[calc(0.75rem-var(--sytue-row-inset))] py-[calc(0.5rem+var(--sytue-row-grow))]',
+        'max-md:mx-0 max-md:rounded-xl max-md:border-l-0 max-md:px-4 max-md:py-3',
         conGesto
           ? // La fila se mueve con el dedo (sin transición: iría por detrás) y, si
             // no actúa, vuelve a su sitio animada. `pan-y` deja el desplazamiento

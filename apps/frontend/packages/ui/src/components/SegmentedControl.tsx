@@ -156,10 +156,10 @@ export function SegmentedControl<T extends string>({
         'bg-bg-subtle rounded-md p-0.5',
         'ring-border-subtle ring-1 ring-inset',
         columnas
-          ? 'grid w-full gap-0.5'
+          ? 'marco:rounded-control grid w-full gap-0.5'
           : size === 'sm'
-            ? 'flex max-w-full flex-wrap'
-            : 'inline-flex max-w-full items-center gap-0.5',
+            ? 'marco:rounded-full flex max-w-full flex-wrap'
+            : 'marco:rounded-full inline-flex max-w-full items-center gap-0.5',
         cls,
       )}
       style={columnas ? { gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` } : undefined}
@@ -186,6 +186,7 @@ export function SegmentedControl<T extends string>({
               // el ancho de la ventana). En escritorio manda el alto de la talla.
               'pointer-coarse:min-h-[max(44px,2.75rem)]',
               talla.boton,
+              columnas ? 'marco:rounded-control' : 'marco:rounded-full',
               talla.texto,
               // En la rejilla el ancho lo pone la columna y el botón trunca antes que
               // desbordar. Es `block` y no `flex` porque un `text-overflow` no recorta el

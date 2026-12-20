@@ -101,6 +101,34 @@ body:has([data-sytue-fab]) .sytue-reserva-flotante {
   padding-bottom: calc(max(1rem, var(--sytue-safe-bottom, 0px)) + 4.5rem);
 }
 
+/* Superficie flotante translúcida estilo modernized para muelles y píldoras móviles (<768 px)
+   compartida por toda la suite (Mail y cualquier barra/acción flotante de la suite). */
+.sytue-modernized-surface {
+  background: color-mix(in srgb, var(--sytue-surface-raised) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sytue-border-strong) 55%, transparent);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--sytue-text) 16%, transparent),
+    0 2px 6px color-mix(in srgb, var(--sytue-text) 10%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+[data-theme='dark'] .sytue-modernized-surface {
+  background: color-mix(in srgb, var(--sytue-surface-raised) 84%, transparent);
+  border-color: color-mix(in srgb, var(--sytue-text) 14%, transparent);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.32);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-modernized-surface {
+    background: color-mix(in srgb, var(--sytue-surface-raised) 84%, transparent);
+    border-color: color-mix(in srgb, var(--sytue-text) 14%, transparent);
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.48),
+      0 2px 8px rgba(0, 0, 0, 0.32);
+  }
+}
+
 /* La lista NATIVA de opciones es otra superficie: el select cerrado puede ser un
    cristal o estar sobre el cromo, pero su lista no puede heredar ese fondo ni su
    tinta. Chromium pinta el alfa de las opciones sin el desenfoque del control. */

@@ -3451,7 +3451,6 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       // «sin conexión») se queda en el idioma por defecto mientras el cuerpo va
       // en el del usuario: media pantalla en inglés y media en castellano.
       locale={locale}
-      cabeceraMovilLimpia
     >
       <ToastBridge apiRef={toastRef} />
       {/* La topbar global ya la pinta la Sytue Shell: el AppShell ocupa el resto del viewport. */}
@@ -3464,9 +3463,6 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         detailOpen={Boolean(selectedConversation)}
         onBack={() => setSelectedThreadId(null)}
         title={enAjustes ? t('settings.title') : viewName}
-        mobileTitleInList
-        mobileCircularNav
-        mobileMenuIcon={<Glyph name="menuShort" size={20} />}
         mobileBarActions={
           !enAjustes && !selectedConversation && !inSearch && onEmptyFolder ? (
             <Button
@@ -3665,7 +3661,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         )}
       </AppShell>
       {/* En escritorio (≥768px) Redactar es el «+» flotante habitual; en móvil (<768px)
-          vive en la barra inferior flotante estilo Proton junto a «No leídos» y buscar. */}
+          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar. */}
       <BotonFlotante
         label={t('nav.compose')}
         title={`${t('nav.compose')} (C)`}

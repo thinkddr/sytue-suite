@@ -118,7 +118,7 @@ type Reenviar struct {
 func NuevoReenviar(t *i18n.Translator, m Mensaje, canales []Canal) *Reenviar {
 	r := &Reenviar{T: t, Mensaje: m, Canales: canales}
 	r.caja = ui.NuevaEntrada(t.T("search.channelOrPerson", nil))
-	r.caja.Icono = iconos.Buscar
+	r.caja.Icono, r.caja.Busqueda = iconos.Buscar, true
 	r.caja.AlCambiar(func(string) { r.Refresh() })
 	r.ExtendBaseWidget(r)
 	return r

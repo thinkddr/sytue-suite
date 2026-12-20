@@ -27,7 +27,7 @@ export function AbrirEnLaApp({ abierta, t, onAbrir, onAqui }: Props): JSX.Elemen
   return (
     <div
       ref={ref}
-      class="sytue-popover-surface border-border fixed bottom-[max(1.5rem,var(--sytue-safe-bottom,0px))] left-1/2 z-50 flex w-[min(28rem,calc(100%-2rem))] flex-col gap-3 rounded-lg border p-4 shadow-[var(--shadow-lg)]"
+      class="sytue-popover-surface border-border rounded-card fixed bottom-[max(1.5rem,var(--sytue-safe-bottom,0px))] left-1/2 z-50 flex w-[min(28rem,calc(100%-2rem))] flex-col gap-3 border p-4 shadow-[var(--shadow-lg)]"
       style={{ transform: 'translateX(-50%)' }}
       role="status"
     >

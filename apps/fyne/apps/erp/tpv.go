@@ -210,7 +210,7 @@ type TPV struct {
 func NuevoTPV(tr *i18n.Translator) *TPV {
 	t := &TPV{tr: tr, loc: tr.Locale(), Medio: api.ERPMedioTarjeta}
 	t.buscador = ui.NuevaEntrada(t.t("list.searchPlaceholder"))
-	t.buscador.Icono = iconos.Buscar
+	t.buscador.Icono, t.buscador.Busqueda = iconos.Buscar, true
 	t.buscador.AlCambiar(func(q string) {
 		t.Busqueda = q
 		if t.AlBuscar != nil {

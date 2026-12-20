@@ -30,7 +30,7 @@ func TestElContratoDelAvisoEsElDeToastTsx(t *testing.T) {
 		{"fixed right-[max(1rem,var(--sytue-safe-right,0px))] bottom-[max(1rem,var(--sytue-safe-bottom,0px))]", "la esquina con un mínimo de 1rem y respetando el área segura"},
 		{"w-[calc(100%_-_max(1rem,var(--sytue-safe-left,0px))_-_max(1rem,var(--sytue-safe-right,0px)))] max-w-sm", "el ancho disponible entre ambos márgenes, su tope y la separación"},
 		{"pointer-events-none", "que la pila no se coma el puntero de lo de debajo"},
-		{"flex items-start gap-3 overflow-hidden rounded-lg border", "la tarjeta"},
+		{"rounded-card pointer-events-auto flex items-start gap-3 overflow-hidden border", "la tarjeta"},
 		{"bg-surface-raised pr-3 shadow-[var(--shadow-lg)]", "su superficie, su margen derecho y su elevación"},
 		{`cx('w-1 self-stretch', cfg.bar)`, "la banda de tono, de 4 y a toda la altura"},
 		{`cx('py-3', cfg.fg)`, "el `py-3` del glifo"},

@@ -5,7 +5,7 @@
 
 package tokens
 
-const huellaFormasGenerada uint64 = 0xd2f7a9ab90ee6e63
+const huellaFormasGenerada uint64 = 0x3f7c09c3528815a7
 
 var formasGeneradas = [2]map[string]Medida{
 	{
@@ -16,22 +16,22 @@ var formasGeneradas = [2]map[string]Medida{
 		"font-weight-semibold":      {600, ""},
 		"nav-active-weight":         {600, ""},
 		"nav-indicator":             {3, "px"},
-		"nav-pad":                   {0.625, "rem"},
+		"nav-pad":                   {0.75, "rem"},
 		"radius-2xl":                {16, "px"},
-		"radius-card":               {8, "px"},
-		"radius-control":            {4, "px"},
+		"radius-card":               {12, "px"},
+		"radius-control":            {8, "px"},
 		"radius-lg":                 {8, "px"},
 		"radius-md":                 {6, "px"},
-		"radius-nav":                {6, "px"},
+		"radius-nav":                {12, "px"},
 		"radius-pill":               {999, "px"},
-		"radius-row":                {6, "px"},
-		"radius-sheet":              {8, "px"},
+		"radius-row":                {8, "px"},
+		"radius-sheet":              {12, "px"},
 		"radius-sm":                 {4, "px"},
 		"radius-xl":                 {12, "px"},
 		"rail-indicator":            {3, "px"},
 		"row-bar":                   {0, "px"},
-		"row-grow":                  {1, "px"},
-		"row-inset":                 {6, "px"},
+		"row-grow":                  {2, "px"},
+		"row-inset":                 {8, "px"},
 		"sheet-gap":                 {10, "px"},
 		"spacing-app-rail":          {64, "px"},
 		"spacing-sidebar":           {260, "px"},

@@ -227,6 +227,10 @@ export function Input({
     rest = { ...rest, onInput: sinDobleRelleno(rest.onInput) };
   }
   const propias = repartir(cls);
+  const pildoraBusqueda =
+    rest.type === 'search'
+      ? 'marco:rounded-full marco:bg-surface-raised marco:border-border-subtle max-md:rounded-full max-md:bg-surface-raised max-md:border-border-subtle'
+      : undefined;
   if (leadingIcon) {
     return (
       // `min-w-0`: este div es el que participa en el flex del padre, y sin
@@ -239,7 +243,13 @@ export function Input({
         <span
           class={cx(
             'text-primary-text pointer-events-none absolute top-1/2 -translate-y-1/2',
-            size === 'sm' ? 'left-1.5' : 'left-3',
+            size === 'sm'
+              ? pildoraBusqueda
+                ? 'marco:left-2.5 left-1.5 max-md:left-2.5'
+                : 'left-1.5'
+              : pildoraBusqueda
+                ? 'marco:left-3.5 left-3 max-md:left-3.5'
+                : 'left-3',
           )}
         >
           {leadingIcon}
@@ -250,6 +260,9 @@ export function Input({
             controlBase,
             controlState(invalid),
             INPUT_SIZE[size].withIcon,
+            pildoraBusqueda,
+            pildoraBusqueda &&
+              (size === 'sm' ? 'marco:pl-8 max-md:pl-8' : 'marco:pl-10 max-md:pl-10'),
             propias.control,
           )}
           aria-invalid={invalid ? 'true' : undefined}
@@ -265,6 +278,7 @@ export function Input({
         controlBase,
         controlState(invalid),
         INPUT_SIZE[size].plain,
+        pildoraBusqueda,
         cls,
       )}
       aria-invalid={invalid ? 'true' : undefined}

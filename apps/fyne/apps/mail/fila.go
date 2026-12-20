@@ -181,7 +181,7 @@ func AltoFilaCon(chips []Etiqueta, anchoTexto float32) float32 {
 	return AltoFilaConversacion() + altoTiraConChips + alto
 }
 
-// Medidas de la fila móvil de dos líneas (estilo Proton Mail, <768).
+// Medidas de la fila móvil de dos líneas (estilo modernized, <768).
 const (
 	AltoFilaMovil        float32 = 72
 	margenFilaMovil      float32 = 16
@@ -307,7 +307,7 @@ type FilaConversacion struct {
 	// (`Resaltado` en MessageList.tsx) y la regla de búsqueda de la suite
 	// (`buscar.RangosDeConsulta`). Vacío fuera de una búsqueda.
 	Resalte string
-	// Movil activa la fila limpia de dos líneas estilo Proton Mail (avatar squircle
+	// Movil activa la fila limpia de dos líneas estilo modernized (avatar squircle
 	// sin casilla permanente, clip en la línea 1 y estrella interactiva en la línea 2).
 	Movil bool
 
@@ -636,7 +636,7 @@ func (b *botonTriaje) MouseIn(e *desktop.MouseEvent) { b.Boton.MouseIn(e); b.fil
 func (b *botonTriaje) MouseOut() { b.Boton.MouseOut(); b.fila.pasar(-1) }
 
 // botonEstrellaFila es el botón interactivo de estrella a la derecha de la línea 2 en la
-// fila móvil estilo Proton Mail (alterna destacado sin abrir la conversación).
+// fila móvil estilo modernized (alterna destacado sin abrir la conversación).
 type botonEstrellaFila struct {
 	widget.BaseWidget
 
@@ -999,7 +999,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 }
 
-// layoutMovil coloca la fila de dos líneas estilo Proton Mail: avatar squircle de 40×40
+// layoutMovil coloca la fila de dos líneas estilo modernized: avatar squircle de 40×40
 // a la izquierda, remitente + [N] + clip + fecha en la línea 1 y asunto + estrella
 // interactiva en la línea 2, sin extracto ni filete inferior.
 func (r *filaRenderer) layoutMovil(t fyne.Size) {
@@ -1365,7 +1365,7 @@ func (r *filaRenderer) Refresh() {
 	if f.Avatar != "" {
 		r.avatar.Nombre = f.Avatar
 	}
-	r.avatar.Foto, r.avatar.Logo, r.avatar.Cuadrado = f.Logo, true, f.Movil
+	r.avatar.Foto, r.avatar.Logo, r.avatar.Cuadrado = f.Logo, true, f.Movil || tema.EsMarco()
 	r.casilla.Marcada = f.Marcada
 	if f.T != nil {
 		r.casilla.Etiqueta = f.T.T("list.selectConversation", i18n.Vars{"subject": f.Asunto})

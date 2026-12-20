@@ -15,7 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-func conversacionesProton(ahora time.Time) []Conversacion {
+func conversacionesModernized(ahora time.Time) []Conversacion {
 	hoy := func(h, m int) time.Time {
 		return time.Date(ahora.Year(), ahora.Month(), ahora.Day(), h, m, 0, 0, ahora.Location())
 	}
@@ -112,7 +112,7 @@ func conversacionesProton(ahora time.Time) []Conversacion {
 	}
 }
 
-func TestMovilProtonCabeceraCategoriasYDocks(t *testing.T) {
+func TestMovilModernizedCabeceraCategoriasYDocks(t *testing.T) {
 	tr := traductor(t)
 	ahora := time.Date(2026, 12, 19, 19, 48, 0, 0, time.UTC)
 
@@ -121,7 +121,7 @@ func TestMovilProtonCabeceraCategoriasYDocks(t *testing.T) {
 	p.Bandeja.Titulo = "Bandeja de entrada"
 	p.Bandeja.Rol = "inbox"
 	p.Bandeja.Estado = Listo
-	p.Bandeja.Conversaciones = conversacionesProton(ahora)
+	p.Bandeja.Conversaciones = conversacionesModernized(ahora)
 	p.Bandeja.TotalNoLeidos = 128
 	p.Bandeja.CategoriaNoLeidos = map[CategoriaBandeja]int{
 		CategoriaPrincipal:   7,
@@ -139,7 +139,6 @@ func TestMovilProtonCabeceraCategoriasYDocks(t *testing.T) {
 
 	barra, parar := ui.BarraSuiteDePrueba(tr, iconos.Mail)
 	t.Cleanup(parar)
-	barra.ConCabeceraMovilLimpia()
 
 	w := test.NewTempWindow(t, barra.Montar(p.Objeto()))
 	w.SetPadded(false)
@@ -176,12 +175,12 @@ func TestMovilProtonCabeceraCategoriasYDocks(t *testing.T) {
 	tema.Elegir("oscuro")
 	barra.Refresh()
 	p.Refrescar()
-	guardarCaptura(t, w.Canvas().Capture(), "movil-proton-oscuro")
+	guardarCaptura(t, w.Canvas().Capture(), "movil-modernized-oscuro")
 
 	tema.Elegir("claro")
 	barra.Refresh()
 	p.Refrescar()
-	guardarCaptura(t, w.Canvas().Capture(), "movil-proton-claro")
+	guardarCaptura(t, w.Canvas().Capture(), "movil-modernized-claro")
 	tema.Elegir("")
 	barra.Refresh()
 	p.Refrescar()
@@ -249,5 +248,38 @@ func TestMovilProtonCabeceraCategoriasYDocks(t *testing.T) {
 	}
 	if p.pildoraNoLeidos.Visible() {
 		t.Fatal("a 1280×800 el muelle inferior móvil debe ocultarse")
+	}
+}
+
+func TestMovilModernizedSelectorDeAppsEnConjunto(t *testing.T) {
+	tr := traductor(t)
+	p := NuevaPantalla(tr, "es")
+	p.Bandeja.Titulo = "Bandeja de entrada"
+	p.Bandeja.Estado = Listo
+
+	barra, parar := ui.BarraSuiteDePrueba(tr, iconos.Mail)
+	t.Cleanup(parar)
+	pulsado := 0
+	barra.AlPulsarMarcaEnBarra("Secciones", func() { pulsado++ })
+
+	w := test.NewTempWindow(t, barra.Montar(p.Objeto()))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 844))
+	p.Refrescar()
+
+	disp := barra.DisparadorMarca()
+	if disp == nil || !disp.Visible() {
+		t.Fatal("en un conjunto el selector circular con el icono de la app debe estar visible en móvil")
+	}
+	tap, ok := disp.(fyne.Tappable)
+	if !ok {
+		t.Fatalf("DisparadorMarca() = %T no es Tappable", disp)
+	}
+	test.Tap(tap)
+	if pulsado != 1 {
+		t.Fatalf("pulsar el selector circular llamó %d veces; quiero 1", pulsado)
+	}
+	if p.Movil.ReservaDer < 100 {
+		t.Fatalf("BarraMovil.ReservaDer = %v; con selector + cuenta debe reservar al menos 100 px", p.Movil.ReservaDer)
 	}
 }

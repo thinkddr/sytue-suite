@@ -46,8 +46,8 @@ func TestLaBarraDelTelefonoDiceElMismoNombre(t *testing.T) {
 	if nombre == iconos.Contacts.NombreCorto() {
 		t.Fatalf("el catálogo de prueba no traduce el nombre (%q): el test no vigila nada", nombre)
 	}
-	if barra := textosEnLaBarra(w); len(barra) != 0 {
-		t.Errorf("en la lista la barra móvil debe quedar sin título (como AppShell.tsx); dice %v", barra)
+	if barra := textosEnLaBarra(w); !barra[nombre] || barra[iconos.Contacts.NombreCorto()] {
+		t.Errorf("en la lista la cabecera limpia móvil dice %v; tocaba «%s»", barra, nombre)
 	}
 	a.Pantalla.AlElegirContacto(a.Pantalla.Contactos[0])
 	a.repintar()
@@ -56,7 +56,7 @@ func TestLaBarraDelTelefonoDiceElMismoNombre(t *testing.T) {
 	}
 }
 
-// textosEnLaBarra son los textos que se ven en la franja de arriba, la barra única.
+// textosEnLaBarra son los textos que se ven en la franja de arriba, la cabecera limpia móvil.
 func textosEnLaBarra(w fyne.Window) map[string]bool {
 	out := map[string]bool{}
 	d := fyne.CurrentApp().Driver()
@@ -67,7 +67,7 @@ func textosEnLaBarra(w fyne.Window) map[string]bool {
 		}
 		if x, ok := o.(*canvas.Text); ok && x.Text != "" {
 			y := d.AbsolutePositionForObject(x).Y
-			if y >= ui.AltoBarraSuite() && y < ui.AltoBarraSuite()+ui.AltoBarraMovil {
+			if y >= 0 && y < ui.AltoBarraMovilCircular {
 				out[x.Text] = true
 			}
 		}

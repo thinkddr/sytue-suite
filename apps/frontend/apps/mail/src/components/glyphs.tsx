@@ -68,11 +68,9 @@ const PATHS = {
   // Embudo: «Opciones de búsqueda», el panel que acota la búsqueda por campos. Es el
   // `filter` de la barra del editor, el mismo dibujo para la misma idea.
   filter: 'M4 5h16l-6 6.5V19l-4-2v-5.5Z',
-  // Cuadro con lápiz: «Redactar» en la barra flotante móvil (estilo Proton Mail).
+  // Cuadro con lápiz: «Redactar» en la barra flotante móvil (estilo modernized).
   compose:
     'M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.5 3.5a2.12 2.12 0 0 1 3 3L12 16l-4 1 1-4Z',
-  // Dos barras asimétricas: botón circular de menú en la cabecera móvil.
-  menuShort: 'M4 8.5h16M4 15.5h10',
   // Bandeja de entrada: categoría «Principal».
   inboxTray:
     'M3.5 13h5l1.5 2.5h4l1.5-2.5h5M5.2 5h13.6a1.5 1.5 0 0 1 1.48 1.25L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5l.72-6.75A1.5 1.5 0 0 1 5.2 5Z',

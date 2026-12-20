@@ -325,13 +325,15 @@ func (b *BarraDeLote) CreateRenderer() fyne.WidgetRenderer {
 	b.quitar.Rotulo = b.RotuloQuitar
 
 	r := &barraLoteRenderer{
-		b:      b,
-		fondo:  canvas.NewRectangle(tema.Color("bg-subtle", v)),
-		filete: canvas.NewRectangle(tema.Color("border", v)),
+		b:       b,
+		fondo:   canvas.NewRectangle(tema.Color("bg-subtle", v)),
+		filete:  canvas.NewRectangle(tema.Color("border", v)),
+		pildora: canvas.NewRectangle(tema.Color("primary", v)),
 	}
+	r.pildora.Hidden = true
 	e, p := b.escalonRecuento()
 	r.texto = Texto(b.textoVisible(), e, p, tema.Color("text", v))
-	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.texto}
+	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.pildora, r.texto}
 	for i, c := range b.controles() {
 		c.AlMover = func(delta int, extremo bool) { b.mover(i, delta, extremo) }
 		c.AlEscapar = b.Escapar
@@ -344,9 +346,9 @@ func (b *BarraDeLote) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type barraLoteRenderer struct {
-	b             *BarraDeLote
-	fondo, filete *canvas.Rectangle
-	texto         *canvas.Text
+	b                      *BarraDeLote
+	fondo, filete, pildora *canvas.Rectangle
+	texto                  *canvas.Text
 	// tira es la fila deslizable de móvil/táctil (`max-md:flex-nowrap` con `MASCARA_SCROLL_X`);
 	// nil hasta que la barra se muestra en móvil, y oculta en escritorio ancho.
 	tira                   *TiraDeslizable
@@ -372,9 +374,12 @@ func (r *barraLoteRenderer) prepararTira(movil bool) {
 	}
 	r.tira = NuevaTiraDeslizable(altoFilaLote(r.b), huecoLote, dentro...)
 	r.tira.AnchoPropio = true
-	// `MASCARA_SCROLL_X` sobre el fondo `bg-subtle` de BulkActionBar.tsx.
+	// `MASCARA_SCROLL_X` sobre el fondo `bg-subtle` (Carril) o `surface-raised` (Marco).
 	r.tira.Difuminar = "bg-subtle"
-	r.objetosEnTira = []fyne.CanvasObject{r.fondo, r.filete, r.texto, r.tira, r.b.quitar}
+	if tema.EsMarco() {
+		r.tira.Difuminar = "surface-raised"
+	}
+	r.objetosEnTira = []fyne.CanvasObject{r.fondo, r.filete, r.pildora, r.texto, r.tira, r.b.quitar}
 }
 
 func (r *barraLoteRenderer) MinSize() fyne.Size {
@@ -388,6 +393,27 @@ func (r *barraLoteRenderer) Objects() []fyne.CanvasObject {
 	return r.objetos
 }
 func (r *barraLoteRenderer) Destroy() {}
+
+func (r *barraLoteRenderer) colocarPildora(x, y, wTexto, hTexto float32, movil bool) {
+	if !tema.EsMarco() {
+		r.pildora.Hide()
+		return
+	}
+	r.pildora.Show()
+	if movil && r.b.Numero > 0 {
+		h := float32(28)
+		w := max(wTexto+16, h)
+		r.pildora.Move(fyne.NewPos(x-(w-wTexto)/2, y+(hTexto-h)/2))
+		r.pildora.Resize(fyne.NewSize(w, h))
+		r.pildora.CornerRadius = h / 2
+		return
+	}
+	h := max(hTexto+6, 24)
+	w := wTexto + 16
+	r.pildora.Move(fyne.NewPos(x-8, y+(hTexto-h)/2))
+	r.pildora.Resize(fyne.NewSize(w, h))
+	r.pildora.CornerRadius = h / 2
+}
 
 // Layout reparte como el `flex`: el recuento a la izquierda, un `flex-1` de por medio y
 // las acciones empujadas a la derecha con el aspa la última.
@@ -415,7 +441,12 @@ func (r *barraLoteRenderer) Layout(t fyne.Size) {
 	}
 	lineas := lineasLote(r.b, t.Width)
 	if len(lineas) == 1 {
-		centrar(r.texto, canalon)
+		tx := canalon
+		if tema.EsMarco() {
+			tx += 8
+		}
+		w := centrar(r.texto, tx)
+		r.colocarPildora(r.texto.Position().X, r.texto.Position().Y, w, r.texto.Size().Height, false)
 		derecha := t.Width - canalon
 		lista := r.b.controles()
 		for _, l := range slices.Backward(lista) {
@@ -435,7 +466,12 @@ func (r *barraLoteRenderer) Layout(t fyne.Size) {
 			o.Resize(m)
 		}
 		if n == 0 {
-			colocar(r.texto, canalon)
+			tx := canalon
+			if tema.EsMarco() {
+				tx += 8
+			}
+			colocar(r.texto, tx)
+			r.colocarPildora(r.texto.Position().X, r.texto.Position().Y, r.texto.Size().Width, r.texto.Size().Height, false)
 			derecha := t.Width - canalon
 			for k := len(l) - 1; k >= 1; k-- {
 				c := lista[l[k]-1]
@@ -459,7 +495,16 @@ func (r *barraLoteRenderer) Layout(t fyne.Size) {
 // al aspa (el `ms-auto` de la primera acción en la web); si no, la tira ocupa todo el
 // hueco y se empieza por la primera, sin nada inalcanzable a la izquierda.
 func (r *barraLoteRenderer) colocarTactil(t fyne.Size, canalon, linea float32, centrar func(fyne.CanvasObject, float32) float32) {
-	desde := canalon + centrar(r.texto, canalon) + mrRecuento + huecoLote
+	tx := canalon
+	if tema.EsMarco() && r.b.Numero > 0 {
+		tx += 8
+	}
+	wTexto := centrar(r.texto, tx)
+	r.colocarPildora(r.texto.Position().X, r.texto.Position().Y, wTexto, r.texto.Size().Height, true)
+	desde := tx + wTexto + mrRecuento + huecoLote
+	if tema.EsMarco() && r.b.Numero > 0 {
+		desde = max(desde, r.pildora.Position().X+r.pildora.Size().Width+huecoLote)
+	}
 	quitar := r.b.quitar
 	hasta := t.Width - canalon - quitar.MinSize().Width
 	centrar(quitar, hasta)
@@ -473,14 +518,37 @@ func (r *barraLoteRenderer) colocarTactil(t fyne.Size, canalon, linea float32, c
 // Refresh repinta la franja con los tokens del tema actual.
 func (r *barraLoteRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.FillColor = tema.Color("bg-subtle", v)
+	marco := tema.EsMarco()
+	if marco {
+		r.fondo.FillColor = tema.Color("surface-raised", v)
+		r.filete.FillColor = tema.Color("border-subtle", v)
+		if r.tira != nil {
+			r.tira.Difuminar = "surface-raised"
+		}
+	} else {
+		r.fondo.FillColor = tema.Color("bg-subtle", v)
+		r.filete.FillColor = tema.Color("border", v)
+		if r.tira != nil {
+			r.tira.Difuminar = "bg-subtle"
+		}
+	}
 	r.fondo.Refresh()
-	r.filete.FillColor = tema.Color("border", v)
 	r.filete.Refresh()
 	r.texto.Text = r.b.textoVisible()
 	e, p := r.b.escalonRecuento()
 	r.texto.TextSize, r.texto.FontSource = e.Tam, p.cara()
-	r.texto.Color = tema.Color("text", v)
+	switch {
+	case marco && r.b.Numero > 0 && r.b.enMovil():
+		r.pildora.FillColor = tema.Color("primary", v)
+		r.texto.Color = tema.Color("on-primary", v)
+	case marco:
+		r.pildora.FillColor = tema.Color("selected", v)
+		r.texto.Color = tema.Color("primary-text", v)
+	default:
+		r.pildora.Hide()
+		r.texto.Color = tema.Color("text", v)
+	}
+	r.pildora.Refresh()
 	r.texto.Refresh()
 	r.Layout(r.b.Size())
 }

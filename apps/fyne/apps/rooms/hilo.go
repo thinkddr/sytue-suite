@@ -941,6 +941,7 @@ func (e *EnlaceHilo) CreateRenderer() fyne.WidgetRenderer {
 	for _, n := range e.Avatares {
 		a := canvas.NewCircle(tema.Color("surface", v))
 		c := ui.NuevoAvatar(n).Con(ui.AvatarXS)
+		c.Redondo = true
 		e.aros, e.caras = append(e.aros, a), append(e.caras, c)
 		e.objetos = append(e.objetos, a, c)
 	}

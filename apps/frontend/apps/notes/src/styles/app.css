@@ -548,7 +548,7 @@
     @apply flex flex-wrap items-center gap-1;
   }
   .notes-seg-item {
-    @apply text-text-subtle hover:bg-bg-subtle/70 hover:text-text inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-150 pointer-coarse:min-h-11;
+    @apply text-text-subtle hover:bg-bg-subtle/70 hover:text-text marco:rounded-full marco:px-2.5 inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-150 max-md:rounded-full max-md:px-2.5 pointer-coarse:min-h-11;
   }
   .notes-seg-item[aria-pressed='true'] {
     @apply bg-surface-sunken text-text font-semibold;

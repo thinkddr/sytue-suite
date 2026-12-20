@@ -4487,7 +4487,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               <MessageMenu
                 label={t('channel.menuAria', { name: active.name })}
                 items={channelHeaderMenuItems(active)}
-                triggerClass="hover:bg-chrome-hover active:bg-chrome-active inline-flex min-h-[24px] max-w-full items-center gap-1 truncate rounded-control px-1.5 py-0.5 leading-tight font-semibold transition-colors duration-150 sytue-focus-ring-chrome"
+                triggerClass="hover:bg-bg-subtle active:bg-selected inline-flex min-h-[24px] max-w-full items-center gap-1 truncate rounded-control px-1.5 py-0.5 leading-tight font-semibold transition-colors duration-150 sytue-focus-ring"
                 trigger={
                   <>
                     <span class="truncate">{active.name}</span>

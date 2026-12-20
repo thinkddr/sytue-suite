@@ -2460,7 +2460,7 @@ function limpiarCabeceraAjena(fragmento: string): string {
         /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
         '',
       )
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '');
   } while (actual !== anterior);
   return actual;
 }

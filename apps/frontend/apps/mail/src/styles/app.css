@@ -17,6 +17,8 @@
 /* El iframe y su documento dejan ver la superficie continua de la tarjeta.
    Los fondos internos de tablas, botones y resaltados del remitente se conservan. */
 .sytue-correo-cuerpo {
+  display: block;
+  max-width: 100%;
   background: transparent;
   border: 0;
 }
@@ -107,6 +109,12 @@
   box-shadow: none;
 }
 
+@media (max-width: 767.98px) {
+  .sytue-mail-row-unread:not([aria-selected='true'])::before {
+    display: none;
+  }
+}
+
 /* Barra inferior de pulgar en el lector móvil (<768 px): superficie opaca (sin
    backdrop-filter) y respeto al área segura inferior de iOS/Android. */
 .sytue-mail-mobile-dock {
@@ -115,6 +123,39 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0.5rem));
   box-shadow: 0 -2px 10px color-mix(in srgb, var(--sytue-text) 8%, transparent);
 }
+
+/* Barra flotante inferior de la lista en móvil (<768 px, estilo Proton Mail):
+   píldora «No leídos [99+]» a la izquierda y botones redondos de buscar y redactar
+   a la derecha, con vidrio escarchado y respeto al área segura inferior. */
+.sytue-mail-proton-dock {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
+}
+.sytue-mail-proton-surface {
+  background: color-mix(in srgb, var(--sytue-surface-raised) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sytue-border-strong) 55%, transparent);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--sytue-text) 16%, transparent),
+    0 2px 6px color-mix(in srgb, var(--sytue-text) 10%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+[data-theme='dark'] .sytue-mail-proton-surface {
+  background: color-mix(in srgb, var(--sytue-surface-raised) 84%, transparent);
+  border-color: color-mix(in srgb, var(--sytue-text) 14%, transparent);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.32);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sytue-mail-proton-surface {
+    background: color-mix(in srgb, var(--sytue-surface-raised) 84%, transparent);
+    border-color: color-mix(in srgb, var(--sytue-text) 14%, transparent);
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.48),
+      0 2px 8px rgba(0, 0, 0, 0.32);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sytue-mail-quickreply-card {
     transition: none;

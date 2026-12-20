@@ -59,11 +59,9 @@ type Marco struct {
 	buscarAbierto bool
 	compacto      bool
 	renombrar     *ui.Dialogo
-	// arm y movil son el armazón que la app pone en su ventana y su barra de la app
-	// (barraapp.go); enBarra, que la cabecera va en esa barra (por debajo de `md`).
-	arm     *ui.Armazon
-	movil   *ui.BarraMovil
-	enBarra bool
+	// arm es el armazón que la app pone en su ventana (barraapp.go), con
+	// `SinBarraMovil = true` porque la cabecera del editor ya se compacta a 52 px.
+	arm *ui.Armazon
 }
 
 // ResaltesDeBusqueda es el lienzo que pinta las coincidencias de «Buscar» y las quita
@@ -102,7 +100,7 @@ func NuevoMarco(ctx *Contexto, r *Registro, alVolver func()) *Marco {
 	ctx.Volver = alVolver
 	m.cabecera = NuevaCabecera(ctx, alVolver)
 	ctx.EnfocarTitulo = func() {
-		if m.compacto || m.enBarra {
+		if m.compacto {
 			m.renombrarCompacto()
 		} else {
 			m.cabecera.EnfocarTitulo()
@@ -123,6 +121,15 @@ func NuevoMarco(ctx *Contexto, r *Registro, alVolver func()) *Marco {
 	// guardianes de medida comprueban las bandas que sí se colocan.
 	m.estado = NuevaBarraEstado(ctx)
 	m.dock = NuevoDockMovil(ctx)
+	m.dock.AnclaCompartir = m.cabecera.mas
+	m.dock.AlCambioHoja = func() {
+		m.cabecera.Sincronizar()
+		m.cabecera.Refresh()
+	}
+	m.cabecera.AlFormato = m.dock.AlternarHojaFormato
+	m.cabecera.AlMas = m.dock.AlternarHojaMas
+	m.cabecera.HojaAbierta = func() string { return m.dock.hojaAbierta }
+	ctx.AbrirFormatoMovil = m.dock.AbrirHojaFormato
 	m.dock.Hide()
 	m.fabEditar = NuevoBotonEditarMovil(ctx.Traducir("mobile.editMode"), func() {
 		ctx.PonerModoLectura(false)
@@ -156,7 +163,6 @@ func (m *Marco) Recomponer() {
 	m.estado.Refresh()
 	m.dock.Reconstruir()
 	m.dock.Refresh()
-	m.ponerBarraApp()
 	m.Refresh()
 }
 
@@ -331,48 +337,52 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 		return y + alto
 	}
 	m.ponerCompacto()
-	// Por debajo de `md`, montado en su armazón, la cabecera va en la barra de la app.
-	m.enBarra = !m.compacto && m.enBarraApp(t.Width)
-	if m.enBarra {
-		m.cabecera.Hide()
-		m.cinta.archivo.antes = m.opcionesBarraApp
-	}
-	// En teléfono vertical (armazón móvil + táctil + no apaisado compacto), la barra de
-	// estado de escritorio deja paso al dock inferior de formato rápido (o al FAB Editar
-	// en modo lectura de Docus), al estilo OnlyOffice Documents Mobile.
-	enMovilVertical := m.enBarra && ui.EsTactil() && !m.compacto
-	enLecturaMovil := enMovilVertical && m.ctx.Tipo == Documento && m.ctx.ModoLectura && !m.ctx.SoloLectura
+	// Paridad 1:1 con `EditorLayout.tsx`: por debajo de `md` (768 px), tanto con el dedo
+	// como con ratón, la cinta y el carril se esconden, la cabecera queda a 52 px y la
+	// barra de estado deja paso al dock inferior móvil (o al FAB «Editar» en lectura).
+	estrecho := t.Width > 0 && t.Width < ui.CorteMD
+	enMovil := !m.compacto && estrecho
+	ocultarDockPorLectura := enMovil && m.ctx.Tipo == Documento && m.ctx.ModoLectura
+	enLecturaMovil := ocultarDockPorLectura && !m.ctx.SoloLectura
 	panelAbierto := m.panel != nil || m.ajustes != nil
 
 	y := float32(0)
 	altoEstado := float32(0)
 	if !m.compacto {
-		if !m.enBarra {
-			y = banda(m.cabecera, 0, AltoCabecera)
-		}
+		y = banda(m.cabecera, 0, m.cabecera.Alto(t.Width))
 		switch {
-		case enMovilVertical && !enLecturaMovil && !panelAbierto:
+		case enMovil && !ocultarDockPorLectura && !panelAbierto:
 			altoEstado = AltoDockMovil()
-		case !enMovilVertical:
+		case !enMovil:
 			altoEstado = AltoEstado
 		}
 	}
-	y = banda(m.cinta, y, m.cinta.Alto(t.Width))
+	if enMovil {
+		m.cinta.Hide()
+	} else {
+		m.cinta.Show()
+		y = banda(m.cinta, y, m.cinta.Alto(t.Width))
+	}
 	if m.franja != nil {
 		y = banda(m.franja, y, m.franja.MinSize().Height)
 	}
 
 	altoCentro := max(t.Height-y-altoEstado, 0)
-	r.colocarPieYFab(t, enMovilVertical, enLecturaMovil, panelAbierto, altoEstado)
-	r.colocarCentro(t, y, altoCentro)
+	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado)
+	r.colocarCentro(t, y, altoCentro, estrecho)
 }
 
-func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32) {
+func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32, ocultarCarril bool) {
 	m := r.m
 	x := float32(0)
-	m.carril.Move(fyne.NewPos(x, y))
-	m.carril.Resize(fyne.NewSize(anchoCarril(), altoCentro))
-	x += anchoCarril()
+	if ocultarCarril {
+		m.carril.Hide()
+	} else {
+		m.carril.Show()
+		m.carril.Move(fyne.NewPos(x, y))
+		m.carril.Resize(fyne.NewSize(anchoCarril(), altoCentro))
+		x += anchoCarril()
+	}
 	if r.colocarPanelesCompactos(t, x, y, altoCentro) {
 		return
 	}
@@ -393,14 +403,15 @@ func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32) {
 	}
 }
 
-func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovilVertical, enLecturaMovil, panelAbierto bool, altoEstado float32) {
+func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto bool, altoEstado float32) {
 	m := r.m
 	switch {
 	case m.compacto:
 		m.dock.Hide()
-	case enMovilVertical:
 		m.estado.Hide()
-		if enLecturaMovil || panelAbierto {
+	case enMovil:
+		m.estado.Hide()
+		if ocultarDockPorLectura || panelAbierto {
 			m.dock.Hide()
 		} else {
 			m.dock.Show()

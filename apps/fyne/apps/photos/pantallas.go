@@ -249,26 +249,29 @@ func cabeceraGaleria(v Vista, d Galeria, activa Seccion, hayFotos bool) []ui.Blo
 	}
 	// `flex flex-wrap gap-2` con `mb-4` en cada hijo: entre fila y fila, 14 + 7.
 	salto := SeparacionBloque + tema.Espacio(2)
-	var bloques []ui.Bloque
 	arriba := accionesBarra(v, d, campo, hayFotos)
-	derecha := 0
 	if v.Ventana < ui.CorteSM {
-		// En el teléfono la nav va en su fila, como cuando sus rótulos no cabían en
-		// ninguna: con solo iconos ya no la llena, y el buscador subía a su lado
-		// apretado a «Busca…».
-		bloques = append(bloques, ui.Bloque{Obj: Nav(v, activa, d.AlIr), Margen: salto})
-	} else {
-		arriba, derecha = append([]fyne.CanvasObject{Nav(v, activa, d.AlIr)}, arriba...), 1
+		// Por debajo de `sm` (640 px), el orden de PhotosApp.tsx: Nav, luego el buscador
+		// a todo el ancho, y detrás los mandos de acción.
+		bloques := []ui.Bloque{{Obj: Nav(v, activa, d.AlIr), Margen: salto}}
+		if solo != nil {
+			bloques = append(bloques, ui.Bloque{Obj: solo, Margen: SeparacionBloque})
+		}
+		if len(arriba) > 0 {
+			fila := container.New(ui.FilaAuto{
+				Hueco: tema.Espacio(2), Derecha: 0, Partir: true,
+				SaltoFila: salto,
+			}, arriba...)
+			bloques = append(bloques, ui.Bloque{Obj: fila, Margen: SeparacionBloque})
+		}
+		return bloques
 	}
+	arriba = append([]fyne.CanvasObject{Nav(v, activa, d.AlIr)}, arriba...)
 	fila := container.New(ui.FilaAuto{
-		Hueco: tema.Espacio(2), Derecha: derecha, Partir: true,
+		Hueco: tema.Espacio(2), Derecha: 1, Partir: true,
 		SaltoFila: salto,
 	}, arriba...)
-	bloques = append(bloques, ui.Bloque{Obj: fila, Margen: SeparacionBloque})
-	if solo != nil {
-		bloques = append(bloques, ui.Bloque{Obj: solo, Margen: SeparacionBloque})
-	}
-	return bloques
+	return []ui.Bloque{{Obj: fila, Margen: SeparacionBloque}}
 }
 
 // bloquesDeMeses es cada mes de la línea de tiempo, su cabecera y su rejilla, con las
@@ -319,7 +322,10 @@ func BarraDeAnyos(v Vista, anyos []api.TimelineYear, activo int, alElegir func(i
 		_, ancho := CajaGaleria(v.Ventana)
 		return container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho}, hijos...)
 	}
-	return deslizable(container.New(ui.Fila{Hueco: tema.Espacio(1)}, hijos...))
+	tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaSM, 0).Height, tema.Espacio(1), hijos...)
+	tira.AnchoPropio = true
+	tira.Difuminar = "bg"
+	return tira
 }
 
 // accionesBarra son los mandos de la derecha de la fila de arriba, tras el buscador, de

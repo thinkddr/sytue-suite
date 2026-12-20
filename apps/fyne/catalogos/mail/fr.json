@@ -46,6 +46,14 @@
     "other": "{count} sélectionnés"
   },
   "batch.toolbar": "Actions groupées",
+  "category.backToPrimary": "Retour à Principal",
+  "category.emptyDescription": "Les messages de cette catégorie apparaîtront ici.",
+  "category.emptyTitle": "Rien dans {category}",
+  "category.group": "Catégories de la boîte de réception",
+  "category.newsletters": "Infolettres",
+  "category.primary": "Principal",
+  "category.promotions": "Promotions",
+  "category.social": "Réseaux sociaux",
   "common.add": "Ajouter",
   "common.address": "Adresse",
   "common.back": "Retour",
@@ -364,6 +372,7 @@
   "list.answered": "Répondu",
   "list.attachment": "Pièce jointe",
   "list.clearSearch": "Effacer la recherche",
+  "list.closeSearch": "Fermer la recherche",
   "list.conversationCount": {
     "one": "{count} conversation",
     "other": "{count} conversations"
@@ -397,6 +406,7 @@
     "other": "{count} messages dans le fil"
   },
   "list.noPreview": "Aucun aperçu",
+  "list.openSearch": "Rechercher dans les e-mails",
   "list.region": "Conversations dans {folder}",
   "list.resultCount": {
     "one": "{count} résultat",

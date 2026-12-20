@@ -14,8 +14,10 @@ void sytuePedirPermiso(void); // avisos_apple.go
 
 // El número del icono. `setBadgeCount` es de iOS 16; antes, sin número.
 static void sytueInsigniaIOS(long n) {
-	if (@available(iOS 16.0, *)) {
-		[[UNUserNotificationCenter currentNotificationCenter] setBadgeCount:n withCompletionHandler:nil];
+	@autoreleasepool {
+		if (@available(iOS 16.0, *)) {
+			[[UNUserNotificationCenter currentNotificationCenter] setBadgeCount:n withCompletionHandler:nil];
+		}
 	}
 }
 

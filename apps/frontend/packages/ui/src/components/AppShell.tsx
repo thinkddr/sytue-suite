@@ -56,6 +56,12 @@ export interface AppShellProps {
    * señal, `indicator`) en la esquina de la hamburguesa. Abierto, el nombre sigue siendo «Cerrar navegación».
    */
   mobileNavNotice?: string;
+  /** Muestra el título en la barra móvil también con la lista a la vista (Mail estilo Proton). */
+  mobileTitleInList?: boolean;
+  /** Botón de navegación circular y título limpio en la barra móvil (Mail estilo Proton). */
+  mobileCircularNav?: boolean;
+  /** Icono alternativo para el botón de menú móvil cuando `mobileCircularNav` está activo. */
+  mobileMenuIcon?: ComponentChildren;
   class?: string;
 }
 
@@ -92,6 +98,9 @@ export function AppShell({
   mobileBarCenter,
   mobileBarActions,
   mobileNavNotice,
+  mobileTitleInList = false,
+  mobileCircularNav = false,
+  mobileMenuIcon,
   class: cls,
 }: AppShellProps): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -216,11 +225,14 @@ export function AppShell({
                   : undefined
               }
               centro={mobileBarCenter}
-              // Con panel secundario visible, el título sobra: la lista trae el suyo
-              // justo debajo («Recibidos · 3 conversaciones») y se leía dos veces. En el
-              // detalle sí hace falta: ahí es lo único que dice dónde estás.
-              titulo={title && (!secondaryPanel || detailOpen) ? title : undefined}
+              // Con panel secundario visible, el título sobra salvo que la app pida
+              // mostrarlo en la cabecera móvil (`mobileTitleInList`, Mail estilo Proton).
+              titulo={
+                title && (!secondaryPanel || detailOpen || mobileTitleInList) ? title : undefined
+              }
               acciones={mobileBarActions}
+              estiloCircular={mobileCircularNav}
+              menuIcon={mobileMenuIcon}
             />
           ) : null}
           {/* La barra móvil pertenece al marco de color; la hoja empieza DEBAJO. Sus

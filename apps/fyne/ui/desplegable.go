@@ -281,6 +281,12 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 	m.capa.alDescartar = m.Descartar
 	m.desplazado = 0
 	m.previo = mostrar(c, m.capa)
+	if hoja {
+		// Zona segura inferior (`env(safe-area-inset-bottom)` de Dropdown.tsx), igual que
+		// los diálogos en hoja.
+		m.capa.faldon = canvas.NewRectangle(tema.Color("menu-surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+		m.capa.Refresh()
+	}
 	// `menuRef.current?.querySelector('[role="menuitem"]')?.focus()`.
 	if e := m.elemento(0); e != nil {
 		// `:focus-visible` hereda la modalidad: abierto con el ratón —nada tenía el foco,
@@ -290,8 +296,13 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 		e.sinAro = m.previo == nil
 		enfocar(c, e)
 	}
-	// `sytue-pop-in`: 150 ms desde `translateY(-4px) scale(.98)` y transparente.
-	m.capa.entrar(c, DuracionPop, -DesplazamientoPop, EscalaEntrada, 0.5)
+	if hoja {
+		// `sytue-hoja-in`: 220 ms desde `translateY(100%)`, igual que Dropdown.tsx y los diálogos.
+		m.capa.entrar(c, DuracionHoja, m.Size().Height, 1, 1)
+	} else {
+		// `sytue-pop-in`: 150 ms desde `translateY(-4px) scale(.98)` y transparente.
+		m.capa.entrar(c, DuracionPop, -DesplazamientoPop, EscalaEntrada, 0.5)
+	}
 }
 
 // Reemplazar cambia lo que lleva el menú, esté abierto o no, y lo vuelve a medir y a
@@ -570,6 +581,10 @@ func (r *menuRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.caja.Pintar(tema.Color("menu-surface", v), tema.Color("border", v))
 	r.marco.StrokeColor = tema.Color("border", v)
+	if f := r.m.capa.faldonDe(); f != nil {
+		f.FillColor = tema.Color("menu-surface", v)
+		f.Refresh()
+	}
 	r.componer()
 	r.Layout(r.m.Size())
 }

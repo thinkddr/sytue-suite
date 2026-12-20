@@ -179,8 +179,9 @@ func TestLaBarraBajaLoQueNoCabe(t *testing.T) {
 	b.Etiquetas = []api.Tag{{ID: "t1", Name: "Prioridad"}}
 	o := b.Objeto(tema.Claro).(*fyne.Container)
 	flex := o.Layout.(*barraFlex)
-	cerca(t, "la barra en una fila a 1020", flex.AltoPara(o.Objects, 1020), AltoBarra+tema.Borde)
-	cerca(t, "la barra en una fila a 740", flex.AltoPara(o.Objects, 740), AltoBarra+tema.Borde)
+	unaFila := max(ui.MedidaBoton("", ui.TallaSM, 0).Height+2*RellenoBarra, AltoBarra) + tema.Borde
+	cerca(t, "la barra en una fila a 1020", flex.AltoPara(o.Objects, 1020), unaFila)
+	cerca(t, "la barra en una fila a 740", flex.AltoPara(o.Objects, 740), unaFila)
 	o.Resize(fyne.NewSize(740, flex.AltoPara(o.Objects, 740)))
 	flex.Layout(o.Objects, o.Size())
 	nueva := o.Objects[len(o.Objects)-1]
@@ -216,8 +217,16 @@ func TestLaBarraBajaLoQueNoCabe(t *testing.T) {
 	o.Resize(fyne.NewSize(360, 200))
 	o.Layout.Layout(o.Objects, o.Size())
 	filtro := o.Objects[len(o.Objects)-1]
-	if _, es := filtro.(*ui.Entrada); !es || filtro.Size().Width != 360-2*MargenBarra {
+	c, es := filtro.(*fyne.Container)
+	if !es || len(c.Objects) != 2 || filtro.Size().Width != 360-2*MargenBarra {
 		t.Errorf("en el móvil el último es %T de %v de ancho", filtro, filtro.Size().Width)
+	} else {
+		if _, ok := c.Objects[0].(*ui.BotonIcono); !ok {
+			t.Errorf("el filtro no lleva su botón de cerrar: %T", c.Objects[0])
+		}
+		if _, ok := c.Objects[1].(*ui.Entrada); !ok {
+			t.Errorf("el filtro no lleva su campo: %T", c.Objects[1])
+		}
 	}
 }
 

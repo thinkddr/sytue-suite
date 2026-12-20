@@ -31,7 +31,7 @@ export interface ParteEnLinea {
 export function resolverCidsEnLinea(
   html: string,
   partes: readonly ParteEnLinea[],
-  urlDe: (indice: number) => string,
+  urlDe: (indice: number) => string | null | undefined,
 ): string {
   const porCid = new Map<string, number>();
   partes.forEach((p, i) => {
@@ -47,14 +47,16 @@ export function resolverCidsEnLinea(
       /* un `%` suelto no es codificación: se usa tal cual */
     }
     const i = porCid.get(limpio.toLowerCase());
-    return i === undefined ? null : urlDe(i);
+    if (i === undefined) return null;
+    const url = urlDe(i);
+    return url ? url : null;
   };
 
   // Atributos de imagen/fondo (`src`, `background`, `poster`) y CSS `url(cid:…)`.
   // Un `cid:` suelto en el texto del correo no es una referencia y no se toca.
   return html
     .replace(
-      /(\s(?:src|background|poster)\s*=\s*)(["']?)\s*cid:([^"'\s>]+)\s*\2/gi,
+      /((?:^|[\s"'])(?:src|background|poster)\s*=\s*)(["']?)\s*cid:([^"'\s>]+)\s*\2/gi,
       (entero, prefijo: string, comilla: string, cid: string) => {
         const destino = resolver(cid);
         if (destino === null) return entero;
@@ -76,7 +78,8 @@ export function resolverCidsEnLinea(
 
 /** Tipos que el navegador solo sabe decodificar como píxeles (los que el BFF
  *  acepta servir en línea). SVG fuera: puede llevar script. */
-const IMAGEN_SEGURA = /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+const IMAGEN_SEGURA =
+  /^image\/(jpeg|jpg|pjpeg|png|x-png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 /**
  * Las partes que hay que PINTAR en el cuerpo, no listar al pie.

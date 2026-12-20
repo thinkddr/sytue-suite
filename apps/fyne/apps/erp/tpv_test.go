@@ -387,3 +387,60 @@ func TestElNombreDeLaCajaSeRecorta(t *testing.T) {
 		t.Errorf("%d caracteres; el tope es %d", len([]rune(got)), MaxNombreCajaTPV)
 	}
 }
+
+// TestTPVMovilBarraTicketYNombreYEnvoltura comprueba la barra inferior fija por debajo de
+// 1100 px (con salto al ticket), la holgura inferior de 6 rem y, por debajo de 600 px, el
+// nombre en 1 rem y el salto de línea entre precio y cuenta cuando no caben juntos.
+func TestTPVMovilBarraTicketYNombreYEnvoltura(t *testing.T) {
+	p, w := pantallaArnes(t, fyne.NewSize(400, 800))
+	defer w.Close()
+	p.Catalogo.Activos = append(p.Catalogo.Activos, "tpv")
+	p.SabePermisos, p.Permisos = true, permisosTPV()
+	p.IrA(VistaTPV)
+	tpv := p.tpv
+	tpv.Productos, tpv.Sesiones, tpv.Sesion = productosTPV(), sesionesTPV(), sesionTPVArnes
+	if b := tpv.BarraTicketMovil(nil); b != nil {
+		t.Fatal("sin líneas en la cesta no debe salir la barra inferior de salto al ticket")
+	}
+	tpv.Modificar(tpv.Productos[0], 1)
+	tpv.Modificar(tpv.Productos[0], 1)
+	p.Repintar()
+
+	var barra *BarraTicketTPV
+	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
+		if b, ok := o.(*BarraTicketTPV); ok {
+			barra = b
+		}
+	})
+	if barra == nil || !strings.Contains(barra.Rotulo, "2") || barra.Size().Height != CobrarTPV {
+		t.Fatalf("a 400 px falta la barra fija del ticket: %v", barra)
+	}
+	if tpv.yTicket <= 0 {
+		t.Fatalf("yTicket no calculada: %v", tpv.yTicket)
+	}
+	barra.Tapped(nil)
+	if p.scrollMain.Offset.Y != tpv.yTicket {
+		t.Errorf("pulsar la barra desplazó a %v; quiero %v", p.scrollMain.Offset.Y, tpv.yTicket)
+	}
+
+	// Por encima de 1100 px no hay barra inferior fija.
+	tpv.Ventana = 1280
+	if b := tpv.BarraTicketMovil(nil); b != nil {
+		t.Error("a 1280 px (> 1100 px) no debe aparecer la barra inferior fija")
+	}
+
+	// <= 600 px: nombre en 1 rem y envoltura de la fila inferior cuando no cabe en una línea.
+	te := NuevaTeselaTPV(tpv.Productos[0], 1, nil)
+	te.Precio = "Configura precio e IVA"
+	te.Movil = true
+	if got := te.parrafoNombre().Escalon.Tam; got != 1*tema.Rem {
+		t.Errorf("en móvil el nombre de la tesela mide %v; quiero 1rem (%v)", got, 1*tema.Rem)
+	}
+	if !te.envuelveAbajo(130) {
+		t.Error("a 130 px en móvil el precio largo debe envolver la cuenta debajo")
+	}
+	te.Movil = false
+	if te.envuelveAbajo(130) {
+		t.Error("fuera de móvil (> 600 px) la fila inferior no debe envolver")
+	}
+}

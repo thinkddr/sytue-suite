@@ -213,7 +213,7 @@ type papelera struct {
 func (p *Pantalla) nuevaPapelera(lienzo fyne.Canvas) *papelera {
 	x := &papelera{p: p, lienzo: lienzo, cargando: true, cuerpo: container.New(ui.Columna{})}
 	cerrar := ui.NuevoBoton(p.t("common.close", nil), nil).Con(ui.Secundario, ui.TallaMD)
-	x.d = ui.NuevoDialogo(p.t("trash.title", nil), x.cuerpo).Con(ui.DialogoMD, cerrar)
+	x.d = ui.NuevoDialogo(p.t("trash.title", nil), x.cuerpo).Con(ui.DialogoMD, container.New(ui.PieAcciones{}, cerrar))
 	cerrar.AlPulsar = x.d.Cerrar
 	x.d.RotuloCerrar = p.t("ui.close", nil)
 	x.pintar()

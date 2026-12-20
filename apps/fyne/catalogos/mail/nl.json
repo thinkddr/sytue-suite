@@ -46,6 +46,14 @@
     "other": "{count} geselecteerd"
   },
   "batch.toolbar": "Bulkacties",
+  "category.backToPrimary": "Terug naar Primair",
+  "category.emptyDescription": "Berichten in deze categorie verschijnen hier.",
+  "category.emptyTitle": "Niets in {category}",
+  "category.group": "Inboxcategorieën",
+  "category.newsletters": "Nieuwsbrieven",
+  "category.primary": "Primair",
+  "category.promotions": "Reclame",
+  "category.social": "Sociaal",
   "common.add": "Toevoegen",
   "common.address": "Adres",
   "common.back": "Terug",
@@ -364,6 +372,7 @@
   "list.answered": "Beantwoord",
   "list.attachment": "Bijlage",
   "list.clearSearch": "Zoekopdracht wissen",
+  "list.closeSearch": "Zoeken sluiten",
   "list.conversationCount": {
     "one": "{count} gesprek",
     "other": "{count} gesprekken"
@@ -397,6 +406,7 @@
     "other": "{count} berichten in de conversatie"
   },
   "list.noPreview": "Geen voorbeeld",
+  "list.openSearch": "Zoeken in e-mail",
   "list.region": "Gesprekken in {folder}",
   "list.resultCount": {
     "one": "{count} resultaat",

@@ -264,6 +264,13 @@ func (a *App) enganchar() {
 		a.repintarPartes(ParteLista)
 	}
 	p.AlMarcarTodo = a.marcarTodo
+	p.AlSeleccionar = func() {
+		if p.SinConexion {
+			return
+		}
+		p.Seleccionando = true
+		a.repintarPartes(ParteLista)
+	}
 	p.AlLimpiarFiltro = func() {
 		p.Busqueda, p.EtiquetaActiva, p.SoloDestacados = "", "", false
 		a.repintar()
@@ -309,7 +316,7 @@ func (a *App) enganchar() {
 	p.AlImportarCSV = func() { a.elegirEImportar([]string{".csv"}, a.importarCSV) }
 	p.AlExportarVcard = a.exportarLibreta
 	p.AlExportarCSV = a.exportarCSV
-	p.AlSoltarMarcados = func() { clear(a.marcados); a.repintarPartes(ParteLista) }
+	p.AlSoltarMarcados = func() { clear(a.marcados); p.Seleccionando = false; a.repintarPartes(ParteLista) }
 	p.AlCorreoATodos = a.correoATodos
 	p.AlCopiarCorreos = a.copiarCorreos
 	p.AlCambiarOrden = a.cambiarOrden
@@ -591,6 +598,7 @@ func (a *App) conexion(hay bool) {
 		}
 		clear(a.escrituras)
 		clear(a.marcados)
+		p.Seleccionando = false
 	}
 	a.repintar()
 	if hay && p.Estado == ui.EstadoSinConexion {
@@ -697,6 +705,7 @@ func (a *App) recargarEn(scope cargaContacts, b api.AddressBook) {
 		return
 	}
 	clear(a.marcados)
+	a.Pantalla.Seleccionando = false
 	a.Pantalla.Estado = ui.EstadoCargando
 	a.repintar()
 	a.programarEn(scope, func(scope cargaContacts) { a.cargarContactosEn(scope, b) })
@@ -884,6 +893,7 @@ func (a *App) Vaciar() {
 	clear(a.favoritos)
 	clear(a.destacando)
 	clear(a.marcados)
+	p.Seleccionando = false
 	clear(a.fotos)
 	clear(a.fotosPedidas)
 	p.Libretas, p.Activa, p.Etiquetas, p.Seleccionado = nil, nil, nil, nil
@@ -921,6 +931,7 @@ func (a *App) abrirLibretaEn(scope cargaContacts, b api.AddressBook) {
 		p.Activa, p.Seleccionado, p.EtiquetaActiva = &b, nil, ""
 		p.DetalleAbierto = false
 		clear(a.marcados)
+		p.Seleccionando = false
 		p.Estado = ui.EstadoCargando
 		a.repintar()
 	})

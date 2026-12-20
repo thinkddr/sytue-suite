@@ -193,8 +193,13 @@ func (b *buscadorBarra) colocarPanel() {
 		yPanel = AltoBarraSuite()
 	}
 	tope := AltoMaximoPanelBarra
-	if c := lienzoDe(b.campo); c != nil && c.Size().Height > yPanel+tema.Espacio(4) {
-		tope = min(tope, c.Size().Height-yPanel-tema.Espacio(2))
+	if c := lienzoDe(b.campo); c != nil {
+		if ventana.Width > 0 && ventana.Width < Estrecho {
+			// `max-md:max-h-[calc(100dvh-8rem)]` de GlobalSearch.tsx.
+			tope = max(120, c.Size().Height-8*tema.Rem)
+		} else if c.Size().Height > yPanel+tema.Espacio(4) {
+			tope = min(tope, c.Size().Height-yPanel-tema.Espacio(2))
+		}
 	}
 	if alto > tope {
 		alto = tope
@@ -462,7 +467,8 @@ func (b *buscadorBarra) pintar() {
 			b.panel.Poner(esqueletosDeLista(3))
 		case fallo:
 			b.panel.Poner([]fyne.CanvasObject{b.vacio(
-				b.t.T("search.failed", nil), b.t.T("error.connection", nil), true)})
+				b.t.T("search.failed", nil), b.t.T("error.connection", nil), true,
+			)})
 		case listo:
 			b.panel.Poner(b.filas(hits, fallidos, activa, termino))
 		}
@@ -480,7 +486,8 @@ func (b *buscadorBarra) filas(hits []api.HubHit, fallidos []string, activa int, 
 			desc = b.t.T("search.partial", i18n.Vars{"sources": nombresDeOrigenes(fallidos)})
 		}
 		return []fyne.CanvasObject{b.vacio(
-			b.t.T("search.emptyTitle", i18n.Vars{"query": termino}), desc, false)}
+			b.t.T("search.emptyTitle", i18n.Vars{"query": termino}), desc, false,
+		)}
 	}
 	out := make([]fyne.CanvasObject, 0, len(hits)+1)
 	if len(fallidos) > 0 {
@@ -490,7 +497,8 @@ func (b *buscadorBarra) filas(hits []api.HubHit, fallidos []string, activa int, 
 		out = append(out, NuevoParrafo(
 			b.t.T("search.partial", i18n.Vars{"sources": nombresDeOrigenes(fallidos)}),
 			tema.TextoXS, Normal, "text-muted",
-			tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+			tema.De(fyne.CurrentApp().Settings().ThemeVariant()),
+		))
 	}
 	for i, h := range hits {
 		hit := h
@@ -856,13 +864,14 @@ func (r *panelBarraRenderer) Layout(t fyne.Size) {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 	}
-	// A sangre (teléfono): sin cantos, `max-md:rounded-none`.
+	// A sangre (teléfono): sin cantos ni bordes laterales (`max-md:rounded-none max-md:border-x-0`).
 	if r.p.aSangre {
 		r.caja.CambiarRadio(0)
+		MoverCaja(r.caja, fyne.NewPos(-tema.Borde, 0), fyne.NewSize(t.Width+2*tema.Borde, t.Height))
 	} else {
 		r.caja.CambiarRadio(tema.RadioLG)
+		MoverCaja(r.caja, fyne.NewPos(0, 0), t)
 	}
-	r.caja.Redimensionar(t)
 	dentro := MargenPanel + tema.Borde
 	if r.sincronizarObjetos(t) {
 		r.desplaza.Move(fyne.NewPos(dentro, dentro))

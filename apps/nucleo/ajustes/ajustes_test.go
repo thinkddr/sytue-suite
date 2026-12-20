@@ -377,3 +377,58 @@ func TestMigrarPreferenciasConservaLasDelGrupoSinCopiarSesion(t *testing.T) {
 		t.Fatal("la importación sobrescribió los ajustes actuales")
 	}
 }
+
+// TestVigilarIgnoraPermisoDenegado simula un iPhone bloqueado (NSFileProtectionComplete
+// devuelve EPERM): Vigilar no puede confundir un fichero protegido con un reinicio a
+// valores por defecto ni disparar cambios de sesión/tema ni cerrojos del App Group.
+func TestVigilarIgnoraPermisoDenegado(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignora chmod 0000")
+	}
+	dir := aparte(t)
+	if err := Cambiar(func(a *Ajustes) { a.Tema = "oscuro" }); err != nil {
+		t.Fatal(err)
+	}
+	ruta := filepath.Join(dir, ficheroAjustes)
+	desde := Leer()
+	if desde.Tema != "oscuro" {
+		t.Fatalf("desde.Tema = %q, quiero oscuro", desde.Tema)
+	}
+
+	if err := os.Chmod(ruta, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ruta, permisoFichero) })
+
+	if _, ok := LeerSiLegible(); ok {
+		t.Fatal("LeerSiLegible devolvió ok=true sobre un fichero sin permiso de lectura")
+	}
+
+	ctx, parar := context.WithTimeout(context.Background(), 5*time.Second)
+	defer parar()
+	visto := make(chan Estado, 4)
+	go Vigilar(ctx, 5*time.Millisecond, desde, func(e Estado) { visto <- e })
+
+	// Varios tics con EPERM no pueden emitir ningún cambio falso.
+	select {
+	case e := <-visto:
+		t.Fatalf("Vigilar emitió un cambio falso con EPERM: %+v", e)
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	// Al desbloquear y cambiar el tema, el cambio real sí llega.
+	if err := os.Chmod(ruta, permisoFichero); err != nil {
+		t.Fatal(err)
+	}
+	if err := Cambiar(func(a *Ajustes) { a.Tema = "traslucido" }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-visto:
+		if e.Tema != "traslucido" {
+			t.Fatalf("tras desbloquear avisó con %+v, quiero traslucido", e)
+		}
+	case <-ctx.Done():
+		t.Fatal("tras desbloquear no avisó del cambio real")
+	}
+}

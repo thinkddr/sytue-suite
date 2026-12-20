@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -252,27 +253,42 @@ func (p *Pantalla) borrarBase() {
 	})
 }
 
-// objetoBase es BaseApp.tsx: la cabecera con el nombre y lo que el propietario puede
-// hacer con la base, y debajo sus tablas en pestañas.
-//
-// La cabecera son dos líneas: «Todas las bases» encima, y el nombre con «Compartir» y el
-// menú «⋯» a su derecha. Renombrar, añadir una tabla y borrar la base se hacen poco y
-// van en el menú: sueltos, en un teléfono, partían la cabecera en tres filas de botones.
+// objetoBase es BaseApp.tsx: la cabecera de una sola fila con volver, icono (>= sm),
+// título (hasta dos líneas < sm), «Compartir» (solo icono < sm) y el menú «⋯», con su
+// filete inferior; y debajo sus tablas en pestañas.
 func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	b := p.abierta
 	nombre := b.Datos.Name
 	if nombre == "" {
 		nombre = p.t("nav.title")
 	}
-	volver := ui.NuevoEnlace(p.t("base.back"), tema.TextoSM, ui.Normal, "primary-text", p.volverALista)
-	titulo := ui.NuevoRotulo(nombre, tema.Texto2XL, ui.SemiNegrita, "text")
-	titulo.Truncar = true
-	linea := []fyne.CanvasObject{titulo}
+	estrecha := p.tam.Width > 0 && p.tam.Width < ui.CorteSM
+	volver := ui.NuevoBotonIcono(iconos.ChevronIzquierda, p.t("base.back"), p.volverALista)
+	volver.Lado, volver.TamIcono = ui.SueloTactil(ui.LadoIconoLG), 18
+
+	izq := []fyne.CanvasObject{volver}
+	if !estrecha {
+		izq = append(izq, iconoCabeceraBase(b.ID, v))
+	}
+
+	var titulo fyne.CanvasObject
+	if estrecha {
+		titulo = ui.NuevoParrafo(nombre, tema.TextoLG, ui.SemiNegrita, "text", v).Recortado(2)
+	} else {
+		r := ui.NuevoRotulo(nombre, tema.Texto2XL, ui.SemiNegrita, "text")
+		r.Truncar = true
+		titulo = r
+	}
+
+	var der []fyne.CanvasObject
 	if puedeEsquema(b.Datos.Role) {
 		if !p.SinServidor {
-			linea = append(linea, ui.NuevoBoton(p.t("share.open"), p.dialogoCompartir).Con(ui.Secundario, ui.TallaSM))
+			comp := ui.NuevoBoton(p.t("share.open"), p.dialogoCompartir).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Usuarios, 15)
+			comp.SoloIcono = estrecha
+			comp.Rotulo = p.t("share.open")
+			der = append(der, comp)
 		}
-		linea = append(linea, p.menuMas(p.t("actions.more")+" · "+nombre, func() []fyne.CanvasObject {
+		der = append(der, p.menuMas(p.t("actions.more")+" · "+nombre, func() []fyne.CanvasObject {
 			borrar := ui.NuevoElementoMenu(p.t("base.delete"), iconos.Papelera, p.borrarBase)
 			borrar.Peligro = true
 			menu := []fyne.CanvasObject{
@@ -289,9 +305,23 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 			return append(menu, ui.NuevoSeparadorMenu(), borrar)
 		}))
 	}
-	cabecera := container.New(ui.Columna{Hueco: tema.Espacio(1)},
-		container.New(ui.Fila{}, volver),
-		container.New(extremos{Hueco: tema.Espacio(2), Centro: true}, linea...))
+
+	huecoCab := tema.Espacio(3)
+	if estrecha {
+		huecoCab = tema.Espacio(2)
+	}
+	cabObjs := make([]fyne.CanvasObject, 0, len(izq)+1+len(der))
+	cabObjs = append(cabObjs, izq...)
+	cabObjs = append(cabObjs, titulo)
+	cabObjs = append(cabObjs, der...)
+	filaCab := container.New(&encabezadoBaseLayout{
+		nIzq:  len(izq),
+		hueco: huecoCab,
+		ancho: p.anchoContenido(),
+	}, cabObjs...)
+	fileteCab := ui.NuevoLiso("border-subtle")
+	fileteCab.Minimo = fyne.NewSize(0, tema.Borde)
+	cabecera := container.New(ui.Columna{Hueco: tema.Espacio(3)}, filaCab, fileteCab)
 	hijos := []fyne.CanvasObject{cabecera}
 	if d := strings.TrimSpace(b.Datos.Description); d != "" {
 		// `line-clamp-3 max-w-3xl`: la descripción, bajo el nombre.
@@ -324,8 +354,109 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 		hijos = append(hijos, ui.NuevoRotulo(p.t("grid.recalculating"), tema.TextoSM, ui.Normal, "text-muted"))
 	}
 
-	return container.New(acotado{Margen: tema.Espacio(6)},
-		container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos...))
+	huecoPagina := tema.Espacio(3)
+	if estrecha {
+		huecoPagina = tema.Espacio(2)
+	}
+	return container.New(acotado{Margen: p.margenPagina()},
+		container.New(ui.Columna{Hueco: huecoPagina}, hijos...))
+}
+
+// iconoCabeceraBase es el `CardIcon size="md"` (`h-9 w-9 rounded-lg`) de BaseApp.tsx.
+func iconoCabeceraBase(id string, v tema.Variante) fyne.CanvasObject {
+	relleno, tinta := ui.TonoSolido(tonoDeBase(id), v)
+	fondo := canvas.NewRectangle(relleno)
+	fondo.CornerRadius = tema.RadioLG
+	glifo := iconos.TrazoConTinta(iconos.BaseDeDatos, 20, tinta)
+	return container.New(&iconoBaseLayout{glifo: glifo}, fondo, glifo.Objeto())
+}
+
+type iconoBaseLayout struct{ glifo *iconos.Dibujo }
+
+func (*iconoBaseLayout) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSquareSize(tema.Espacio(9))
+}
+
+func (l *iconoBaseLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+	l.glifo.Colocar((t.Width-20)/2, (t.Height-20)/2, 20)
+}
+
+// encabezadoBaseLayout coloca [izq..., titulo, der...] en una sola fila, dando al título
+// todo el espacio central entre los fijos de izquierda y derecha.
+type encabezadoBaseLayout struct {
+	nIzq  int
+	hueco float32
+	ancho float32
+}
+
+func (e *encabezadoBaseLayout) reparto(objs []fyne.CanvasObject, ancho float32) (xTitulo, wTitulo, alto float32) {
+	var wIzq, wDer float32
+	for i := range e.nIzq {
+		m := objs[i].MinSize()
+		if i > 0 {
+			wIzq += e.hueco
+		}
+		wIzq += m.Width
+		alto = max(alto, m.Height)
+	}
+	for i := e.nIzq + 1; i < len(objs); i++ {
+		m := objs[i].MinSize()
+		if i > e.nIzq+1 {
+			wDer += e.hueco
+		}
+		wDer += m.Width
+		alto = max(alto, m.Height)
+	}
+	if e.nIzq > 0 {
+		xTitulo = wIzq + e.hueco
+	}
+	libre := ancho - xTitulo
+	if wDer > 0 {
+		libre -= e.hueco + wDer
+	}
+	wTitulo = max(libre, 0)
+	tit := objs[e.nIzq]
+	if par, ok := tit.(*ui.Parrafo); ok && wTitulo > 0 {
+		alto = max(alto, ui.MedidaParrafo(par, wTitulo).Height)
+	} else {
+		alto = max(alto, tit.MinSize().Height)
+	}
+	return xTitulo, wTitulo, alto
+}
+
+func (e *encabezadoBaseLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	_, _, alto := e.reparto(objs, e.ancho)
+	return fyne.NewSize(0, alto)
+}
+
+func (e *encabezadoBaseLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	xTitulo, wTitulo, _ := e.reparto(objs, t.Width)
+	x := float32(0)
+	for i := range e.nIzq {
+		m := objs[i].MinSize()
+		objs[i].Move(fyne.NewPos(x, (t.Height-m.Height)/2))
+		objs[i].Resize(m)
+		x += m.Width + e.hueco
+	}
+	tit := objs[e.nIzq]
+	var hTit float32
+	if par, ok := tit.(*ui.Parrafo); ok {
+		hTit = ui.MedidaParrafo(par, max(wTitulo, 1)).Height
+	} else {
+		hTit = tit.MinSize().Height
+	}
+	tit.Move(fyne.NewPos(xTitulo, (t.Height-hTit)/2))
+	tit.Resize(fyne.NewSize(wTitulo, hTit))
+	xr := t.Width
+	for i := len(objs) - 1; i > e.nIzq; i-- {
+		m := objs[i].MinSize()
+		xr -= m.Width
+		objs[i].Move(fyne.NewPos(xr, (t.Height-m.Height)/2))
+		objs[i].Resize(m)
+		xr -= e.hueco
+	}
 }
 
 // pestanasDeTablas es el `Tabs` con una pestaña por tabla; el contenido es de la activa.

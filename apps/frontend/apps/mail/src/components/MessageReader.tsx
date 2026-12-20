@@ -1784,13 +1784,15 @@ function ThreadMessage({
             contexto={{ enSpam, autenticacion: resumen }}
             onWriteTo={onWriteTo}
           />
-          {externo && body?.adjuntos?.length ? (
+          {externo && adjuntosExternosVisibles(body?.adjuntos, body?.html).length > 0 ? (
             <div class="border-border-subtle mt-6 border-t pt-4">
               <p class="sytue-overline text-text-subtle mb-2.5">
-                {t('reader.attachmentCount', { count: body.adjuntos.length })}
+                {t('reader.attachmentCount', {
+                  count: adjuntosExternosVisibles(body?.adjuntos, body?.html).length,
+                })}
               </p>
               <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {body.adjuntos.map((a, i) => {
+                {adjuntosExternosVisibles(body?.adjuntos, body?.html).map((a, i) => {
                   const tipo = extensionAdjunto(a.name, a.type);
                   return (
                     <li
@@ -1957,11 +1959,14 @@ function leerCuerpo(
 }
 
 /**
- * La URL de la parte `i` para PINTARLA. La bóveda la trae ya descifrada (`url`,
- * un `blob:` de esta página); si no, la sirve el BFF.
+ * La URL de la parte `i` para PINTARLA. La bóveda y las cuentas externas la traen ya
+ * resuelta (`blob:` o `data:`); los mensajes externos nunca caen al BFF de Sytue
+ * (`/api/attachments`), porque ese id no existe en Sytue Mail.
  */
 function urlDeParte(emailId: string, partes: readonly AttachmentMeta[], i: number): string {
-  return partes[i]?.url ?? attachmentDownloadUrl(emailId, i, true);
+  if (partes[i]?.url) return partes[i].url;
+  if (origenExterno(emailId) !== null) return '';
+  return attachmentDownloadUrl(emailId, i, true);
 }
 
 /**
@@ -2029,12 +2034,14 @@ async function mensajeParaImprimir({
   }
   const imagenes = html
     ? []
-    : imagenesEnLinea(partes).map(([a, i]) => ({
-        src: urlDeParte(email.id, partes, i),
-        alt: a.name || t('reader.attachments'),
-      }));
+    : imagenesEnLinea(partes)
+        .map(([a, i]) => ({
+          src: urlDeParte(email.id, partes, i),
+          alt: a.name || t('reader.attachments'),
+        }))
+        .filter((img) => Boolean(img.src));
   const nombres = externo
-    ? (body?.adjuntos ?? []).map((a) => a.name)
+    ? adjuntosExternosVisibles(body?.adjuntos, body?.html).map((a) => a.name)
     : partes.filter((a) => !esFirmaDeSobre(a)).map((a) => a.name);
 
   return {
@@ -2282,14 +2289,16 @@ function ImagenesDelCuerpo({
   emailId: string;
   adjuntos: readonly AttachmentMeta[];
 }): JSX.Element | null {
-  const imagenes = imagenesEnLinea(adjuntos);
+  const imagenes = imagenesEnLinea(adjuntos)
+    .map(([a, i]) => [a, i, urlDeParte(emailId, adjuntos, i)] as const)
+    .filter(([, , src]) => Boolean(src));
   if (imagenes.length === 0) return null;
   return (
     <div class="mt-3 flex flex-col gap-3">
-      {imagenes.map(([a, i]) => (
+      {imagenes.map(([a, i, src]) => (
         <img
           key={`${emailId}:${i}`}
-          src={urlDeParte(emailId, adjuntos, i)}
+          src={src}
           alt={a.name || t('reader.attachments')}
           loading="lazy"
           class="border-border-subtle h-auto max-w-full rounded-md border"
@@ -2382,14 +2391,38 @@ const TINTA_SOBRE_BLANCO = '#1a3541';
  * marketing); si molesta, medir la luminancia del fondo declarado y saltárselo.
  */
 const IMAGEN_EXTERNA_SEGURA =
-  /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+  /^image\/(jpeg|jpg|pjpeg|png|x-png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+
+/**
+ * Adjuntos externos visibles al pie del mensaje: deja fuera las firmas de sobre
+ * y las imágenes `inline` con `cid:` que el propio cuerpo HTML ya pinta dentro.
+ */
+function adjuntosExternosVisibles(
+  adjuntos: readonly ExternalMailAttachment[] | undefined,
+  html: string | undefined,
+): ExternalMailAttachment[] {
+  if (!adjuntos || adjuntos.length === 0) return [];
+  const htmlMin = html ? html.toLowerCase() : '';
+  return adjuntos.filter((a) => {
+    if (esFirmaDeSobre({ name: a.name, type: a.type, size: a.size ?? 0 })) return false;
+    if (a.inline && a.cid && htmlMin && htmlMin.includes(`cid:${a.cid.toLowerCase()}`)) {
+      return false;
+    }
+    return true;
+  });
+}
 
 /** Convierte adjuntos externos en `AttachmentMeta` para resolver `cid:` e inline. */
 function partesExternas(adjuntos: readonly ExternalMailAttachment[] | undefined): AttachmentMeta[] {
   if (!adjuntos || adjuntos.length === 0) return [];
   return adjuntos.map((a) => {
     const tipo = (a.type || 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
-    const tipoNorm = tipo === 'image/jpg' || tipo === 'image/pjpeg' ? 'image/jpeg' : tipo;
+    const tipoNorm =
+      tipo === 'image/jpg' || tipo === 'image/pjpeg'
+        ? 'image/jpeg'
+        : tipo === 'image/x-png'
+          ? 'image/png'
+          : tipo;
     const url =
       a.content_base64 && IMAGEN_EXTERNA_SEGURA.test(tipo)
         ? `data:${tipoNorm};base64,${a.content_base64}`
@@ -2413,29 +2446,70 @@ function inversionNocturna(): string {
   );
 }
 
+/** El correo ya declara reglas propias para modo oscuro: invertirlo lo dejaría claro. */
+const SOPORTA_TEMA_OSCURO = /prefers-color-scheme\s*:\s*dark/i;
+
+function limpiarCabeceraAjena(fragmento: string): string {
+  return fragmento
+    .replace(/<base\b[^>]*>/gi, '')
+    .replace(
+      /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
+      '',
+    )
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+}
+
+function atributosSegurosHtml(sinDoctype: string): string {
+  const mHtml = /<html\b([^>]*)>/i.exec(sinDoctype);
+  if (!mHtml?.[1]) return '';
+  const attrs: string[] = [];
+  const lang = /\blang\s*=\s*(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|([a-z0-9-]+))/i.exec(mHtml[1]);
+  const langVal = lang?.[1] ?? lang?.[2] ?? lang?.[3];
+  if (langVal) attrs.push(`lang="${langVal}"`);
+  const dir = /\bdir\s*=\s*(?:"(ltr|rtl|auto)"|'(ltr|rtl|auto)'|(ltr|rtl|auto))/i.exec(mHtml[1]);
+  const dirVal = dir?.[1] ?? dir?.[2] ?? dir?.[3];
+  if (dirVal) attrs.push(`dir="${dirVal.toLowerCase()}"`);
+  return attrs.length > 0 ? ' ' + attrs.join(' ') : '';
+}
+
 /**
  * Fusiona un documento HTML completo (`<html><head><body>`) dentro del marco del
- * lector preservando los `<style>` del `<head>` y los atributos del `<body>`
- * (`bgcolor`, `style`, `class`), sin permitir `<base>` ni `<meta http-equiv="content-security-policy">`
- * ajenos que anulen nuestras cabeceras.
+ * lector preservando los `<style>` del `<head>` (y los sueltos antes de `<body>`) y
+ * los atributos del `<body>` (`bgcolor`, `style`, `class`), sin permitir `<base>`,
+ * `<meta http-equiv="content-security-policy|refresh">` ni `<script>` ajenos.
  */
 function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): string {
   const sinDoctype = htmlCuerpo.replace(/^\s*<!doctype[^>]*>/i, '');
-  const mBody = /<body\b([^>]*)>([\s\S]*?)<\/body>/i.exec(sinDoctype);
-  if (!mBody) {
-    return `<!doctype html><html><head>${cabeceraBase}</head><body>${htmlCuerpo}</body></html>`;
+  const htmlAttrs = atributosSegurosHtml(sinDoctype);
+  const mBodyOpen = /<body\b([^>]*)>/i.exec(sinDoctype);
+  if (!mBodyOpen) {
+    return `<!doctype html><html${htmlAttrs}><head>${cabeceraBase}</head><body>${limpiarCabeceraAjena(htmlCuerpo)}</body></html>`;
   }
+  const antesDelBody = sinDoctype.slice(0, mBodyOpen.index);
   let headExtra = '';
-  const mHead = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(sinDoctype);
+  const mHead = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(antesDelBody);
   if (mHead?.[1]) {
-    headExtra = mHead[1]
-      .replace(/<base\b[^>]*>/gi, '')
-      .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, '')
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    headExtra = limpiarCabeceraAjena(mHead[1]);
+    // Algunos boletines ponen bloques `<style>` entre `</head>` y `<body>`.
+    const fueraDelHead =
+      antesDelBody.slice(0, mHead.index) + antesDelBody.slice(mHead.index + mHead[0].length);
+    const estilosSueltos = fueraDelHead.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi);
+    if (estilosSueltos) headExtra += estilosSueltos.join('');
+  } else {
+    const estilosSueltos = antesDelBody.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi);
+    if (estilosSueltos) headExtra = estilosSueltos.join('');
   }
-  const attrsBody = (mBody[1] ?? '').replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  const cuerpo = mBody[2] ?? '';
-  return `<!doctype html><html><head>${cabeceraBase}${headExtra}</head><body${attrsBody}>${cuerpo}</body></html>`;
+  const attrsBody = (mBodyOpen[1] ?? '').replace(
+    /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+    '',
+  );
+  const trasBodyOpen = sinDoctype.slice(mBodyOpen.index + mBodyOpen[0].length);
+  // Se busca el ÚLTIMO `</body>` (no el primero): un comentario HTML o un correo
+  // reenviado con `</body>` dentro no debe truncar el resto del mensaje.
+  const cierres = Array.from(trasBodyOpen.matchAll(/<\/body>/gi));
+  const cierre = cierres.at(-1);
+  const cuerpo = limpiarCabeceraAjena(cierre ? trasBodyOpen.slice(0, cierre.index) : trasBodyOpen);
+  return `<!doctype html><html${htmlAttrs}><head>${cabeceraBase}${headExtra}</head><body${attrsBody}>${cuerpo}</body></html>`;
 }
 
 /** Sin contexto (vistas de prueba): nada de qué fiarse. */
@@ -2496,9 +2570,13 @@ export function HtmlBody({
   // El tema se lee del proveedor y no del DOM: así el conmutador de apariencia
   // del menú de cuenta vuelve a pintar el correo abierto sin cambiar de mensaje.
   const { resolved } = useTheme();
-  const invertido = maquetado && resolved === 'dark';
+  const soportaOscuro = SOPORTA_TEMA_OSCURO.test(html);
+  const invertido = maquetado && resolved === 'dark' && !soportaOscuro;
   const esquema = resolved === 'dark' ? 'dark' : 'light';
-  const tinta = maquetado ? TINTA_SOBRE_BLANCO : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
+  const tinta =
+    maquetado && !(resolved === 'dark' && soportaOscuro)
+      ? TINTA_SOBRE_BLANCO
+      : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
   const enlace = tokenResuelto('--sytue-primary-text', '#1460a1');
   const cabeceraBase = `<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
@@ -2507,10 +2585,35 @@ export function HtmlBody({
   const doc = construirDocumentoCorreo(htmlCuerpo, cabeceraBase);
 
   const measure = () => {
-    const d = frame.current?.contentDocument;
-    if (!d?.body) return;
+    const el = frame.current;
+    const d = el?.contentDocument;
+    if (!el || !d?.body) return;
+    const anchoOriginal = d.body.style.width;
+    let ultimo = { disponible: -1, ancho: -1, alto: -1 };
     const medir = () => {
-      const alto = Math.max(d.body?.scrollHeight ?? 0, d.documentElement?.scrollHeight ?? 0);
+      const disponible = el.clientWidth;
+      if (
+        disponible === ultimo.disponible &&
+        d.body.scrollWidth === ultimo.ancho &&
+        d.body.scrollHeight === ultimo.alto
+      ) {
+        return;
+      }
+      d.body.style.transform = '';
+      d.body.style.transformOrigin = '';
+      d.body.style.width = anchoOriginal;
+      const ancho = Math.max(d.body.scrollWidth ?? 0, d.documentElement?.scrollWidth ?? 0);
+      let alto = Math.max(d.body.scrollHeight ?? 0, d.documentElement?.scrollHeight ?? 0);
+      // Los boletines con tablas fijas de 600–680 px se recortaban en pantallas estrechas
+      // (teléfono o panel partido): si desbordan el marco, se ajustan al ancho disponible.
+      if (disponible > 0 && ancho > disponible + 2) {
+        const escala = Math.max(disponible / ancho, 0.35);
+        d.body.style.width = `${ancho}px`;
+        d.body.style.transformOrigin = 'top left';
+        d.body.style.transform = `scale(${escala})`;
+        alto = Math.ceil(Math.max(d.body.scrollHeight ?? 0, alto) * escala);
+      }
+      ultimo = { disponible, ancho: d.body.scrollWidth, alto: d.body.scrollHeight };
       setHeight(Math.min(Math.max(alto + 16, 80), 12000));
     };
     medir();
@@ -2519,6 +2622,7 @@ export function HtmlBody({
     if (typeof ResizeObserver !== 'undefined') {
       const obs = new ResizeObserver(medir);
       obs.observe(d.body);
+      obs.observe(el);
       limpiezas.push(() => obs.disconnect());
     }
     for (const img of d.querySelectorAll('img')) {

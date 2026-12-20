@@ -13,6 +13,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/test"
 
@@ -100,11 +101,10 @@ func TestLaBandaMovilAlcanzaLosExtremosYAbreSusPaneles(t *testing.T) {
 				muestra = NuevaMuestraCinta(c, iconos.EdColorTexto, "Color", PaletaContenido[0], nil, nil)
 				return Grupos(append(grupos, SeparadorGrupos(), NuevoGrupo("Color", muestra))...)
 			})
-			m := NuevoMarco(ctx, r, nil)
-			w := test.NewTempWindow(t, m)
+			c := NuevaCinta(ctx, r)
+			w := test.NewTempWindow(t, container.NewBorder(c, nil, nil, nil, ui.NuevoLiso("bg")))
 			w.SetPadded(false)
 			w.Resize(fyne.NewSize(ancho, 740))
-			c := m.cinta
 			alto := c.Size().Height
 			quiereAlto := AltoDeTira() + AltoBandaEstrecha
 			if alto != quiereAlto || c.Alto(ancho) != quiereAlto || c.MinSize().Height != quiereAlto || c.banda.Size().Height != AltoBandaEstrecha-tema.Borde {
@@ -368,11 +368,10 @@ func TestLaCintaMovilSeDesplazaConElDedoSobrePestanasYBotones(t *testing.T) {
 		})
 	}
 	r.Sustituir("inicio", bandaAncha)
-	m := NuevoMarco(ctx, r, nil)
-	w := test.NewTempWindow(t, m)
+	c := NuevaCinta(ctx, r)
+	w := test.NewTempWindow(t, container.NewBorder(c, nil, nil, nil, ui.NuevoLiso("bg")))
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(390, 740))
-	c := m.cinta
 	drv := fyne.CurrentApp().Driver()
 
 	// 1. Tira de pestañas: tocar sobre la primera pestaña arrastra `c.tira` hasta la última.
@@ -403,21 +402,25 @@ func TestLaCintaMovilSeDesplazaConElDedoSobrePestanasYBotones(t *testing.T) {
 		t.Fatalf("el dedo no alcanza el último grupo de la banda: X=%g, fin=%g", c.banda.X(), fin)
 	}
 
-	// 3. Teléfono apaisado compacto: la banda compacta también se desplaza con el dedo.
-	w.Resize(fyne.NewSize(844, 360))
-	if !c.compacta {
+	// 3. Teléfono apaisado compacto: en el Marco la banda compacta también se desplaza con el dedo.
+	m := NuevoMarco(ctx, r, nil)
+	wm := test.NewTempWindow(t, m)
+	wm.SetPadded(false)
+	wm.Resize(fyne.NewSize(844, 360))
+	cm := m.cinta
+	if !cm.compacta {
 		t.Fatal("a 844×360 táctil no entró el modo compacto")
 	}
-	c.banda.Mostrar(0, 0)
-	gruposCompactos := objetosDeBanda(c.cuerpo)
+	cm.banda.Mostrar(0, 0)
+	gruposCompactos := objetosDeBanda(cm.cuerpo)
 	bc := drv.AbsolutePositionForObject(gruposCompactos[0].(*Grupo).Controles[0]).AddXY(10, 10)
-	dragCompacta := arrastrableMovilCinta(w.Canvas().Content(), bc)
-	if dragCompacta != c.banda {
-		t.Fatalf("en modo compacto el driver móvil alcanza %T y no c.banda", dragCompacta)
+	dragCompacta := arrastrableMovilCinta(wm.Canvas().Content(), bc)
+	if dragCompacta != cm.banda {
+		t.Fatalf("en modo compacto el driver móvil alcanza %T y no cm.banda", dragCompacta)
 	}
 	dragCompacta.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-5000, 0)})
 	dragCompacta.DragEnd()
-	if c.banda.X() == 0 {
+	if cm.banda.X() == 0 {
 		t.Fatal("en modo compacto el dedo no desplaza la banda")
 	}
 }

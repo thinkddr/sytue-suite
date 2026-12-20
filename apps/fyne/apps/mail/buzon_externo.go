@@ -55,6 +55,7 @@ func (b *Buzon) abrirVistaExterna(v VistaExterna) {
 	b.P.CerrarCajon()
 	b.dejarAjustes()
 	b.P.Bandeja.Filtro = FiltroTodas // otra vista empieza sin filtro
+	b.P.Bandeja.Categoria = CategoriaPrincipal
 	b.dejarCompartido()
 	b.externa = &v
 	b.carpetaID, b.etiquetaID = "", ""

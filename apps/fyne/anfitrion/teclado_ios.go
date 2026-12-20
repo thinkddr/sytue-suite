@@ -9,9 +9,10 @@ package anfitrion
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework UIKit -framework Foundation
 #import <UIKit/UIKit.h>
+#include <stdatomic.h>
 
-static float sytue_alto_teclado_ios = 0.0f;
-static int sytue_teclado_iniciado = 0;
+static _Atomic float sytue_alto_teclado_ios = 0.0f;
+static _Atomic int sytue_teclado_iniciado = 0;
 
 static void sytue_actualizar_alto_teclado(NSNotification *note) {
 	NSDictionary *info = note.userInfo;
@@ -19,15 +20,15 @@ static void sytue_actualizar_alto_teclado(NSNotification *note) {
 	CGRect screenBounds = [UIScreen mainScreen].bounds;
 	float solape = (float)(screenBounds.size.height - endFrame.origin.y);
 	if (solape <= 0.0f || endFrame.size.height <= 0.0f) {
-		sytue_alto_teclado_ios = 0.0f;
+		atomic_store(&sytue_alto_teclado_ios, 0.0f);
 	} else {
-		sytue_alto_teclado_ios = solape;
+		atomic_store(&sytue_alto_teclado_ios, solape);
 	}
 }
 
-static void sytue_iniciar_teclado() {
-	if (sytue_teclado_iniciado) return;
-	sytue_teclado_iniciado = 1;
+static void sytue_iniciar_teclado(void) {
+	int esperado = 0;
+	if (!atomic_compare_exchange_strong(&sytue_teclado_iniciado, &esperado, 1)) return;
 	NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 	NSOperationQueue *mq = [NSOperationQueue mainQueue];
 	[nc addObserverForName:UIKeyboardWillChangeFrameNotification
@@ -46,7 +47,7 @@ static void sytue_iniciar_teclado() {
 	                object:nil
 	                 queue:mq
 	            usingBlock:^(NSNotification *note) {
-		sytue_alto_teclado_ios = 0.0f;
+		atomic_store(&sytue_alto_teclado_ios, 0.0f);
 	}];
 }
 
@@ -57,17 +58,21 @@ static void sytue_preparar_teclado_ios(void) {
 	});
 }
 
-static float sytue_obtener_alto_teclado_ios() {
-	if (!sytue_teclado_iniciado) {
-		if ([NSThread isMainThread]) {
-			sytue_iniciar_teclado();
-		} else {
-			dispatch_sync(dispatch_get_main_queue(), ^{
+static float sytue_obtener_alto_teclado_ios(void) {
+	if (!atomic_load(&sytue_teclado_iniciado)) {
+		@autoreleasepool {
+			if ([NSThread isMainThread]) {
 				sytue_iniciar_teclado();
-			});
+			} else {
+				// Nunca dispatch_sync: si la UI está dentro de drawloop() esperando a Go,
+				// bloquear aquí sobre la cola principal produciría un interbloqueo (0x8badf00d).
+				dispatch_async(dispatch_get_main_queue(), ^{
+					sytue_iniciar_teclado();
+				});
+			}
 		}
 	}
-	return sytue_alto_teclado_ios;
+	return atomic_load(&sytue_alto_teclado_ios);
 }
 */
 import "C"

@@ -312,7 +312,8 @@ func (p *Portada) seccionPeticiones() *fyne.Container {
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
 }
 
-// filaPeticion es una fila de la sección: toda ella se pulsa.
+// filaPeticion es una fila de la sección: toda ella se pulsa, con suelo táctil de 44 px
+// en dedo (`data-suelo-tactil` en Portada.tsx).
 func (p *Portada) filaPeticion(x api.PDFPeticionFirma, recibida bool, nombre, meta string) fyne.CanvasObject {
 	fondo := NuevaAccion("", func() {
 		if p.AlPeticion != nil {
@@ -320,18 +321,35 @@ func (p *Portada) filaPeticion(x api.PDFPeticionFirma, recibida bool, nombre, me
 		}
 	}).ConBorde()
 	fondo.Nombre, fondo.Radio, fondo.Fondo, fondo.FondoEncima = nombre, tema.RadioLG, "surface", "bg-subtle"
+	fondo.Alto = ui.SueloTactil(tema.TextoSM.Linea + 2*tema.Espacio(2) + 2*tema.Borde)
 	izq := ui.NuevoRotulo(nombre, tema.TextoSM, ui.Medio, "text")
+	izq.Truncar = true
 	der := ui.NuevoRotulo(meta, tema.TextoXS, ui.Normal, "text-muted")
 	return container.NewStack(fondo, container.New(ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
-		container.NewBorder(nil, nil, izq, der)))
+		container.New(filaPeticionLayout{hueco: tema.Espacio(3)}, izq, der)))
+}
+
+// filaPeticionLayout es `flex items-center justify-between gap-3` con el título a la
+// izquierda truncado (`min-w-0 truncate`) y el metadato a la derecha (`shrink-0`).
+type filaPeticionLayout struct{ hueco float32 }
+
+func (f filaPeticionLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	izq, der := objs[0].MinSize(), objs[1].MinSize()
+	return fyne.NewSize(izq.Width+der.Width+f.hueco, max(izq.Height, der.Height))
+}
+
+func (f filaPeticionLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	der := objs[1].MinSize()
+	objs[1].Move(fyne.NewPos(max(t.Width-der.Width, 0), (t.Height-der.Height)/2))
+	objs[1].Resize(der)
+	izq := objs[0].MinSize()
+	objs[0].Move(fyne.NewPos(0, (t.Height-izq.Height)/2))
+	objs[0].Resize(fyne.NewSize(max(t.Width-der.Width-f.hueco, 0), izq.Height))
 }
 
 // cuerpoRecientes es lo de debajo de «Recientes» cuando NO son tarjetas ni sus
-// esqueletos: el fallo con «Reintentar», el vacío o «sin resultados». Nil si hay
-// tarjetas o se están cargando.
-//
-// ponytail: la fila del fallo no se parte en dos (`flex-wrap` en la web); la frase y el
-// botón caben juntos desde los 360 px.
+// esqueletos: el fallo con «Reintentar» (envuelto en `flex-wrap`), el vacío o «sin
+// resultados». Nil si hay tarjetas o se están cargando.
 func (p *Portada) cuerpoRecientes() fyne.CanvasObject {
 	t := func(c string) string { return p.t(c, nil) }
 	switch {
@@ -342,7 +360,7 @@ func (p *Portada) cuerpoRecientes() fyne.CanvasObject {
 				p.AlReintentar()
 			}
 		}).Con(ui.Secundario, ui.TallaSM)
-		return container.New(filaCentrada{hueco: tema.Espacio(3)},
+		return container.New(ui.Flujo{Hueco: tema.Espacio(3)},
 			ui.NuevoRotulo(t("pdf.list.loadFailed"), tema.TextoSM, ui.Normal, "danger-text"), reintentar)
 	case p.Lista == nil:
 		return nil
@@ -508,8 +526,13 @@ func (m *marcoPortada) colocar(t fyne.Size, mover bool) float32 {
 
 	if m.cuerpo != nil {
 		alto := m.cuerpo.MinSize().Height
-		if c, ok := m.cuerpo.(*ui.Vacio); ok {
+		switch c := m.cuerpo.(type) {
+		case *ui.Vacio:
 			alto = c.MedidaVacio(ancho)
+		case *fyne.Container:
+			if f, ok := c.Layout.(ui.Flujo); ok {
+				_, _, alto = f.Colocar(c.Objects, ancho)
+			}
 		}
 		mv(m.cuerpo, fyne.NewPos(x, y), fyne.NewSize(ancho, alto))
 		y += alto

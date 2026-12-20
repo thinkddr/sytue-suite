@@ -32,6 +32,9 @@ import (
 //   - por debajo (el iPhone): con cinco destinos o menos, una barra de PESTAÑAS abajo;
 //     con más (Sytue One lleva diez con Inicio), Inicio con su rejilla es la portada y
 //     la marca de la barra abre una HOJA de secciones;
+//   - con `Config.SelectorSuperior` (Sytue Mail con Contacts): sin carril ni barra de
+//     pestañas en ningún ancho; un único icono selector en la barra superior despliega
+//     el menú de secciones (`ui.Menu`) sin restar sitio al contenido;
 //   - en macOS, además, un menú «Secciones» con ⌘1…⌘9 (que valen en cualquier sistema
 //     cuando la sección al frente no los usa).
 
@@ -76,26 +79,32 @@ type destino struct {
 type navegacion struct {
 	h        *anfitrion
 	destinos []destino
-	// carril va siempre; pestanas solo con MaxPestanas destinos o menos (si no, nil y
-	// la hoja).
+	// enBarra: el selector va entero en la marca de la barra superior, sin carril ni
+	// barra de pestañas (`Config.SelectorSuperior`).
+	enBarra bool
+	// carril y pestanas son nil con enBarra; sin él, carril va siempre y pestanas solo
+	// con MaxPestanas destinos o menos (si no, nil y la hoja).
 	carril, pestanas fyne.CanvasObject
 	acciones         []*accionSeccion // las del carril y las de las pestañas
 	hoja             *ui.Dialogo
+	selector         *ui.Menu
 }
 
-func nuevaNavegacion(h *anfitrion) *navegacion {
-	n := &navegacion{h: h}
+func nuevaNavegacion(h *anfitrion, enBarra bool) *navegacion {
+	n := &navegacion{h: h, enBarra: enBarra}
 	for _, v := range h.secciones {
 		d := destino{producto: v.sec.Producto, marca: v.sec.Marca, nombre: v.sec.Marca.NombreCorto(), rotulo: v.sec.Marca.Nombre()}
-		if v.principal {
+		if v.principal && v.sec.Producto == "one" {
 			d.nombre = h.t.T("shell.sections.home", nil)
 			d.rotulo = d.nombre
 		}
 		n.destinos = append(n.destinos, d)
 	}
-	n.carril = n.armarCarril()
-	if !n.conHoja() {
-		n.pestanas = n.armarPestanas()
+	if !enBarra {
+		n.carril = n.armarCarril()
+		if !n.conHoja() {
+			n.pestanas = n.armarPestanas()
+		}
 	}
 	for i, d := range n.destinos {
 		if i < 9 {
@@ -107,15 +116,19 @@ func nuevaNavegacion(h *anfitrion) *navegacion {
 }
 
 // conHoja dice si en el teléfono se navega con la hoja de secciones en vez de pestañas.
-func (n *navegacion) conHoja() bool { return len(n.destinos) > MaxPestanas }
+func (n *navegacion) conHoja() bool { return !n.enBarra && len(n.destinos) > MaxPestanas }
 
 // atajoDe es ⌘1…⌘9 (Ctrl fuera de Apple) para el destino `i`.
 func atajoDe(i int) *desktop.CustomShortcut {
 	return &desktop.CustomShortcut{KeyName: fyne.KeyName(strconv.Itoa(i + 1)), Modifier: fyne.KeyModifierShortcutDefault}
 }
 
-// marcar enciende el destino de `producto` en el carril y en las pestañas.
+// marcar enciende el destino de `producto` en el carril y en las pestañas, y recoge el
+// selector desplegable si seguía abierto tras un cambio por atajo o enlace.
 func (n *navegacion) marcar(producto string) {
+	if n.selector != nil && n.selector.Abierto() {
+		n.selector.Cerrar()
+	}
 	for _, a := range n.acciones {
 		if activa := a.destino.producto == producto; activa != a.Activa {
 			a.Activa = activa
@@ -316,6 +329,40 @@ func (n *navegacion) abrirHoja() {
 	n.hoja = ui.NuevoDialogo(n.h.t.T("shell.sections", nil), cuerpo)
 	n.hoja.RotuloCerrar = n.h.t.T("ui.close", nil)
 	n.hoja.Mostrar(c)
+}
+
+// ---- el selector compacto en la barra superior ----
+
+// abrirSelector despliega o cierra el menú de secciones anclado al botón de la marca en
+// la barra superior (`Config.SelectorSuperior`). En escritorio sale como desplegable
+// bajo la marca y en el teléfono `ui.Menu` lo presenta como hoja inferior.
+func (n *navegacion) abrirSelector() {
+	if n.selector != nil && n.selector.Abierto() {
+		n.selector.Cerrar()
+		return
+	}
+	ancla := n.h.barra.DisparadorMarca()
+	if ancla == nil {
+		return
+	}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	elementos := make([]fyne.CanvasObject, 0, len(n.destinos))
+	for _, d := range n.destinos {
+		producto := d.producto
+		activa := n.h.frente != nil && n.h.frente.sec.Producto == producto
+		e := ui.NuevoElementoMenu(d.nombre, iconos.Ninguno, func() { n.h.irA(producto) })
+		e.Rotulo = d.rotulo
+		e.Glifo = iconos.Marca(d.marca, iconos.TallaMD, v)
+		e.TamIcono = iconos.TallaMD
+		e.Marcada = activa
+		e.Actual = activa
+		elementos = append(elementos, e)
+	}
+	m := ui.NuevoMenu(elementos...)
+	m.AlInicio = true
+	m.Rotulo = n.h.t.T("shell.sections", nil)
+	n.selector = m
+	m.Mostrar(ancla)
 }
 
 // ---- una acción: en el carril, en las pestañas o en la hoja ----

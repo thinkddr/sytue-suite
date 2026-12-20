@@ -918,9 +918,10 @@ func (a *App) huecoVisor() fyne.Size {
 	w, h := t.Width, t.Height-altoCabeceraVisor(a.v.Ventana)
 	if a.vis.conFicha {
 		if movil(a.v.Ventana) {
-			h -= medidaFichaVisible(a.medidaFicha(prefAltoFicha, AltoFicha, AltoFichaMin, AltoFichaMax), AltoFichaMin, AltoFichaMax, h) + AnchoAsaFicha
+			asa := altoAsaFicha()
+			h -= medidaFichaVisible(a.medidaFicha(prefAltoFicha, AltoFicha, AltoFichaMin, AltoFichaMax), AltoFichaMin, AltoFichaMax, h, asa) + asa
 		} else {
-			w -= medidaFichaVisible(a.medidaFicha(prefAnchoFicha, AnchoFicha, AnchoFichaMin, AnchoFichaMax), AnchoFichaMin, AnchoFichaMax, w) + AnchoAsaFicha
+			w -= medidaFichaVisible(a.medidaFicha(prefAnchoFicha, AnchoFicha, AnchoFichaMin, AnchoFichaMax), AnchoFichaMin, AnchoFichaMax, w, AnchoAsaFicha) + AnchoAsaFicha
 		}
 	}
 	return fyne.NewSize(max(w, 0), max(h, 0))

@@ -996,7 +996,7 @@ func TestElPropietarioCambiaElEsquema(t *testing.T) {
 	p, w := abrir(t, f)
 	b := p.abierta
 
-	pulsar(t, w, "Añadir campo")
+	pulsarEnMenu(t, w, "Personas", "Añadir campo")
 	if c := boton(w, "Crear campo"); c == nil || !c.Inerte {
 		t.Fatal("sin nombre, «Crear campo» tiene que estar apagado")
 	}
@@ -1015,7 +1015,7 @@ func TestElPropietarioCambiaElEsquema(t *testing.T) {
 		t.Fatalf("la rejilla no trae el campo nuevo: %d campos", n)
 	}
 
-	pulsar(t, w, "Añadir campo")
+	pulsarEnMenu(t, w, "Personas", "Añadir campo")
 	campoDeDialogo(t, w, "Nombre del campo").PonerTexto("Triple")
 	elegir(t, w, "Tipo", "Fórmula")
 	campoDeDialogo(t, w, "Fórmula").PonerTexto("{Edad} * {Nada}")
@@ -1029,7 +1029,7 @@ func TestElPropietarioCambiaElEsquema(t *testing.T) {
 		t.Fatalf("la fórmula no viaja por ids: %q", f.peticiones("POST /tables/t1/fields"))
 	}
 
-	pulsar(t, w, "Añadir campo")
+	pulsarEnMenu(t, w, "Personas", "Añadir campo")
 	campoDeDialogo(t, w, "Nombre del campo").PonerTexto("Sede")
 	elegir(t, w, "Tipo", "Enlace a otra tabla")
 	pulsar(t, w, "Crear campo")

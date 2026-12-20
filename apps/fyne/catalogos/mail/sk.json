@@ -48,6 +48,14 @@
     "other": "Vybrané: {count}"
   },
   "batch.toolbar": "Hromadné akcie",
+  "category.backToPrimary": "Späť na Hlavné",
+  "category.emptyDescription": "Správy patriace do tejto kategórie sa zobrazia tu.",
+  "category.emptyTitle": "V kategórii {category} nič nie je",
+  "category.group": "Kategórie doručenej pošty",
+  "category.newsletters": "Newslettre",
+  "category.primary": "Hlavné",
+  "category.promotions": "Reklamy",
+  "category.social": "Sociálne siete",
   "common.add": "Pridať",
   "common.address": "Adresa",
   "common.back": "Späť",
@@ -372,6 +380,7 @@
   "list.answered": "Odpovedané",
   "list.attachment": "Príloha",
   "list.clearSearch": "Vymazať hľadanie",
+  "list.closeSearch": "Zavrieť hľadanie",
   "list.conversationCount": {
     "one": "{count} konverzácia",
     "few": "{count} konverzácie",
@@ -409,6 +418,7 @@
     "other": "{count} správ vo vlákne"
   },
   "list.noPreview": "Bez náhľadu",
+  "list.openSearch": "Hľadať v pošte",
   "list.region": "Konverzácie: {folder}",
   "list.resultCount": {
     "one": "{count} výsledok",

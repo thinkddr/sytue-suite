@@ -33,8 +33,10 @@ func TestLaRotacionOfficeCompactaConservaUnaFilaYTodosLosComandos(t *testing.T) 
 	for _, tam := range []fyne.Size{{Width: 568, Height: 272}, {Width: 756, Height: 299}, {Width: 756, Height: 369}, {Width: 390, Height: 763}, {Width: 1024, Height: 748}, {Width: 568, Height: 272}} {
 		w.Resize(tam)
 		compacto := tam.Width > tam.Height && tam.Height < 400
-		if m.compacto != compacto || m.cabecera.Visible() == compacto || m.estado.Visible() == compacto {
-			t.Fatalf("%v: cambió la disposición fuera de su corte", tam)
+		esperaEstado := !compacto && tam.Width >= ui.CorteMD
+		if m.compacto != compacto || m.cabecera.Visible() == compacto || m.estado.Visible() != esperaEstado {
+			t.Fatalf("%v: cambió la disposición fuera de su corte (compacto=%v cab=%v estado=%v)",
+				tam, m.compacto, m.cabecera.Visible(), m.estado.Visible())
 		}
 		if !compacto {
 			continue
@@ -170,7 +172,7 @@ func TestLaRotacionOfficeNoDejaFocoEnLasFilasQueDesaparecen(t *testing.T) {
 	m := NuevoMarco(&Contexto{Tipo: Documento, Estado: Listo, Zoom: 100, AlRenombrar: func(string) {}, Exportar: func(string) {}}, Genericas(), func() {})
 	w := test.NewTempWindow(t, m)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(390, 763))
+	w.Resize(fyne.NewSize(1024, 768))
 	for _, f := range []fyne.Focusable{m.cabecera.titulo, m.cabecera.volver, m.estado.mas, m.estado.deslizador, m.cinta.tiras[0]} {
 		w.Canvas().Focus(f)
 		if w.Canvas().Focused() != f {
@@ -180,8 +182,9 @@ func TestLaRotacionOfficeNoDejaFocoEnLasFilasQueDesaparecen(t *testing.T) {
 		if w.Canvas().Focused() != fyne.Focusable(m.cinta.archivo) {
 			t.Fatalf("el foco sigue en %T, cuya fila desapareció", w.Canvas().Focused())
 		}
-		w.Resize(fyne.NewSize(390, 763))
+		w.Resize(fyne.NewSize(1024, 768))
 	}
+	w.Resize(fyne.NewSize(390, 763))
 	test.Tap(m.cabecera.titulo)
 	if !m.cabecera.titulo.Enfocado() {
 		t.Fatal("el toque no enfoca el editor real del título")
@@ -193,8 +196,8 @@ func TestLaRotacionOfficeNoDejaFocoEnLasFilasQueDesaparecen(t *testing.T) {
 	w.Canvas().Focus(m.cinta.selector)
 	test.Tap(m.cinta.selector)
 	w.Resize(fyne.NewSize(390, 763))
-	if w.Canvas().Focused() != fyne.Focusable(m.cinta.archivo) || len(w.Canvas().Overlays().List()) != 0 {
-		t.Fatal("el selector oculto conserva el foco o su menú")
+	if w.Canvas().Focused() != fyne.Focusable(m.cabecera.volver) || len(w.Canvas().Overlays().List()) != 0 {
+		t.Fatalf("el selector oculto conserva el foco (%T) o su menú", w.Canvas().Focused())
 	}
 	// Descargar está oculto por debajo de md: abrirlo desde una tableta real,
 	// antes de reducir la ventana, evita pulsar un control invisible del fixture.

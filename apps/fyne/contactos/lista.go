@@ -52,7 +52,7 @@ func (p *Pantalla) lista() fyne.CanvasObject {
 	cabecera.Ancho = p.anchoLista()
 	buscador := p.bloqueBuscador()
 
-	altos := []float32{ui.MedidaCabeceraApp(cabecera).Height, AltoBloqueBuscador(p.hayRecuento())}
+	altos := []float32{ui.MedidaCabeceraApp(cabecera).Height, AltoBloqueBuscadorCon(p.hayRecuento(), p.mostrarCancelarSeleccion())}
 	hijos := []fyne.CanvasObject{cabecera, buscador}
 	// Una libreta de solo lectura en su cuenta lo dice antes de la lista (Sytue Office).
 	// Un bloque de ayuda y no una franja de una línea: la frase entera cabe en el panel.
@@ -79,10 +79,27 @@ func (p *Pantalla) lista() fyne.CanvasObject {
 	return container.New(&panelConFilete{}, fondo, franja, filete)
 }
 
+// enHoja dice si la lista va en hoja única de teléfono (`< 768 px`, `max-md:`).
+func (p *Pantalla) enHoja() bool { return p.Ventana > 0 && p.Ventana < ui.Estrecho }
+
+// enSeleccion dice si la lista está en modo de selección múltiple (con algo marcado o
+// activado desde «Seleccionar» en móvil).
+func (p *Pantalla) enSeleccion() bool { return p.Seleccionando || len(p.Marcados) > 0 }
+
+// mostrarCancelarSeleccion es el botón «Cancelar» de salida del modo selección en móvil
+// mientras todavía no hay ningún contacto marcado (`ContactsApp.tsx:1170`).
+func (p *Pantalla) mostrarCancelarSeleccion() bool {
+	return p.hayRecuento() && p.enHoja() && p.Seleccionando && len(p.Marcados) == 0
+}
+
 // accionesDeLista son las de la cabecera, en UN grupo `flex items-center gap-1.5`:
 // las de la etiqueta activa y las de la libreta (solo con red), «Revisar duplicados»
-// si los hay, y «Importar / Exportar», que sale siempre.
+// si los hay, y «Importar / Exportar», que sale siempre. Por debajo de 768 px se
+// colapsan en un único menú «⋯» que incluye «Seleccionar».
 func (p *Pantalla) accionesDeLista() []fyne.CanvasObject {
+	if p.enHoja() {
+		return []fyne.CanvasObject{container.New(ui.Fila{Hueco: HuecoAccionesLista}, p.botonMasLista())}
+	}
 	var hijos []fyne.CanvasObject
 	if p.escribe() && p.EtiquetaActiva != "" && p.nombreEtiqueta() != "" {
 		hijos = append(hijos, p.accionesEtiqueta())
@@ -211,20 +228,27 @@ func (p *Pantalla) bloqueBuscador() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	hijos := []fyne.CanvasObject{p.buscadorVivo()}
 	if p.hayRecuento() {
-		todo := ui.NuevaCasilla(p.t("list.selectAll", nil), func(bool) {
-			if p.AlMarcarTodo != nil {
-				p.AlMarcarTodo()
-			}
-		})
-		todo.SinEtiqueta = true
-		// Todo marcado, o a medias: el `indeterminate` que la web pone por `ref`.
-		todos, alguno := p.estadoMarcado()
-		todo.Marcada, todo.Parcial = todos, alguno && !todos
-		fila := container.New(filaRecuento{},
-			todo,
-			// `.sytue-meta`: `text-xs` fijado a `text-subtle`, con `tabular-nums`.
-			ui.NuevoRotulo(p.recuentoConEtiqueta(), tema.TextoXS, ui.Normal, "text-subtle"),
-		)
+		conCasilla := !p.enHoja() || p.enSeleccion()
+		conCancelar := p.mostrarCancelarSeleccion()
+		var piezas []fyne.CanvasObject
+		if conCasilla {
+			todo := ui.NuevaCasilla(p.t("list.selectAll", nil), func(bool) {
+				if p.AlMarcarTodo != nil {
+					p.AlMarcarTodo()
+				}
+			})
+			todo.SinEtiqueta = true
+			// Todo marcado, o a medias: el `indeterminate` que la web pone por `ref`.
+			todos, alguno := p.estadoMarcado()
+			todo.Marcada, todo.Parcial = todos, alguno && !todos
+			piezas = append(piezas, todo)
+		}
+		// `.sytue-meta`: `text-xs` fijado a `text-subtle`, con `tabular-nums`.
+		piezas = append(piezas, ui.NuevoRotulo(p.recuentoConEtiqueta(), tema.TextoXS, ui.Normal, "text-subtle"))
+		if conCancelar {
+			piezas = append(piezas, ui.NuevoBoton(p.t("common.cancel", nil), p.AlSoltarMarcados).Con(ui.Fantasma, ui.TallaSM))
+		}
+		fila := container.New(filaRecuento{sinCasilla: !conCasilla, conCancelar: conCancelar}, piezas...)
 		hijos = append(hijos, ui.Espaciador(MargenRecuento),
 			conRelleno(ui.Margen{Izq: SangriaRecuento, Der: SangriaRecuento}, fila))
 	}
@@ -239,9 +263,19 @@ func (p *Pantalla) bloqueBuscador() fyne.CanvasObject {
 // AltoBloqueBuscador es el `border-b p-3` entero: el campo (31,5), el `p-3` arriba y
 // abajo y el filete; con recuento, además el `mt-3` y su línea de 14. Son 53,5 y 78.
 func AltoBloqueBuscador(conRecuento bool) float32 {
+	return AltoBloqueBuscadorCon(conRecuento, false)
+}
+
+// AltoBloqueBuscadorCon suma el alto del botón «Cancelar» cuando está activo el modo
+// de selección móvil sin ningún contacto marcado todavía.
+func AltoBloqueBuscadorCon(conRecuento, conCancelar bool) float32 {
 	alto := 2*RellenoBuscador + ui.AltoCampo(ui.CampoMD) + tema.Borde
 	if conRecuento {
-		alto += MargenRecuento + AltoRecuento
+		altoFila := AltoRecuento
+		if conCancelar {
+			altoFila = max(altoFila, ui.MedidaBoton("", ui.TallaSM, 0).Height)
+		}
+		alto += MargenRecuento + altoFila
 	}
 	return alto
 }
@@ -252,29 +286,57 @@ func AltoBloqueBuscador(conRecuento bool) float32 {
 // esta no tiene texto dentro y su `<label>` es una rejilla de lo que mide el `<input>`.
 var AltoRecuento = max(ui.LadoEleccion, tema.TextoXS.Linea)
 
-// filaRecuento coloca la casilla y el recuento con el `gap-2.5 items-center` de la
-// web, a su alto de 14.
-type filaRecuento struct{}
+// filaRecuento coloca la casilla (si procede), el recuento y el «Cancelar» opcional
+// (`ml-auto`) con el `gap-2.5 items-center` de la web.
+type filaRecuento struct {
+	sinCasilla  bool
+	conCancelar bool
+}
 
 var _ fyne.Layout = filaRecuento{}
 
-func (filaRecuento) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	ancho := ui.LadoEleccion + HuecoRecuento
-	if len(objs) > 1 {
-		ancho += objs[1].MinSize().Width
+func (f filaRecuento) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	alto := AltoRecuento
+	var ancho float32
+	idx := 0
+	if !f.sinCasilla && idx < len(objs) {
+		ancho += ui.LadoEleccion + HuecoRecuento
+		idx++
 	}
-	return fyne.NewSize(ancho, AltoRecuento)
+	if idx < len(objs) {
+		ancho += objs[idx].MinSize().Width
+		idx++
+	}
+	if f.conCancelar && idx < len(objs) {
+		m := objs[idx].MinSize()
+		ancho += HuecoRecuento + m.Width
+		alto = max(alto, m.Height)
+	}
+	return fyne.NewSize(ancho, alto)
 }
 
-func (filaRecuento) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if len(objs) < 2 {
-		return
+func (f filaRecuento) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	idx := 0
+	var x float32
+	if !f.sinCasilla && idx < len(objs) {
+		objs[idx].Move(fyne.NewPos(0, (t.Height-ui.LadoEleccion)/2))
+		objs[idx].Resize(fyne.NewSize(ui.LadoEleccion, ui.LadoEleccion))
+		x = ui.LadoEleccion + HuecoRecuento
+		idx++
 	}
-	objs[0].Move(fyne.NewPos(0, (t.Height-ui.LadoEleccion)/2))
-	objs[0].Resize(fyne.NewSize(ui.LadoEleccion, ui.LadoEleccion))
-	m := objs[1].MinSize()
-	objs[1].Move(fyne.NewPos(ui.LadoEleccion+HuecoRecuento, (t.Height-m.Height)/2))
-	objs[1].Resize(fyne.NewSize(max(t.Width-ui.LadoEleccion-HuecoRecuento, 0), m.Height))
+	der := t.Width
+	if f.conCancelar && idx+1 < len(objs) {
+		btn := objs[idx+1]
+		mb := btn.MinSize()
+		btn.Move(fyne.NewPos(max(der-mb.Width, x), (t.Height-mb.Height)/2))
+		btn.Resize(mb)
+		der = max(der-mb.Width-HuecoRecuento, x)
+	}
+	if idx < len(objs) {
+		m := objs[idx].MinSize()
+		objs[idx].Move(fyne.NewPos(x, (t.Height-m.Height)/2))
+		objs[idx].Resize(fyne.NewSize(max(der-x, 0), m.Height))
+	}
 }
 
 // estadoMarcado es el `allFilteredSelected` / `someFilteredSelected` de la web: sobre
@@ -440,6 +502,7 @@ func (p *Pantalla) ponerCabecera(f *FilaContacto, inicial string) {
 	f.EsCursor = false
 	f.Nombre, f.Subtitulo, f.Foto = "", "", nil
 	f.Abierta, f.Marcada, f.Destacado = false, false, false
+	f.OcultarCasilla, f.MarcaAlTocar = false, false
 	f.AlAbrir, f.AlMarcar, f.AlDestacar = nil, nil, nil
 	// La rueda puede reciclar en cabecera la fila ENFOCADA: el foco se queda en ella, y
 	// sin esto ↑ ↓ Inicio Fin morirían ahí. Mueven desde el cursor, que no ha cambiado.
@@ -462,6 +525,10 @@ func (p *Pantalla) rellenarFila(f *FilaContacto, c api.Contact) {
 	}
 	f.Abierta = p.Seleccionado != nil && p.Seleccionado.ID == c.ID
 	f.Marcada = p.Marcados[c.ID]
+	enHoja := p.enHoja()
+	enSel := p.enSeleccion()
+	f.OcultarCasilla = enHoja && !enSel
+	f.MarcaAlTocar = enHoja && enSel
 	f.RotuloCasilla = p.t("list.select", i18n.Vars{"name": f.Nombre})
 	// Con el nombre, como la casilla: «Destacar» a secas repetido cien veces no dice de
 	// quién.

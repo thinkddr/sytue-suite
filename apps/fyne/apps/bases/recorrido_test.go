@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido/montaje"
@@ -31,29 +32,48 @@ func TestRecorridoConSesion(t *testing.T) {
 	recorrido.Comprobar(t, base, 400)
 }
 
-// TestLaCabeceraDeLaBaseCabeEnUnTelefono: a 360 de ancho el nombre, «Compartir» y el
-// menú «⋯» van en una línea sin pisarse ni salirse de la ventana (así se vio en las
-// capturas de teléfono del 2026-10-05, cuando eran tres botones sueltos).
-//
-// Verlo en rojo: quitar el `Truncar` del nombre en objetoBase, con un nombre largo.
+// TestLaCabeceraDeLaBaseCabeEnUnTelefono: a 360 px (< 640 px) la cabecera va en una sola
+// fila con el botón de volver (chevron izquierdo), título en dos líneas sin icono de
+// tarjeta, «Compartir» solo icono y el menú «⋯», sin pisarse ni salirse de la ventana;
+// desde 640 px vuelve el icono de tarjeta, el rótulo en una línea y «Compartir» con texto.
 func TestLaCabeceraDeLaBaseCabeEnUnTelefono(t *testing.T) {
 	p, w := abrir(t, nuevoFalso(3))
 	w.Resize(fyne.NewSize(360, 640))
+	p.tam = fyne.NewSize(360, 640)
 	p.abierta.Datos.Name = "Clientes de la delegación de Castilla y León, 2026"
 	p.Repintar()
-	var nombre *ui.Rotulo
+	var nombre *ui.Parrafo
+	var volver *ui.BotonIcono
+	var iconoBase bool
 	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
-		if r, ok := o.(*ui.Rotulo); ok && r.Texto == p.abierta.Datos.Name {
-			nombre = r
+		switch x := o.(type) {
+		case *ui.Parrafo:
+			if x.Texto == p.abierta.Datos.Name {
+				nombre = x
+			}
+		case *ui.BotonIcono:
+			if x.Rotulo == p.t("base.back") {
+				volver = x
+			}
+		case *fyne.Container:
+			if _, ok := x.Layout.(*iconoBaseLayout); ok {
+				iconoBase = true
+			}
 		}
 	})
-	if nombre == nil {
-		t.Fatal("no se ve el nombre de la base")
+	if nombre == nil || nombre.Lineas != 2 {
+		t.Fatalf("a 360 px el nombre debe ir en Parrafo de 2 líneas: %v", nombre)
+	}
+	if volver == nil || volver.Icono != iconos.ChevronIzquierda {
+		t.Fatalf("falta el botón de volver con chevron izquierdo: %v", volver)
+	}
+	if iconoBase {
+		t.Error("por debajo de 640 px el icono de tarjeta de la cabecera debe ocultarse")
 	}
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
 	compartir := boton(w, p.t("share.open"))
-	if compartir == nil {
-		t.Fatalf("no se ve «%s»", p.t("share.open"))
+	if compartir == nil || !compartir.SoloIcono {
+		t.Fatalf("a 360 px «%s» debe ir solo como icono: %v", p.t("share.open"), compartir)
 	}
 	if n, c := donde(nombre), donde(compartir); c.Y < n.Y+nombre.Size().Height && c.X < n.X+nombre.Size().Width {
 		t.Errorf("«%s» (en %v) pisa el nombre (en %v, %v de ancho)", p.t("share.open"), c, n, nombre.Size().Width)
@@ -62,10 +82,92 @@ func TestLaCabeceraDeLaBaseCabeEnUnTelefono(t *testing.T) {
 	if mas == nil {
 		t.Fatal("no se ve el menú «⋯» de la base")
 	}
-	for _, o := range []fyne.CanvasObject{compartir, mas} {
+	for _, o := range []fyne.CanvasObject{volver, compartir, mas} {
 		x := donde(o).X
 		if x < 0 || x+o.Size().Width > 360 {
 			t.Errorf("%T va de %.0f a %.0f en una ventana de 360", o, x, x+o.Size().Width)
 		}
+	}
+
+	// Desde 640 px: icono de tarjeta visible, rótulo en una línea y «Compartir» con texto.
+	w.Resize(fyne.NewSize(800, 640))
+	p.tam = fyne.NewSize(800, 640)
+	p.Repintar()
+	var rotulo *ui.Rotulo
+	iconoBase = false
+	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
+		switch x := o.(type) {
+		case *ui.Rotulo:
+			if x.Texto == p.abierta.Datos.Name {
+				rotulo = x
+			}
+		case *fyne.Container:
+			if _, ok := x.Layout.(*iconoBaseLayout); ok {
+				iconoBase = true
+			}
+		}
+	})
+	if rotulo == nil || !iconoBase {
+		t.Fatalf("a 800 px deben verse el rótulo (%v) y el icono de tarjeta (%v)", rotulo != nil, iconoBase)
+	}
+	if comp := boton(w, p.t("share.open")); comp == nil || comp.SoloIcono {
+		t.Fatalf("a 800 px «%s» debe llevar su texto", p.t("share.open"))
+	}
+}
+
+// TestParidadMovilBases comprueba el armazón sin título redundante, el margen 16px
+// (< 768px), el formulario de crear base apilado (< 640px), barraLectura apilada
+// (< 640px) y las acciones con filete superior y flujo en FichaRegistro.
+func TestParidadMovilBases(t *testing.T) {
+	p, _, w := montar(t, map[string]string{"GET /bases": "[" + baseClientes + "]"})
+	var arm *ui.Armazon
+	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
+		if a, ok := o.(*ui.Armazon); ok {
+			arm = a
+		}
+	})
+	if arm == nil || arm.Titulo != "" {
+		t.Fatalf("en la lista arm.Titulo debe ir vacío para no duplicar la marca: %q", func() string {
+			if arm != nil {
+				return arm.Titulo
+			}
+			return "<nil>"
+		}())
+	}
+	p.tam = fyne.NewSize(390, 800)
+	if got := p.margenPagina(); got != tema.Espacio(4) {
+		t.Errorf("margenPagina a 390 px = %v, quiero %v", got, tema.Espacio(4))
+	}
+	p.tam = fyne.NewSize(800, 800)
+	if got := p.margenPagina(); got != tema.Espacio(6) {
+		t.Errorf("margenPagina a 800 px = %v, quiero %v", got, tema.Espacio(6))
+	}
+
+	p2, w2 := abrir(t, nuevoFalso(2))
+	p2.tam = fyne.NewSize(390, 800)
+	p2.Repintar()
+	bl, ok := p2.barraLectura().(*fyne.Container)
+	if !ok {
+		t.Fatal("barraLectura debe devolver un contenedor")
+	}
+	if _, esCol := bl.Layout.(ui.Columna); !esCol {
+		t.Errorf("a 390 px barraLectura debe apilarse en ui.Columna, layout=%T", bl.Layout)
+	}
+	pulsar(t, w2, "Fila 1")
+	var conFlujo, conBorde bool
+	enCapas(w2, func(o fyne.CanvasObject) {
+		switch x := o.(type) {
+		case *fyne.Container:
+			if _, ok := x.Layout.(ui.Flujo); ok {
+				conFlujo = true
+			}
+		case *ui.Liso:
+			if x.Token == "border" {
+				conBorde = true
+			}
+		}
+	})
+	if !conFlujo || !conBorde {
+		t.Errorf("FichaRegistro debe separar sus acciones con filete (%v) y envolverlas con ui.Flujo (%v)", conBorde, conFlujo)
 	}
 }

@@ -47,6 +47,14 @@
     "other": "Odabrano: {count}"
   },
   "batch.toolbar": "Skupne radnje",
+  "category.backToPrimary": "Natrag na Glavno",
+  "category.emptyDescription": "Poruke iz ove kategorije prikazat će se ovdje.",
+  "category.emptyTitle": "Nema poruka u kategoriji {category}",
+  "category.group": "Kategorije pristigle pošte",
+  "category.newsletters": "Bilteni",
+  "category.primary": "Glavno",
+  "category.promotions": "Promocije",
+  "category.social": "Društvene mreže",
   "common.add": "Dodaj",
   "common.address": "Adresa",
   "common.back": "Natrag",
@@ -368,6 +376,7 @@
   "list.answered": "Odgovoreno",
   "list.attachment": "Privitak",
   "list.clearSearch": "Očisti pretraživanje",
+  "list.closeSearch": "Zatvori pretraživanje",
   "list.conversationCount": {
     "one": "{count} razgovor",
     "few": "{count} razgovora",
@@ -403,6 +412,7 @@
     "other": "{count} poruka u nizu"
   },
   "list.noPreview": "Nema pregleda",
+  "list.openSearch": "Pretraži poštu",
   "list.region": "Razgovori: {folder}",
   "list.resultCount": {
     "one": "{count} rezultat",

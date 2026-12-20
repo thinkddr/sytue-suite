@@ -27,6 +27,12 @@ export interface AvatarProps {
    * Si no carga, vuelven las iniciales de siempre, en círculo.
    */
   logo?: boolean;
+  /**
+   * Forma cuadrada con esquinas suaves (squircle, estilo Proton Mail): tanto el logo
+   * como las iniciales van en `rounded-[26%]`, y el respaldo enseña una sola inicial
+   * centrada. Por defecto `false` (círculo de persona).
+   */
+  squircle?: boolean;
   class?: string;
 }
 
@@ -60,6 +66,13 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? '') + (parts[parts.length - 1]?.[0] ?? '')).toUpperCase();
 }
 
+function singleInitial(name: string): string {
+  const limpio = name.trim();
+  if (!limpio) return '?';
+  const ch = Array.from(limpio).find((c) => /[\p{L}\p{N}]/u.test(c)) ?? Array.from(limpio)[0];
+  return (ch ?? '?').toUpperCase();
+}
+
 /** Color de fondo deterministico a partir del nombre (solo tokens de marca). */
 function bgFor(name: string): string {
   const palette = [
@@ -82,6 +95,7 @@ export function Avatar({
   size = 'md',
   presence,
   logo = false,
+  squircle = false,
   class: cls,
 }: AvatarProps): JSX.Element {
   const { t } = useI18n();
@@ -136,8 +150,12 @@ export function Avatar({
             logo
               ? // Blanco fijo y no `surface`: los logos están pensados sobre blanco,
                 // y en tema oscuro uno negro sobre `surface` no se vería.
-                'rounded-[22%] bg-white object-contain p-[14%]'
-              : 'rounded-full object-cover',
+                squircle
+                ? 'rounded-[26%] bg-white object-contain p-[12%]'
+                : 'rounded-[22%] bg-white object-contain p-[14%]'
+              : squircle
+                ? 'rounded-[26%] object-cover'
+                : 'rounded-full object-cover',
           )}
         />
       ) : (
@@ -148,11 +166,17 @@ export function Avatar({
         // accesibilidad-office de v3.19.1, y el menú de cuenta solo pasaba por la «de» de
         // «Cuenta de Demo». La persona se anuncia por el `role="img"` con su nombre.
         <span
-          class="flex h-full w-full items-center justify-center rounded-full font-semibold text-white before:content-[attr(data-iniciales)]"
-          style={{ backgroundColor: bgFor(name), fontSize: `${Math.round(px * 0.4)}px` }}
+          class={cx(
+            'flex h-full w-full items-center justify-center font-semibold text-white before:content-[attr(data-iniciales)]',
+            squircle ? 'rounded-[26%]' : 'rounded-full',
+          )}
+          style={{
+            backgroundColor: bgFor(name),
+            fontSize: `${Math.round(px * (squircle ? 0.44 : 0.4))}px`,
+          }}
           aria-label={name}
           role="img"
-          data-iniciales={initials(name)}
+          data-iniciales={squircle ? singleInitial(name) : initials(name)}
         />
       )}
       {presence ? (

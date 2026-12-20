@@ -290,6 +290,18 @@ func TestElMaquetadorPintaLosBloquesNuevos(t *testing.T) {
 		if m.Lineas[1].Y <= m.Lineas[0].Y || m.Lineas[1].X0 != m.Lineas[0].X0 {
 			t.Fatal("en el teléfono no van una debajo de otra")
 		}
+		// También sin táctil en una ventana < 640px (`@media (max-width: 639px)`).
+		func() {
+			defer ui.TactilDePrueba(false)()
+			p := NuevaProsa(Leer(dos))
+			w := test.NewWindow(p)
+			defer w.Close()
+			w.Resize(fyne.NewSize(390, 740))
+			m2 := p.maquetar(360, tema.Claro)
+			if m2.Lineas[1].Y <= m2.Lineas[0].Y || m2.Lineas[1].X0 != m2.Lineas[0].X0 {
+				t.Fatal("a 390 sin táctil las columnas no se apilan")
+			}
+		}()
 	})
 	t.Run("desplegable cerrado", func(t *testing.T) {
 		const cerrado = `<details data-expandir=""><summary>T</summary><p>dentro</p></details><p>fuera</p>`
@@ -554,6 +566,35 @@ func TestAsaBloqueNoSeCortaYArrastraTrasMouseDownYMouseOut(t *testing.T) {
 	ed.zona.DragEnd()
 	if got := ed.HTML(); !strings.HasSuffix(got, `<p>uno</p>`) {
 		t.Fatalf("arrastrar el bloque 0 tras MouseOut dejó %s", got)
+	}
+
+	// En táctil el asa sigue visible en el bloque activo a 28×44 (`pl-9`) y arrastra bloques.
+	defer ui.TactilDePrueba(true)()
+	edT := editorNotas(t, `<p>primero</p><p>segundo</p>`)
+	wT := test.NewTempWindow(t, edT)
+	wT.Resize(fyne.NewSize(390, 700))
+	edT.estado.Refresh()
+	if edT.zona.pxIzq() != PXZonaEdAsaTactil {
+		t.Fatalf("en táctil pxIzq = %v; quiero %v", edT.zona.pxIzq(), PXZonaEdAsaTactil)
+	}
+	if len(edT.zona.asa(tema.Claro)) == 0 {
+		t.Fatal("en táctil el asa del bloque activo no se pinta")
+	}
+	// En < 640px el pie oculta la cuenta de caracteres (`max-sm:hidden`).
+	if strings.Contains(edT.estado.texto, "caracter") {
+		t.Errorf("en < 640px el pie no oculta caracteres: %q", edT.estado.texto)
+	}
+	asaT, ok := edT.zona.cajaAsa(0)
+	if !ok || asaT.X != xAsaBloqueTactil {
+		t.Fatalf("cajaAsa táctil: ok=%v pos=%v", ok, asaT)
+	}
+	iniT := asaT.Add(fyne.NewPos(anchoAsaBloqueTactil/2, altoAsaBloqueTactil/2))
+	ultT := edT.zona.maquetado().Bloques[1]
+	finT := fyne.NewPos(iniT.X, PYZonaEd+ultT.Y+ultT.Alto-1)
+	edT.zona.Dragged(&fyne.DragEvent{Position: finT, Dragged: fyne.NewDelta(finT.X-iniT.X, finT.Y-iniT.Y)})
+	edT.zona.DragEnd()
+	if got := edT.HTML(); got != `<p>segundo</p><p>primero</p>` {
+		t.Fatalf("arrastre táctil del asa dejó %s", got)
 	}
 }
 

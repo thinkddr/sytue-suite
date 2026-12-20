@@ -1,0 +1,3376 @@
+From 5aff6708a5fe4e5a000b7f488f946138549e22a1 Mon Sep 17 00:00:00 2001
+From: thinkddr <328510259+thinkddr@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 07:55:32 +0000
+Subject: [PATCH 1/2] fix(ios): eliminate long-running crashes
+ (GLKViewController loop, GL worker races, scene reconnect, touch panic,
+ Jetsam & MRC leaks)
+
+Fixes the remaining root causes of iOS crashes over time:
+- Permanently disable GLKViewController's rogue 30 FPS draw loop (resumeOnDidBecomeActive=NO, preferredFramesPerSecond=0) and drop unused 24-bit depth buffer (GLKViewDrawableDepthFormatNone).
+- Make pauseRendering strictly idempotent so duplicate background callbacks or background scene disconnects never call OpenGL ES while already backgrounded.
+- Implement sceneDidDisconnect:/teardown and GL context generation tracking (GLContextGeneration, Painter.ResetContext, cache.DropTexturesFor) so scene reconnects recompile shaders and re-upload textures on the fresh EAGLContext without CADisplayLink retain cycles.
+- Eliminate gl.Worker SetDropped races, C.process UAF, and off-by-one retvalue by adding per-call buffered ret channels, dropEpoch filtering, and execMu bracketing; clear parg pointers and guard empty GL slices.
+- Run pure-Go layout before BeginPaint, pair BeginPaint with CancelPaint, guard uninitialized painter/resignActive/mid-Init drops, avoid caching NoTexture, and drain off-frame GL work without presenting unrendered backbuffers.
+- Replace panic("out of touchIDs") with a bounded panic-free touchTracker and cancel all touches on resign/background/disconnect.
+- Curb Jetsam OOM: restore ThemeOverride scope cleanup in ReleaseTree/Clean, cap mobile text textures (512), purge Fyne caches on OS memory warning, and fix MRC/CBytes leaks and UIKit main-thread safety across all iOS Objective-C bridges.
+---
+ app/app_darwin.m                              | 123 ++++----
+ app/app_mobile_ios.m                          |  17 +-
+ internal/app/config_mobile_ios.go             |   5 +
+ internal/app/config_mobile_ios.m              |  12 +-
+ internal/cache/base.go                        |  12 +
+ internal/cache/overrides.go                   |  13 +
+ internal/cache/overrides_old.go               |   3 +
+ internal/cache/release.go                     |   3 +
+ internal/cache/release_test.go                | 140 ++++++++-
+ internal/cache/texture_common.go              |  86 ++++++
+ internal/cache/texture_desktop_test.go        |   7 +
+ internal/cache/texture_gomobile.go            |   2 +-
+ internal/cache/texture_gomobile_test.go       |   9 +
+ internal/cache/texture_wasm_test.go           |   9 +
+ internal/driver/mobile/accessibility_ios.m    | 122 +++++---
+ internal/driver/mobile/app/app.go             |  29 ++
+ internal/driver/mobile/app/background_test.go | 130 ++++++++
+ internal/driver/mobile/app/darwin_ios.go      | 127 +++++---
+ internal/driver/mobile/app/darwin_ios.m       | 287 ++++++++++++------
+ internal/driver/mobile/app/mobile.go          |   1 +
+ internal/driver/mobile/app/paint_notios.go    |   3 +
+ internal/driver/mobile/app/touch_tracker.go   |  64 ++++
+ internal/driver/mobile/clipboard_ios.go       |   4 +
+ internal/driver/mobile/clipboard_ios.m        |  17 +-
+ internal/driver/mobile/driver.go              |  88 +++++-
+ internal/driver/mobile/driver_test.go         |  55 ++++
+ internal/driver/mobile/file_ios.go            |  62 ++--
+ internal/driver/mobile/file_ios.m             | 159 +++++++---
+ internal/driver/mobile/folder_ios.go          |   4 +
+ internal/driver/mobile/folder_ios.m           |  42 ++-
+ internal/driver/mobile/gl/fn.go               |   2 +
+ internal/driver/mobile/gl/gl.go               |  15 +-
+ internal/driver/mobile/gl/work.go             | 167 ++++++----
+ internal/driver/mobile/gl/work_test.go        | 116 +++++++
+ .../driver/mobile/mobileinit/mobileinit_ios.m |   4 +-
+ internal/driver/mobile/window.go              |   7 +-
+ internal/painter/gl/draw.go                   |  13 +-
+ internal/painter/gl/gl_core.go                |   2 +
+ internal/painter/gl/gl_es.go                  |   2 +
+ internal/painter/gl/gl_gomobile.go            | 142 ++++-----
+ internal/painter/gl/gl_wasm.go                |   2 +
+ internal/painter/gl/painter.go                |  39 +++
+ internal/painter/gl/texture.go                |  32 +-
+ 43 files changed, 1680 insertions(+), 498 deletions(-)
+ create mode 100644 internal/cache/texture_desktop_test.go
+ create mode 100644 internal/cache/texture_gomobile_test.go
+ create mode 100644 internal/cache/texture_wasm_test.go
+ create mode 100644 internal/driver/mobile/app/touch_tracker.go
+
+diff --git a/app/app_darwin.m b/app/app_darwin.m
+index f3d415c..80f3748 100644
+--- a/app/app_darwin.m
++++ b/app/app_darwin.m
+@@ -10,7 +10,9 @@ static int notifyNum = 0;
+ extern void fallbackSend(char *cTitle, char *cBody);
+ 
+ bool isBundled() {
+-    return [[NSBundle mainBundle] bundleIdentifier] != nil;
++    @autoreleasepool {
++        return [[NSBundle mainBundle] bundleIdentifier] != nil;
++    }
+ }
+ 
+ #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 101400 || TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR
+@@ -33,25 +35,29 @@ void doSendNotification(UNUserNotificationCenter *center, NSString *title, NSStr
+ }
+ 
+ void sendNotification(char *cTitle, char *cBody) {
+-    UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+-    NSString *title = [NSString stringWithUTF8String:cTitle];
+-    NSString *body = [NSString stringWithUTF8String:cBody];
+-
+-    UNAuthorizationOptions options = UNAuthorizationOptionAlert;
+-    [center requestAuthorizationWithOptions:options
+-        completionHandler:^(BOOL granted, NSError *_Nullable error) {
+-            if (!granted) {
+-                if (error != NULL) {
+-                    NSLog(@"Error asking for permission to send notifications %@", error);
+-                    // this happens if our app was not signed, so do it the old way
+-                    fallbackSend((char *)[title UTF8String], (char *)[body UTF8String]);
+-                } else {
+-                    NSLog(@"Unable to get permission to send notifications");
++    @autoreleasepool {
++        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
++        NSString *title = cTitle ? [NSString stringWithUTF8String:cTitle] : @"";
++        NSString *body = cBody ? [NSString stringWithUTF8String:cBody] : @"";
++
++        UNAuthorizationOptions options = UNAuthorizationOptionAlert;
++        [center requestAuthorizationWithOptions:options
++            completionHandler:^(BOOL granted, NSError *_Nullable error) {
++                @autoreleasepool {
++                    if (!granted) {
++                        if (error != NULL) {
++                            NSLog(@"Error asking for permission to send notifications %@", error);
++                            // this happens if our app was not signed, so do it the old way
++                            fallbackSend((char *)[title UTF8String], (char *)[body UTF8String]);
++                        } else {
++                            NSLog(@"Unable to get permission to send notifications");
++                        }
++                    } else {
++                        doSendNotification(center, title, body);
++                    }
+                 }
+-            } else {
+-                doSendNotification(center, title, body);
+-            }
+-        }];
++            }];
++    }
+ }
+ 
+ bool scheduleNotification(char *cID, char *cTitle, char *cBody, double seconds) {
+@@ -59,45 +65,56 @@ bool scheduleNotification(char *cID, char *cTitle, char *cBody, double seconds)
+         return false;
+     }
+ 
+-    UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+-    NSString *identifier = [NSString stringWithUTF8String:cID];
+-    NSString *title = [NSString stringWithUTF8String:cTitle];
+-    NSString *body = [NSString stringWithUTF8String:cBody];
+-
+-    UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+-    [content autorelease];
+-    content.title = title;
+-    content.body = body;
+-
+-    UNTimeIntervalNotificationTrigger *trigger =
+-        [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:seconds repeats:NO];
+-    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
+-        content:content trigger:trigger];
+-
+-    UNAuthorizationOptions options = UNAuthorizationOptionAlert;
+-    [center requestAuthorizationWithOptions:options
+-        completionHandler:^(BOOL granted, NSError *_Nullable error) {
+-            if (!granted) {
+-                if (error != NULL) {
+-                    NSLog(@"Error asking for permission to schedule notifications %@", error);
+-                } else {
+-                    NSLog(@"Unable to get permission to schedule notifications");
+-                }
+-                return;
+-            }
+-            [center addNotificationRequest:request withCompletionHandler:^(NSError * _Nullable err) {
+-                if (err != nil) {
+-                    NSLog(@"Could not schedule notification: %@", err);
++    @autoreleasepool {
++        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
++        NSString *identifier = cID ? [NSString stringWithUTF8String:cID] : @"";
++        NSString *title = cTitle ? [NSString stringWithUTF8String:cTitle] : @"";
++        NSString *body = cBody ? [NSString stringWithUTF8String:cBody] : @"";
++
++        UNMutableNotificationContent *content = [UNMutableNotificationContent new];
++        [content autorelease];
++        content.title = title;
++        content.body = body;
++
++        UNTimeIntervalNotificationTrigger *trigger =
++            [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:seconds repeats:NO];
++        UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
++            content:content trigger:trigger];
++
++        UNAuthorizationOptions options = UNAuthorizationOptionAlert;
++        [center requestAuthorizationWithOptions:options
++            completionHandler:^(BOOL granted, NSError *_Nullable error) {
++                @autoreleasepool {
++                    if (!granted) {
++                        if (error != NULL) {
++                            NSLog(@"Error asking for permission to schedule notifications %@", error);
++                        } else {
++                            NSLog(@"Unable to get permission to schedule notifications");
++                        }
++                        return;
++                    }
++                    [center addNotificationRequest:request withCompletionHandler:^(NSError * _Nullable err) {
++                        if (err != nil) {
++                            NSLog(@"Could not schedule notification: %@", err);
++                        }
++                    }];
+                 }
+             }];
+-        }];
+-    return true;
++        return true;
++    }
+ }
+ 
+ void cancelScheduledNotification(char *cID) {
+-    UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+-    NSString *identifier = [NSString stringWithUTF8String:cID];
+-    [center removePendingNotificationRequestsWithIdentifiers:@[identifier]];
++    if (cID == NULL) {
++        return;
++    }
++    @autoreleasepool {
++        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
++        NSString *identifier = [NSString stringWithUTF8String:cID];
++        if (identifier != nil) {
++            [center removePendingNotificationRequestsWithIdentifiers:@[identifier]];
++        }
++    }
+ }
+ #else
+ void sendNotification(char *cTitle, char *cBody) {
+diff --git a/app/app_mobile_ios.m b/app/app_mobile_ios.m
+index 2039a74..d9f08fb 100644
+--- a/app/app_mobile_ios.m
++++ b/app/app_mobile_ios.m
+@@ -3,8 +3,19 @@
+ #import <UIKit/UIKit.h>
+ 
+ void openURL(char *urlStr) {
+-    UIApplication *app = [UIApplication sharedApplication];
+-    NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:urlStr]];
+-    [app openURL:url options:@{} completionHandler:nil];
++    if (urlStr == NULL) {
++        return;
++    }
++    @autoreleasepool {
++        NSString *raw = [NSString stringWithUTF8String:urlStr];
++        NSURL *url = raw != nil ? [[NSURL URLWithString:raw] retain] : nil;
++        if (url == nil) {
++            return;
++        }
++        dispatch_async(dispatch_get_main_queue(), ^{
++            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
++            [url release];
++        });
++    }
+ }
+ 
+diff --git a/internal/app/config_mobile_ios.go b/internal/app/config_mobile_ios.go
+index 5bbefdb..8b2c986 100644
+--- a/internal/app/config_mobile_ios.go
++++ b/internal/app/config_mobile_ios.go
+@@ -4,6 +4,7 @@ package app
+ 
+ import (
+ 	"path/filepath"
++	"unsafe"
+ )
+ 
+ /*
+@@ -15,5 +16,9 @@ import "C"
+ 
+ func rootConfigDir() string {
+ 	root := C.documentsPath()
++	if root == nil {
++		return "fyne"
++	}
++	defer C.free(unsafe.Pointer(root))
+ 	return filepath.Join(C.GoString(root), "fyne")
+ }
+diff --git a/internal/app/config_mobile_ios.m b/internal/app/config_mobile_ios.m
+index 059005a..14bba5f 100644
+--- a/internal/app/config_mobile_ios.m
++++ b/internal/app/config_mobile_ios.m
+@@ -1,9 +1,15 @@
+ //go:build !ci && ios
+ 
+ #import <UIKit/UIKit.h>
++#include <string.h>
+ 
+ char *documentsPath() {
+-    NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+-    NSString *path = paths.firstObject;
+-    return [path UTF8String];
++    @autoreleasepool {
++        NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
++        NSString *path = paths.firstObject;
++        if (path == nil) {
++            return NULL;
++        }
++        return strdup([path UTF8String]);
++    }
+ }
+\ No newline at end of file
+diff --git a/internal/cache/base.go b/internal/cache/base.go
+index 6a9c55b..e343f82 100644
+--- a/internal/cache/base.go
++++ b/internal/cache/base.go
+@@ -70,6 +70,7 @@ func Clean(canvasRefreshed bool) {
+ 	if canvasRefreshed {
+ 		// Destroy renderers on canvas refresh to avoid flickering screen.
+ 		destroyExpiredRenderers(then)
++		overrides.dropDead()
+ 		// canvases cache should be invalidated only on canvas refresh, otherwise there wouldn't
+ 		// be a way to recover them later
+ 		destroyExpiredCanvases(then)
+@@ -107,6 +108,17 @@ func ResetThemeCaches() {
+ 	fontSizeCache.Clear()
+ }
+ 
++// PurgeMemory clears disposable CPU caches and marks GPU textures as expired so
++// they are freed on the next active GL pass without issuing GL calls off-thread
++// or while backgrounded on mobile.
++func PurgeMemory() {
++	svgs.Clear()
++	fontSizeCache.Clear()
++	blurKernels.Clear()
++	overrides.dropDead()
++	ExpireAllTextures()
++}
++
+ // destroyExpiredCanvases deletes objects from the canvases cache.
+ func destroyExpiredCanvases(now time.Time) {
+ 	canvases.Range(func(obj fyne.CanvasObject, cinfo *canvasInfo) bool {
+diff --git a/internal/cache/overrides.go b/internal/cache/overrides.go
+index 05d86b9..33843c5 100644
+--- a/internal/cache/overrides.go
++++ b/internal/cache/overrides.go
+@@ -61,3 +61,16 @@ func (m *overrideMap) Delete(o fyne.CanvasObject) {
+ 		m.m.Delete(k)
+ 	}
+ }
++
++// dropDead deletes the entries of objects that have been collected. Their weak keys no
++// longer match anything, but the entries stayed: canvas primitives are never deleted
++// (only widgets are, when their renderer is destroyed), so a ThemeOverride whose content
++// is rebuilt grew this map by one entry per primitive, for good.
++func (m *overrideMap) dropDead() {
++	m.m.Range(func(k, _ any) bool {
++		if k.(weak.Pointer[byte]).Value() == nil {
++			m.m.Delete(k)
++		}
++		return true
++	})
++}
+diff --git a/internal/cache/overrides_old.go b/internal/cache/overrides_old.go
+index 8d8da35..9bf77d0 100644
+--- a/internal/cache/overrides_old.go
++++ b/internal/cache/overrides_old.go
+@@ -19,3 +19,6 @@ func (m *overrideMap) StoreIfChanged(o fyne.CanvasObject, s *OverrideScope) {
+ 	}
+ 	m.Store(o, s)
+ }
++
++// dropDead does nothing: without weak keys no entry outlives its object.
++func (m *overrideMap) dropDead() {}
+diff --git a/internal/cache/release.go b/internal/cache/release.go
+index 7541bb8..99d885c 100644
+--- a/internal/cache/release.go
++++ b/internal/cache/release.go
+@@ -47,6 +47,9 @@ func ReleaseTree(o fyne.CanvasObject, kept Kept) {
+ 	if tinfo, ok := objectTextures.Load(o); ok && tinfo != nil {
+ 		tinfo.expires.Store(0)
+ 	}
++	// Every object placed under a ThemeOverride has an entry for its scope, primitives
++	// and containers too, and only a widget's was deleted (with its renderer).
++	overrides.Delete(o)
+ 	switch x := o.(type) {
+ 	case *fyne.Container:
+ 		for _, c := range x.Objects {
+diff --git a/internal/cache/release_test.go b/internal/cache/release_test.go
+index 3ed48ce..edb93e3 100644
+--- a/internal/cache/release_test.go
++++ b/internal/cache/release_test.go
+@@ -1,6 +1,8 @@
+ package cache
+ 
+ import (
++	"fmt"
++	"runtime"
+ 	"testing"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -23,8 +25,8 @@ func TestReleaseTree_FreesNowWhatWouldExpireLater(t *testing.T) {
+ 	for _, o := range []fyne.CanvasObject{tree, parent, child, rect, kept} {
+ 		SetCanvasForObject(o, c, nil)
+ 	}
+-	SetTexture(rect, 1, c)
+-	SetTexture(kept, 2, c)
++	SetTexture(rect, testTexture(1), c)
++	SetTexture(kept, testTexture(2), c)
+ 
+ 	k := Kept{}
+ 	k.Keep(&fyne.Container{Objects: []fyne.CanvasObject{kept}})
+@@ -53,3 +55,137 @@ func TestReleaseTree_CreatesNoRenderer(t *testing.T) {
+ type dummyObject struct {
+ 	fyne.CanvasObject
+ }
++
++func TestReleaseTree_ForgetsTheScopeOfEveryObject(t *testing.T) {
++	testClearAll()
++	defer ResetThemeCaches()
++	prim := &dummyObject{}
++	wid := &dummyWidget{}
++	Renderer(wid)
++	inner := &fyne.Container{Objects: []fyne.CanvasObject{prim}}
++	tree := &fyne.Container{Objects: []fyne.CanvasObject{inner, wid}}
++	NewOverrideScope(nil).Apply(tree)
++	for _, o := range []fyne.CanvasObject{prim, wid} {
++		_, ok := overrides.Load(o)
++		assert.True(t, ok)
++	}
++
++	ReleaseTree(tree, nil)
++	for _, o := range []fyne.CanvasObject{tree, inner, prim, wid} {
++		_, ok := overrides.Load(o)
++		assert.False(t, ok, "a released object keeps the scope entry of the override it was under")
++	}
++}
++
++func TestClean_DropsTheScopesOfCollectedObjects(t *testing.T) {
++	testClearAll()
++	defer ResetThemeCaches()
++	overrides.m.Clear()
++	scope := NewOverrideScope(nil)
++	for range 100 {
++		scope.Apply(&fyne.Container{Objects: []fyne.CanvasObject{&dummyObject{}}})
++	}
++	kept := &dummyObject{}
++	scope.Apply(kept)
++	runtime.GC()
++	runtime.GC()
++
++	tm := &timeMock{}
++	tm.setTime(10, 0)
++	lastClean = tm.createTime(9, 0)
++	Clean(true)
++
++	n := 0
++	overrides.m.Range(func(any, any) bool { n++; return true })
++	assert.Equal(t, 1, n, "the entries of collected objects are dropped on clean")
++	_, ok := overrides.Load(kept)
++	assert.True(t, ok)
++	runtime.KeepAlive(kept)
++}
++
++func TestDropTexturesFor_DoesNotInvokeTextFree(t *testing.T) {
++	testClearAll()
++	c := &dummyCanvas{}
++	other := &dummyCanvas{}
++	obj := &dummyObject{}
++	otherObj := &dummyObject{}
++
++	freed := false
++	ent := FontCacheEntry{Canvas: c}
++	ent.Text = "hello"
++	otherEnt := FontCacheEntry{Canvas: other}
++	otherEnt.Text = "world"
++
++	SetTexture(obj, testTexture(1), c)
++	SetTexture(otherObj, testTexture(2), other)
++	SetTextTexture(ent, testTexture(3), c, func() { freed = true })
++	SetTextTexture(otherEnt, testTexture(4), other, func() {})
++
++	DropTexturesFor(c)
++
++	assert.False(t, freed, "DropTexturesFor must not invoke GL DeleteTexture against a destroyed context")
++	_, ok := GetTexture(obj)
++	assert.False(t, ok)
++	_, ok = GetTextTexture(ent)
++	assert.False(t, ok)
++	_, ok = GetTexture(otherObj)
++	assert.True(t, ok)
++	_, ok = GetTextTexture(otherEnt)
++	assert.True(t, ok)
++}
++
++func TestPurgeMemory_ClearsCachesAndExpiresTextures(t *testing.T) {
++	testClearAll()
++	c := &dummyCanvas{}
++	obj := &dummyObject{}
++	SetSvg("icon", nil, nil, 16, 16)
++	SetFontMetrics("hello", 14, fyne.TextStyle{}, nil, "", fyne.NewSize(20, 14), 11)
++	SetBlurKernel(4, []float32{1})
++	SetTexture(obj, testTexture(1), c)
++	textFreed := false
++	ent := FontCacheEntry{Canvas: c}
++	ent.Text = "sample"
++	SetTextTexture(ent, testTexture(2), c, func() { textFreed = true })
++
++	PurgeMemory()
++
++	assert.Equal(t, 0, svgs.Len())
++	assert.Equal(t, 0, fontSizeCache.Len())
++	assert.Equal(t, 0, blurKernels.Len())
++	assert.False(t, textFreed, "PurgeMemory must not call GL DeleteTexture off-context")
++
++	var expired []fyne.CanvasObject
++	RangeExpiredTexturesFor(c, func(o fyne.CanvasObject) { expired = append(expired, o) })
++	assert.Equal(t, []fyne.CanvasObject{obj}, expired)
++	assert.True(t, textFreed)
++}
++
++func TestRangeExpiredTexturesFor_CapsTextTextures(t *testing.T) {
++	testClearAll()
++	origCap := maxTextTextures
++	maxTextTextures = 3
++	defer func() { maxTextTextures = origCap }()
++
++	tm := &timeMock{}
++	c := &dummyCanvas{}
++	freed := map[string]bool{}
++	for i := range 6 {
++		tm.setTime(10, i)
++		refreshNow()
++		ent := FontCacheEntry{Canvas: c}
++		ent.Text = fmt.Sprintf("line-%d", i)
++		text := ent.Text
++		SetTextTexture(ent, testTexture(uint32(i+1)), c, func() { freed[text] = true })
++	}
++
++	// All 6 entries are still within ValidDuration, so only the cap trims the oldest 3.
++	RangeExpiredTexturesFor(c, func(fyne.CanvasObject) {})
++
++	assert.Equal(t, 3, textTextures.Len())
++	assert.True(t, freed["line-0"])
++	assert.True(t, freed["line-1"])
++	assert.True(t, freed["line-2"])
++	assert.False(t, freed["line-3"])
++	assert.False(t, freed["line-4"])
++	assert.False(t, freed["line-5"])
++}
+diff --git a/internal/cache/texture_common.go b/internal/cache/texture_common.go
+index 59672e8..894adb4 100644
+--- a/internal/cache/texture_common.go
++++ b/internal/cache/texture_common.go
+@@ -1,6 +1,10 @@
+ package cache
+ 
+ import (
++	"cmp"
++	"runtime"
++	"slices"
++
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/internal/async"
+ )
+@@ -8,8 +12,20 @@ import (
+ var (
+ 	textTextures   async.Map[FontCacheEntry, *textureInfo]
+ 	objectTextures async.Map[fyne.CanvasObject, *textureInfo]
++
++	// maxTextTextures bounds cached text textures per canvas on memory-constrained
++	// mobile platforms so long scrolling sessions do not exhaust GPU/Jetsam memory.
++	// Zero disables the cap (desktop).
++	maxTextTextures = defaultMaxTextTextures()
+ )
+ 
++func defaultMaxTextTextures() int {
++	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
++		return 512
++	}
++	return 0
++}
++
+ // DeleteTexture deletes the texture from the cache map.
+ func DeleteTexture(obj fyne.CanvasObject) {
+ 	objectTextures.Delete(obj)
+@@ -51,6 +67,10 @@ func RangeExpiredTexturesFor(canvas fyne.Canvas, f func(fyne.CanvasObject)) {
+ 		return true
+ 	})
+ 
++	if limit := maxTextTextures; limit > 0 && textTextures.Len() > limit {
++		trimTextTexturesFor(canvas, limit)
++	}
++
+ 	objectTextures.Range(func(obj fyne.CanvasObject, tinfo *textureInfo) bool {
+ 		if tinfo.isExpired(now) && tinfo.canvas == canvas {
+ 			f(obj)
+@@ -59,6 +79,36 @@ func RangeExpiredTexturesFor(canvas fyne.Canvas, f func(fyne.CanvasObject)) {
+ 	})
+ }
+ 
++type textTexEntry struct {
++	key     FontCacheEntry
++	tinfo   *textureInfo
++	expires int64
++}
++
++func trimTextTexturesFor(canvas fyne.Canvas, limit int) {
++	var entries []textTexEntry
++	textTextures.Range(func(key FontCacheEntry, tinfo *textureInfo) bool {
++		if tinfo.canvas == canvas {
++			entries = append(entries, textTexEntry{
++				key:     key,
++				tinfo:   tinfo,
++				expires: tinfo.expires.Load(),
++			})
++		}
++		return true
++	})
++	if len(entries) <= limit {
++		return
++	}
++	slices.SortFunc(entries, func(a, b textTexEntry) int {
++		return cmp.Compare(a.expires, b.expires)
++	})
++	for _, e := range entries[:len(entries)-limit] {
++		textTextures.Delete(e.key)
++		e.tinfo.textFree()
++	}
++}
++
+ // RangeTexturesFor range over the textures for the specified canvas.
+ // It will not return the texture for a `canvas.Text` as their render lifecycle is handled separately.
+ //
+@@ -85,6 +135,42 @@ func DeleteTextTexturesFor(canvas fyne.Canvas) {
+ 	})
+ }
+ 
++// DropTexturesFor removes all cached texture entries for the given canvas
++// without calling GL DeleteTexture. Used when the underlying GL context has
++// been destroyed (such as an iOS scene disconnect) so stale texture IDs are
++// never reused or deleted against a newly created context.
++func DropTexturesFor(canvas fyne.Canvas) {
++	textTextures.Range(func(key FontCacheEntry, tinfo *textureInfo) bool {
++		if tinfo.canvas == canvas {
++			textTextures.Delete(key)
++		}
++		return true
++	})
++	objectTextures.Range(func(obj fyne.CanvasObject, tinfo *textureInfo) bool {
++		if tinfo.canvas == canvas {
++			objectTextures.Delete(obj)
++		}
++		return true
++	})
++}
++
++// ExpireAllTextures marks all cached textures as expired so they are freed on
++// the next painter pass. Safe to call from any goroutine without a GL context.
++func ExpireAllTextures() {
++	textTextures.Range(func(_ FontCacheEntry, tinfo *textureInfo) bool {
++		if tinfo != nil {
++			tinfo.expires.Store(0)
++		}
++		return true
++	})
++	objectTextures.Range(func(_ fyne.CanvasObject, tinfo *textureInfo) bool {
++		if tinfo != nil {
++			tinfo.expires.Store(0)
++		}
++		return true
++	})
++}
++
+ // SetTextTexture sets cached texture for a text run.
+ func SetTextTexture(ent FontCacheEntry, texture TextureType, canvas fyne.Canvas, free func()) {
+ 	tinfo := prepareTexture(texture, canvas, free)
+diff --git a/internal/cache/texture_desktop_test.go b/internal/cache/texture_desktop_test.go
+new file mode 100644
+index 0000000..3d55973
+--- /dev/null
++++ b/internal/cache/texture_desktop_test.go
+@@ -0,0 +1,7 @@
++//go:build !android && !ios && !mobile && !wasm && !test_web_driver
++
++package cache
++
++func testTexture(id uint32) TextureType {
++	return TextureType(id)
++}
+diff --git a/internal/cache/texture_gomobile.go b/internal/cache/texture_gomobile.go
+index 14ea8cc..aedc9fe 100644
+--- a/internal/cache/texture_gomobile.go
++++ b/internal/cache/texture_gomobile.go
+@@ -7,7 +7,7 @@ import "fyne.io/fyne/v2/internal/driver/mobile/gl"
+ // TextureType represents an uploaded GL texture
+ type TextureType = gl.Texture
+ 
+-var NoTexture = gl.Texture{0}
++var NoTexture = gl.Texture{Value: 0}
+ 
+ type textureInfo struct {
+ 	textureCacheBase
+diff --git a/internal/cache/texture_gomobile_test.go b/internal/cache/texture_gomobile_test.go
+new file mode 100644
+index 0000000..80553b7
+--- /dev/null
++++ b/internal/cache/texture_gomobile_test.go
+@@ -0,0 +1,9 @@
++//go:build android || ios || mobile
++
++package cache
++
++import "fyne.io/fyne/v2/internal/driver/mobile/gl"
++
++func testTexture(id uint32) TextureType {
++	return gl.Texture{Value: id}
++}
+diff --git a/internal/cache/texture_wasm_test.go b/internal/cache/texture_wasm_test.go
+new file mode 100644
+index 0000000..0dcfc95
+--- /dev/null
++++ b/internal/cache/texture_wasm_test.go
+@@ -0,0 +1,9 @@
++//go:build wasm || test_web_driver
++
++package cache
++
++import "github.com/fyne-io/gl-js"
++
++func testTexture(_ uint32) TextureType {
++	return gl.NoTexture
++}
+diff --git a/internal/driver/mobile/accessibility_ios.m b/internal/driver/mobile/accessibility_ios.m
+index 160236d..1b3581d 100644
+--- a/internal/driver/mobile/accessibility_ios.m
++++ b/internal/driver/mobile/accessibility_ios.m
+@@ -2,20 +2,27 @@
+ 
+ #import <UIKit/UIKit.h>
+ 
+-static NSMutableArray<UIAccessibilityElement*> *pendingElements = nil;
++static NSMutableArray<NSDictionary *> *pendingNodes = nil;
+ 
+ static UIView* getContainerView(void) {
+     UIWindow *window = nil;
+-    NSArray<UIWindow*> *windows = [[UIApplication sharedApplication] windows];
+-    for (UIWindow *w in windows) {
+-        if (w.isKeyWindow) {
+-            window = w;
++    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
++        if (![scene isKindOfClass:[UIWindowScene class]]) {
++            continue;
++        }
++        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
++            if (w.isKeyWindow) {
++                window = w;
++                break;
++            }
++            if (window == nil) {
++                window = w;
++            }
++        }
++        if (window != nil && window.isKeyWindow) {
+             break;
+         }
+     }
+-    if (window == nil && windows.count > 0) {
+-        window = windows[0];
+-    }
+     if (window == nil) {
+         return nil;
+     }
+@@ -30,62 +37,81 @@ static UIView* getContainerView(void) {
+ 
+ void clearAccessibilityNodesIOS(void) {
+     @autoreleasepool {
+-        pendingElements = [[NSMutableArray alloc] init];
++        [pendingNodes release];
++        pendingNodes = [[NSMutableArray alloc] init];
+     }
+ }
+ 
+ void addAccessibilityNodeIOS(int role, const char *label,
+     float x, float y, float width, float height) {
+     @autoreleasepool {
+-        UIView *container = getContainerView();
+-        if (container == nil) {
++        if (pendingNodes == nil) {
+             return;
+         }
+-
+-        UIAccessibilityElement *elem = [[UIAccessibilityElement alloc]
+-            initWithAccessibilityContainer:container];
+-
+-        elem.accessibilityLabel = label ? [NSString stringWithUTF8String:label] : @"";
+-
+-        // Map Fyne roles to UIAccessibilityTraits.
+-        // role values: 1=button, 2=text, 3=link, 4=container
+-        switch (role) {
+-            case 1: // button
+-                elem.accessibilityTraits = UIAccessibilityTraitButton;
+-                break;
+-            case 2: // text
+-                elem.accessibilityTraits = UIAccessibilityTraitStaticText;
+-                break;
+-            case 3: // link
+-                elem.accessibilityTraits = UIAccessibilityTraitLink;
+-                break;
+-            default:
+-                elem.accessibilityTraits = UIAccessibilityTraitNone;
+-                break;
+-        }
+-
+-        // Convert from native pixel coordinates to point coordinates for the
+-        // accessibility frame, which UIKit expects in screen coordinates.
+-        CGFloat scale = [UIScreen mainScreen].nativeScale;
+-        CGRect frame = CGRectMake(x / scale, y / scale, width / scale, height / scale);
+-        elem.accessibilityFrame = UIAccessibilityConvertFrameToScreenCoordinates(frame, container);
+-
+-        [pendingElements addObject:elem];
++        NSString *text = label ? [NSString stringWithUTF8String:label] : @"";
++        [pendingNodes addObject:@{
++            @"role": @(role),
++            @"label": text ?: @"",
++            @"x": @(x),
++            @"y": @(y),
++            @"w": @(width),
++            @"h": @(height),
++        }];
+     }
+ }
+ 
+ void commitAccessibilityNodesIOS(void) {
+     @autoreleasepool {
+-        UIView *container = getContainerView();
+-        if (container == nil) {
+-            return;
+-        }
++        NSArray<NSDictionary *> *snapshot = [pendingNodes copy];
++        [pendingNodes release];
++        pendingNodes = nil;
++
++        dispatch_async(dispatch_get_main_queue(), ^{
++            UIView *container = getContainerView();
++            if (container == nil) {
++                [snapshot release];
++                return;
++            }
+ 
+-        container.accessibilityElements = [pendingElements copy];
+-        UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
++            CGFloat scale = container.contentScaleFactor;
++            if (scale <= 0) {
++                scale = 1.0;
++            }
++            NSMutableArray<UIAccessibilityElement *> *elements =
++                [NSMutableArray arrayWithCapacity:snapshot.count];
++            for (NSDictionary *n in snapshot) {
++                UIAccessibilityElement *elem = [[[UIAccessibilityElement alloc]
++                    initWithAccessibilityContainer:container] autorelease];
++                elem.accessibilityLabel = n[@"label"];
++                switch ([n[@"role"] intValue]) {
++                    case 1:
++                        elem.accessibilityTraits = UIAccessibilityTraitButton;
++                        break;
++                    case 2:
++                        elem.accessibilityTraits = UIAccessibilityTraitStaticText;
++                        break;
++                    case 3:
++                        elem.accessibilityTraits = UIAccessibilityTraitLink;
++                        break;
++                    default:
++                        elem.accessibilityTraits = UIAccessibilityTraitNone;
++                        break;
++                }
++                CGRect frame = CGRectMake(
++                    [n[@"x"] floatValue] / scale,
++                    [n[@"y"] floatValue] / scale,
++                    [n[@"w"] floatValue] / scale,
++                    [n[@"h"] floatValue] / scale);
++                elem.accessibilityFrame = UIAccessibilityConvertFrameToScreenCoordinates(frame, container);
++                [elements addObject:elem];
++            }
++            container.accessibilityElements = elements;
++            UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
++            [snapshot release];
++        });
+     }
+ }
+ 
+ void setupAccessibilityIOS(void) {
+-    // No-op: the container view is looked up dynamically each time.
++    // No-op: the container view is looked up dynamically on the main thread.
+ }
+diff --git a/internal/driver/mobile/app/app.go b/internal/driver/mobile/app/app.go
+index e4a3f4b..b24e381 100644
+--- a/internal/driver/mobile/app/app.go
++++ b/internal/driver/mobile/app/app.go
+@@ -106,6 +106,11 @@ type app struct {
+ 	bgMu         sync.Mutex
+ 	backgrounded atomic.Bool
+ 	bgCh         chan struct{}
++
++	glContextGen atomic.Uint64
++
++	memWarnMu       sync.Mutex
++	onMemoryWarning func()
+ }
+ 
+ // IsBackgrounded reports whether the platform has moved the app into the
+@@ -114,6 +119,30 @@ func IsBackgrounded() bool {
+ 	return theApp.backgrounded.Load()
+ }
+ 
++// GLContextGeneration returns a monotonically increasing counter bumped each
++// time the native OpenGL ES context is torn down (e.g. iOS scene disconnect),
++// so the driver resets compiled shaders and texture handles before reusing GL.
++func GLContextGeneration() uint64 {
++	return theApp.glContextGen.Load()
++}
++
++// SetMemoryWarningHandler registers a callback invoked on OS memory warnings
++// before Go GC runs, allowing the mobile driver to purge Fyne caches.
++func SetMemoryWarningHandler(fn func()) {
++	theApp.memWarnMu.Lock()
++	theApp.onMemoryWarning = fn
++	theApp.memWarnMu.Unlock()
++}
++
++func (a *app) notifyMemoryWarning() {
++	a.memWarnMu.Lock()
++	fn := a.onMemoryWarning
++	a.memWarnMu.Unlock()
++	if fn != nil {
++		fn()
++	}
++}
++
+ func (a *app) setBackgrounded(bg bool) {
+ 	a.bgMu.Lock()
+ 	prev := a.backgrounded.Swap(bg)
+diff --git a/internal/driver/mobile/app/background_test.go b/internal/driver/mobile/app/background_test.go
+index b88c9d3..14ee338 100644
+--- a/internal/driver/mobile/app/background_test.go
++++ b/internal/driver/mobile/app/background_test.go
+@@ -407,3 +407,133 @@ func TestPublishUnblocksOnEnterBackground(t *testing.T) {
+ 		t.Fatal("setBackgrounded(false) did not restore the GL worker from drop mode")
+ 	}
+ }
++
++func TestIOSExtendedCrashPreventionContracts(t *testing.T) {
++	m := string(iosGeometrySource(t, "darwin_ios.m"))
++	g := string(iosGeometrySource(t, "darwin_ios.go"))
++
++	// GLKViewController's own 30 FPS display link must stay permanently disabled.
++	vdl := sourceSection(t, m, "- (void)viewDidLoad", "- (void)pauseRendering")
++	for _, required := range []string{
++		"self.paused = YES;",
++		"self.resumeOnDidBecomeActive = NO;",
++		"self.pauseOnWillResignActive = YES;",
++		"self.preferredFramesPerSecond = 0;",
++		"GLKViewDrawableDepthFormatNone",
++		"NSRunLoopCommonModes",
++		"[[[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES2] autorelease]",
++		"[[[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)] autorelease]",
++	} {
++		if !strings.Contains(vdl, required) {
++			t.Errorf("viewDidLoad is missing %q", required)
++		}
++	}
++
++	// pauseRendering must be idempotent so already-backgrounded calls never run glFinish.
++	pauseFn := sourceSection(t, m, "- (void)pauseRendering {", "- (void)resumeRendering {")
++	if w, e := strings.Index(pauseFn, "BOOL wasBackgrounded = isBackgrounded();"), strings.Index(pauseFn, "enterBackground();"); w < 0 || e < 0 || w > e {
++		t.Error("pauseRendering must check isBackgrounded() before enterBackground()")
++	}
++	if !strings.Contains(pauseFn, "if (!wasBackgrounded && self.context != nil)") || !strings.Contains(pauseFn, "self.paused = YES;") {
++		t.Error("pauseRendering must guard glFinish with !wasBackgrounded and keep GLKViewController paused")
++	}
++
++	// Scene disconnect and reconnect must tear down the previous controller and reset Go GL state.
++	for _, required := range []string{
++		"- (void)sceneDidDisconnect:(UIScene *)scene",
++		"- (void)teardown",
++		"resetGLContext();",
++		"cancelAllTouches();",
++		"drainGLWork();",
++		"toClose = [url retain];",
++		"[url release];",
++		"if (UTI != nil)",
++	} {
++		if !strings.Contains(m, required) {
++			t.Errorf("darwin_ios.m is missing %q", required)
++		}
++	}
++
++	if strings.Contains(g, `panic("out of touchIDs")`) {
++		t.Error("darwin_ios.go must not panic when touchIDs fills up")
++	}
++	for _, required := range []string{
++		"//export cancelAllTouches",
++		"//export resetGLContext",
++		"//export drainGLWork",
++		"func CancelPaint()",
++	} {
++		if !strings.Contains(g, required) {
++			t.Errorf("darwin_ios.go is missing %q", required)
++		}
++	}
++
++	// Verify auxiliary iOS Objective-C bridges wrap entry points in @autoreleasepool
++	// and free native allocations.
++	for _, rel := range []string{
++		"../mobileinit/mobileinit_ios.m",
++		"../clipboard_ios.m",
++		"../file_ios.m",
++		"../folder_ios.m",
++		"../accessibility_ios.m",
++		"../../../../app/app_mobile_ios.m",
++		"../../../../internal/app/config_mobile_ios.m",
++	} {
++		src := string(iosGeometrySource(t, rel))
++		if !strings.Contains(src, "@autoreleasepool") {
++			t.Errorf("%s is missing @autoreleasepool", rel)
++		}
++	}
++	fileGo := string(iosGeometrySource(t, "../file_ios.go"))
++	if !strings.Contains(fileGo, "defer C.free(buf)") {
++		t.Error("file_ios.go must free C.CBytes buffer on every Write")
++	}
++}
++
++func TestTouchTrackerNeverPanicsAndCancelsAll(t *testing.T) {
++	var tr touchTracker
++
++	// Fill all 11 slots and attempt a 12th simultaneous touch: must never panic.
++	for i := uintptr(1); i <= 11; i++ {
++		seq, ok := tr.assign(i*16, 0) // touch.TypeBegin == 0
++		if !ok {
++			t.Fatalf("slot %d failed to allocate", i)
++		}
++		if int(seq) != int(i-1) {
++			t.Fatalf("got seq %d, want %d", seq, i-1)
++		}
++	}
++	if _, ok := tr.assign(999, 0); ok {
++		t.Fatal("12th touch unexpectedly allocated a slot")
++	}
++
++	// End one finger and ensure its slot can be reused while others remain intact.
++	if seq, ok := tr.assign(3*16, 2); !ok || seq != 2 { // touch.TypeEnd == 2
++		t.Fatalf("ending finger 3 got (%d, %v), want (2, true)", seq, ok)
++	}
++	if seq, ok := tr.assign(777, 0); !ok || seq != 2 {
++		t.Fatalf("reusing freed slot got (%d, %v), want (2, true)", seq, ok)
++	}
++
++	// Background / resignActive cancels all 11 active touches and clears every slot.
++	cancelled := tr.cancelAll()
++	if len(cancelled) != 11 {
++		t.Fatalf("cancelAll returned %d touches, want 11", len(cancelled))
++	}
++	if seq, ok := tr.assign(1024, 0); !ok || seq != 0 {
++		t.Fatalf("allocating after cancelAll got (%d, %v), want (0, true)", seq, ok)
++	}
++}
++
++func TestMemoryWarningHandlerRuns(t *testing.T) {
++	var called atomic.Bool
++	a := &app{}
++	a.memWarnMu.Lock()
++	a.onMemoryWarning = func() { called.Store(true) }
++	a.memWarnMu.Unlock()
++
++	a.notifyMemoryWarning()
++	if !called.Load() {
++		t.Fatal("notifyMemoryWarning did not invoke registered handler")
++	}
++}
+diff --git a/internal/driver/mobile/app/darwin_ios.go b/internal/driver/mobile/app/darwin_ios.go
+index 471c20a..17b3886 100644
+--- a/internal/driver/mobile/app/darwin_ios.go
++++ b/internal/driver/mobile/app/darwin_ios.go
+@@ -44,6 +44,7 @@ import (
+ 	"log"
+ 	"runtime"
+ 	"strings"
++	"sync"
+ 	"sync/atomic"
+ 	"time"
+ 	"unsafe"
+@@ -166,53 +167,37 @@ func updateConfig(width, height, orientation, top, bottom, left, right int32) {
+ 	}
+ }
+ 
+-// touchIDs is the current active touches. The position in the array
+-// is the ID, the value is the UITouch* pointer value.
+-//
+-// It is widely reported that the iPhone can handle up to 5 simultaneous
+-// touch events, while the iPad can handle 11.
+-var touchIDs [11]uintptr
++// activeTouches maps native UITouch* pointers to touch.Sequence slots without
++// panicking if iOS drops touchesEnded/touchesCancelled across system gestures
++// or background transitions.
++var activeTouches touchTracker
+ 
+ //export sendTouch
+ func sendTouch(cTouch, cTouchType uintptr, x, y float32) {
+-	id := -1
+-	for i, val := range touchIDs {
+-		if val == cTouch {
+-			id = i
+-			break
+-		}
+-	}
+-	if id == -1 {
+-		if touch.Type(cTouchType) != touch.TypeBegin {
+-			return // An orphan move/end/cancel cannot allocate a new finger.
+-		}
+-		for i, val := range touchIDs {
+-			if val == 0 {
+-				touchIDs[i] = cTouch
+-				id = i
+-				break
+-			}
+-		}
+-		if id == -1 {
+-			panic("out of touchIDs")
+-		}
+-	}
+-
+ 	t := touch.Type(cTouchType)
+-	if t == touch.TypeEnd || t == touch.TypeCancel {
+-		// UITouch identifies one finger for its complete lifetime. Releasing
+-		// it must not invalidate the IDs of fingers that are still touching.
+-		touchIDs[id] = 0
++	seq, ok := activeTouches.assign(cTouch, t)
++	if !ok {
++		return
+ 	}
+ 
+ 	theApp.events.In() <- touch.Event{
+ 		X:        x,
+ 		Y:        y,
+-		Sequence: touch.Sequence(id),
++		Sequence: seq,
+ 		Type:     t,
+ 	}
+ }
+ 
++//export cancelAllTouches
++func cancelAllTouches() {
++	for _, seq := range activeTouches.cancelAll() {
++		theApp.events.In() <- touch.Event{
++			Sequence: seq,
++			Type:     touch.TypeCancel,
++		}
++	}
++}
++
+ //export lifecycleDead
+ func lifecycleDead() { theApp.sendLifecycle(lifecycle.StageDead) }
+ 
+@@ -238,8 +223,11 @@ func urlOpened(raw *C.char) {
+ }
+ 
+ // painting is true from BeginPaint until drawloop takes the publish that ends
+-// the frame. The UI thread reads it, so it has to be atomic.
+-var painting atomic.Bool
++// the frame (or CancelPaint aborts it). The UI thread reads it, so it is atomic.
++var (
++	painting      atomic.Bool
++	cancelPaintCh = make(chan struct{}, 1)
++)
+ 
+ // BeginPaint records that the driver is about to queue a frame's GL calls and
+ // will follow them with a Publish.
+@@ -247,11 +235,25 @@ func BeginPaint() {
+ 	if theApp.backgrounded.Load() {
+ 		return
+ 	}
++	select {
++	case <-cancelPaintCh:
++	default:
++	}
+ 	painting.Store(true)
+ }
+ 
++// CancelPaint aborts an in-flight BeginPaint that returned early or panicked
++// before calling Publish, waking drawloop so the iOS main thread never hangs.
++func CancelPaint() {
++	resetPainting()
++}
++
+ func resetPainting() {
+ 	painting.Store(false)
++	select {
++	case cancelPaintCh <- struct{}{}:
++	default:
++	}
+ }
+ 
+ func (a *app) currentBgCh() <-chan struct{} {
+@@ -276,19 +278,39 @@ func isBackgrounded() C.bool {
+ 	return C.bool(theApp.backgrounded.Load())
+ }
+ 
+-// needsDraw reports whether the UI thread has pending changes to draw.
++//export resetGLContext
++func resetGLContext() {
++	theApp.glContextGen.Add(1)
++}
++
++// needsDraw reports what the UI thread should run on the next display link tick:
++// 0 = idle, 1 = active frame paint (present via GLKView.display),
++// 2 = off-frame GL maintenance (drain via drainGLWork without presenting).
+ //
+ //export needsDraw
+ func needsDraw() C.int {
+ 	if theApp.backgrounded.Load() {
+ 		return 0
+ 	}
+-	if painting.Load() || theApp.worker.HasWork() {
++	if painting.Load() {
+ 		return 1
+ 	}
++	if theApp.worker.HasWork() {
++		return 2
++	}
+ 	return 0
+ }
+ 
++//export drainGLWork
++func drainGLWork() {
++	if theApp.backgrounded.Load() {
++		return
++	}
++	runtime.LockOSThread()
++	defer runtime.UnlockOSThread()
++	theApp.worker.DoWork()
++}
++
+ //export drawloop
+ func drawloop() {
+ 	if theApp.backgrounded.Load() {
+@@ -315,6 +337,10 @@ func drawloop() {
+ 		case <-bgCh:
+ 			painting.Store(false)
+ 			return
++		case <-cancelPaintCh:
++			if !painting.Load() {
++				return
++			}
+ 		case <-workAvailable: // loop round and run it
+ 		case <-theApp.publish:
+ 			painting.Store(false)
+@@ -364,12 +390,18 @@ func (a *app) loop(ctx C.GLintptr) {
+ }
+ 
+ func cStringsForFilter(filter *FileFilter) (*C.char, *C.char) {
++	if filter == nil {
++		return C.CString(""), C.CString("")
++	}
+ 	mimes := strings.Join(filter.MimeTypes, "|")
+ 
+ 	// extensions must have the '.' removed for UTI lookups on iOS
+-	extList := []string{}
++	extList := make([]string, 0, len(filter.Extensions))
+ 	for _, ext := range filter.Extensions {
+-		extList = append(extList, ext[1:])
++		ext = strings.TrimPrefix(ext, ".")
++		if ext != "" {
++			extList = append(extList, ext)
++		}
+ 	}
+ 	exts := strings.Join(extList, "|")
+ 
+@@ -390,14 +422,21 @@ var fileCallback func(string, func())
+ 
+ //export filePickerReturned
+ func filePickerReturned(str *C.char, urlPtr unsafe.Pointer) {
+-	if fileCallback == nil {
++	cb := fileCallback
++	fileCallback = nil
++	if cb == nil {
++		if urlPtr != nil {
++			C.closeFileResource(urlPtr)
++		}
+ 		return
+ 	}
+ 
+-	fileCallback(C.GoString(str), func() {
+-		C.closeFileResource(urlPtr)
++	var closeOnce sync.Once
++	cb(C.GoString(str), func() {
++		closeOnce.Do(func() {
++			C.closeFileResource(urlPtr)
++		})
+ 	})
+-	fileCallback = nil
+ }
+ 
+ func driverShowFileOpenPicker(callback func(string, func()), filter *FileFilter) {
+diff --git a/internal/driver/mobile/app/darwin_ios.m b/internal/driver/mobile/app/darwin_ios.m
+index f486cd7..1059ca6 100644
+--- a/internal/driver/mobile/app/darwin_ios.m
++++ b/internal/driver/mobile/app/darwin_ios.m
+@@ -24,6 +24,7 @@ struct utsname sysInfo;
+ - (void)updateGeometry;
+ - (void)pauseRendering;
+ - (void)resumeRendering;
++- (void)teardown;
+ @end
+ 
+ @interface GoInputView : UITextField<UITextFieldDelegate>
+@@ -94,8 +95,10 @@ static void scheduleBackgroundRefresh(double seconds) {
+ // Background remote notifications (mobile.RemoteNotificationDriver): the app declares
+ // the mode in UIBackgroundModes, and the bundle is readable before UIKit launches.
+ bool remoteNotificationsDeclared(void) {
+-	NSArray *modes = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIBackgroundModes"];
+-	return [modes isKindOfClass:[NSArray class]] && [modes containsObject:@"remote-notification"];
++	@autoreleasepool {
++		NSArray *modes = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIBackgroundModes"];
++		return [modes isKindOfClass:[NSArray class]] && [modes containsObject:@"remote-notification"];
++	}
+ }
+ 
+ // No permission prompt: a background notification shows nothing. The token arrives in
+@@ -132,6 +135,13 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ }
+ 
+ @implementation GoAppAppDelegate
++- (void)dealloc {
++	[_controller teardown];
++	[_controller release];
++	[_window release];
++	[super dealloc];
++}
++
+ - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+     int scale = 1;
+     if ([[UIScreen mainScreen] respondsToSelector:@selector(displayLinkWithTarget:selector:)]) {
+@@ -231,10 +241,12 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ }
+ 
+ - (void)applicationWillResignActive:(UIApplication *)application {
++	cancelAllTouches();
+ 	lifecycleVisible();
+ }
+ 
+ - (void)applicationDidEnterBackground:(UIApplication *)application {
++	cancelAllTouches();
+ 	[self.controller pauseRendering];
+ 	lifecycleAlive();
+ 	scheduleBackgroundRefresh(backgroundRefreshInterval());
+@@ -257,7 +269,8 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+     NSURL* toClose = NULL;
+     BOOL secured = [url startAccessingSecurityScopedResource];
+     if (secured) {
+-        toClose = url;
++        // Retain for Go: closeFileResource releases it when the reader/writer closes.
++        toClose = [url retain];
+     }
+ 
+     filePickerReturned((char*)[[url description] UTF8String], toClose);
+@@ -278,11 +291,21 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ // from the application delegate: incoming URLs, Universal Links and the foreground and
+ // background transitions.
+ @implementation GoAppSceneDelegate
++- (void)dealloc {
++	[_pendingConnection release];
++	[_window release];
++	[super dealloc];
++}
++
+ - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+ 	if (![scene isKindOfClass:[UIWindowScene class]]) {
+ 		return;
+ 	}
+ 	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
++	if (app.controller != nil) {
++		[app.controller teardown];
++		app.controller = nil;
++	}
+ 	self.window = [[[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene] autorelease];
+ 	app.controller = [[[GoAppAppController alloc] initWithNibName:nil bundle:nil] autorelease];
+ 	self.window.rootViewController = app.controller;
+@@ -306,6 +329,20 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ 	[self goScene:scene connectWithOptions:connectionOptions];
+ }
+ 
++- (void)sceneDidDisconnect:(UIScene *)scene {
++	cancelAllTouches();
++	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
++	if (app.window == self.window) {
++		[app.controller teardown];
++		app.controller = nil;
++		app.window = nil;
++	}
++	self.window.rootViewController = nil;
++	self.window = nil;
++	self.pendingConnection = nil;
++	lifecycleAlive();
++}
++
+ - (void)goScene:(UIScene *)scene connectWithOptions:(UISceneConnectionOptions *)connectionOptions {
+ 	// What the app deferred until it had a user interface, before this scene's URLs.
+ 	sceneWillConnect();
+@@ -364,10 +401,12 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ }
+ 
+ - (void)sceneWillResignActive:(UIScene *)scene {
++	cancelAllTouches();
+ 	lifecycleVisible();
+ }
+ 
+ - (void)sceneDidEnterBackground:(UIScene *)scene {
++	cancelAllTouches();
+ 	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
+ 	[app.controller pauseRendering];
+ 	lifecycleAlive();
+@@ -403,38 +442,45 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ 
+ - (void)viewDidLoad {
+ 	[super viewDidLoad];
+-	self.context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES2];
+-	self.inputView = [[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
++	self.context = [[[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES2] autorelease];
++	self.inputView = [[[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)] autorelease];
+ 	self.inputView.delegate = self.inputView;
+ 	self.inputView.autocapitalizationType = UITextAutocapitalizationTypeNone;
+ 	self.inputView.autocorrectionType = UITextAutocorrectionTypeNo;
+ 	[self.view addSubview:self.inputView];
+ 	self.glview = (GLKView*)self.view;
+-	self.glview.drawableDepthFormat = GLKViewDrawableDepthFormat24;
++	// Fyne disables GL_DEPTH_TEST on mobile; skip allocating an unused 24-bit depth buffer.
++	self.glview.drawableDepthFormat = GLKViewDrawableDepthFormatNone;
+ 	self.glview.multipleTouchEnabled = true; // TODO expose setting to user.
+ 	self.glview.context = self.context;
+ 	self.glview.userInteractionEnabled = YES;
+ 	self.keyboardFrame = CGRectNull;
+-	//self.glview.enableSetNeedsDisplay = YES; // only invoked once
+ 
+-	// Do not use the GLKViewController draw loop.
+-	//self.paused = YES;
+-	//self.resumeOnDidBecomeActive = NO;
+-	//self.preferredFramesPerSecond = 0;
++	// Permanently disable GLKViewController's own 30 FPS draw loop; without
++	// resumeOnDidBecomeActive = NO it resumes automatically on every activation
++	// and calls [GLKView display] unconditionally, risking background GPU kills
++	// (gpus_ReturnNotPermittedKillClient) and continuous idle framebuffer presents.
++	self.paused = YES;
++	self.resumeOnDidBecomeActive = NO;
++	self.pauseOnWillResignActive = YES;
++	self.preferredFramesPerSecond = 0;
+ 
+     self.glview.enableSetNeedsDisplay = NO;
+     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
+     self.displayLink.paused = (isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground);
+-    [self.displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
++    [self.displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
+ }
+ 
+ - (void)pauseRendering {
++	BOOL wasBackgrounded = isBackgrounded();
++	self.paused = YES;
+ 	self.displayLink.paused = YES;
+ 	enterBackground();
+-	if (self.context != nil) {
++	if (!wasBackgrounded && self.context != nil) {
+ 		// Apple TN2277: finish all submitted OpenGL ES commands and detach the context
+-		// before returning from the background transition so iOS does not kill the
+-		// app with gpus_ReturnNotPermittedKillClient on suspend.
++		// once on the foreground-to-background transition so iOS does not kill the
++		// app with gpus_ReturnNotPermittedKillClient on suspend. Never call glFinish
++		// again if already backgrounded (e.g. duplicate callbacks or scene disconnect).
+ 		if ([EAGLContext setCurrentContext:self.context]) {
+ 			glFinish();
+ 			[EAGLContext setCurrentContext:nil];
+@@ -443,13 +489,32 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ }
+ 
+ - (void)resumeRendering {
++	self.paused = YES;
+ 	leaveBackground();
+ 	self.displayLink.paused = NO;
+ }
+ 
+-- (void)dealloc {
++- (void)teardown {
++	[self pauseRendering];
++	[[NSNotificationCenter defaultCenter] removeObserver:self];
+ 	[self.displayLink invalidate];
+ 	self.displayLink = nil;
++	if (self.glview != nil) {
++		self.glview.context = nil;
++	}
++	if (self.context != nil) {
++		self.context = nil;
++		resetGLContext();
++	}
++}
++
++- (void)dealloc {
++	[[NSNotificationCenter defaultCenter] removeObserver:self];
++	[self.displayLink invalidate];
++	[_displayLink release];
++	[_inputView release];
++	[_glview release];
++	[_context release];
+ 	[super dealloc];
+ }
+ 
+@@ -509,8 +574,15 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+     if (self.displayLink.paused || isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground) {
+         return;
+     }
+-    if (needsDraw()) {
++    int drawState = needsDraw();
++    if (drawState == 1) {
+         [self.glview display];
++    } else if (drawState == 2 && self.context != nil) {
++        // Drain off-frame GL maintenance (such as DeleteTexture) without calling
++        // [GLKView display], which would present an unrendered backbuffer.
++        if ([EAGLContext setCurrentContext:self.context]) {
++            drainGLWork();
++        }
+     }
+ }
+ 
+@@ -613,10 +685,12 @@ void runApp(void) {
+ }
+ 
+ void makeCurrentContext(GLintptr context) {
+-	EAGLContext* ctx = (EAGLContext*)context;
+-	if (![EAGLContext setCurrentContext:ctx]) {
+-		// TODO(crawshaw): determine how terrible this is. Exit?
+-		NSLog(@"failed to set current context");
++	@autoreleasepool {
++		EAGLContext* ctx = (EAGLContext*)context;
++		if (![EAGLContext setCurrentContext:ctx]) {
++			// TODO(crawshaw): determine how terrible this is. Exit?
++			NSLog(@"failed to set current context");
++		}
+ 	}
+ }
+ 
+@@ -654,45 +728,49 @@ bool isDark() {
+ #define NUMBER_KEYBOARD_CODE 2
+ 
+ void showKeyboard(int keyboardType) {
+-    dispatch_async(dispatch_get_main_queue(), ^{
+-        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-        GoInputView *view = appDelegate.controller.inputView;
+-        if (view == nil) {
+-            return;
+-        }
+-        switch (keyboardType)
+-        {
+-            case DEFAULT_KEYBOARD_CODE:
+-                [view setKeyboardType:UIKeyboardTypeDefault];
+-                [view setReturnKeyType:UIReturnKeyDefault];
+-                break;
+-            case SINGLELINE_KEYBOARD_CODE:
+-                [view setKeyboardType:UIKeyboardTypeDefault];
+-                [view setReturnKeyType:UIReturnKeyDone];
+-                break;
+-            case NUMBER_KEYBOARD_CODE:
+-                [view setKeyboardType:UIKeyboardTypeNumberPad];
+-                [view setReturnKeyType:UIReturnKeyDone];
+-                break;
+-            default:
+-                NSLog(@"unknown keyboard type, use default");
+-                [view setKeyboardType:UIKeyboardTypeDefault];
+-                [view setReturnKeyType:UIReturnKeyDefault];
+-                break;
+-        }
+-        // refresh settings if keyboard is already open
+-        [view reloadInputViews];
++    @autoreleasepool {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++            GoInputView *view = appDelegate.controller.inputView;
++            if (view == nil) {
++                return;
++            }
++            switch (keyboardType)
++            {
++                case DEFAULT_KEYBOARD_CODE:
++                    [view setKeyboardType:UIKeyboardTypeDefault];
++                    [view setReturnKeyType:UIReturnKeyDefault];
++                    break;
++                case SINGLELINE_KEYBOARD_CODE:
++                    [view setKeyboardType:UIKeyboardTypeDefault];
++                    [view setReturnKeyType:UIReturnKeyDone];
++                    break;
++                case NUMBER_KEYBOARD_CODE:
++                    [view setKeyboardType:UIKeyboardTypeNumberPad];
++                    [view setReturnKeyType:UIReturnKeyDone];
++                    break;
++                default:
++                    NSLog(@"unknown keyboard type, use default");
++                    [view setKeyboardType:UIKeyboardTypeDefault];
++                    [view setReturnKeyType:UIReturnKeyDefault];
++                    break;
++            }
++            // refresh settings if keyboard is already open
++            [view reloadInputViews];
+ 
+-        [view becomeFirstResponder];
+-    });
++            [view becomeFirstResponder];
++        });
++    }
+ }
+ 
+ void hideKeyboard() {
+-    dispatch_async(dispatch_get_main_queue(), ^{
+-        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-        GoInputView *view = appDelegate.controller.inputView;
+-        [view resignFirstResponder];
+-    });
++    @autoreleasepool {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++            GoInputView *view = appDelegate.controller.inputView;
++            [view resignFirstResponder];
++        });
++    }
+ }
+ 
+ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
+@@ -706,9 +784,10 @@ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
+             NSArray *mimeItems = [mimeList componentsSeparatedByString:@"|"];
+ 
+             for (NSString *mime in mimeItems)  {
+-                NSString *UTI = (NSString *) UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, (CFStringRef)mime, NULL);
+-
+-                [docTypes addObject:UTI];
++                NSString *UTI = [(NSString *)UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, (CFStringRef)mime, NULL) autorelease];
++                if (UTI != nil) {
++                    [docTypes addObject:UTI];
++                }
+             }
+         }
+     } else if (exts != NULL && strlen(exts) > 0) {
+@@ -716,11 +795,13 @@ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
+         NSArray *extItems = [extList componentsSeparatedByString:@"|"];
+ 
+         for (NSString *ext in extItems)  {
+-            NSString *UTI = (NSString *) UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (CFStringRef)ext, NULL);
+-
+-            [docTypes addObject:UTI];
++            NSString *UTI = [(NSString *)UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (CFStringRef)ext, NULL) autorelease];
++            if (UTI != nil) {
++                [docTypes addObject:UTI];
++            }
+         }
+-    } else {
++    }
++    if ([docTypes count] == 0) {
+         [docTypes addObject:@"public.data"];
+     }
+ 
+@@ -728,50 +809,56 @@ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
+ }
+ 
+ void showFileOpenPicker(char* mimes, char *exts) {
+-    // Copy C strings before returning to Go (which frees them via defer C.free),
+-    // and construct/present UIKit objects strictly on the main thread.
+-    NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
+-
+-    dispatch_async(dispatch_get_main_queue(), ^{
+-        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-        if (appDelegate.controller != nil) {
+-            UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
+-                initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeOpen] autorelease];
+-            documentPicker.delegate = (id) appDelegate;
+-            [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
+-        }
+-        [docTypes release];
+-    });
++    @autoreleasepool {
++        // Copy C strings before returning to Go (which frees them via defer C.free),
++        // and construct/present UIKit objects strictly on the main thread.
++        NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
++
++        dispatch_async(dispatch_get_main_queue(), ^{
++            GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++            if (appDelegate.controller != nil) {
++                UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
++                    initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeOpen] autorelease];
++                documentPicker.delegate = (id) appDelegate;
++                [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++            }
++            [docTypes release];
++        });
++    }
+ }
+ 
+ void showFileSavePicker(char* mimes, char *exts) {
+-    NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
+-
+-    NSURL *temporaryDirectoryURL = [NSURL fileURLWithPath: NSTemporaryDirectory() isDirectory: YES];
+-    NSURL *temporaryFileURL = [[temporaryDirectoryURL URLByAppendingPathComponent:@"filename"] retain];
+-
+-    char* bytes = "\n";
+-    NSData *data = [NSData dataWithBytes:bytes length:1];
+-    [data writeToURL:temporaryFileURL atomically:YES];
+-
+-    dispatch_async(dispatch_get_main_queue(), ^{
+-        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-        if (appDelegate.controller != nil) {
+-            UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
+-                initWithURL:temporaryFileURL inMode:UIDocumentPickerModeMoveToService] autorelease];
+-            documentPicker.delegate = (id) appDelegate;
+-            [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
+-        }
+-        [temporaryFileURL release];
+-        [docTypes release];
+-    });
++    @autoreleasepool {
++        NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
++
++        NSURL *temporaryDirectoryURL = [NSURL fileURLWithPath: NSTemporaryDirectory() isDirectory: YES];
++        NSURL *temporaryFileURL = [[temporaryDirectoryURL URLByAppendingPathComponent:@"filename"] retain];
++
++        char* bytes = "\n";
++        NSData *data = [NSData dataWithBytes:bytes length:1];
++        [data writeToURL:temporaryFileURL atomically:YES];
++
++        dispatch_async(dispatch_get_main_queue(), ^{
++            GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++            if (appDelegate.controller != nil) {
++                UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
++                    initWithURL:temporaryFileURL inMode:UIDocumentPickerModeMoveToService] autorelease];
++                documentPicker.delegate = (id) appDelegate;
++                [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++            }
++            [temporaryFileURL release];
++            [docTypes release];
++        });
++    }
+ }
+ 
+ void closeFileResource(void* urlPtr) {
+     if (urlPtr == NULL) {
+         return;
+     }
+-
+-    NSURL* url = (NSURL*) urlPtr;
+-    [url stopAccessingSecurityScopedResource];
++    @autoreleasepool {
++        NSURL* url = (NSURL*) urlPtr;
++        [url stopAccessingSecurityScopedResource];
++        [url release];
++    }
+ }
+diff --git a/internal/driver/mobile/app/mobile.go b/internal/driver/mobile/app/mobile.go
+index d6dbf84..9c297da 100644
+--- a/internal/driver/mobile/app/mobile.go
++++ b/internal/driver/mobile/app/mobile.go
+@@ -11,6 +11,7 @@ import (
+ 
+ // clean caches - called when the OS wants some memory back
+ func cleanCaches() {
++	theApp.notifyMemoryWarning()
+ 	runtime.GC()
+ 	debug.FreeOSMemory()
+ }
+diff --git a/internal/driver/mobile/app/paint_notios.go b/internal/driver/mobile/app/paint_notios.go
+index 43aae76..775a201 100644
+--- a/internal/driver/mobile/app/paint_notios.go
++++ b/internal/driver/mobile/app/paint_notios.go
+@@ -6,4 +6,7 @@ package app
+ // Only iOS needs this, so no-op here for everyone else.
+ func BeginPaint() {}
+ 
++// CancelPaint aborts an unfinished BeginPaint on iOS; no-op elsewhere.
++func CancelPaint() {}
++
+ func resetPainting() {}
+diff --git a/internal/driver/mobile/app/touch_tracker.go b/internal/driver/mobile/app/touch_tracker.go
+new file mode 100644
+index 0000000..afe0a69
+--- /dev/null
++++ b/internal/driver/mobile/app/touch_tracker.go
+@@ -0,0 +1,64 @@
++package app
++
++import (
++	"sync"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++)
++
++// touchTracker maps native touch pointers (UITouch* on iOS) to stable touch.Sequence
++// slots without ever panicking when system gestures or background transitions drop
++// touchesEnded / touchesCancelled callbacks.
++type touchTracker struct {
++	mu    sync.Mutex
++	slots [11]uintptr
++}
++
++func (t *touchTracker) assign(ptr uintptr, typ touch.Type) (touch.Sequence, bool) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++
++	id := -1
++	for i, val := range t.slots {
++		if val == ptr {
++			id = i
++			break
++		}
++	}
++	if id == -1 {
++		if typ != touch.TypeBegin {
++			return 0, false // An orphan move/end/cancel cannot allocate a new finger.
++		}
++		for i, val := range t.slots {
++			if val == 0 {
++				t.slots[i] = ptr
++				id = i
++				break
++			}
++		}
++		if id == -1 {
++			return 0, false // All slots full; drop gracefully instead of panicking.
++		}
++	}
++
++	if typ == touch.TypeEnd || typ == touch.TypeCancel {
++		// UITouch identifies one finger for its complete lifetime. Releasing
++		// it must not invalidate the IDs of fingers that are still touching.
++		t.slots[id] = 0
++	}
++	return touch.Sequence(id), true
++}
++
++func (t *touchTracker) cancelAll() []touch.Sequence {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++
++	var cancelled []touch.Sequence
++	for i, val := range t.slots {
++		if val != 0 {
++			t.slots[i] = 0
++			cancelled = append(cancelled, touch.Sequence(i))
++		}
++	}
++	return cancelled
++}
+diff --git a/internal/driver/mobile/clipboard_ios.go b/internal/driver/mobile/clipboard_ios.go
+index 1ff2c99..bd85610 100644
+--- a/internal/driver/mobile/clipboard_ios.go
++++ b/internal/driver/mobile/clipboard_ios.go
+@@ -17,6 +17,10 @@ import "unsafe"
+ // Content returns the clipboard content for iOS
+ func (c mobileClipboard) Content() string {
+ 	content := C.getClipboardContent()
++	if content == nil {
++		return ""
++	}
++	defer C.free(unsafe.Pointer(content))
+ 
+ 	return C.GoString(content)
+ }
+diff --git a/internal/driver/mobile/clipboard_ios.m b/internal/driver/mobile/clipboard_ios.m
+index ea3827b..31dd051 100644
+--- a/internal/driver/mobile/clipboard_ios.m
++++ b/internal/driver/mobile/clipboard_ios.m
+@@ -2,14 +2,21 @@
+ 
+ #import <UIKit/UIKit.h>
+ #import <MobileCoreServices/MobileCoreServices.h>
++#include <string.h>
+ 
+ void setClipboardContent(char *content) {
+-    NSString *value = [NSString stringWithUTF8String:content];
+-    [[UIPasteboard generalPasteboard] setString:value];
++    @autoreleasepool {
++        NSString *value = content != NULL ? [NSString stringWithUTF8String:content] : @"";
++        [[UIPasteboard generalPasteboard] setString:value ?: @""];
++    }
+ }
+ 
+ char *getClipboardContent() {
+-    NSString *str = [[UIPasteboard generalPasteboard] string];
+-
+-    return (char *) [str UTF8String];
++    @autoreleasepool {
++        NSString *str = [[UIPasteboard generalPasteboard] string];
++        if (str == nil) {
++            return NULL;
++        }
++        return strdup([str UTF8String]);
++    }
+ }
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index 7bde751..7475f2b 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -63,6 +63,7 @@ type driver struct {
+ 	painting        bool
+ 	lastPaintSent   time.Time
+ 	drawTicker      *time.Ticker
++	glGeneration    uint64
+ 	running         bool
+ 	queuedFuncs     *async.UnboundedChan[func()]
+ }
+@@ -180,6 +181,7 @@ func (d *driver) Run() {
+ 	app.Main(func(a app.App) {
+ 		async.SetMainGoroutine()
+ 		d.app = a
++		app.SetMemoryWarningHandler(d.onMemoryWarning)
+ 
+ 		fyne.CurrentApp().Settings().AddListener(func(s fyne.Settings) {
+ 			painter.ClearFontCache()
+@@ -348,11 +350,10 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 		}
+ 	case lifecycle.CrossOff: // will enter background
+ 		if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+-			if d.glctx != nil && !app.IsBackgrounded() {
++			d.syncGLContext()
++			if c.initialized && c.Painter().IsInitialized() && d.glctx != nil && !app.IsBackgrounded() {
+ 				s := fyne.NewSize(float32(d.currentSize.WidthPx)/c.scale, float32(d.currentSize.HeightPx)/c.scale)
+-				app.BeginPaint()
+-				d.paintWindow(w, s)
+-				d.app.Publish()
++				d.paintFrame(w, s)
+ 			}
+ 		}
+ 		if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnExitedForeground(); f != nil {
+@@ -361,41 +362,98 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 	}
+ }
+ 
++func (d *driver) onMemoryWarning() {
++	painter.ClearFontCache()
++	cache.PurgeMemory()
++}
++
++func (d *driver) syncGLContext() {
++	gen := app.GLContextGeneration()
++	if gen == d.glGeneration {
++		return
++	}
++	d.glGeneration = gen
++	for _, win := range d.windows {
++		c := win.Canvas().(*canvas)
++		c.initialized = false
++		c.Painter().ResetContext()
++		cache.DropTexturesFor(c)
++		c.SetDirty()
++	}
++}
++
++func (d *driver) paintFrame(w *window, size fyne.Size) {
++	published := false
++	app.BeginPaint()
++	defer func() {
++		if !published {
++			app.CancelPaint()
++		}
++	}()
++	d.paintWindow(w, size)
++	d.app.Publish()
++	published = true
++}
++
+ func (d *driver) handlePaint(e paint.Event, w *window) {
+ 	c := w.Canvas().(*canvas)
+ 	if e.Window != 0 { // not all paint events come from hardware
+ 		w.handle = e.Window
+ 	}
+ 	d.painting = false
+-	if d.glctx == nil || e.External {
++	if d.glctx == nil || e.External || app.IsBackgrounded() {
+ 		return
+ 	}
+ 
++	d.syncGLContext()
+ 	d.animation.TickAnimations()
+-	needsInit := !c.initialized
+-	canvasNeedRefresh := c.FreeDirtyTextures() > 0 || c.CheckDirtyAndClear()
++	needsInit := !c.initialized || !c.Painter().IsInitialized()
++	var freed uint64
++	if !needsInit {
++		freed = c.FreeDirtyTextures()
++	}
++	canvasNeedRefresh := freed > 0 || c.CheckDirtyAndClear()
+ 	if !needsInit && !canvasNeedRefresh {
+ 		cache.Clean(false)
+ 		return
+ 	}
+ 
+-	// Everything below queues GL calls that only the UI thread can run, and it blocks on each one.
+-	app.BeginPaint()
+-
+-	if needsInit {
+-		c.initialized = true
+-		c.Painter().Init() // we cannot init until the context is set above
+-	}
+-
++	// Run pure-Go layout before BeginPaint so the iOS UI thread (drawloop) is
++	// never blocked waiting on Go layout or widget Resize callbacks.
+ 	newSize := fyne.NewSize(float32(d.currentSize.WidthPx)/c.scale, float32(d.currentSize.HeightPx)/c.scale)
+ 	if c.EnsureMinSize() {
+ 		c.sizeContent(newSize) // force resize of content
+ 	} else { // if screen changed
+ 		w.Resize(newSize)
+ 	}
++	if app.IsBackgrounded() {
++		c.SetDirty()
++		return
++	}
++
++	// Everything below queues GL calls that only the UI thread can run, and it blocks on each one.
++	published := false
++	app.BeginPaint()
++	defer func() {
++		if !published {
++			app.CancelPaint()
++		}
++	}()
++
++	if needsInit {
++		c.Painter().Init() // we cannot init until the context is set above
++		if !c.Painter().IsInitialized() || app.IsBackgrounded() {
++			c.initialized = false
++			c.SetDirty()
++			return
++		}
++		c.initialized = true
++		c.FreeDirtyTextures()
++	}
+ 
+ 	d.paintWindow(w, newSize)
+ 	d.app.Publish()
++	published = true
+ 	w.updateAccessibility()
+ 	cache.Clean(true)
+ }
+diff --git a/internal/driver/mobile/driver_test.go b/internal/driver/mobile/driver_test.go
+index 1d54094..aa5a3b2 100644
+--- a/internal/driver/mobile/driver_test.go
++++ b/internal/driver/mobile/driver_test.go
+@@ -9,6 +9,9 @@ import (
+ 	"fyne.io/fyne/v2"
+ 	fynecanvas "fyne.io/fyne/v2/canvas"
+ 	"fyne.io/fyne/v2/container"
++	intapp "fyne.io/fyne/v2/internal/app"
++	"fyne.io/fyne/v2/internal/cache"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
+ 	"fyne.io/fyne/v2/widget"
+ )
+ 
+@@ -95,3 +98,55 @@ func TestDoFromGoroutineBeforeRunIsQueued(t *testing.T) {
+ 		t.Fatal("the queued fn did not run")
+ 	}
+ }
++
++// Resigning active before the first handlePaint initialized the GL painter
++// (e.g. Face ID / system alert at launch) must not dereference a nil GL context.
++func TestHandleLifecycle_ResignActiveBeforeInitDoesNotPanic(t *testing.T) {
++	d := NewGoMobileDriver().(*driver)
++	w := d.CreateWindow("main").(*window)
++	c := w.Canvas().(*canvas)
++	c.initialized = false
++
++	// Install a minimal current app with a real internal Lifecycle so handleLifecycle runs.
++	prev := fyne.CurrentApp()
++	defer fyne.SetCurrentApp(prev)
++	exited := false
++	lc := &intapp.Lifecycle{}
++	lc.SetOnExitedForeground(func() { exited = true })
++	fyne.SetCurrentApp(&lifecycleStubApp{App: prev, lc: lc})
++
++	assert.NotPanics(t, func() {
++		d.handleLifecycle(lifecycle.Event{
++			From: lifecycle.StageFocused,
++			To:   lifecycle.StageVisible,
++		}, w)
++	})
++	assert.True(t, exited)
++}
++
++func TestSyncGLContext_ResetsCanvasAndDropsTextures(t *testing.T) {
++	d := NewGoMobileDriver().(*driver)
++	w := d.CreateWindow("main").(*window)
++	c := w.Canvas().(*canvas)
++	c.initialized = true
++	d.glGeneration = 99 // differs from app.GLContextGeneration() (0)
++
++	freed := false
++	ent := cache.FontCacheEntry{Canvas: c}
++	ent.Text = "stale-after-disconnect"
++	cache.SetTextTexture(ent, cache.NoTexture, c, func() { freed = true })
++
++	d.syncGLContext()
++
++	assert.False(t, c.initialized)
++	assert.False(t, freed, "syncGLContext must drop textures without invoking GL DeleteTexture")
++	_, ok := cache.GetTextTexture(ent)
++	assert.False(t, ok)
++}
++
++type lifecycleStubApp struct {
++	fyne.App
++	lc fyne.Lifecycle
++}
++
++func (a *lifecycleStubApp) Lifecycle() fyne.Lifecycle { return a.lc }
+diff --git a/internal/driver/mobile/file_ios.go b/internal/driver/mobile/file_ios.go
+index 1c32311..cbb5f3d 100644
+--- a/internal/driver/mobile/file_ios.go
++++ b/internal/driver/mobile/file_ios.go
+@@ -12,12 +12,13 @@ package mobile
+ void iosDeletePath(const char* path);
+ bool iosExistsPath(const char* path);
+ void* iosParseUrl(const char* url);
++void iosReleaseObj(void* obj);
+ bool iosCanReadURL(void* url);
+-const void* iosReadFromURL(void* url, int* len);
++void* iosReadFromURL(void* url, int* len);
+ 
+-const void* iosOpenFileWriter(void* url, bool truncate);
++void* iosOpenFileWriter(void* url, bool truncate);
+ void iosCloseFileWriter(void* handle);
+-const int iosWriteToFile(void* handle, const void* bytes, int len);
++int iosWriteToFile(void* handle, const void* bytes, int len);
+ */
+ import "C"
+ 
+@@ -49,7 +50,12 @@ func (s *secureReadCloser) Read(p []byte) (int, error) {
+ 		if length < 0 {
+ 			return 0, errors.New("failed to read file content")
+ 		}
+-		s.data = C.GoBytes(bytes, length)
++		if bytes != nil {
++			defer C.free(bytes)
++			s.data = C.GoBytes(bytes, length)
++		} else {
++			s.data = []byte{}
++		}
+ 	}
+ 
+ 	count := len(p)
+@@ -60,22 +66,21 @@ func (s *secureReadCloser) Read(p []byte) (int, error) {
+ 		err = io.EOF
+ 	}
+ 
+-	newOffset := s.offset + count
+-
+-	o := 0
+-	for i := s.offset; i < newOffset; i++ {
+-		p[o] = s.data[i]
+-		o++
+-	}
+-	s.offset = newOffset
++	copy(p[:count], s.data[s.offset:s.offset+count])
++	s.offset += count
+ 	return count, err
+ }
+ 
+ func (s *secureReadCloser) Close() error {
++	if s.url != nil {
++		C.iosReleaseObj(s.url)
++		s.url = nil
++	}
+ 	if s.closer != nil {
+-		s.closer()
++		closer := s.closer
++		s.closer = nil
++		closer()
+ 	}
+-	s.url = nil
+ 	return nil
+ }
+ 
+@@ -90,18 +95,31 @@ type secureWriteCloser struct {
+ var _ io.WriteCloser = (*secureWriteCloser)(nil)
+ 
+ func (s *secureWriteCloser) Write(p []byte) (int, error) {
+-	count := int(C.iosWriteToFile(s.handle, C.CBytes(p), C.int(len(p))))
++	if len(p) == 0 {
++		return 0, nil
++	}
++	buf := C.CBytes(p)
++	defer C.free(buf)
++
++	count := int(C.iosWriteToFile(s.handle, buf, C.int(len(p))))
++	if count < 0 {
++		return 0, errors.New("failed to write file content")
++	}
+ 	s.offset += count
+ 
+ 	return count, nil
+ }
+ 
+ func (s *secureWriteCloser) Close() error {
++	if s.handle != nil {
++		C.iosCloseFileWriter(s.handle)
++		s.handle = nil
++	}
+ 	if s.closer != nil {
+-		s.closer()
++		closer := s.closer
++		s.closer = nil
++		closer()
+ 	}
+-	C.iosCloseFileWriter(s.handle)
+-	s.handle = nil
+ 	return nil
+ }
+ 
+@@ -138,7 +156,11 @@ func nativeFileOpen(f *fileOpen) (io.ReadCloser, error) {
+ 	defer C.free(unsafe.Pointer(cStr))
+ 
+ 	url := C.iosParseUrl(cStr)
++	if url == nil {
++		return nil, storage.ErrNotExists
++	}
+ 	if !bool(C.iosCanReadURL(url)) {
++		C.iosReleaseObj(url)
+ 		return nil, storage.ErrNotExists
+ 	}
+ 
+@@ -155,6 +177,10 @@ func nativeFileSave(f *fileSave, truncate bool) (io.WriteCloser, error) {
+ 	defer C.free(unsafe.Pointer(cStr))
+ 
+ 	url := C.iosParseUrl(cStr)
++	if url == nil {
++		return nil, errors.New("failed to parse file URL: " + f.uri.String())
++	}
++	defer C.iosReleaseObj(url)
+ 
+ 	handle := C.iosOpenFileWriter(url, C.bool(truncate))
+ 	if handle == nil {
+diff --git a/internal/driver/mobile/file_ios.m b/internal/driver/mobile/file_ios.m
+index bc28efc..026b6d8 100644
+--- a/internal/driver/mobile/file_ios.m
++++ b/internal/driver/mobile/file_ios.m
+@@ -3,68 +3,147 @@
+ #import <Foundation/Foundation.h>
+ 
+ #import <stdbool.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ void iosDeletePath(const char* path) {
+-    NSString *pathStr = [NSString stringWithUTF8String:path];
+-    [[NSFileManager defaultManager] removeItemAtPath:pathStr error:nil];
++    if (path == NULL) {
++        return;
++    }
++    @autoreleasepool {
++        NSString *pathStr = [NSString stringWithUTF8String:path];
++        if (pathStr != nil) {
++            [[NSFileManager defaultManager] removeItemAtPath:pathStr error:nil];
++        }
++    }
+ }
+ 
+ bool iosExistsPath(const char* path) {
+-    NSString *pathStr = [NSString stringWithUTF8String:path];
+-    return [[NSFileManager defaultManager] fileExistsAtPath:pathStr];
++    if (path == NULL) {
++        return false;
++    }
++    @autoreleasepool {
++        NSString *pathStr = [NSString stringWithUTF8String:path];
++        return pathStr != nil && [[NSFileManager defaultManager] fileExistsAtPath:pathStr];
++    }
+ }
+ 
+ void* iosParseUrl(const char* url) {
+-    NSString *urlStr = [NSString stringWithUTF8String:url];
+-    return [NSURL URLWithString:urlStr];
++    if (url == NULL) {
++        return NULL;
++    }
++    @autoreleasepool {
++        NSString *urlStr = [NSString stringWithUTF8String:url];
++        NSURL *parsed = urlStr != nil ? [NSURL URLWithString:urlStr] : nil;
++        return parsed != nil ? (void *)[parsed retain] : NULL;
++    }
++}
++
++void iosReleaseObj(void* obj) {
++    if (obj == NULL) {
++        return;
++    }
++    @autoreleasepool {
++        [(id)obj release];
++    }
+ }
+ 
+ bool iosCanReadURL(void* urlPtr) {
+-    NSURL* url = (NSURL*)urlPtr;
+-    return [url checkResourceIsReachableAndReturnError:nil];
++    if (urlPtr == NULL) {
++        return false;
++    }
++    @autoreleasepool {
++        NSURL* url = (NSURL*)urlPtr;
++        return [url checkResourceIsReachableAndReturnError:nil];
++    }
+ }
+ 
+-const void* iosReadFromURL(void* urlPtr, int* len)  {
+-    NSURL* url = (NSURL*)urlPtr;
+-    NSData* data = [NSData dataWithContentsOfURL:url];
+-    if (data == nil) {
+-        *len = -1;
++void* iosReadFromURL(void* urlPtr, int* len) {
++    if (urlPtr == NULL || len == NULL) {
++        if (len != NULL) {
++            *len = -1;
++        }
+         return NULL;
+     }
+-
+-    *len = data.length;
+-    return data.bytes;
++    @autoreleasepool {
++        NSURL* url = (NSURL*)urlPtr;
++        NSData* data = [NSData dataWithContentsOfURL:url];
++        if (data == nil) {
++            *len = -1;
++            return NULL;
++        }
++        NSUInteger n = data.length;
++        *len = (int)n;
++        if (n == 0) {
++            return NULL;
++        }
++        void *buf = malloc(n);
++        if (buf == NULL) {
++            *len = -1;
++            return NULL;
++        }
++        memcpy(buf, data.bytes, n);
++        return buf;
++    }
+ }
+ 
+-const void* iosOpenFileWriter(void* urlPtr, bool truncate) {
+-    NSURL* url = (NSURL*)urlPtr;
+-
+-    if (truncate || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
+-        [[NSFileManager defaultManager] createFileAtPath:url.path contents:nil attributes:nil];
++void* iosOpenFileWriter(void* urlPtr, bool truncate) {
++    if (urlPtr == NULL) {
++        return NULL;
+     }
+-
+-    // handle will be nil if the file could not be created or opened
+-    NSFileHandle* handle = [NSFileHandle fileHandleForWritingToURL:url error:nil];
+-
+-    if (!truncate) {
+-        [handle seekToEndOfFile];
++    @autoreleasepool {
++        NSURL* url = (NSURL*)urlPtr;
++
++        if (truncate || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
++            [[NSFileManager defaultManager] createFileAtPath:url.path contents:nil attributes:nil];
++        }
++
++        // handle will be nil if the file could not be created or opened
++        NSFileHandle* handle = [NSFileHandle fileHandleForWritingToURL:url error:nil];
++        if (handle == nil) {
++            return NULL;
++        }
++
++        if (!truncate) {
++            @try {
++                [handle seekToEndOfFile];
++            } @catch (NSException *e) {
++                [handle closeFile];
++                return NULL;
++            }
++        }
++
++        return (void *)[handle retain];
+     }
+-
+-    return handle;
+ }
+ 
+ void iosCloseFileWriter(void* handlePtr) {
+-    NSFileHandle* handle = (NSFileHandle*)handlePtr;
+-
+-    [handle synchronizeFile];
+-    [handle closeFile];
++    if (handlePtr == NULL) {
++        return;
++    }
++    @autoreleasepool {
++        NSFileHandle* handle = (NSFileHandle*)handlePtr;
++        @try {
++            [handle synchronizeFile];
++            [handle closeFile];
++        } @catch (NSException *e) {
++            // Ignore close errors so cleanup still releases the handle.
++        }
++        [handle release];
++    }
+ }
+ 
+-
+-const int iosWriteToFile(void* handlePtr, const void* bytes, int len) {
+-    NSFileHandle* handle = (NSFileHandle*)handlePtr;
+-    NSData *data = [NSData dataWithBytes:bytes length:len];
+-
+-    [handle writeData:data];
+-    return data.length;
++int iosWriteToFile(void* handlePtr, const void* bytes, int len) {
++    if (handlePtr == NULL || bytes == NULL || len < 0) {
++        return -1;
++    }
++    @autoreleasepool {
++        NSFileHandle* handle = (NSFileHandle*)handlePtr;
++        NSData *data = [NSData dataWithBytesNoCopy:(void *)bytes length:(NSUInteger)len freeWhenDone:NO];
++        NSError *err = nil;
++        if (![handle writeData:data error:&err]) {
++            return -1;
++        }
++        return (int)data.length;
++    }
+ }
+diff --git a/internal/driver/mobile/folder_ios.go b/internal/driver/mobile/folder_ios.go
+index ba72828..d2506da 100644
+--- a/internal/driver/mobile/folder_ios.go
++++ b/internal/driver/mobile/folder_ios.go
+@@ -47,6 +47,10 @@ func listURI(uri fyne.URI) ([]fyne.URI, error) {
+ 	defer C.free(unsafe.Pointer(uriStr))
+ 
+ 	str := C.iosList(uriStr)
++	if str == nil {
++		return nil, nil
++	}
++	defer C.free(unsafe.Pointer(str))
+ 	parts := strings.Split(C.GoString(str), "|")
+ 	var list []fyne.URI
+ 	for _, part := range parts {
+diff --git a/internal/driver/mobile/folder_ios.m b/internal/driver/mobile/folder_ios.m
+index d8b890c..034a64b 100644
+--- a/internal/driver/mobile/folder_ios.m
++++ b/internal/driver/mobile/folder_ios.m
+@@ -3,27 +3,49 @@
+ #import <Foundation/Foundation.h>
+ 
+ #import <stdbool.h>
++#include <string.h>
+ 
+-NSArray *listForURL(const char* urlCstr) {
++static NSArray *listForURL(const char* urlCstr) {
++    if (urlCstr == NULL) {
++        return nil;
++    }
+     NSString *urlStr = [NSString stringWithUTF8String:urlCstr];
+-    NSURL *url = [NSURL URLWithString:urlStr];
++    NSURL *url = urlStr != nil ? [NSURL URLWithString:urlStr] : nil;
++    if (url == nil) {
++        return nil;
++    }
+ 
+     return [[NSFileManager defaultManager] contentsOfDirectoryAtURL:url includingPropertiesForKeys:nil options:0 error:nil];
+ }
+ 
+ bool iosCanList(const char* url) {
+-    return listForURL(url) != nil;
++    @autoreleasepool {
++        return listForURL(url) != nil;
++    }
+ }
+ 
+ bool iosCreateListable(const char* urlCstr) {
+-    NSString *urlStr = [NSString stringWithUTF8String:urlCstr];
+-    NSURL *url = [NSURL URLWithString:urlStr];
+-
+-    return [[NSFileManager defaultManager] createDirectoryAtURL:url withIntermediateDirectories:YES attributes:nil error:nil];
++    if (urlCstr == NULL) {
++        return false;
++    }
++    @autoreleasepool {
++        NSString *urlStr = [NSString stringWithUTF8String:urlCstr];
++        NSURL *url = urlStr != nil ? [NSURL URLWithString:urlStr] : nil;
++        if (url == nil) {
++            return false;
++        }
++
++        return [[NSFileManager defaultManager] createDirectoryAtURL:url withIntermediateDirectories:YES attributes:nil error:nil];
++    }
+ }
+ 
+ char* iosList(const char* url) {
+-    NSArray *children = listForURL(url);
+-
+-    return (char *) [[children componentsJoinedByString:@"|"] UTF8String];
++    @autoreleasepool {
++        NSArray *children = listForURL(url);
++        if (children == nil) {
++            return NULL;
++        }
++        NSString *joined = [children componentsJoinedByString:@"|"];
++        return joined != nil ? strdup([joined UTF8String]) : NULL;
++    }
+ }
+diff --git a/internal/driver/mobile/gl/fn.go b/internal/driver/mobile/gl/fn.go
+index 5ea7a64..e64940c 100644
+--- a/internal/driver/mobile/gl/fn.go
++++ b/internal/driver/mobile/gl/fn.go
+@@ -10,6 +10,8 @@ type call struct {
+ 	args     fnargs
+ 	parg     unsafe.Pointer
+ 	blocking bool
++	epoch    uint64
++	ret      chan uintptr
+ }
+ 
+ type fnargs struct {
+diff --git a/internal/driver/mobile/gl/gl.go b/internal/driver/mobile/gl/gl.go
+index 96a1ae4..f6c3ed3 100644
+--- a/internal/driver/mobile/gl/gl.go
++++ b/internal/driver/mobile/gl/gl.go
+@@ -437,6 +437,9 @@ func (ctx *context) CopyTexSubImage2D(target Enum, level, xoffset, yoffset, x, y
+ }
+ 
+ func (ctx *context) ReadPixels(dst []byte, x, y, width, height int, format, ty Enum) {
++	if len(dst) == 0 {
++		return
++	}
+ 	ctx.enqueue(call{
+ 		args: fnargs{
+ 			fn: glfnReadPixels,
+@@ -537,6 +540,9 @@ func (ctx *context) Uniform1f(dst Uniform, v float32) {
+ }
+ 
+ func (ctx *context) Uniform1fv(dst Uniform, src []float32) {
++	if len(src) == 0 {
++		return
++	}
+ 	ctx.enqueue(call{
+ 		args: fnargs{
+ 			fn: glfnUniform1fv,
+@@ -560,6 +566,9 @@ func (ctx *context) Uniform2f(dst Uniform, v0, v1 float32) {
+ }
+ 
+ func (ctx *context) Uniform2fv(dst Uniform, src []float32) {
++	if len(src) < 2 {
++		return
++	}
+ 	ctx.enqueue(call{
+ 		args: fnargs{
+ 			fn: glfnUniform2fv,
+@@ -585,13 +594,17 @@ func (ctx *context) Uniform4f(dst Uniform, v0, v1, v2, v3 float32) {
+ }
+ 
+ func (ctx *context) Uniform4fv(dst Uniform, src []float32) {
++	if len(src) < 4 {
++		return
++	}
+ 	ctx.enqueue(call{
+ 		args: fnargs{
+ 			fn: glfnUniform4fv,
+ 			a0: dst.c(),
+ 			a1: uintptr(len(src) / 4),
+ 		},
+-		parg: unsafe.Pointer(&src[0]), //gosec:disable G103
++		parg:     unsafe.Pointer(&src[0]), //gosec:disable G103
++		blocking: true,
+ 	})
+ }
+ 
+diff --git a/internal/driver/mobile/gl/work.go b/internal/driver/mobile/gl/work.go
+index adde3bc..84f5085 100644
+--- a/internal/driver/mobile/gl/work.go
++++ b/internal/driver/mobile/gl/work.go
+@@ -69,25 +69,21 @@ type context struct {
+ 	// work is a queue of calls to execute.
+ 	work chan call
+ 
+-	// retvalue is sent a return value when blocking calls complete.
+-	// It is safe to use a global unbuffered channel here as calls
+-	// cannot currently be made concurrently.
+-	//
+-	// TODO: the comment above about concurrent calls isn't actually true: package
+-	// app calls package gl, but it has to do so in a separate goroutine, which
+-	// means that its gl calls (which may be blocking) can race with other gl calls
+-	// in the main program. We should make it safe to issue blocking gl calls
+-	// concurrently, or get the gl calls out of package app, or both.
+-	retvalue chan C.uintptr_t
+-
+ 	cargs [workbufLen]C.struct_fnargs
+ 	parg  [workbufLen]*C.char
+ 
+ 	// Background drop mode (iOS): when true, queued and future GL calls are
+ 	// discarded immediately and any blocked enqueue is unblocked via dropCh.
+-	dropMu  sync.Mutex
+-	dropped atomic.Bool
+-	dropCh  chan struct{}
++	// setDropMu serializes SetDropped transitions; execMu brackets C.process so
++	// SetDropped(true) never unblocks callers (and their deferred C.free) while
++	// C.process is still reading their arguments; dropEpoch lets DoWork discard
++	// any call that raced into ctx.work across a drop transition.
++	setDropMu sync.Mutex
++	execMu    sync.Mutex
++	dropMu    sync.Mutex
++	dropped   atomic.Bool
++	dropEpoch atomic.Uint64
++	dropCh    chan struct{}
+ }
+ 
+ func (ctx *context) WorkAvailable() <-chan struct{} { return ctx.workAvailable }
+@@ -95,22 +91,41 @@ func (ctx *context) WorkAvailable() <-chan struct{} { return ctx.workAvailable }
+ func (ctx *context) HasWork() bool { return !ctx.dropped.Load() && len(ctx.work) > 0 }
+ 
+ func (ctx *context) SetDropped(drop bool) {
++	ctx.setDropMu.Lock()
++	defer ctx.setDropMu.Unlock()
++
+ 	ctx.dropMu.Lock()
+ 	prev := ctx.dropped.Swap(drop)
+-	if drop && !prev {
+-		close(ctx.dropCh)
+-	} else if !drop && prev {
+-		ctx.dropCh = make(chan struct{})
++	if drop == prev {
++		ctx.dropMu.Unlock()
++		return
+ 	}
+-	ctx.dropMu.Unlock()
+ 	if drop {
+-		for {
+-			select {
+-			case <-ctx.work:
+-			default:
+-				ctx.consumerIdle.Store(true)
+-				return
+-			}
++		ctx.dropEpoch.Add(1)
++		ch := ctx.dropCh
++		ctx.dropMu.Unlock()
++
++		// Wait for any in-flight C.process batch from the previous epoch to
++		// finish before closing ch, so callers blocked in enqueue (whose
++		// deferred C.free releases C strings) cannot free memory mid-call.
++		ctx.execMu.Lock()
++		ctx.execMu.Unlock()
++
++		ctx.drainWork()
++		close(ch)
++		return
++	}
++	ctx.dropCh = make(chan struct{})
++	ctx.dropMu.Unlock()
++}
++
++func (ctx *context) drainWork() {
++	for {
++		select {
++		case <-ctx.work:
++		default:
++			ctx.consumerIdle.Store(true)
++			return
+ 		}
+ 	}
+ }
+@@ -144,7 +159,6 @@ func NewContext() (Context, Worker) {
+ 	glctx := &context{
+ 		workAvailable: make(chan struct{}, 1),
+ 		work:          make(chan call, workQueueLen),
+-		retvalue:      make(chan C.uintptr_t),
+ 		dropCh:        make(chan struct{}),
+ 	}
+ 	glctx.consumerIdle.Store(true)
+@@ -167,8 +181,14 @@ func (ctx *context) enqueue(c call) uintptr {
+ 		return 0
+ 	}
+ 	dropCh := ctx.dropCh
++	epoch := ctx.dropEpoch.Load()
+ 	ctx.dropMu.Unlock()
+ 
++	c.epoch = epoch
++	if c.blocking {
++		c.ret = make(chan uintptr, 1)
++	}
++
+ 	select {
+ 	case ctx.work <- c:
+ 	case <-dropCh:
+@@ -178,8 +198,8 @@ func (ctx *context) enqueue(c call) uintptr {
+ 
+ 	if c.blocking {
+ 		select {
+-		case ret := <-ctx.retvalue:
+-			return uintptr(ret)
++		case ret := <-c.ret:
++			return ret
+ 		case <-dropCh:
+ 			return 0
+ 		}
+@@ -196,51 +216,70 @@ func (ctx *context) DoWork() {
+ 		if ctx.dropped.Load() {
+ 			return
+ 		}
+-		// Wait until at least one piece of work is ready.
+-		// Accumulate work until a piece is marked as blocking.
++		var ok bool
++		queue, ok = ctx.nextBatch(queue[:0])
++		if !ok {
++			return
++		}
++		ctx.execBatch(queue)
++	}
++}
++
++func (ctx *context) nextBatch(queue []call) ([]call, bool) {
++	for len(queue) == 0 {
+ 		select {
+ 		case w := <-ctx.work:
++			if w.epoch != ctx.dropEpoch.Load() {
++				continue
++			}
+ 			queue = append(queue, w)
+ 		default:
+-			if ctx.drained() {
+-				return
++			if ctx.drained() || ctx.dropped.Load() {
++				return queue, false
+ 			}
+-			continue
+ 		}
+-		blocking := queue[len(queue)-1].blocking
+-	enqueue:
+-		for len(queue) < cap(queue) && !blocking {
+-			select {
+-			case w := <-ctx.work:
+-				queue = append(queue, w)
+-				blocking = queue[len(queue)-1].blocking
+-			default:
+-				break enqueue
++	}
++	batchEpoch := queue[0].epoch
++	for len(queue) < cap(queue) && !queue[len(queue)-1].blocking {
++		select {
++		case w := <-ctx.work:
++			curEpoch := ctx.dropEpoch.Load()
++			if w.epoch != curEpoch {
++				continue
+ 			}
+-		}
+-
+-		if ctx.dropped.Load() {
+-			return
+-		}
+-		// Process the queued GL functions.
+-		for i, q := range queue {
+-			ctx.cargs[i] = *(*C.struct_fnargs)(unsafe.Pointer(&q.args))
+-			ctx.parg[i] = (*C.char)(q.parg)
+-		}
+-		ret := C.process(&ctx.cargs[0], ctx.parg[0], ctx.parg[1], ctx.parg[2], C.int(len(queue)))
+-
+-		// Cleanup and signal.
+-		queue = queue[:0]
+-		if blocking {
+-			ctx.dropMu.Lock()
+-			dropCh := ctx.dropCh
+-			ctx.dropMu.Unlock()
+-			select {
+-			case ctx.retvalue <- ret:
+-			case <-dropCh:
++			if w.epoch != batchEpoch {
++				queue = append(queue[:0], w)
++				batchEpoch = w.epoch
++				continue
+ 			}
++			queue = append(queue, w)
++		default:
++			return queue, true
+ 		}
+ 	}
++	return queue, true
++}
++
++func (ctx *context) execBatch(queue []call) {
++	batchEpoch := queue[0].epoch
++	last := queue[len(queue)-1]
++
++	ctx.execMu.Lock()
++	if ctx.dropped.Load() || batchEpoch != ctx.dropEpoch.Load() {
++		ctx.execMu.Unlock()
++		return
++	}
++	for i, q := range queue {
++		ctx.cargs[i] = *(*C.struct_fnargs)(unsafe.Pointer(&q.args))
++		ctx.parg[i] = (*C.char)(q.parg)
++	}
++	ret := C.process(&ctx.cargs[0], ctx.parg[0], ctx.parg[1], ctx.parg[2], C.int(len(queue)))
++	clear(ctx.parg[:])
++	ctx.execMu.Unlock()
++
++	if last.blocking && last.ret != nil {
++		last.ret <- uintptr(ret)
++	}
+ }
+ 
+ // If C.GLint is not int32, one of these will cause a division by zero compile error.
+diff --git a/internal/driver/mobile/gl/work_test.go b/internal/driver/mobile/gl/work_test.go
+index 4e41ffa..2e850f1 100644
+--- a/internal/driver/mobile/gl/work_test.go
++++ b/internal/driver/mobile/gl/work_test.go
+@@ -249,3 +249,119 @@ func TestSetDroppedUnblocksBlockingEnqueueAndResumes(t *testing.T) {
+ 		t.Error("HasWork() = false after resuming foreground and enqueueing")
+ 	}
+ }
++
++// TestNextBatchSkipsStaleEpochCalls proves that if an enqueue raced SetDropped(true)
++// and left an old-epoch blocking call in ctx.work, resuming foreground never
++// executes that stale call (avoiding C-string UAF and off-by-one retvalue).
++func TestNextBatchSkipsStaleEpochCalls(t *testing.T) {
++	ctx := newTestContext()
++
++	// Simulate an old-epoch blocking call that slipped into ctx.work across drop.
++	ctx.SetDropped(true)
++	ctx.SetDropped(false)
++	staleRet := make(chan uintptr, 1)
++	ctx.work <- call{blocking: true, epoch: 0, ret: staleRet}
++
++	freshRet := make(chan uintptr, 1)
++	freshEpoch := ctx.dropEpoch.Load()
++	ctx.work <- call{blocking: true, epoch: freshEpoch, ret: freshRet}
++
++	batch, ok := ctx.nextBatch(make([]call, 0, workbufLen))
++	if !ok {
++		t.Fatal("nextBatch returned ok=false although a fresh call was queued")
++	}
++	if len(batch) != 1 || batch[0].epoch != freshEpoch || batch[0].ret != freshRet {
++		t.Fatalf("nextBatch returned %+v, want only fresh epoch %d call", batch, freshEpoch)
++	}
++	select {
++	case v := <-staleRet:
++		t.Fatalf("stale call unexpectedly received return value %d", v)
++	default:
++	}
++}
++
++// TestSetDroppedConcurrentBlockingStress hammers SetDropped(true/false) against
++// concurrent blocking and non-blocking producers and a consumer draining batches,
++// ensuring zero deadlocks, zero off-by-one return mismatches, and zero races.
++func TestSetDroppedConcurrentBlockingStress(t *testing.T) {
++	ctx := newTestContext()
++
++	stop := make(chan struct{})
++	var consumerWG, producerWG sync.WaitGroup
++
++	// Consumer goroutine mirroring DoWork without real GL calls.
++	consumerWG.Add(1)
++	go func() {
++		defer consumerWG.Done()
++		queue := make([]call, 0, workbufLen)
++		for {
++			select {
++			case <-stop:
++				return
++			default:
++			}
++			var ok bool
++			queue, ok = ctx.nextBatch(queue[:0])
++			if !ok {
++				select {
++				case <-ctx.workAvailable:
++				case <-stop:
++					return
++				case <-time.After(time.Millisecond):
++				}
++				continue
++			}
++			last := queue[len(queue)-1]
++			if last.blocking && last.ret != nil {
++				// Echo back the call's unique marker a0 to catch off-by-one mismatches.
++				last.ret <- last.args.a0
++			}
++		}
++	}()
++
++	// Producers issuing blocking and non-blocking calls concurrently.
++	for p := range 4 {
++		producerWG.Add(1)
++		go func(id int) {
++			defer producerWG.Done()
++			for i := 1; i <= 200; i++ {
++				marker := uintptr(id*10000 + i)
++				got := ctx.enqueue(call{
++					args:     fnargs{a0: marker},
++					blocking: i%2 == 0,
++				})
++				if i%2 == 0 && got != 0 && got != marker {
++					t.Errorf("blocking call %d received mismatched return %d (off-by-one)", marker, got)
++					return
++				}
++			}
++		}(p)
++	}
++
++	// Background/foreground toggler; ends in foreground (dropped=false) so all
++	// remaining producers complete promptly.
++	producerWG.Add(1)
++	go func() {
++		defer producerWG.Done()
++		for range 40 {
++			ctx.SetDropped(true)
++			time.Sleep(100 * time.Microsecond)
++			ctx.SetDropped(false)
++			time.Sleep(100 * time.Microsecond)
++		}
++	}()
++
++	done := make(chan struct{})
++	go func() {
++		producerWG.Wait()
++		close(stop)
++		consumerWG.Wait()
++		close(done)
++	}()
++
++	select {
++	case <-done:
++	case <-time.After(10 * time.Second):
++		t.Fatal("SetDropped concurrent stress test deadlocked")
++	}
++}
+diff --git a/internal/driver/mobile/mobileinit/mobileinit_ios.m b/internal/driver/mobile/mobileinit/mobileinit_ios.m
+index 84ab98d..9ac3be3 100644
+--- a/internal/driver/mobile/mobileinit/mobileinit_ios.m
++++ b/internal/driver/mobile/mobileinit/mobileinit_ios.m
+@@ -3,5 +3,7 @@
+ #import <Foundation/Foundation.h>
+ 
+ void log_wrap(const char *logStr) {
+-    NSLog(@"Fyne: %s", logStr);
++    @autoreleasepool {
++        NSLog(@"Fyne: %s", logStr);
++    }
+ }
+diff --git a/internal/driver/mobile/window.go b/internal/driver/mobile/window.go
+index 514f5bb..1e14fd5 100644
+--- a/internal/driver/mobile/window.go
++++ b/internal/driver/mobile/window.go
+@@ -160,7 +160,12 @@ func (w *window) Close() {
+ 		d.windows = append(d.windows[:pos], d.windows[pos+1:]...)
+ 	}
+ 
+-	cache.RangeTexturesFor(w.canvas, w.canvas.Painter().Free)
++	if w.canvas.initialized && w.canvas.Painter().IsInitialized() {
++		cache.RangeTexturesFor(w.canvas, w.canvas.Painter().Free)
++		cache.DeleteTextTexturesFor(w.canvas)
++	} else {
++		cache.DropTexturesFor(w.canvas)
++	}
+ 
+ 	w.canvas.WalkTrees(nil, func(node *common.RenderCacheNode, _ fyne.Position) {
+ 		if wid, ok := node.Obj().(fyne.Widget); ok {
+diff --git a/internal/painter/gl/draw.go b/internal/painter/gl/draw.go
+index f01a4d8..b96ece9 100644
+--- a/internal/painter/gl/draw.go
++++ b/internal/painter/gl/draw.go
+@@ -42,10 +42,15 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 	if !p.blurSnapTexValid || p.blurSnapW != bw || p.blurSnapH != bh {
+ 		if p.blurSnapTexValid {
+ 			p.ctx.DeleteTexture(p.blurSnapTex)
++			p.blurSnapTexValid = false
+ 		}
+ 		// Use ImageScaleSmooth to enable bilinear filtering.
+ 		// It ensures smooth interpolation between samples even when the blur radius is massive.
+-		p.blurSnapTex = p.newTexture(canvas.ImageScaleSmooth)
++		tex := p.newTexture(canvas.ImageScaleSmooth)
++		if !cache.IsValid(cache.TextureType(tex)) {
++			return
++		}
++		p.blurSnapTex = tex
+ 		p.ctx.TexImage2D(texture2D, 0, bw, bh, colorFormatRGBA, unsignedByte, nil)
+ 		p.blurSnapTexValid = true
+ 		p.blurSnapW = bw
+@@ -73,7 +78,11 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 	// Upload kernel as a 1D texture if radius changed.
+ 	if !p.blurKernelTexValid || p.blurKernelRadius != kernelRadius {
+ 		if !p.blurKernelTexValid {
+-			p.blurKernelTex = p.ctx.CreateTexture()
++			tex := p.ctx.CreateTexture()
++			if !cache.IsValid(cache.TextureType(tex)) {
++				return
++			}
++			p.blurKernelTex = tex
+ 		}
+ 		p.ctx.ActiveTexture(texture1)
+ 		p.ctx.BindTexture(texture2D, p.blurKernelTex)
+diff --git a/internal/painter/gl/gl_core.go b/internal/painter/gl/gl_core.go
+index 106ca11..e363014 100644
+--- a/internal/painter/gl/gl_core.go
++++ b/internal/painter/gl/gl_core.go
+@@ -68,6 +68,8 @@ type (
+ 
+ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
+ 
++func resetCompiledPrograms() {}
++
+ func (p *painter) Init() {
+ 	p.ctx = &coreContext{}
+ 	err := gl.Init()
+diff --git a/internal/painter/gl/gl_es.go b/internal/painter/gl/gl_es.go
+index 2e68219..4576dd0 100644
+--- a/internal/painter/gl/gl_es.go
++++ b/internal/painter/gl/gl_es.go
+@@ -68,6 +68,8 @@ type (
+ 
+ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
+ 
++func resetCompiledPrograms() {}
++
+ func (p *painter) Init() {
+ 	p.ctx = &esContext{}
+ 	err := gl.Init()
+diff --git a/internal/painter/gl/gl_gomobile.go b/internal/painter/gl/gl_gomobile.go
+index bea5670..2042e72 100644
+--- a/internal/painter/gl/gl_gomobile.go
++++ b/internal/painter/gl/gl_gomobile.go
+@@ -65,96 +65,74 @@ func (p *painter) glctx() gl.Context {
+ 	return p.contextProvider.Context().(gl.Context)
+ }
+ 
++func resetCompiledPrograms() {
++	compiled = nil
++}
++
++func (p *painter) tryCompileMobilePrograms() ([]programState, error) {
++	specs := []struct {
++		name    string
++		bufSize int
++	}{
++		{"simple_es", 20},
++		{"blur_es", 20},
++		{"line_es", 24},
++		{"rectangle_es", 16},
++		{"round_rectangle_es", 16},
++		{"polygon_es", 16},
++		{"arc_es", 16},
++		{"bezier_curve_es", 16},
++		{"arbitrary_polygon_es", 16},
++		{"ellipse_es", 16},
++	}
++	progs := make([]programState, len(specs))
++	for i, spec := range specs {
++		vertexSrc, fragmentSrc := shaderSourceNamed(spec.name)
++		if vertexSrc == nil {
++			panic("shader not found: " + spec.name)
++		}
++		ref, err := p.createProgramFromSource(vertexSrc, fragmentSrc)
++		if err != nil {
++			return nil, err
++		}
++		progs[i] = programState{
++			ref:        ref,
++			buff:       p.createBuffer(spec.bufSize),
++			uniforms:   make(map[string]*uniformState),
++			attributes: make(map[string]Attribute),
++		}
++	}
++	return progs, nil
++}
++
+ func (p *painter) Init() {
+-	p.ctx = &mobileContext{glContext: p.contextProvider.Context().(gl.Context)}
++	rawCtx, ok := p.contextProvider.Context().(gl.Context)
++	if !ok || rawCtx == nil {
++		return
++	}
++	p.ctx = &mobileContext{glContext: rawCtx}
+ 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
++	if p.maxTextureSize == 0 {
++		// GL worker is in background drop mode; defer initialization until foreground.
++		p.ctx = nil
++		return
++	}
+ 	p.blurSnapTexValid = false   // reset on context recreation; old texture IDs are no longer valid
+ 	p.blurKernelTexValid = false // kernel texture must also be re-created
+ 	p.glctx().Disable(gl.DepthTest)
+ 	p.glctx().Enable(gl.Blend)
+ 	if compiled == nil {
+-		p.program = programState{
+-			ref:        p.createProgram("simple_es"),
+-			buff:       p.createBuffer(20),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.blurProgram = programState{
+-			ref:        p.createProgram("blur_es"),
+-			buff:       p.createBuffer(20),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.lineProgram = programState{
+-			ref:        p.createProgram("line_es"),
+-			buff:       p.createBuffer(24),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.rectangleProgram = programState{
+-			ref:        p.createProgram("rectangle_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.roundRectangleProgram = programState{
+-			ref:        p.createProgram("round_rectangle_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.polygonProgram = programState{
+-			ref:        p.createProgram("polygon_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.arcProgram = programState{
+-			ref:        p.createProgram("arc_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.bezierCurveProgram = programState{
+-			ref:        p.createProgram("bezier_curve_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.arbitraryPolygonProgram = programState{
+-			ref:        p.createProgram("arbitrary_polygon_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		p.ellipseProgram = programState{
+-			ref:        p.createProgram("ellipse_es"),
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-
+-		compiled = []programState{
+-			p.program,
+-			p.blurProgram,
+-			p.lineProgram,
+-			p.rectangleProgram,
+-			p.roundRectangleProgram,
+-			p.polygonProgram,
+-			p.arcProgram,
+-			p.bezierCurveProgram,
+-			p.arbitraryPolygonProgram,
+-			p.ellipseProgram,
++		progs, err := p.tryCompileMobilePrograms()
++		if err != nil {
++			// If iOS entered background mid-Init, GL calls return 0; abort cleanly
++			// so the next foreground paint retries Init instead of panicking.
++			if p.ctx.GetInteger(maxTextureSizeParam) == 0 {
++				p.ctx = nil
++				return
++			}
++			panic(err)
+ 		}
++		compiled = progs
+ 	}
+ 
+ 	p.program = compiled[0]
+diff --git a/internal/painter/gl/gl_wasm.go b/internal/painter/gl/gl_wasm.go
+index 8effb87..6c749e3 100644
+--- a/internal/painter/gl/gl_wasm.go
++++ b/internal/painter/gl/gl_wasm.go
+@@ -60,6 +60,8 @@ var (
+ 	textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
+ )
+ 
++func resetCompiledPrograms() {}
++
+ func (p *painter) Init() {
+ 	p.ctx = &xjsContext{}
+ 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
+diff --git a/internal/painter/gl/painter.go b/internal/painter/gl/painter.go
+index e68b512..64c4597 100644
+--- a/internal/painter/gl/painter.go
++++ b/internal/painter/gl/painter.go
+@@ -16,6 +16,11 @@ import (
+ type Painter interface {
+ 	// Init tell a new painter to initialize, usually called after a context is available
+ 	Init()
++	// IsInitialized reports whether Init completed on a live GL context.
++	IsInitialized() bool
++	// ResetContext discards cached GL handles (programs, buffers, blur/clipped
++	// textures) after the underlying GL context has been destroyed or replaced.
++	ResetContext()
+ 	// Capture requests that the specified canvas be drawn to an in-memory image
+ 	Capture(fyne.Canvas) image.Image
+ 	// Clear tells our painter to prepare a fresh paint
+@@ -76,7 +81,38 @@ type painter struct {
+ // Declare conformity to Painter interface
+ var _ Painter = (*painter)(nil)
+ 
++func (p *painter) IsInitialized() bool {
++	return p.ctx != nil && p.program.uniforms != nil
++}
++
++func (p *painter) ResetContext() {
++	p.ctx = nil
++	p.program = programState{}
++	p.blurProgram = programState{}
++	p.lineProgram = programState{}
++	p.rectangleProgram = programState{}
++	p.roundRectangleProgram = programState{}
++	p.polygonProgram = programState{}
++	p.arcProgram = programState{}
++	p.bezierCurveProgram = programState{}
++	p.arbitraryPolygonProgram = programState{}
++	p.ellipseProgram = programState{}
++	p.shaderPrograms = nil
++	p.blurSnapTex = noTexture
++	p.blurSnapTexValid = false
++	p.blurSnapW, p.blurSnapH = 0, 0
++	p.blurKernelTex = noTexture
++	p.blurKernelTexValid = false
++	p.blurKernelRadius = 0
++	p.clippedTextTextures = nil
++	p.maxTextureSize = 0
++	resetCompiledPrograms()
++}
++
+ func (p *painter) Clear() {
++	if p.ctx == nil {
++		return
++	}
+ 	r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
+ 	p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+ 	p.ctx.Clear(bitColorBuffer | bitDepthBuffer)
+@@ -126,6 +162,9 @@ func (p *painter) SetFrameBufferScale(scale float32) {
+ }
+ 
+ func (p *painter) SetOutputSize(_ int, height int) {
++	if p.ctx == nil {
++		return
++	}
+ 	p.fbHeight = height
+ 
+ 	// glViewport's origin is the bottom-left, so anchor the viewport to the top
+diff --git a/internal/painter/gl/texture.go b/internal/painter/gl/texture.go
+index 4102f3e..6fb9fbc 100644
+--- a/internal/painter/gl/texture.go
++++ b/internal/painter/gl/texture.go
+@@ -57,7 +57,7 @@ func (p *painter) freeTexture(obj fyne.CanvasObject) {
+ 		return
+ 	}
+ 
+-	if cache.IsValid(texture) {
++	if p.ctx != nil && cache.IsValid(texture) {
+ 		p.ctx.DeleteTexture(Texture(texture))
+ 		p.logError()
+ 	}
+@@ -84,9 +84,14 @@ func (p *painter) getTexture(object fyne.CanvasObject, creator func(canvasObject
+ 		if !ok {
+ 			tex := creator(object)
+ 			texture = cache.TextureType(tex)
++			if !cache.IsValid(texture) {
++				return noTexture, errors.New("no texture available")
++			}
+ 			cache.SetTextTexture(ent, texture, p.canvas, func() {
+-				p.ctx.DeleteTexture(tex)
+-				p.logError()
++				if p.ctx != nil {
++					p.ctx.DeleteTexture(tex)
++					p.logError()
++				}
+ 			})
+ 		}
+ 
+@@ -97,6 +102,9 @@ func (p *painter) getTexture(object fyne.CanvasObject, creator func(canvasObject
+ 
+ 	if !ok {
+ 		texture = cache.TextureType(creator(object))
++		if !cache.IsValid(texture) {
++			return noTexture, errors.New("no texture available")
++		}
+ 		cache.SetTexture(object, texture, p.canvas)
+ 	}
+ 	if !cache.IsValid(texture) {
+@@ -109,6 +117,9 @@ func (p *painter) imgToTexture(img image.Image, textureFilter canvas.ImageScale)
+ 	switch i := img.(type) {
+ 	case *image.Uniform:
+ 		texture := p.newTexture(textureFilter)
++		if !cache.IsValid(cache.TextureType(texture)) {
++			return noTexture
++		}
+ 		r, g, b, a := i.RGBA()
+ 		r8, g8, b8, a8 := uint8((r>>8)&0xff), uint8((g>>8)&0xff), uint8((b>>8)&0xff), uint8((a>>8)&0xff)
+ 		data := []uint8{r8, g8, b8, a8}
+@@ -129,6 +140,9 @@ func (p *painter) imgToTexture(img image.Image, textureFilter canvas.ImageScale)
+ 		}
+ 
+ 		texture := p.newTexture(textureFilter)
++		if !cache.IsValid(cache.TextureType(texture)) {
++			return noTexture
++		}
+ 		p.ctx.TexImage2D(
+ 			texture2D,
+ 			0,
+@@ -233,6 +247,9 @@ func (p *painter) clippedTextTexture(text *canvas.Text, visibleOffset, visibleWi
+ 	face := paint.CachedFontFace(text.TextStyle, text.FontSource, text)
+ 	paint.DrawStringOffset(img, text.Text, color, face.Fonts, text.TextSize, p.pixScale, text.TextStyle, offset)
+ 	texture := p.imgToTexture(img, canvas.ImageScaleSmooth)
++	if !cache.IsValid(cache.TextureType(texture)) {
++		return clippedTextTexture{texture: noTexture}
++	}
+ 
+ 	if p.clippedTextTextures == nil {
+ 		p.clippedTextTextures = make(map[*canvas.Text]clippedTextTexture)
+@@ -248,8 +265,10 @@ func (p *painter) freeClippedTextTexture(text *canvas.Text) {
+ 	if !ok {
+ 		return
+ 	}
+-	p.ctx.DeleteTexture(cached.texture)
+-	p.logError()
++	if p.ctx != nil && cache.IsValid(cache.TextureType(cached.texture)) {
++		p.ctx.DeleteTexture(cached.texture)
++		p.logError()
++	}
+ 	delete(p.clippedTextTextures, text)
+ }
+ 
+@@ -261,6 +280,9 @@ func (p *painter) newTexture(textureFilter canvas.ImageScale) Texture {
+ 
+ 	texture := p.ctx.CreateTexture()
+ 	p.logError()
++	if !cache.IsValid(cache.TextureType(texture)) {
++		return noTexture
++	}
+ 	p.ctx.ActiveTexture(texture0)
+ 	p.ctx.BindTexture(texture2D, texture)
+ 	p.logError()
+-- 
+2.56.1
+
+
+From 8a7e9d4df8d17ae6cc56dce609cff032bf851e45 Mon Sep 17 00:00:00 2001
+From: thinkddr <328510259+thinkddr@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 08:31:54 +0000
+Subject: [PATCH 2/2] fix(gl): drain work inside execMu critical section to
+ satisfy staticcheck SA2001
+
+---
+ internal/driver/mobile/gl/work.go | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/internal/driver/mobile/gl/work.go b/internal/driver/mobile/gl/work.go
+index 84f5085..d51db64 100644
+--- a/internal/driver/mobile/gl/work.go
++++ b/internal/driver/mobile/gl/work.go
+@@ -106,12 +106,13 @@ func (ctx *context) SetDropped(drop bool) {
+ 		ctx.dropMu.Unlock()
+ 
+ 		// Wait for any in-flight C.process batch from the previous epoch to
+-		// finish before closing ch, so callers blocked in enqueue (whose
+-		// deferred C.free releases C strings) cannot free memory mid-call.
++		// finish and drain pending calls before closing ch, so callers blocked
++		// in enqueue (whose deferred C.free releases C strings) cannot free
++		// memory mid-call.
+ 		ctx.execMu.Lock()
++		ctx.drainWork()
+ 		ctx.execMu.Unlock()
+ 
+-		ctx.drainWork()
+ 		close(ch)
+ 		return
+ 	}
+-- 
+2.56.1
+

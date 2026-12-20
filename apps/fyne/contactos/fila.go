@@ -65,6 +65,12 @@ type FilaContacto struct {
 	Abierta bool
 	// Marcada es la casilla de la selección múltiple.
 	Marcada bool
+	// OcultarCasilla esconde la casilla en móvil fuera del modo selección (`max-md:hidden`),
+	// recuperando el sitio para el avatar y el nombre.
+	OcultarCasilla bool
+	// MarcaAlTocar hace que tocar la fila alterne la selección en vez de abrir la ficha
+	// (modo selección en `< 768 px`).
+	MarcaAlTocar bool
 	// RotuloCasilla es el `aria-label` de la casilla («Seleccionar a …»).
 	RotuloCasilla string
 	// RotuloEstrella es el de la estrella («Destacar a …» o «Quitar a … de destacados»).
@@ -108,15 +114,15 @@ func NuevaFilaContacto() *FilaContacto {
 	return f
 }
 
-// MedidaFilaContacto es el alto de la fila: `py-2` más lo más alto de sus hijos. Con
-// correo, las dos cajas de línea (19,25 + 15,75) mandan sobre el avatar de 32: 49,
-// medido en producción. Sin él manda el avatar: 46.
+// MedidaFilaContacto es el alto de la fila: `py-2` más lo más alto de sus hijos, con
+// el suelo táctil de 44 (`pointer-coarse:min-h-[max(44px,2.75rem)]`) cuando toca el dedo.
+// Con ratón: 56 con subtítulo, 48 sin él.
 func MedidaFilaContacto(conSubtitulo bool) float32 {
 	texto := tema.TextoBase.Linea
 	if conSubtitulo {
 		texto += tema.TextoSM.Linea
 	}
-	return 2*ui.RellenoYFila() + max(texto, ui.MedidaAvatar(ui.AvatarSM).Height, ui.LadoEleccion)
+	return 2*ui.RellenoYFila() + ui.SueloTactil(max(texto, ui.MedidaAvatar(ui.AvatarSM).Height, ui.LadoEleccion))
 }
 
 // AltoCabeceraLista es la cabecera A–Z de la web: `pt-3 pb-1` alrededor de la caja de
@@ -136,6 +142,25 @@ const (
 func xCasilla() float32 { return ui.InicioFila() }
 func xBoton() float32   { return xCasilla() + ui.LadoEleccion + ui.HuecoFila }
 
+func (f *FilaContacto) inicioContenido() float32 {
+	if f.OcultarCasilla {
+		return xCasilla()
+	}
+	return xBoton()
+}
+
+func (f *FilaContacto) activar() {
+	if f.MarcaAlTocar {
+		if f.AlMarcar != nil {
+			f.AlMarcar()
+		}
+		return
+	}
+	if f.AlAbrir != nil {
+		f.AlAbrir()
+	}
+}
+
 // zonaEstrella es el ancho del botón de la estrella al final de la fila; 0 si no hay.
 func (f *FilaContacto) zonaEstrella() float32 {
 	if f.AlDestacar == nil {
@@ -144,31 +169,25 @@ func (f *FilaContacto) zonaEstrella() float32 {
 	return ui.SueloTactil(LadoBotonEstrellaFila)
 }
 
-// Tapped abre la ficha, salvo que el toque caiga en la zona de la casilla o en la de
-// la estrella (el botón recibe su propio toque; esto cubre lo que llegue a la fila).
-//
-// La casilla dibuja 14 px, pero su `<label>` recoge el toque 8,75 px más allá por cada
-// lado: a 14 px, en un teléfono el dedo falla la casilla y lo que pasa entonces es que
-// se abre la ficha, que no era lo que se pedía (el comentario de CHECKBOX_HIT en la
-// web). Aquí la `Eleccion` recibe su propio clic dentro de sus 14 px y lo que cae en el
-// margen llega a la fila, que lo reenvía.
+// Tapped abre la ficha (o alterna la selección en modo selección móvil), salvo que el
+// toque caiga en la zona de la casilla o en la de la estrella.
 func (f *FilaContacto) Tapped(e *fyne.PointEvent) {
 	if f.Cabecera != "" {
 		return
 	}
-	if x := e.Position.X; x >= xCasilla()-ToqueCasilla && x <= xCasilla()+ui.LadoEleccion+ToqueCasilla {
-		if f.AlMarcar != nil {
-			f.AlMarcar()
+	if !f.OcultarCasilla {
+		if x := e.Position.X; x >= xCasilla()-ToqueCasilla && x <= xCasilla()+ui.LadoEleccion+ToqueCasilla {
+			if f.AlMarcar != nil {
+				f.AlMarcar()
+			}
+			return
 		}
-		return
 	}
 	if z := f.zonaEstrella(); z > 0 && e.Position.X >= f.Size().Width-ui.MargenFila-z {
 		f.AlDestacar()
 		return
 	}
-	if f.AlAbrir != nil {
-		f.AlAbrir()
-	}
+	f.activar()
 }
 
 // Mantener pulsado selecciona sin abrir la ficha: la misma acción que su casilla.
@@ -214,9 +233,7 @@ func (f *FilaContacto) Enfocada() bool { return f.enfocada }
 // con una fila enfocada siguen valiendo los atajos de la app.
 func (f *FilaContacto) TypedRune(r rune) {
 	if r == ' ' {
-		if f.AlAbrir != nil {
-			f.AlAbrir()
-		}
+		f.activar()
 		return
 	}
 	ui.SubirRuna(fyne.CurrentApp().Driver().CanvasForObject(f), r)
@@ -227,9 +244,7 @@ func (f *FilaContacto) TypedRune(r rune) {
 func (f *FilaContacto) TypedKey(k *fyne.KeyEvent) {
 	switch k.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
-		if f.AlAbrir != nil {
-			f.AlAbrir()
-		}
+		f.activar()
 	case fyne.KeyUp, fyne.KeyDown, fyne.KeyHome, fyne.KeyEnd:
 		if f.AlMover != nil {
 			f.AlMover(k.Name)
@@ -322,7 +337,7 @@ func (r *filaContactoRenderer) MinSize() fyne.Size {
 	if r.f.Cabecera != "" {
 		return fyne.NewSize(xCasilla(), AltoCabeceraLista)
 	}
-	return fyne.NewSize(xBoton(), MedidaFilaContacto(r.f.Subtitulo != ""))
+	return fyne.NewSize(r.f.inicioContenido(), MedidaFilaContacto(r.f.Subtitulo != ""))
 }
 
 func (r *filaContactoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -342,11 +357,14 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	}
 	centro := func(alto float32) float32 { return (t.Height - alto) / 2 }
 
-	m := ui.MedidaEleccion("")
-	r.casilla.Move(fyne.NewPos(xCasilla(), centro(m.Height)))
-	r.casilla.Resize(fyne.NewSize(ui.LadoEleccion, m.Height))
+	if !f.OcultarCasilla {
+		m := ui.MedidaEleccion("")
+		r.casilla.Move(fyne.NewPos(xCasilla(), centro(m.Height)))
+		r.casilla.Resize(fyne.NewSize(ui.LadoEleccion, m.Height))
+	}
 
-	x := xBoton()
+	inicio := f.inicioContenido()
+	x := inicio
 	av := ui.MedidaAvatar(ui.AvatarSM)
 	r.avatar.Move(fyne.NewPos(x, centro(av.Height)))
 	r.avatar.Resize(av)
@@ -374,8 +392,8 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	// que se le da la caja encogida en su grosor: queda dentro, como el `inset`.
 	altoBoton := max(alto, av.Height)
 	ma := r.aro.Margen()
-	r.aro.ColocarEn(fyne.NewPos(xBoton()+ma, centro(altoBoton)+ma),
-		fyne.NewSize(max(derecha-xBoton()-2*ma, 0), max(altoBoton-2*ma, 0)))
+	r.aro.ColocarEn(fyne.NewPos(inicio+ma, centro(altoBoton)+ma),
+		fyne.NewSize(max(derecha-inicio-2*ma, 0), max(altoBoton-2*ma, 0)))
 	ui.Truncar(r.nombre, f.Nombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
 	if f.Subtitulo != "" {
@@ -396,7 +414,7 @@ func (r *filaContactoRenderer) Refresh() {
 	case f.Cabecera != "":
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 		r.galon.FillColor = color.NRGBA{}
-	case f.Abierta:
+	case f.Abierta || f.Marcada:
 		r.velo.FillColor = tema.Color("selected", v)
 		r.galon.FillColor = tema.Color("primary", v)
 	case f.encima || (f.AlDestacar != nil && r.boton.Encima()):
@@ -409,7 +427,7 @@ func (r *filaContactoRenderer) Refresh() {
 	r.casilla.Etiqueta, r.casilla.Marcada = f.RotuloCasilla, f.Marcada
 	// La casilla y la estrella solo son paradas del tabulador en la fila del cursor,
 	// como el `tabIndex={parada}` de la web: si no, cada fila pintada sumaba dos.
-	r.casilla.EnElRecorrido(f.EsCursor)
+	r.casilla.EnElRecorrido(f.EsCursor && !f.OcultarCasilla)
 	r.boton.fueraDelRecorrido = !f.EsCursor
 	r.avatar.Nombre, r.avatar.Foto = f.Nombre, f.Foto
 	r.nombre.Color = tema.Color("text", v)
@@ -432,7 +450,11 @@ func (r *filaContactoRenderer) Refresh() {
 			o.Hide()
 		}
 	} else {
-		r.casilla.Show()
+		if f.OcultarCasilla {
+			r.casilla.Hide()
+		} else {
+			r.casilla.Show()
+		}
 		r.avatar.Show()
 		r.nombre.Show()
 	}

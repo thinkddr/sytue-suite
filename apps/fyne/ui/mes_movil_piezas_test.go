@@ -45,12 +45,12 @@ func TestLaBarraMovilCentraElTituloYPoneLasAcciones(t *testing.T) {
 		t.Errorf("el centro del título está en %v y va en el de la barra (195)", centro)
 	}
 	lado := LadoBotonBarraMovil()
-	derecha := 390 - max(canalonBarraMovil-max(lado-ladoSoloIcono(TallaSM), 0)/2, 0)
+	derecha := float32(390) - canalonBarraMovil
 	if lado <= ladoSoloIcono(TallaSM) {
 		t.Fatalf("con el dedo el botón mide %v y tendría que crecer", lado)
 	}
 	if x := mas.Position().X + mas.Size().Width; x != derecha {
-		t.Errorf("la última acción acaba en %v y va en el canalón, como el ☰ (%v)", x, derecha)
+		t.Errorf("la última acción acaba en %v y va en el canalón px-4 (%v)", x, derecha)
 	}
 	if hueco := mas.Position().X - (hoy.Position().X + hoy.Size().Width); hueco != huecoAccionesMovil {
 		t.Errorf("entre las acciones hay %v y es `gap-1` (%v)", hueco, huecoAccionesMovil)

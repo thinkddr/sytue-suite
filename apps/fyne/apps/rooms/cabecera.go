@@ -254,27 +254,29 @@ func (c *Cabecera) montar(v tema.Variante) {
 	c.ponerMovil()
 }
 
-// TituloBarra es el nombre del canal en la barra de la app: «#equipo», o el nombre de
-// la otra persona en un directo.
+// TituloBarra es el nombre del canal en la barra de la app (`ChatApp.tsx` sin prefijo `#`).
 func TituloBarra(c Canal) string {
-	if c.Clase == Directo || c.Nombre == "" {
-		return c.Nombre
-	}
-	return "#" + c.Nombre
+	return c.Nombre
 }
 
-// ponerMovil lleva el canal a la barra de la app: su nombre, y «Ponme al día», buscar,
-// llamar (solo el icono) y el menú del canal, que es donde están el resto de acciones de
-// la cabecera. Sin canal no hay nada que poner: la barra dice el nombre del producto.
+// ponerMovil lleva el canal a la barra de la app: su nombre como disparador del menú
+// del canal (con galón de 14 px, igual que `ChatApp.tsx`), y «Ponme al día», buscar y
+// llamar (solo el icono). Sin canal no hay nada que poner.
 func (c *Cabecera) ponerMovil() {
 	b := c.Movil
 	if b == nil {
 		return
 	}
 	t := c.T
-	b.Titulo, b.Acciones = "", nil
+	b.Titulo, b.RotuloTitulo, b.AlTitulo, b.Acciones = "", "", nil, nil
 	if c.Canal.ID != "" {
 		b.Titulo = TituloBarra(c.Canal)
+		b.RotuloTitulo = t.T("channel.menuAria", i18n.Vars{"name": c.Canal.Nombre})
+		b.AlTitulo = func() {
+			if c.AlAbrirMenu != nil {
+				c.AlAbrirMenu(b.DisparadorTitulo())
+			}
+		}
 		resumir := ui.NuevoBotonBarraMovil(iconos.Informacion, t.T("channel.summarize", nil), c.AlResumir)
 		resumir.Inerte = c.Resumiendo || c.SinConexion
 		buscar := ui.NuevoBotonBarraMovil(iconos.Buscar, t.T("channel.search", nil), func() {
@@ -282,15 +284,14 @@ func (c *Cabecera) ponerMovil() {
 				c.AlAbrirPanel(PanelBusqueda)
 			}
 		})
-		llamar := ui.NuevoBotonBarraMovil(iconos.Video, t.T("call.call", nil), c.AlLlamar)
-		llamar.Inerte = c.SinConexion
-		var menu *ui.BotonIcono
-		menu = ui.NuevoBotonBarraMovil(iconos.Puntos, t.T("channel.menuAria", i18n.Vars{"name": c.Canal.Nombre}), func() {
-			if c.AlAbrirMenu != nil {
-				c.AlAbrirMenu(menu)
-			}
-		})
-		b.Acciones = []fyne.CanvasObject{resumir, buscar, llamar, menu}
+		buscar.Pulsado = c.Panel == PanelBusqueda
+		acciones := []fyne.CanvasObject{resumir, buscar}
+		if !c.SinLlamar {
+			llamar := ui.NuevoBotonBarraMovil(iconos.Video, c.rotuloLlamar(), c.AlLlamar)
+			llamar.Inerte = c.SinConexion
+			acciones = append(acciones, llamar)
+		}
+		b.Acciones = acciones
 	}
 	b.Refresh()
 }

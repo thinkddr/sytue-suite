@@ -17,7 +17,8 @@ import (
 
 var _ editor.ProveedorMovil = (*Lienzo)(nil)
 
-// BotonesDockMovil aporta los atajos de formato rápido de Calcus para el dock móvil.
+// BotonesDockMovil aporta los atajos de formato rápido de Calcus para el dock móvil
+// (paridad con `MobileFormatDock.tsx`: B/I/U | alineación | combinar/bordes/formato/fila).
 func (lz *Lienzo) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 	st := lz.Estado()
 	f := lz.Formato()
@@ -27,21 +28,32 @@ func (lz *Lienzo) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 		b.Activo, b.Inerte = act, ro
 		return b
 	}
+	numFmt := editor.NuevoBotonCinta(iconos.EdFormatoNumero, c.Traducir("sheet.numberFormat"), func() {
+		if c.AbrirFormatoMovil != nil {
+			c.AbrirFormatoMovil()
+		}
+	})
+	numFmt.Inerte = ro
 	return []fyne.CanvasObject{
 		btn(iconos.EdNegrita, "format.bold", f.Negrita, editor.Negrita, ""),
 		btn(iconos.EdCursiva, "format.italic", f.Cursiva, editor.Cursiva, ""),
 		btn(iconos.EdSubrayado, "format.underline", st.Estilo.Subraya, CmdEstilo, fmt.Sprintf(`{"u":%t}`, !st.Estilo.Subraya)),
-		btn(iconos.EdAlinearIzq, "align.left", false, CmdAlinear, "left"),
-		btn(iconos.EdAlinearCentro, "align.center", false, CmdAlinear, "center"),
-		btn(iconos.EdAlinearDer, "align.right", false, CmdAlinear, "right"),
+		editor.Divisor(),
+		btn(iconos.EdAlinearIzq, "align.left", f.Alineacion == editor.Izquierda, CmdAlinear, "left"),
+		btn(iconos.EdAlinearCentro, "align.center", f.Alineacion == editor.Centro, CmdAlinear, "center"),
+		btn(iconos.EdAlinearDer, "align.right", f.Alineacion == editor.Derecha, CmdAlinear, "right"),
+		editor.Divisor(),
 		btn(iconos.EdCombinar, "sheet.merge.center", false, CmdCombinar, "center"),
 		btn(iconos.EdTabla, "sheet.borders.all", false, CmdBordes, "all"),
+		numFmt,
 		btn(iconos.EdFilaAbajo, "table.rowBelow", false, CmdInsFila, "below"),
 	}
 }
 
 // PanelContextoMovil es la pestaña «Celda» de la hoja Formato en Calcus móvil:
-// formatos numéricos, decimales, ajuste de texto, alineación vertical y orden/filtros.
+// formatos numéricos, decimales y acciones de celda (orden, filtro, inmovilizar).
+// La alineación vertical y el ajuste de texto viven en la pestaña «Alineación» (paridad
+// con `MobileInspectorSheet.tsx`).
 func (lz *Lienzo) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	st := lz.Estado()
 	ro := c.SoloLectura
@@ -52,10 +64,23 @@ func (lz *Lienzo) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Can
 		b.Inerte = ro
 		return b
 	}
+	accion := func(ic iconos.Ed, clave string, act bool, cmd editor.Comando, val string) fyne.CanvasObject {
+		b := editor.NuevoBotonFichaMovil(ic, c.Traducir(clave), act, func() {
+			c.Mandar(cmd, val)
+			cerrar()
+		})
+		b.Inerte = ro
+		return b
+	}
 
 	formatos := make([]fyne.CanvasObject, 0, len(PresetsFormato))
 	for _, p := range PresetsFormato {
 		formatos = append(formatos, ficha(iconos.EdNinguno, p.Clave, st.Numero.ID == p.ID, CmdFormatoNum, p.ID))
+	}
+	congelado := st.Fijas.Rows > 0 || st.Fijas.Cols > 0
+	valCongelar := "0,1"
+	if congelado {
+		valCongelar = "0,0"
 	}
 
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)},
@@ -65,28 +90,18 @@ func (lz *Lienzo) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Can
 			ficha(iconos.EdMenosDecimales, "sheet.decimals.decrease", false, CmdDecimales, "-1"),
 			ficha(iconos.EdMasDecimales, "sheet.decimals.increase", false, CmdDecimales, "+1"),
 		),
-		editor.SeccionHojaMovil(c.Traducir("sheet.valign")),
-		editor.RejillaMovil(3,
-			ficha(iconos.EdNinguno, "sheet.valign.top", st.Estilo.Vertical == "top", CmdEstilo, `{"valign":"top"}`),
-			ficha(iconos.EdNinguno, "sheet.valign.middle", st.Estilo.Vertical == "" || st.Estilo.Vertical == "middle", CmdEstilo, `{"valign":"middle"}`),
-			ficha(iconos.EdNinguno, "sheet.valign.bottom", st.Estilo.Vertical == "bottom", CmdEstilo, `{"valign":"bottom"}`),
-		),
-		ficha(iconos.EdNinguno, "sheet.wrapText", st.Estilo.Ajustar, CmdEstilo, fmt.Sprintf(`{"wrap":%t}`, !st.Estilo.Ajustar)),
 		editor.SeccionHojaMovil(c.Traducir("group.cells")),
 		editor.RejillaMovil(2,
-			editor.NuevoBotonFichaMovil(iconos.EdOrdenAsc, c.Traducir("data.sortAsc"), false, func() {
-				c.Mandar(CmdOrdenar, "asc")
-				cerrar()
-			}),
-			editor.NuevoBotonFichaMovil(iconos.EdOrdenDesc, c.Traducir("data.sortDesc"), false, func() {
-				c.Mandar(CmdOrdenar, "desc")
-				cerrar()
-			}),
+			accion(iconos.EdOrdenAsc, "data.sortAsc", false, CmdOrdenar, "asc"),
+			accion(iconos.EdOrdenDesc, "data.sortDesc", false, CmdOrdenar, "desc"),
+			accion(iconos.EdFiltro, "data.autofilter", st.Autofiltro, CmdAutofiltro, ""),
+			accion(iconos.EdInmovilizar, "data.freezePanes", congelado, CmdFijar, valCongelar),
 		),
 	)
 }
 
-// PanelInsertarMovil es la cuadrícula táctil de inserción en Calcus móvil.
+// PanelInsertarMovil es la cuadrícula táctil de inserción en Calcus móvil (paridad con
+// `MobileInspectorSheet.tsx`: filas, columnas, autosuma, gráfico, autofiltro y comentario).
 func (lz *Lienzo) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
 	ficha := func(ic iconos.Ed, clave string, fn func()) fyne.CanvasObject {
@@ -103,8 +118,10 @@ func (lz *Lienzo) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Can
 		ficha(iconos.EdColIzq, "table.colLeft", func() { c.Mandar(CmdInsCol, "left") }),
 		ficha(iconos.EdColDer, "table.colRight", func() { c.Mandar(CmdInsCol, "right") }),
 		ficha(iconos.EdSubtotal, "sheet.autosum", func() { c.Mandar(CmdAutosuma, "SUM") }),
+		ficha(iconos.EdGrafico, "data.chart.insert", func() {
+			c.Mandar(CmdGrafico, fmt.Sprintf(`{"type":"bar","range":%q}`, rangoTexto(lz.Rejilla)))
+		}),
 		ficha(iconos.EdFiltro, "data.autofilter", func() { c.Mandar(CmdAutofiltro, "") }),
-		ficha(iconos.EdInmovilizar, "data.freezePanes", func() { c.Mandar(CmdFijar, "0,1") }),
 		ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
 	)
 }

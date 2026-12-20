@@ -244,7 +244,7 @@ func (f *fichaRegistro) rehacer() {
 	// Los comentarios, para quien lee el registro: también el lector los ve.
 	var acciones []fyne.CanvasObject
 	if !f.nuevo {
-		acciones = append(acciones, ui.NuevoBoton(f.rotuloComentarios(), f.verComentarios).Con(ui.Secundario, ui.TallaSM))
+		acciones = append(acciones, ui.NuevoBoton(f.rotuloComentarios(), f.verComentarios).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Comentario, 14))
 	}
 	// Borrar va al final del cuerpo y no en el pie: ahí, junto a «Guardar», un toque
 	// de más se lleva el registro.
@@ -266,7 +266,11 @@ func (f *fichaRegistro) rehacer() {
 		acciones = append(acciones, borrar)
 	}
 	if len(acciones) > 0 {
-		hijos = append(hijos, container.New(ui.Fila{Hueco: tema.Espacio(2)}, acciones...))
+		// `border-border border-t pt-4 flex flex-wrap gap-2` de FichaRegistro.tsx.
+		filete := ui.NuevoLiso("border")
+		filete.Minimo = fyne.NewSize(0, tema.Borde)
+		hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(4)},
+			filete, container.New(ui.Flujo{Hueco: tema.Espacio(2), Ancho: ancho}, acciones...)))
 	}
 	f.d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos...))
 }
@@ -333,7 +337,7 @@ func (f *fichaRegistro) pie() fyne.CanvasObject {
 	}
 	guardar := ui.NuevoBoton(p.t("common.save"), func() { f.guardar(false) })
 	if f.nuevo {
-		otro := ui.NuevoBoton(p.t("grid.addRecord"), func() { f.guardar(true) }).Con(ui.Fantasma, ui.TallaMD)
+		otro := ui.NuevoBoton(p.t("grid.addRecord"), func() { f.guardar(true) }).Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Mas, 14)
 		return container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, otro, guardar)
 	}
 	cancelar := ui.NuevoBoton(p.t("common.cancel"), func() { f.cerrar() }).Con(ui.Fantasma, ui.TallaMD)

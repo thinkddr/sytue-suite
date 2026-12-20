@@ -144,7 +144,42 @@ func (a *App) empezarSubida() {
 }
 
 func (a *App) descartarSubida() {
+	for _, p := range a.sub.preparados {
+		a.soltarCopia(p.Ruta)
+	}
 	a.sub.preparados, a.sub.calidades, a.sub.tocadas = nil, nil, false
+	a.pintar()
+}
+
+// reordenarPreparado mueve el fichero `desde` a la posición `hasta` antes de empezar a subir.
+func (a *App) reordenarPreparado(desde, hasta int) {
+	n := len(a.sub.preparados)
+	if desde < 0 || desde >= n || hasta < 0 || hasta >= n || desde == hasta {
+		return
+	}
+	p := a.sub.preparados[desde]
+	a.sub.preparados = slices.Delete(a.sub.preparados, desde, desde+1)
+	a.sub.preparados = slices.Insert(a.sub.preparados, hasta, p)
+	a.pintar()
+}
+
+// quitarPreparado quita un fichero de «Antes de subir» y descarta la tarjeta si era el último.
+func (a *App) quitarPreparado(clave int) {
+	for i, p := range a.sub.preparados {
+		if p.Clave != clave {
+			continue
+		}
+		a.soltarCopia(p.Ruta)
+		a.sub.preparados = slices.Delete(a.sub.preparados, i, i+1)
+		break
+	}
+	if len(a.sub.preparados) == 0 {
+		a.descartarSubida()
+		return
+	}
+	if s := a.estimacionSubida(); s != nil && !a.sub.tocadas {
+		a.sub.calidades = Recomendada(*s)
+	}
 	a.pintar()
 }
 

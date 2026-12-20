@@ -123,7 +123,13 @@ func (m *marco) colocar(origen fyne.Position, total fyne.Size, pos fyne.Position
 		m.hoja.StrokeColor, m.hoja.StrokeWidth = tema.Color("border-subtle", v), 1
 	}
 	m.hoja.TopLeftCornerRadius, m.hoja.TopRightCornerRadius = radio, radio
-	m.hoja.BottomLeftCornerRadius, m.hoja.BottomRightCornerRadius = radio, radio
+	if aSangre {
+		// En `<768px` y `.sytue-sheet-bleed` (appearance.css:691-703): solo se redondean
+		// las dos esquinas superiores; las de abajo van rectas contra el borde inferior.
+		m.hoja.BottomLeftCornerRadius, m.hoja.BottomRightCornerRadius = esquinaRecta, esquinaRecta
+	} else {
+		m.hoja.BottomLeftCornerRadius, m.hoja.BottomRightCornerRadius = radio, radio
+	}
 	m.hoja.Move(pos)
 	m.hoja.Resize(tam)
 	m.hoja.Show()
@@ -142,7 +148,7 @@ func (m *marco) colocar(origen fyne.Position, total fyne.Size, pos fyne.Position
 		m.xs[i] = p.X - origen.X
 		e.Move(p)
 		e.Resize(lado)
-		esconder(e, radio <= 0)
+		esconder(e, radio <= 0 || (aSangre && i >= 2))
 		e.Refresh()
 	}
 	m.sombra.colocar(pos, tam, radio, !aSangre && !papel, v)

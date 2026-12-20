@@ -309,6 +309,7 @@ func (p *Pantalla) principal(v tema.Variante) fyne.CanvasObject {
 			anchoFicha = ancho
 		}
 		p.ficha.Movil = movil
+		p.ficha.Ventana = p.Ventana.Width
 		ficha = p.ficha.Objeto(v, anchoFicha)
 	}
 	if !movil {
@@ -330,8 +331,43 @@ func (p *Pantalla) principal(v tema.Variante) fyne.CanvasObject {
 		Puede:      p.puedeRefrescarLista,
 		Actualizar: p.recargar,
 	})
+	if p.Vista == VistaTPV && p.tpv != nil {
+		if barra := p.tpv.BarraTicketMovil(p.irAlTicketTPV); barra != nil {
+			desplaza = container.New(&conBarraFija{base: desplaza, barra: barra}, desplaza, barra)
+		}
+	}
 	return container.New(&conFicha{main: desplaza, ficha: ficha, ancho: anchoFicha, movil: movil},
 		quitarNil(desplaza, ficha)...)
+}
+
+// irAlTicketTPV desplaza `main` hasta la cabecera del ticket del TPV.
+func (p *Pantalla) irAlTicketTPV() {
+	if p.scrollMain == nil || p.tpv == nil {
+		return
+	}
+	p.scrollMain.Offset.Y = p.tpv.yTicket
+	p.scrollMain.Refresh()
+}
+
+// conBarraFija coloca la barra de salto al ticket fija abajo (`bottom: 1rem; inset-inline:
+// 1rem; max-width: 40rem; margin-inline: auto`) sobre la vista desplazable.
+type conBarraFija struct {
+	base  fyne.CanvasObject
+	barra fyne.CanvasObject
+}
+
+func (c *conBarraFija) MinSize([]fyne.CanvasObject) fyne.Size { return c.base.MinSize() }
+
+func (c *conBarraFija) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	c.base.Move(fyne.NewPos(0, 0))
+	c.base.Resize(t)
+	margen := float32(tema.Rem)
+	w := min(max(t.Width-2*margen, 0), 40*tema.Rem)
+	h := c.barra.MinSize().Height
+	x := (t.Width - w) / 2
+	y := max(t.Height-margen-h, 0)
+	c.barra.Move(fyne.NewPos(x, y))
+	c.barra.Resize(fyne.NewSize(w, h))
 }
 
 // desplazadorMain es el desplazador de `main`, o nil si todavía no hay.

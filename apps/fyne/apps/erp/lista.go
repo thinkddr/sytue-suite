@@ -499,6 +499,23 @@ func (l *Lista) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, flo
 		c.der = append(c.der, piezaDe(nuevo, nuevo.MinSize()))
 		hijos = append(hijos, nuevo)
 	}
+	// Por debajo de sm (`max-sm:w-full` y `max-sm:flex-1` / `max-sm:w-full` en ErpApp.tsx),
+	// el buscador ocupa todo lo que dejan los botones en una línea (o el ancho entero si
+	// no cabe junto a ellos); desde sm vuelve a su `w-44` fijo.
+	anchoBuscador := AnchoBuscador
+	if !l.haySM() {
+		otros := float32(0)
+		for _, p := range c.der[1:] {
+			otros += p.ancho + HuecoCabecera
+		}
+		if libre := float32(math.Floor(float64(ancho - otros))); libre >= 5*tema.Rem {
+			anchoBuscador = libre
+		} else {
+			anchoBuscador = max(ancho, 0)
+		}
+	}
+	l.buscador.Ancho = anchoBuscador
+	c.der[0].ancho = anchoBuscador
 	c.colocar(ancho)
 	return container.New(c, hijos...), c.alto
 }

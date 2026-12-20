@@ -232,48 +232,54 @@ func (a *App) medidoVisor(fyne.Size) {
 	})
 }
 
-// menuCalidad abre el menú de ajustes colgado de su botón: «Automática» (con la que
-// ha elegido) y las calidades si hay más de una, y después las velocidades, cada
-// sección con un tic en la elegida. La web tiene dos botones; aquí van en uno, el del
-// engranaje, que es donde los busca quien viene de cualquier otro reproductor.
+// menuCalidad abre el menú de calidad colgado del engranaje: «Automática» (con la que
+// ha elegido) y las calidades disponibles cuando hay más de una, como Player.tsx.
 func (a *App) menuCalidad(disparador fyne.CanvasObject) {
 	qs := a.calidadesVer()
-	elementos := []fyne.CanvasObject{}
-	if len(qs) > 1 {
-		auto := a.v.Traduce("player.qualityAuto")
-		if a.ver.calidad == 0 && a.ver.enUso > 0 {
-			auto = a.v.Traduce("player.qualityAutoNow", i18n.Vars{"quality": Etiqueta(a.ver.enUso)})
-		}
-		e := ui.NuevoElementoMenu(auto, 0, func() { a.elegirCalidad(0) })
-		e.Marcada = a.ver.calidad == 0
-		elementos = append(elementos, e, ui.NuevoSeparadorMenu())
-		for _, q := range qs {
-			e := ui.NuevoElementoMenu(Etiqueta(q), 0, func() { a.elegirCalidad(q) })
-			e.Marcada = a.ver.calidad == q
-			elementos = append(elementos, e)
-		}
-	}
-	rotulo := a.v.Traduce("player.quality")
-	if r := a.deVer(); r != nil {
-		if len(elementos) > 0 {
-			elementos = append(elementos, ui.NuevoSeparadorMenu())
-		} else {
-			rotulo = a.v.Traduce("player.speed")
-		}
-		actual := r.Velocidad()
-		for _, v := range video.Velocidades {
-			e := ui.NuevoElementoMenu(a.textoVelocidad(v), 0, func() { a.elegirVelocidad(v) })
-			e.Rotulo = a.v.Traduce("player.speedNow", i18n.Vars{"rate": a.velocidadX(v)})
-			e.Marcada = actual == v
-			elementos = append(elementos, e)
-		}
-	}
-	if len(elementos) == 0 {
+	if len(qs) <= 1 {
 		return
 	}
+	auto := a.v.Traduce("player.qualityAuto")
+	if a.ver.calidad == 0 && a.ver.enUso > 0 {
+		auto = a.v.Traduce("player.qualityAutoNow", i18n.Vars{"quality": Etiqueta(a.ver.enUso)})
+	}
+	eAuto := ui.NuevoElementoMenu(auto, 0, func() { a.elegirCalidad(0) })
+	eAuto.Marcada = a.ver.calidad == 0
+	elementos := []fyne.CanvasObject{eAuto, ui.NuevoSeparadorMenu()}
+	for _, q := range qs {
+		e := ui.NuevoElementoMenu(Etiqueta(q), 0, func() { a.elegirCalidad(q) })
+		e.Marcada = a.ver.calidad == q
+		elementos = append(elementos, e)
+	}
 	m := ui.NuevoMenu(elementos...)
-	m.Rotulo, m.Arriba = rotulo, true
+	m.Rotulo, m.Arriba = a.v.Traduce("player.quality"), true
 	m.Mostrar(disparador)
+}
+
+// menuVelocidad abre el menú del botón «1×»: las velocidades y «Repetir» (Player.tsx).
+func (a *App) menuVelocidad(disparador fyne.CanvasObject) {
+	r := a.deVer()
+	if r == nil {
+		return
+	}
+	actual := r.Velocidad()
+	elementos := make([]fyne.CanvasObject, 0, len(video.Velocidades)+2)
+	for _, v := range video.Velocidades {
+		e := ui.NuevoElementoMenu(a.textoVelocidad(v), 0, func() { a.elegirVelocidad(v) })
+		e.Rotulo = a.v.Traduce("player.speedNow", i18n.Vars{"rate": a.velocidadX(v)})
+		e.Marcada = actual == v
+		elementos = append(elementos, e)
+	}
+	rep := ui.NuevoElementoMenu(a.v.Traduce("player.loop"), 0, a.alternarRepetir)
+	rep.Marcada = a.ver.repetir
+	elementos = append(elementos, ui.NuevoSeparadorMenu(), rep)
+	m := ui.NuevoMenu(elementos...)
+	m.Rotulo, m.Arriba = a.v.Traduce("player.speed"), true
+	m.Mostrar(disparador)
+}
+
+func (a *App) alternarRepetir() {
+	a.ver.repetir = !a.ver.repetir
 }
 
 // velocidadX es «1,5×» en el idioma de la interfaz.
@@ -288,14 +294,17 @@ func (a *App) textoVelocidad(v float64) string {
 }
 
 // elegirVelocidad la pone en el reproductor del vídeo que se ve (el cambio de calidad
-// la conserva: relevar). El tic del menú y la duración ya la dicen: sin aviso, que a
-// cada pulsación sería ruido.
+// la conserva: relevar). El tic del menú y el botón «1,5×» ya la dicen.
 func (a *App) elegirVelocidad(v float64) {
 	r := a.deVer()
 	if r == nil {
 		return
 	}
 	r.PonerVelocidad(v)
+	if a.visor != nil {
+		a.visor.Velocidad = v
+		a.visor.Rehacer()
+	}
 }
 
 // elegirCalidad es lo que hace el menú: una calidad fija, o 0 para «Automática».
@@ -395,6 +404,11 @@ func (a *App) enchufar(r *video.Reproductor) {
 	}
 	r.AlCambiar = func() {
 		a.enLaInterfaz(func() {
+			if a.ver.repetir && r == a.deVer() && r.Terminado() {
+				r.Buscar(0)
+				r.Reproducir()
+				return
+			}
 			if a.pip != nil && a.pip.r == r {
 				a.pip.rehacer()
 			}
@@ -413,6 +427,7 @@ func (a *App) conectar(r *video.Reproductor) {
 	enPiP := a.pip != nil && a.pip.r == r
 	if a.visor != nil && (!enPiP || (a.ruta == RutaVer && a.pip.id == a.ver.id)) {
 		a.visor.Mando = r
+		a.visor.Velocidad = r.Velocidad()
 		a.visor.Rehacer()
 	}
 }

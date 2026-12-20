@@ -6,6 +6,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -124,5 +125,58 @@ func TestCierreImpideReutilizarUnaCopiaQueElLlaveroNoBorro(t *testing.T) {
 	}
 	if tokens, err := a.Cargar(); err != nil || tokens.Refresh != "login-explicito" {
 		t.Fatal("un login explícito no retiró la marca de cierre")
+	}
+}
+
+// Si otra app de la suite guarda tokens de la misma cuenta sin clave de desbloqueo,
+// AlmacenSesion.Guardar conserva la clave ya guardada en el almacén compartido. Una
+// clave nueva válida la sustituye, otra cuenta nunca la hereda y el cierre la borra.
+func TestAlmacenSesionGuardarConservaDesbloqueoDeLaMismaCuenta(t *testing.T) {
+	aparte(t)
+	keyring.MockInit()
+	a := (&OIDC{Issuer: "https://id.example"}).Almacen()
+	claveA := bytes.Repeat([]byte{3}, 32)
+	claveB := bytes.Repeat([]byte{8}, 32)
+
+	if err := a.Guardar(Tokens{Refresh: "r1", Subject: "ada", Organizacion: "acme", Desbloqueo: &Desbloqueo{Clave: claveA}}); err != nil {
+		t.Fatal(err)
+	}
+	// Segunda app guarda para la misma cuenta sin Desbloqueo: se conserva claveA.
+	if err := a.Guardar(Tokens{Refresh: "r2", Subject: "ada", Organizacion: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	leidos, err := a.Cargar()
+	if err != nil || leidos.Desbloqueo == nil || !bytes.Equal(leidos.Desbloqueo.Clave, claveA) {
+		t.Fatalf("Guardar sin clave borró el desbloqueo compartido: %+v %v", leidos.Desbloqueo, err)
+	}
+	// Clave nueva válida sustituye a la anterior.
+	if err := a.Guardar(Tokens{Refresh: "r3", Subject: "ada", Organizacion: "acme", Desbloqueo: &Desbloqueo{Clave: claveB}}); err != nil {
+		t.Fatal(err)
+	}
+	leidos, err = a.Cargar()
+	if err != nil || leidos.Desbloqueo == nil || !bytes.Equal(leidos.Desbloqueo.Clave, claveB) {
+		t.Fatalf("Guardar con clave nueva no sustituyó el desbloqueo: %+v %v", leidos.Desbloqueo, err)
+	}
+	// Otra cuenta nunca hereda el desbloqueo anterior.
+	if err := a.Guardar(Tokens{Refresh: "r4", Subject: "beto", Organizacion: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	leidos, err = a.Cargar()
+	if err != nil || leidos.Desbloqueo != nil {
+		t.Fatalf("otra cuenta heredó el desbloqueo compartido: %+v %v", leidos.Desbloqueo, err)
+	}
+	// Tras cerrar sesión, un nuevo login sin clave no resucita ninguna clave anterior.
+	if err := a.Guardar(Tokens{Refresh: "r5", Subject: "ada", Organizacion: "acme", Desbloqueo: &Desbloqueo{Clave: claveA}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Guardar(Tokens{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Guardar(Tokens{Refresh: "r6", Subject: "ada", Organizacion: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	leidos, err = a.Cargar()
+	if err != nil || leidos.Desbloqueo != nil {
+		t.Fatalf("tras cerrar sesión resucitó el desbloqueo anterior: %+v %v", leidos.Desbloqueo, err)
 	}
 }

@@ -92,6 +92,13 @@ export interface BarraMovilProps {
    * barra única ya tiene su propia cabecera (la del canal de Rooms).
    */
   soloEnLaTopbar?: boolean;
+  /**
+   * Estilo circular minimalista para la cabecera móvil (Mail estilo Proton): botón
+   * redondo con superficie elevada y borde sutil, título limpio a 19 px y sin filete.
+   */
+  estiloCircular?: boolean | undefined;
+  /** Icono alternativo para el botón de menú cuando `estiloCircular` está activo. */
+  menuIcon?: ComponentChildren;
 }
 
 /** Pone `data-apretado` en el centro de la barra si su contenido no cabe en su talla. */
@@ -108,40 +115,75 @@ export function BarraMovil({
   centro,
   acciones,
   soloEnLaTopbar = false,
+  estiloCircular = false,
+  menuIcon,
 }: BarraMovilProps): JSX.Element | null {
   const unica = useContext(BarraUnicaContext);
   const t = useT();
+  const claseCircular =
+    'sytue-focus-ring bg-surface-raised border-border-subtle text-text hover:bg-bg-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]';
   // El mismo botón en las tres barras que había (AppShell, AdminShell y la cabecera de
   // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18.
   const inicio = volver ? (
-    <Button variant="ghost" size="sm" iconOnly aria-label={t('ui.backToList')} onClick={volver}>
-      <Icon name="chevronLeft" size={18} />
-    </Button>
+    estiloCircular ? (
+      <button type="button" aria-label={t('ui.backToList')} onClick={volver} class={claseCircular}>
+        <Icon name="chevronLeft" size={20} />
+      </button>
+    ) : (
+      <Button variant="ghost" size="sm" iconOnly aria-label={t('ui.backToList')} onClick={volver}>
+        <Icon name="chevronLeft" size={18} />
+      </Button>
+    )
   ) : menu ? (
-    <Button
-      id={menu.id}
-      variant="ghost"
-      size="sm"
-      iconOnly
-      aria-label={menu.abierto ? t('ui.closeNav') : (menu.aviso ?? menu.rotulo ?? t('ui.openNav'))}
-      aria-expanded={menu.abierto}
-      aria-controls={menu.controla}
-      onClick={menu.alPulsar}
-      class={menu.aviso ? 'relative' : undefined}
-    >
-      <Icon name="menu" size={18} />
-      {/* El aviso de pendientes: el nombre accesible ya lo dice, el punto es para la
-          vista. Va en la esquina del ICONO, no del botón, que con el dedo crece a 44.
-          `bg-indicator` y no el primario: sobre la barra de color es el ámbar de la
-          señal del menú; en «Carril», sobre la superficie, su turquesa. */}
-      {menu.aviso ? (
-        <span
-          aria-hidden="true"
-          data-aviso-nav
-          class="bg-indicator absolute top-[calc(50%-15px)] right-[calc(50%-15px)] h-[8px] w-[8px] rounded-full"
-        />
-      ) : null}
-    </Button>
+    estiloCircular ? (
+      <button
+        id={menu.id}
+        type="button"
+        aria-label={
+          menu.abierto ? t('ui.closeNav') : (menu.aviso ?? menu.rotulo ?? t('ui.openNav'))
+        }
+        aria-expanded={menu.abierto}
+        aria-controls={menu.controla}
+        onClick={menu.alPulsar}
+        class={cx(claseCircular, menu.aviso && 'relative')}
+      >
+        {menuIcon ?? <Icon name="menu" size={20} />}
+        {menu.aviso ? (
+          <span
+            aria-hidden="true"
+            data-aviso-nav
+            class="bg-indicator absolute top-[calc(50%-15px)] right-[calc(50%-15px)] h-[8px] w-[8px] rounded-full"
+          />
+        ) : null}
+      </button>
+    ) : (
+      <Button
+        id={menu.id}
+        variant="ghost"
+        size="sm"
+        iconOnly
+        aria-label={
+          menu.abierto ? t('ui.closeNav') : (menu.aviso ?? menu.rotulo ?? t('ui.openNav'))
+        }
+        aria-expanded={menu.abierto}
+        aria-controls={menu.controla}
+        onClick={menu.alPulsar}
+        class={menu.aviso ? 'relative' : undefined}
+      >
+        <Icon name="menu" size={18} />
+        {/* El aviso de pendientes: el nombre accesible ya lo dice, el punto es para la
+            vista. Va en la esquina del ICONO, no del botón, que con el dedo crece a 44.
+            `bg-indicator` y no el primario: sobre la barra de color es el ámbar de la
+            señal del menú; en «Carril», sobre la superficie, su turquesa. */}
+        {menu.aviso ? (
+          <span
+            aria-hidden="true"
+            data-aviso-nav
+            class="bg-indicator absolute top-[calc(50%-15px)] right-[calc(50%-15px)] h-[8px] w-[8px] rounded-full"
+          />
+        ) : null}
+      </Button>
+    )
   ) : undefined;
   // El centro baja a `text-sm` si en su talla no cabe ni en el hueco. Se mide en su
   // talla, antes de pintar, y cada vez que la barra cambia de ancho (girar el teléfono).
@@ -192,7 +234,18 @@ export function BarraMovil({
               d.medio,
             )
           : titulo
-            ? createPortal(<span class="text-md truncate font-semibold">{titulo}</span>, d.medio)
+            ? createPortal(
+                <span
+                  class={
+                    estiloCircular
+                      ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
+                      : 'text-md truncate font-semibold'
+                  }
+                >
+                  {titulo}
+                </span>,
+                d.medio,
+              )
             : null}
         {acciones !== undefined ? createPortal(<>{acciones}</>, d.acciones) : null}
       </>
@@ -201,7 +254,7 @@ export function BarraMovil({
 
   if (soloEnLaTopbar) return null;
 
-  // La barra de 44 de siempre.
+  // La barra de 44 de siempre (o 56 sin filete con `estiloCircular`).
   //
   // `px-4`, EL MISMO CANALÓN QUE LA TOPBAR: el botón de menú cae en la misma línea
   // vertical que la marca de arriba (con `px-2` eran 7px reales y el cromo se leía
@@ -212,9 +265,11 @@ export function BarraMovil({
   return (
     <div
       class={
-        centro === undefined
-          ? 'sytue-mobilebar border-border bg-surface flex h-11 shrink-0 items-center gap-1.5 border-b px-4 md:hidden'
-          : 'sytue-mobilebar border-border bg-surface grid h-11 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-1.5 border-b px-4 md:hidden'
+        estiloCircular
+          ? 'sytue-mobilebar bg-surface text-text flex h-14 shrink-0 items-center gap-3 px-4 md:hidden'
+          : centro === undefined
+            ? 'sytue-mobilebar border-border bg-surface flex h-11 shrink-0 items-center gap-1.5 border-b px-4 md:hidden'
+            : 'sytue-mobilebar border-border bg-surface grid h-11 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-1.5 border-b px-4 md:hidden'
       }
     >
       {inicio}
@@ -223,7 +278,15 @@ export function BarraMovil({
           {centro}
         </div>
       ) : titulo ? (
-        <span class="truncate text-sm font-semibold">{titulo}</span>
+        <span
+          class={
+            estiloCircular
+              ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
+              : 'truncate text-sm font-semibold'
+          }
+        >
+          {titulo}
+        </span>
       ) : null}
       {acciones !== undefined ? (
         <div

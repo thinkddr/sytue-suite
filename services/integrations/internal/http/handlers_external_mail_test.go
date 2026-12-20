@@ -4,11 +4,15 @@
 package integrationshttp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,5 +168,65 @@ func TestOAuthFinishTellsMissingScopeAndExistingAccountApart(t *testing.T) {
 		if code, existing := finishError(tc.err); code != tc.code || existing != tc.existing {
 			t.Errorf("%v → (%q, %q); quiero (%q, %q)", tc.err, code, existing, tc.code, tc.existing)
 		}
+	}
+}
+
+type fakeMailboxClient struct {
+	msg mailbox.Message
+	err error
+}
+
+func (f fakeMailboxClient) Test(context.Context) (mailbox.Profile, error) {
+	return mailbox.Profile{}, nil
+}
+func (f fakeMailboxClient) Folders(context.Context) ([]mailbox.Folder, error) { return nil, nil }
+func (f fakeMailboxClient) Messages(context.Context, string, string) (mailbox.Page, error) {
+	return mailbox.Page{}, nil
+}
+
+func (f fakeMailboxClient) Message(context.Context, string, string) (mailbox.Message, error) {
+	return f.msg, f.err
+}
+
+func (f fakeMailboxClient) Send(context.Context, mailbox.Outgoing) (mailbox.SendResult, error) {
+	return mailbox.SendResult{}, nil
+}
+func (f fakeMailboxClient) Action(context.Context, mailbox.Action) error { return nil }
+
+// VISTO EN ROJO (2026-12-19): `ExternalMailMessage` borraba `message.HTML = ""` antes de
+// serializar el JSON, así que todo correo de cuentas externas (Outlook, Gmail, IMAP…)
+// se degradaba a texto plano aunque los lectores de Web y Fyne ya aislaban/saneaban el HTML.
+func TestExternalMailMessagePreservesHTMLAndInlineCIDs(t *testing.T) {
+	want := mailbox.Message{
+		ID:      "msg-zalando",
+		Subject: "Renueva tu armario: hasta -50%",
+		Text:    "Zalando SE * Nuevos looks",
+		HTML:    `<!doctype html><html><body><table><tr><td><img src="cid:logo@zalando"></td></tr></table></body></html>`,
+		Attachments: []mailbox.Attachment{
+			{Name: "logo.png", Type: "image/png", Size: 8, ContentBase64: "iVBORw0KGgo=", CID: "logo@zalando", Inline: true},
+		},
+	}
+	req := httptest.NewRequest(http.MethodGet, "/external-mail/inst/message?folder=INBOX&id=msg-zalando", http.NoBody)
+	rec := httptest.NewRecorder()
+	serveExternalMailMessage(rec, req, fakeMailboxClient{msg: want})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("cabeceras inesperadas: %v", rec.Header())
+	}
+	if !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("Content-Type = %q", rec.Header().Get("Content-Type"))
+	}
+	var got mailbox.Message
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	if got.HTML != want.HTML || got.Text != want.Text {
+		t.Fatalf("cuerpo devuelto = %+v; quiero HTML %q", got, want.HTML)
+	}
+	if len(got.Attachments) != 1 || got.Attachments[0].CID != "logo@zalando" || !got.Attachments[0].Inline {
+		t.Fatalf("adjuntos devueltos = %+v", got.Attachments)
 	}
 }

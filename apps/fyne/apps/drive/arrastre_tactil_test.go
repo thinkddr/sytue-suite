@@ -56,27 +56,58 @@ func TestElAsaTactilConservaElOrigenAlReciclarFilaYCancelaOtraVista(t *testing.T
 	}
 }
 
-// En táctil la fila lleva el asa de arrastrar a la derecha y el nombre se queda el
-// resto del ancho. Con `ui.FilaAuto` cada hijo se quedaba en su mínimo y el nombre del
-// fichero no salía en ningún aparato táctil (auditoría estética del 2026-11-24).
-//
-// VISTO EN ROJO con el `FilaAuto{Derecha: 1}` de antes: la fila mide su mínimo.
+// En táctil el asa de mover va entre el icono de tipo y el nombre (como `AsaMoverDrive`
+// en `FileRow` de FileBrowser.tsx), el nombre se queda el resto del ancho y pulsar el asa
+// abre el diálogo «Mover a…» (no el menú contextual). También las tarjetas de la rejilla
+// llevan su asa táctil con el mismo comportamiento.
 func TestLaFilaTactilDeDriveDejaElAnchoAlNombre(t *testing.T) {
 	t.Cleanup(ui.TactilDePrueba(true))
 	e := NuevoExplorador(traductor(t))
-	e.Fase = Exito
+	e.Fase, e.Ventana = Exito, 390
+	var movido Elemento
+	var abrioMenu bool
+	e.AlMover = func(el Elemento) { movido = el }
+	e.AlMenu = func(Elemento, fyne.CanvasObject) { abrioMenu = true }
+
+	el := Elemento{ID: "a", Nombre: "Contrato de arrendamiento firmado.pdf", Ruta: "/Contrato.pdf"}
 	fila := e.nuevaFilaTactil()
-	fila.el = Elemento{ID: "a", Nombre: "Contrato de arrendamiento firmado.pdf", Ruta: "/Contrato.pdf"}
+	fila.el = el
+	fila.fila.Ventana = 390
+	e.ponerFila(fila.fila, el)
 	w := test.NewWindow(fila)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(390, 60))
-	// Menos el asa y el hueco que deja el borde entre las dos (el relleno del tema).
-	asa := fila.asa.Size().Width
-	if got, quiero := fila.fila.Size().Width, float32(390)-asa; got < quiero-12 {
-		t.Fatalf("la fila del nombre mide %v de %v (el asa, %v)", got, quiero, asa)
+	w.Resize(fyne.NewSize(390, ui.AltoFilaDriveCon(1)))
+	fila.Refresh()
+
+	r := test.WidgetRenderer(fila).(*filaTactilRenderer)
+	xTesela := r.tesela.Objetos()[0].Position().X
+	xAsa := fila.asa.Position().X
+	xNombre := r.nombre.Position().X
+	if !(xTesela < xAsa && xAsa < xNombre) {
+		t.Fatalf("el asa debe ir entre el icono (%v) y el nombre (%v): asa en %v", xTesela, xNombre, xAsa)
 	}
-	if fila.asa.Position().X+asa > 390+0.5 {
-		t.Fatalf("el asa se sale por la derecha: x=%v ancho=%v", fila.asa.Position().X, asa)
+	if fila.asa.Position().X+fila.asa.Size().Width > 390+0.5 {
+		t.Fatalf("el asa se sale por la derecha: x=%v ancho=%v", fila.asa.Position().X, fila.asa.Size().Width)
+	}
+	if r.nombre.Text == "" || r.zonaMas.Position().X-xNombre < 100 {
+		t.Fatalf("el nombre no conserva ancho suficiente: x=%v hasta mas=%v texto=%q", xNombre, r.zonaMas.Position().X, r.nombre.Text)
+	}
+	test.Tap(fila.asa)
+	if movido.ID != el.ID || abrioMenu {
+		t.Fatalf("pulsar el asa debe abrir «Mover a…» (%q), no el menú (%v)", movido.ID, abrioMenu)
+	}
+
+	// En la cuadrícula, la tarjeta táctil también lleva su asa en el pie.
+	movido = Elemento{}
+	tarjeta, _ := e.nuevaTarjeta(el)
+	if tarjeta.Asa == nil {
+		t.Fatal("la tarjeta de la rejilla no lleva asa táctil")
+	}
+	w.SetContent(tarjeta)
+	w.Resize(MedidaTarjetaDrive(180))
+	test.Tap(tarjeta.Asa)
+	if movido.ID != el.ID {
+		t.Fatalf("pulsar el asa de la tarjeta debe abrir «Mover a…»: %q", movido.ID)
 	}
 }

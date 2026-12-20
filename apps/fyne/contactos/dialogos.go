@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Los diálogos pequeños de Sytue Contacts: dar nombre a una etiqueta o a una libreta
@@ -45,9 +46,9 @@ func recolocar(_ fyne.Canvas, d *ui.Dialogo) {
 }
 
 // pieDialogo es el de LabelModal y los suyos: «Cancelar» secundario y la acción
-// primaria, a la derecha.
+// primaria, con el pie adaptable de la hoja (`ui.PieAcciones`).
 func pieDialogo(cancelar, accion *ui.Boton) fyne.CanvasObject {
-	return container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, accion)
+	return container.New(ui.PieAcciones{}, cancelar, accion)
 }
 
 // dialogoNombre es LabelModal / AddressBookModal: un campo de nombre obligatorio, con
@@ -167,6 +168,27 @@ func (p *Pantalla) etiquetaSinMiembros() bool {
 	return true
 }
 
+// elementosEtiqueta son las opciones del menú de la etiqueta activa.
+func (p *Pantalla) elementosEtiqueta() []fyne.CanvasObject {
+	// Lo que se hace CON la etiqueta, antes de lo que se le hace a ella; apagado si
+	// nadie de la libreta la lleva.
+	vacia := p.etiquetaSinMiembros()
+	con := func(clave string, f func()) fyne.CanvasObject {
+		e := ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, f)
+		e.Inerte = vacia || f == nil
+		return e
+	}
+	renombrar := ui.NuevoElementoMenu(p.t("label.rename", nil), iconos.Ninguno, p.AlRenombrarEtiqueta)
+	borrar := ui.NuevoElementoMenu(p.t("label.delete", nil), iconos.Ninguno, p.AlBorrarEtiqueta)
+	borrar.Peligro = true
+	return []fyne.CanvasObject{
+		con("batch.emailAll", p.AlCorreoEtiqueta),
+		con("batch.exportVcf", p.AlExportarEtiqueta),
+		renombrar,
+		borrar,
+	}
+}
+
 // accionesEtiqueta es LabelActions: cambiar el nombre y eliminar la etiqueta por la que
 // se filtra. Solo con red y con una etiqueta activa.
 func (p *Pantalla) accionesEtiqueta() fyne.CanvasObject {
@@ -175,21 +197,25 @@ func (p *Pantalla) accionesEtiqueta() fyne.CanvasObject {
 	// `currentColor` del fantasma y a 16, como el de la libreta que va al lado.
 	b := botonAcciones(rotulo, Glifo(EtiquetaD, iconos.TallaSM, "primary-text", v), iconos.Ninguno, iconos.TallaSM)
 	b.AlPulsar = func() {
-		// Lo que se hace CON la etiqueta, antes de lo que se le hace a ella; apagado si
-		// nadie de la libreta la lleva.
-		vacia := p.etiquetaSinMiembros()
-		con := func(clave string, f func()) fyne.CanvasObject {
-			e := ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, f)
-			e.Inerte = vacia || f == nil
-			return e
-		}
-		renombrar := ui.NuevoElementoMenu(p.t("label.rename", nil), iconos.Ninguno, p.AlRenombrarEtiqueta)
-		borrar := ui.NuevoElementoMenu(p.t("label.delete", nil), iconos.Ninguno, p.AlBorrarEtiqueta)
-		borrar.Peligro = true
-		menuDe(b, rotulo, con("batch.emailAll", p.AlCorreoEtiqueta), con("batch.exportVcf", p.AlExportarEtiqueta),
-			renombrar, borrar)
+		menuDe(b, rotulo, p.elementosEtiqueta()...)
 	}
 	return b
+}
+
+// elementosLibreta son las opciones del menú de la libreta activa.
+func (p *Pantalla) elementosLibreta() []fyne.CanvasObject {
+	if p.Activa == nil || p.Activa.ID == "" {
+		return nil
+	}
+	elementos := []fyne.CanvasObject{
+		ui.NuevoElementoMenu(p.t("book.rename", nil), iconos.Ninguno, p.AlRenombrarLibreta),
+	}
+	if !p.Activa.IsDefault {
+		borrar := ui.NuevoElementoMenu(p.t("book.delete", nil), iconos.Ninguno, p.AlBorrarLibreta)
+		borrar.Peligro = true
+		elementos = append(elementos, borrar)
+	}
+	return elementos
 }
 
 // accionesLibreta es BookActions: cambiar el nombre y, si no es la predeterminada (que el
@@ -201,19 +227,35 @@ func (p *Pantalla) accionesLibreta() fyne.CanvasObject {
 	}
 	rotulo := p.t("book.actions", nil)
 	b := botonAcciones(rotulo, nil, iconos.Usuario, iconos.TallaSM)
-	predeterminada := p.Activa.IsDefault
 	b.AlPulsar = func() {
-		elementos := []fyne.CanvasObject{
-			ui.NuevoElementoMenu(p.t("book.rename", nil), iconos.Ninguno, p.AlRenombrarLibreta),
-		}
-		if !predeterminada {
-			borrar := ui.NuevoElementoMenu(p.t("book.delete", nil), iconos.Ninguno, p.AlBorrarLibreta)
-			borrar.Peligro = true
-			elementos = append(elementos, borrar)
-		}
-		menuDe(b, rotulo, elementos...)
+		menuDe(b, rotulo, p.elementosLibreta()...)
 	}
 	return b
+}
+
+// elementosES son las opciones de orden e importar/exportar de la libreta.
+func (p *Pantalla) elementosES(conSeparador bool) []fyne.CanvasObject {
+	sinImportar := !p.escribe() || p.Activa == nil || !p.PuedeImportar
+	elemento := func(clave string, inerte bool, f func()) fyne.CanvasObject {
+		e := ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, f)
+		e.Inerte = inerte || f == nil
+		return e
+	}
+	// El orden de la libreta: ofrece el otro, que es lo que hace al pulsarlo.
+	orden := "list.sortByLastName"
+	if p.PorApellido {
+		orden = "list.sortByFirstName"
+	}
+	out := []fyne.CanvasObject{elemento(orden, false, p.AlCambiarOrden)}
+	if conSeparador {
+		out = append(out, ui.NuevoSeparadorMenu())
+	}
+	return append(out,
+		elemento("io.importVcard", sinImportar, p.AlImportarVcard),
+		elemento("io.importCsv", sinImportar, p.AlImportarCSV),
+		elemento("io.exportVcard", p.Total == 0, p.AlExportarVcard),
+		elemento("io.exportCsv", p.SinConexion, p.AlExportarCSV),
+	)
 }
 
 // botonES es VcardToolbar: «Importar / Exportar» con su chevron, y el menú con las
@@ -229,24 +271,62 @@ func (p *Pantalla) botonES() fyne.CanvasObject {
 		}
 	}
 	b.AlPulsar = func() {
-		sinImportar := !p.escribe() || p.Activa == nil || !p.PuedeImportar
-		elemento := func(clave string, inerte bool, f func()) fyne.CanvasObject {
-			e := ui.NuevoElementoMenu(p.t(clave, nil), iconos.Ninguno, f)
-			e.Inerte = inerte || f == nil
-			return e
+		menuDe(b, p.t("io.menuLabel", nil), p.elementosES(false)...)
+	}
+	return b
+}
+
+// elementosMasLista son los elementos del menú colapsado «⋯» bajo 768 px
+// (`ContactsApp.tsx:1767-1807`): Seleccionar, duplicados, etiqueta, libreta, orden e E/S.
+func (p *Pantalla) elementosMasLista() []fyne.CanvasObject {
+	encabezado := func(clave string) fyne.CanvasObject {
+		return conRelleno(ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1.5), Abj: tema.Espacio(1)},
+			ui.NuevoRotulo(p.t(clave, nil), tema.TextoXS, ui.SemiNegrita, "text-subtle"))
+	}
+	var out []fyne.CanvasObject
+	primero := false
+	if !p.SinConexion && !p.enSeleccion() && p.Total > 0 {
+		out = append(out, ui.NuevoElementoMenu(p.t("list.selectMode", nil), iconos.Ninguno, p.AlSeleccionar))
+		primero = true
+	}
+	if p.escribe() && p.Duplicados > 0 {
+		out = append(out, ui.NuevoElementoMenu(
+			p.t("list.reviewDuplicates", i18n.Vars{"count": p.Duplicados}),
+			iconos.Ninguno,
+			p.AlRevisarDuplicados,
+		))
+		primero = true
+	}
+	if primero {
+		out = append(out, ui.NuevoSeparadorMenu())
+	}
+	if p.escribe() && p.EtiquetaActiva != "" && p.nombreEtiqueta() != "" {
+		out = append(out, encabezado("label.actions"))
+		out = append(out, p.elementosEtiqueta()...)
+		out = append(out, ui.NuevoSeparadorMenu())
+	}
+	if !p.SinConexion && p.Activa != nil && p.Activa.ID != "" {
+		out = append(out, encabezado("book.actions"))
+		out = append(out, p.elementosLibreta()...)
+		out = append(out, ui.NuevoSeparadorMenu())
+	}
+	out = append(out, p.elementosES(true)...)
+	return out
+}
+
+// botonMasLista es el único botón «⋯» de la cabecera en `< 768 px` (`list.moreActions`).
+func (p *Pantalla) botonMasLista() fyne.CanvasObject {
+	rotulo := p.t("list.moreActions", nil)
+	b := botonAcciones(rotulo, nil, iconos.Puntos, iconos.TallaSM)
+	if p.ImportOcupado {
+		b.Cargando = true
+		if p.Importando != "" {
+			b.SoloIcono = false
+			b.Texto = p.Importando
 		}
-		// El orden de la libreta: ofrece el otro, que es lo que hace al pulsarlo.
-		orden := "list.sortByLastName"
-		if p.PorApellido {
-			orden = "list.sortByFirstName"
-		}
-		menuDe(b, p.t("io.menuLabel", nil),
-			elemento(orden, false, p.AlCambiarOrden),
-			elemento("io.importVcard", sinImportar, p.AlImportarVcard),
-			elemento("io.importCsv", sinImportar, p.AlImportarCSV),
-			elemento("io.exportVcard", p.Total == 0, p.AlExportarVcard),
-			elemento("io.exportCsv", p.SinConexion, p.AlExportarCSV),
-		)
+	}
+	b.AlPulsar = func() {
+		menuDe(b, rotulo, p.elementosMasLista()...)
 	}
 	return b
 }

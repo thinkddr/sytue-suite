@@ -85,6 +85,15 @@ func RellenoHCampo(ventana float32) float32 {
 	return 4 * 0.25 * tema.Rem
 }
 
+// HuecoCampoEn es el `gap-3 sm:gap-4` entre el rótulo y el valor de una fila del `<dl>`:
+// 12 px por debajo de `sm:` (640) y 16 px desde ahí.
+func HuecoCampoEn(ventana float32) float32 {
+	if ventana > 0 && ventana < ui.CorteSM {
+		return 3 * 0.25 * tema.Rem
+	}
+	return HuecoCampo
+}
+
 // ficha es la columna de la derecha: el contacto elegido, o el estado vacío.
 func (p *Pantalla) ficha() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -120,21 +129,30 @@ func (p *Pantalla) ficha() fyne.CanvasObject {
 // por corte y, con un contacto abierto, el ancho de su tarjeta, que reparte la nota y
 // las etiquetas). Si la de una columna no cambia, rehacerla daría lo mismo.
 type huellaAncho struct {
-	lista float32
+	lista huellaLista
 	ficha huellaFicha
 }
 
+type huellaLista struct {
+	ancho  float32
+	enHoja bool
+}
+
 type huellaFicha struct {
-	relleno, rotulo, campo float32
-	estrecha               bool
-	tarjeta                float32
+	relleno, rotulo, campo, hueco float32
+	estrecha                      bool
+	tarjeta                       float32
 }
 
 func (p *Pantalla) huellaAncho() huellaAncho {
-	h := huellaAncho{lista: p.anchoLista(), ficha: huellaFicha{
-		relleno: RellenoFicha(p.Ventana), rotulo: ColumnaRotulo(p.Ventana), campo: RellenoHCampo(p.Ventana),
-		estrecha: p.Ventana > 0 && p.Ventana < ui.CorteSM,
-	}}
+	h := huellaAncho{
+		lista: huellaLista{ancho: p.anchoLista(), enHoja: p.enHoja()},
+		ficha: huellaFicha{
+			relleno: RellenoFicha(p.Ventana), rotulo: ColumnaRotulo(p.Ventana),
+			campo: RellenoHCampo(p.Ventana), hueco: HuecoCampoEn(p.Ventana),
+			estrecha: p.Ventana > 0 && p.Ventana < ui.CorteSM,
+		},
+	}
 	if p.Seleccionado != nil {
 		h.ficha.tarjeta = p.anchoTarjeta()
 	}
@@ -159,7 +177,7 @@ func (p *Pantalla) anchoTarjeta() float32 {
 
 // anchoValor es la columna `1fr` de una fila del `<dl>`.
 func (p *Pantalla) anchoValor() float32 {
-	return max(p.anchoTarjeta()-2*tema.Borde-2*RellenoHCampo(p.Ventana)-ColumnaRotulo(p.Ventana)-HuecoCampo, 0)
+	return max(p.anchoTarjeta()-2*tema.Borde-2*RellenoHCampo(p.Ventana)-ColumnaRotulo(p.Ventana)-HuecoCampoEn(p.Ventana), 0)
 }
 
 // lineaCargo es `roleLine` de la web: «Cargo · Empresa» bajo el nombre, o el que haya
@@ -235,7 +253,15 @@ func (p *Pantalla) accionesFicha(c api.Contact) fyne.CanvasObject {
 		m.Mostrar(mas)
 	}
 	acciones = append(acciones, mas)
-	return ui.EnFila(tema.Espacio(2), acciones...)
+	flujo := container.New(ui.Flujo{Hueco: tema.Espacio(2)}, acciones...)
+	if p.Ventana > 0 && p.Ventana < ui.CorteSM {
+		flujo.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: p.anchoTarjeta()}
+		p.alAnchoFicha = append(p.alAnchoFicha, func(float32) {
+			flujo.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: p.anchoTarjeta()}
+			flujo.Refresh()
+		})
+	}
+	return flujo
 }
 
 // barraAccionesRapidas es la franja de 1 clic bajo la identidad (`ContactDetail.tsx`):
@@ -282,11 +308,15 @@ func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.Can
 		flujo.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: anchoFlujo()}
 		flujo.Refresh()
 	})
-	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), tema.Forma("radius-card"))
-	return container.New(&cajaFranja{caja: caja, relleno: relleno}, append(caja.Objetos(), flujo)...)
+	radio := tema.Forma("radius-card")
+	sombra := ui.NuevaSombra(tema.SombraXS, radio)
+	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), radio)
+	objs := append([]fyne.CanvasObject{sombra.Objeto()}, caja.Objetos()...)
+	return container.New(&cajaFranja{sombra: sombra, caja: caja, relleno: relleno}, append(objs, flujo)...)
 }
 
 type cajaFranja struct {
+	sombra  *ui.Sombra
 	caja    *ui.Caja
 	relleno float32
 }
@@ -297,6 +327,9 @@ func (c *cajaFranja) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (c *cajaFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if c.sombra != nil {
+		c.sombra.Ajustar(fyne.Position{}, t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	}
 	c.caja.Redimensionar(t)
 	h := objs[len(objs)-1]
 	h.Move(fyne.NewPos(c.relleno, c.relleno))
@@ -783,7 +816,8 @@ func (p *Pantalla) campo(rotulo string, valor fyne.CanvasObject, v tema.Variante
 // medida desde su borde de arriba: el rótulo baja hasta compartirla (`items-baseline`).
 func (p *Pantalla) campoCon(rotulo string, valor fyne.CanvasObject, v tema.Variante, primero bool, base float32) fyne.CanvasObject {
 	fila := container.New(&filaCampo{
-		rotulo: ColumnaRotulo(p.Ventana), relleno: RellenoHCampo(p.Ventana), bajada: base - lineaBase(tema.TextoSM),
+		rotulo: ColumnaRotulo(p.Ventana), relleno: RellenoHCampo(p.Ventana),
+		hueco: HuecoCampoEn(p.Ventana), bajada: base - lineaBase(tema.TextoSM),
 	}, ui.NuevoRotulo(rotulo, tema.TextoSM, ui.Medio, "text-muted"), valor)
 	if primero {
 		return fila
@@ -791,19 +825,26 @@ func (p *Pantalla) campoCon(rotulo string, valor fyne.CanvasObject, v tema.Varia
 	return container.New(&filetArriba{}, fila, canvas.NewRectangle(tema.Color("border", v)))
 }
 
-// filaCampo es el `grid grid-cols-[8rem_1fr] items-baseline gap-4 px-6 py-3`: el rótulo
-// (`text-sm`) comparte línea base con el primer renglón de su valor.
+// filaCampo es el `grid grid-cols-[6.5rem_1fr] sm:grid-cols-[8rem_1fr] items-baseline gap-3 sm:gap-4 px-4 sm:px-6 py-3`:
+// el rótulo (`text-sm`) comparte línea base con el primer renglón de su valor.
 //
 // Era `items-start`: el rótulo iba pegado arriba, y en «Etiquetas» —cuyo renglón mide lo
 // que el botón «Añadir», 28 con ratón y 44 con el dedo— quedaba descolgado de lo que
 // rotula.
 type filaCampo struct {
-	rotulo, relleno float32
+	rotulo, relleno, hueco float32
 	// bajada es cuánto baja el rótulo para compartir la línea base del valor.
 	bajada float32
 }
 
 var _ fyne.Layout = (*filaCampo)(nil)
+
+func (f *filaCampo) gap() float32 {
+	if f.hueco > 0 {
+		return f.hueco
+	}
+	return HuecoCampo
+}
 
 func (f *filaCampo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	if len(objs) < 2 {
@@ -813,7 +854,7 @@ func (f *filaCampo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	// La columna del valor es `1fr` con `min-w-0`: no pide ancho. Sumando el del valor,
 	// uno largo (un correo, una empresa) ensanchaba la fila, y con ella la tarjeta y la
 	// cabecera, hasta sacarlas de la ventana; ahora cada valor se parte en su columna.
-	return fyne.NewSize(2*f.relleno+f.rotulo+HuecoCampo, 2*RellenoVCampo+max(f.bajada+dt.Height, dd.Height))
+	return fyne.NewSize(2*f.relleno+f.rotulo+f.gap(), 2*RellenoVCampo+max(f.bajada+dt.Height, dd.Height))
 }
 
 func (f *filaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -822,7 +863,7 @@ func (f *filaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	objs[0].Move(fyne.NewPos(f.relleno, RellenoVCampo+f.bajada))
 	objs[0].Resize(fyne.NewSize(f.rotulo, objs[0].MinSize().Height))
-	x := f.relleno + f.rotulo + HuecoCampo
+	x := f.relleno + f.rotulo + f.gap()
 	objs[1].Move(fyne.NewPos(x, RellenoVCampo))
 	objs[1].Resize(fyne.NewSize(max(t.Width-x-f.relleno, 0), objs[1].MinSize().Height))
 }
@@ -1053,7 +1094,11 @@ func (l *identidad) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		y := mAv.Height + HuecoIdentidad
 		colocarTextos(0, y, t.Width)
 		acciones.Move(fyne.NewPos(0, y+l.altoTextos()+HuecoIdentidad))
-		acciones.Resize(mAc)
+		altoAc := mAc.Height
+		if c, ok := acciones.(*fyne.Container); ok {
+			altoAc = ui.AltoFlujo(c, t.Width)
+		}
+		acciones.Resize(fyne.NewSize(t.Width, altoAc))
 		return
 	}
 	alto := max(mAv.Height, mAc.Height, l.altoTextos())

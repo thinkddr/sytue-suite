@@ -176,3 +176,33 @@ func TestLaFilaDeFiltrosYLaSeleccion(t *testing.T) {
 		t.Errorf("«Todo» deja el filtro en %q", p.explor.Tipo)
 	}
 }
+
+func TestLaFranjaDeFiltrosDeslizaEnMovilYEnvuelveDesdeSM(t *testing.T) {
+	test.NewTempApp(t)
+	e, _ := exploradorConTipos(t)
+
+	// Por debajo de 640 px: tira deslizable horizontal con `px-4 pb-3`.
+	e.Ventana = 390
+	fMovil := e.franjaFiltros(tema.Claro).(*fyne.Container)
+	layMovil := fMovil.Layout.(*filaFiltros)
+	if _, ok := layMovil.contenido.(*ui.TiraDeslizable); !ok {
+		t.Fatalf("a 390 px la franja de filtros debe ser TiraDeslizable, no %T", layMovil.contenido)
+	}
+	fMovil.Resize(fyne.NewSize(390, layMovil.AltoCon(nil, 390)))
+	casi(t, "margen izquierdo < 640 (`px-4`)", layMovil.contenido.Position().X, MargenFiltros)
+
+	// Desde 640 px: `sm:flex-wrap` con `px-4 pb-3` y varias filas si el ancho es ajustado.
+	e.Ventana = 640
+	fAncho := e.franjaFiltros(tema.Claro).(*fyne.Container)
+	layAncho := fAncho.Layout.(*filaFiltros)
+	if _, esTira := layAncho.contenido.(*ui.TiraDeslizable); esTira {
+		t.Fatal("desde 640 px la franja de filtros debe envolver (`sm:flex-wrap`), no deslizarse")
+	}
+	unaFila := layAncho.AltoCon(nil, 1280)
+	variasFilas := layAncho.AltoCon(nil, 260)
+	if variasFilas <= unaFila {
+		t.Errorf("la franja de filtros no envuelve a 260 px: alto=%v frente a una fila=%v", variasFilas, unaFila)
+	}
+	fAncho.Resize(fyne.NewSize(640, layAncho.AltoCon(nil, 640)))
+	casi(t, "margen izquierdo >= 640 (`px-4`)", layAncho.contenido.Position().X, MargenFiltros)
+}

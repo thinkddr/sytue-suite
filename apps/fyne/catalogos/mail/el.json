@@ -46,6 +46,14 @@
     "other": "{count} επιλεγμένες"
   },
   "batch.toolbar": "Μαζικές ενέργειες",
+  "category.backToPrimary": "Επιστροφή στα Κύρια",
+  "category.emptyDescription": "Τα μηνύματα αυτής της κατηγορίας θα εμφανιστούν εδώ.",
+  "category.emptyTitle": "Κανένα μήνυμα στην κατηγορία {category}",
+  "category.group": "Κατηγορίες εισερχομένων",
+  "category.newsletters": "Ενημερωτικά",
+  "category.primary": "Κύρια",
+  "category.promotions": "Προσφορές",
+  "category.social": "Κοινωνικά",
   "common.add": "Προσθήκη",
   "common.address": "Διεύθυνση",
   "common.back": "Πίσω",
@@ -364,6 +372,7 @@
   "list.answered": "Απαντήθηκε",
   "list.attachment": "Συνημμένο",
   "list.clearSearch": "Καθαρισμός αναζήτησης",
+  "list.closeSearch": "Κλείσιμο αναζήτησης",
   "list.conversationCount": {
     "one": "{count} συζήτηση",
     "other": "{count} συζητήσεις"
@@ -397,6 +406,7 @@
     "other": "{count} μηνύματα στο νήμα"
   },
   "list.noPreview": "Χωρίς προεπισκόπηση",
+  "list.openSearch": "Αναζήτηση αλληλογραφίας",
   "list.region": "Συζητήσεις: {folder}",
   "list.resultCount": {
     "one": "{count} αποτέλεσμα",

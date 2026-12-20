@@ -46,6 +46,14 @@
     "other": "{count} valgt"
   },
   "batch.toolbar": "Handlinger for flere",
+  "category.backToPrimary": "Tilbage til Primær",
+  "category.emptyDescription": "Beskeder i denne kategori vises her.",
+  "category.emptyTitle": "Intet i {category}",
+  "category.group": "Indbakkekategorier",
+  "category.newsletters": "Nyhedsbreve",
+  "category.primary": "Primær",
+  "category.promotions": "Tilbud",
+  "category.social": "Sociale",
   "common.add": "Tilføj",
   "common.address": "Adresse",
   "common.back": "Tilbage",
@@ -364,6 +372,7 @@
   "list.answered": "Besvaret",
   "list.attachment": "Vedhæftet fil",
   "list.clearSearch": "Ryd søgning",
+  "list.closeSearch": "Luk søgning",
   "list.conversationCount": {
     "one": "{count} samtale",
     "other": "{count} samtaler"
@@ -397,6 +406,7 @@
     "other": "{count} beskeder i tråden"
   },
   "list.noPreview": "Ingen forhåndsvisning",
+  "list.openSearch": "Søg i mail",
   "list.region": "Samtaler i {folder}",
   "list.resultCount": {
     "one": "{count} resultat",

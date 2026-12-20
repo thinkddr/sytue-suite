@@ -241,3 +241,68 @@ func TestSanearHTMLLecturaIncrustaEstilosEImagenes(t *testing.T) {
 		t.Fatal("imagenDe no decodificó data:image/png")
 	}
 }
+
+// TestBoletinComercialEnFyne cubre un boletín comercial real (estilo Zalando) en Fyne:
+// `@media only screen`, clases múltiples (`.btn.primary`), hijo directo (`>`), `:link`,
+// `background:` con color de respaldo + `url(...)`, atajo `font:`, preheaders ocultos,
+// píxel espía 1×1 descartado, imagen `//` y `srcset` con comas de CDN, herencia hacia
+// tablas anidadas sin rejilla forzada y filtrado de imágenes `cid:` del pie de adjuntos.
+func TestBoletinComercialEnFyne(t *testing.T) {
+	crudo := `<!doctype html><html><head><style>` +
+		`@media only screen { .btn.primary { background: #ff6900 url(https://cdn.ejemplo.eu/grad.png) no-repeat; color: #ffffff; } }` +
+		`table.hero > tbody > tr > td { font: bold 18px/24px Arial, sans-serif; color: #ffffff; }` +
+		`a.cta:link { text-decoration: none; }` +
+		`</style></head><body bgcolor="#eeeeee" style="color: #222222">` +
+		`<div style="max-height:0px; overflow:hidden; opacity:0">Preheader invisible 1</div>` +
+		`<span style="visibility:hidden">Preheader invisible 2</span>` +
+		`<img src="https://clicks.ejemplo.eu/open.gif" width="1" height="1" alt="">` +
+		`<table class="hero" width="100%" bgcolor="#111111"><tr><td align="center">` +
+		`<table><tr><td>Renueva tu armario: hasta -50%</td></tr></table>` +
+		`<img src="//img01.ztat.net/banner.jpg" width="600" height="300" alt="Campaña Zalando">` +
+		`<img srcset="https://img01.ztat.net/w_600,q_auto,f_auto/look.jpg 600w, https://img01.ztat.net/w_1200,q_auto,f_auto/look.jpg 1200w" alt="Look">` +
+		`<img src="cid:logo@zalando" alt="Zalando">` +
+		`<a class="btn primary cta" href="https://clicks.ejemplo.eu/cta">Ver ofertas</a>` +
+		`</td></tr></table></body></html>`
+
+	out := SanearHTMLLectura(crudo)
+	for _, quiero := range []string{
+		`border="0"`,
+		`background-color: #ff6900`,
+		`font-weight: bold`,
+		`font-size: 18px`,
+		`text-decoration: none`,
+		`src="https://img01.ztat.net/banner.jpg"`,
+		`src="https://img01.ztat.net/w_600,q_auto,f_auto/look.jpg"`,
+		`src="cid:logo@zalando"`,
+		`Renueva tu armario: hasta -50%`,
+	} {
+		if !strings.Contains(out, quiero) {
+			t.Errorf("SanearHTMLLectura omitió %q:\n%s", quiero, out)
+		}
+	}
+	for _, fuera := range []string{"Preheader invisible 1", "Preheader invisible 2", "open.gif", "url("} {
+		if strings.Contains(out, fuera) {
+			t.Errorf("SanearHTMLLectura dejó %q:\n%s", fuera, out)
+		}
+	}
+	remotas := RemotasDe(out)
+	if len(remotas) != 2 {
+		t.Fatalf("RemotasDe = %v; esperaba solo las 2 imágenes visibles (sin píxel 1×1)", remotas)
+	}
+
+	// Un HTML con solo preheader oculto no debe sustituir al texto plano por un cuerpo vacío.
+	soloOculto := SanearHTMLLectura(`<div style="display:none">solo preheader</div>`)
+	if tieneContenidoVisibleHTML(soloOculto) {
+		t.Fatalf("HTML sin contenido visible debería devolver false: %q", soloOculto)
+	}
+
+	// Las imágenes inline `cid:` ya mostradas en el HTML no se duplican en el pie de adjuntos.
+	adjuntos := []eml.Adjunto{
+		{Nombre: "logo.png", Tipo: "image/png", CID: "logo@zalando", Inline: true, Datos: []byte("png")},
+		{Nombre: "cupon.pdf", Tipo: "application/pdf", Datos: []byte("pdf")},
+	}
+	vis := VisiblesEnHTML(adjuntos, out)
+	if len(vis) != 1 || vis[0].Nombre != "cupon.pdf" || vis[0].Indice != 1 {
+		t.Fatalf("VisiblesEnHTML = %+v; esperaba solo cupon.pdf en índice 1", vis)
+	}
+}

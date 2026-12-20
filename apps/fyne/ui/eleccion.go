@@ -317,10 +317,12 @@ func (r *eleccionRenderer) Layout(t fyne.Size) {
 		alto = AltoParrafo(r.parrafo, w)
 	}
 	yControl, yTexto := filaDeControl(t.Height, LadoEleccion, linea, alto)
-	if r.texto == nil { // sin etiqueta no hay renglón: centrado, como siempre
+	xControl := float32(0)
+	if r.texto == nil { // sin etiqueta no hay renglón: centrado también si la caja táctil es mayor
+		xControl = max((t.Width-LadoEleccion)/2, 0)
 		yControl = (t.Height - LadoEleccion) / 2
 	}
-	pos := fyne.NewPos(0, yControl)
+	pos := fyne.NewPos(xControl, yControl)
 	r.pieza.Colocar(pos)
 	r.aro.ColocarEn(pos, fyne.NewSize(LadoEleccion, LadoEleccion))
 	if r.parrafo != nil {

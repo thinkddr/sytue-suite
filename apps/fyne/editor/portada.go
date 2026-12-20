@@ -945,12 +945,14 @@ func (w *vistaPortada) CreateRenderer() fyne.WidgetRenderer {
 		reciente: ui.NuevoVersal(p.t("list.recent.heading"), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)),
 		banda:    ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
 		punto:    canvas.NewCircle(color.NRGBA{}),
-		redT:     ui.Texto(p.t("list.offline.title"), tema.TextoSM, ui.Negrita, color.NRGBA{}),
-		redD:     ui.Texto(p.t("list.offline.description"), tema.TextoSM, ui.Normal, color.NRGBA{}),
+		redT:     ui.NuevoParrafo(p.t("list.offline.title"), tema.TextoSM, ui.Negrita, "warning-text", v),
+		redD:     ui.NuevoParrafo(p.t("list.offline.description"), tema.TextoSM, ui.Normal, "warning-text", v),
 		rueda:    ui.NuevaRueda(RuedaFranja, "text-muted", v),
 		mas:      ui.Texto(p.t("list.loadingMore"), tema.TextoSM, ui.Normal, color.NRGBA{}),
 	}
 	r.titulo.PartirPalabras = true
+	r.redT.PartirPalabras = true
+	r.redD.PartirPalabras = true
 	w.r = r
 	// Un solo desplazamiento para la cabecera, las plantillas y los recientes.
 	// AlAnchoFluido evita que el ancho de la galería fije el mínimo de la ventana;
@@ -1013,7 +1015,7 @@ type vistaRenderer struct {
 	nuevo, reciente *ui.Versal
 	banda           *ui.Caja
 	punto           *canvas.Circle
-	redT, redD      *canvas.Text
+	redT, redD      *ui.Parrafo
 	rueda           *ui.Rueda
 	mas             *canvas.Text
 	ultimoAnchoLema float32
@@ -1079,6 +1081,41 @@ func (r *vistaRenderer) lemaEn(ancho float32, v tema.Variante) {
 	}
 }
 
+func (r *vistaRenderer) colocarBandaRed(x, y, ancho float32) float32 {
+	if r.w.p.hayRed() {
+		return y
+	}
+	px := x + tema.Borde + MargenBandaRed
+	tx := px + PuntoBandaRed + HuecoEncabezado
+	anchoTexto := max(x+ancho-tema.Borde-MargenBandaRed-tx, 1)
+	wT := ui.Medir(r.redT.Texto+" ", tema.TextoSM, ui.Negrita).Width
+	wD := ui.Medir(r.redD.Texto, tema.TextoSM, ui.Normal).Width
+	ty := y + tema.Borde + RellenoBandaRed
+	var altoContenido float32
+	if wT+wD <= anchoTexto {
+		r.redT.Move(fyne.NewPos(tx, ty))
+		r.redT.Resize(fyne.NewSize(wT, tema.TextoSM.Linea))
+		r.redD.Move(fyne.NewPos(tx+wT, ty))
+		r.redD.Resize(fyne.NewSize(max(anchoTexto-wT, 1), tema.TextoSM.Linea))
+		altoContenido = tema.TextoSM.Linea
+	} else {
+		mT := ui.MedidaParrafo(r.redT, anchoTexto)
+		r.redT.Move(fyne.NewPos(tx, ty))
+		r.redT.Resize(mT)
+		mD := ui.MedidaParrafo(r.redD, anchoTexto)
+		r.redD.Move(fyne.NewPos(tx, ty+mT.Height))
+		r.redD.Resize(mD)
+		altoContenido = mT.Height + mD.Height
+	}
+	r.redT.Refresh()
+	r.redD.Refresh()
+	alto := 2*tema.Borde + 2*RellenoBandaRed + altoContenido
+	ui.MoverCaja(r.banda, fyne.NewPos(x, y), fyne.NewSize(ancho, alto))
+	r.punto.Move(fyne.NewPos(px, ty+(tema.TextoSM.Linea-PuntoBandaRed)/2))
+	r.punto.Resize(fyne.NewSize(PuntoBandaRed, PuntoBandaRed))
+	return y + alto + BajoBandaRed
+}
+
 func (r *vistaRenderer) Layout(t fyne.Size) {
 	w := r.w
 	p := w.p
@@ -1119,19 +1156,7 @@ func (r *vistaRenderer) Layout(t fyne.Size) {
 		y += BajoCabecera
 	}
 
-	if !p.hayRed() {
-		alto := 2*tema.Borde + 2*RellenoBandaRed + tema.TextoSM.Linea
-		ui.MoverCaja(r.banda, fyne.NewPos(x, y), fyne.NewSize(ancho, alto))
-		px := x + tema.Borde + MargenBandaRed
-		r.punto.Move(fyne.NewPos(px, y+(alto-PuntoBandaRed)/2))
-		r.punto.Resize(fyne.NewSize(PuntoBandaRed, PuntoBandaRed))
-		px += PuntoBandaRed + HuecoEncabezado
-		ty := y + (alto-tema.TextoSM.Linea)/2
-		ui.ColocarTexto(r.redT, tema.TextoSM, px, ty)
-		// `<strong>` y un espacio: la descripción sigue en la misma línea.
-		ui.ColocarTexto(r.redD, tema.TextoSM, px+ui.Medir(r.redT.Text+" ", tema.TextoSM, ui.Negrita).Width, ty)
-		y += alto + BajoBandaRed
-	}
+	y = r.colocarBandaRed(x, y, ancho)
 
 	// «Crear nuevo»: el encabezado —con «Abrir un archivo» a la derecha si la app lo
 	// ofrece— y la rejilla de accesos, que bajo un producto es UNO.
@@ -1293,7 +1318,7 @@ func (r *vistaRenderer) Refresh() {
 	r.reciente.Pintar(tema.Color("text-subtle", v))
 	r.banda.Pintar(tema.Color("warning-bg", v), tema.Color("warning", v))
 	r.punto.FillColor = tema.Color("warning", v)
-	r.redT.Color, r.redD.Color = tema.Color("warning-text", v), tema.Color("warning-text", v)
+	r.redT.Tinta, r.redD.Tinta = tema.Color("warning-text", v), tema.Color("warning-text", v)
 	r.mas.Color = tema.Color("text-muted", v)
 	for _, o := range []fyne.CanvasObject{r.fondo, r.titulo, r.punto, r.redT, r.redD, r.mas} {
 		o.Refresh()

@@ -348,3 +348,25 @@ func TestLeerParteHTMLConNameEInlineSinCID(t *testing.T) {
 		t.Fatalf("adjunto inline sin CID: %+v", m.Adjuntos)
 	}
 }
+
+func TestLeerContentTypeConParametroRepetido(t *testing.T) {
+	raw := "From: boletin@tienda.example\r\n" +
+		"Content-Type: multipart/alternative; boundary=\"campana\"; boundary=\"campana\"\r\n\r\n" +
+		"--campana\r\n" +
+		"Content-Type: text/plain; charset=\"utf-8\"; charset=\"utf-8\"\r\n\r\n" +
+		"Resumen plano\r\n" +
+		"--campana\r\n" +
+		"Content-Type: text/html; charset=\"utf-8\"; charset=\"utf-8\"\r\n\r\n" +
+		"<table><tr><td><h1>Oferta -50%</h1></td></tr></table>\r\n" +
+		"--campana--\r\n"
+	m, err := Leer(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("Leer: %v", err)
+	}
+	if !strings.Contains(m.HTML, "<h1>Oferta -50%</h1>") {
+		t.Fatalf("HTML perdido con charset duplicado: %q", m.HTML)
+	}
+	if strings.TrimSpace(m.Texto) != "Resumen plano" {
+		t.Fatalf("texto plano inesperado: %q", m.Texto)
+	}
+}

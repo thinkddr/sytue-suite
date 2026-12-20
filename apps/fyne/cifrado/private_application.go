@@ -149,6 +149,11 @@ func (a *privateApplication[D, R]) adopt() {
 	}
 	owner, inside := a.cfg.identity()
 	if a.inside == inside && a.owner == owner && a.current(a.active) {
+		if inside && a.active != nil && a.active.panels != nil && nilReference(a.active.view.Object) {
+			if notifier, ok := a.active.panels.(interface{ NotifyKey() }); ok {
+				notifier.NotifyKey()
+			}
+		}
 		return
 	}
 	a.retire()

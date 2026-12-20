@@ -45,17 +45,18 @@ import (
 
 // Medidas de la barra y del cuerpo, de la hoja con el rem de 16.
 const (
-	LadoBotonEd      = 7 * 0.25 * tema.Rem   // `h-7 w-7`: 28
-	HuecoBarraEd     = 0.5 * 0.25 * tema.Rem // `gap-0.5`
-	PXBarraEd        = 1.5 * 0.25 * tema.Rem // `px-1.5`
-	PYBarraEd        = 1 * 0.25 * tema.Rem   // `py-1`
-	AltoSeparadorEd  = 5 * 0.25 * tema.Rem   // `h-5`
-	MargenSeparadorE = 1 * 0.25 * tema.Rem   // `mx-1`
-	GlifoEd          = 16
-	PXZonaEd         = 3 * 0.25 * tema.Rem  // `px-3`
-	PXZonaEdAsa      = 8 * 0.25 * tema.Rem  // `pl-8`: hueco interior del asa de bloque (32 px)
-	PYZonaEd         = 2 * 0.25 * tema.Rem  // `py-2`
-	MinAltoZonaEd    = 24 * 0.25 * tema.Rem // `min-h-24`
+	LadoBotonEd       = 7 * 0.25 * tema.Rem   // `h-7 w-7`: 28
+	HuecoBarraEd      = 0.5 * 0.25 * tema.Rem // `gap-0.5`
+	PXBarraEd         = 1.5 * 0.25 * tema.Rem // `px-1.5`
+	PYBarraEd         = 1 * 0.25 * tema.Rem   // `py-1`
+	AltoSeparadorEd   = 5 * 0.25 * tema.Rem   // `h-5`
+	MargenSeparadorE  = 1 * 0.25 * tema.Rem   // `mx-1`
+	GlifoEd           = 16
+	PXZonaEd          = 3 * 0.25 * tema.Rem  // `px-3`
+	PXZonaEdAsa       = 8 * 0.25 * tema.Rem  // `pl-8`: hueco interior del asa de bloque (32 px)
+	PXZonaEdAsaTactil = 9 * 0.25 * tema.Rem  // `pointer-coarse:pl-9`: carril táctil del asa (36 px)
+	PYZonaEd          = 2 * 0.25 * tema.Rem  // `py-2`
+	MinAltoZonaEd     = 24 * 0.25 * tema.Rem // `min-h-24`
 	// AnchoMaxBloqueEd es el `max-w-24` del rótulo del desplegable de bloque.
 	AnchoMaxBloqueEd = 24 * 0.25 * tema.Rem
 )
@@ -1416,11 +1417,14 @@ var (
 // `ui.Enfocar` restaure el foco al cerrar menús y `gestosmoviles` no intercepte gestos.
 func (z *zonaEdicion) Keyboard() mobile.KeyboardType { return mobile.DefaultKeyboard }
 
-// pxIzq es el margen izquierdo del cuerpo: con carril de asa en Notepads de escritorio
-// (32 px, como `pl-8` en la web) y `PXZonaEd` (12 px) en Mail o en táctil.
+// pxIzq es el margen izquierdo del cuerpo: con carril de asa en Notepads (32 px en
+// escritorio, `pl-8`; 36 px en táctil, `pointer-coarse:pl-9`) y `PXZonaEd` (12 px) en Mail.
 func (z *zonaEdicion) pxIzq() float32 {
-	if z.e != nil && z.e.SinAsa || ui.EsTactil() {
+	if z.e != nil && z.e.SinAsa {
 		return PXZonaEd
+	}
+	if ui.EsTactil() {
+		return PXZonaEdAsaTactil
 	}
 	return PXZonaEdAsa
 }
@@ -1440,7 +1444,7 @@ func (z *zonaEdicion) maquetar(ancho float32, v tema.Variante) *Maquetado {
 	if z.e.Imagenes != nil {
 		z.e.doc.Imagenes = z.e.Imagenes
 	}
-	return Maquetar(z.e.doc, anchoUtilCon(ancho, z.pxIzq()), v)
+	return maquetarEn(z.e.doc, anchoUtilCon(ancho, z.pxIzq()), anchoLienzo(z), v)
 }
 
 // maquetado es el de la última colocación, o uno nuevo al ancho que tenga.
@@ -1736,6 +1740,18 @@ func (z *zonaEdicion) Dragged(ev *fyne.DragEvent) {
 		return
 	}
 	if ui.EsTactil() {
+		inicio := fyne.NewPos(ev.Position.X-ev.Dragged.DX, ev.Position.Y-ev.Dragged.DY)
+		if z.asaPulsada >= 0 {
+			z.llevando = z.asaPulsada
+			z.asaPulsada = -1
+			z.arrastrarAsa(ev.Position)
+			return
+		}
+		if b, ok := z.asaEn(inicio); ok {
+			z.llevando = b
+			z.arrastrarAsa(ev.Position)
+			return
+		}
 		if z.e.Pagina != nil {
 			if pag := z.e.Pagina(); pag != nil {
 				pag.Scrolled(&fyne.ScrollEvent{PointEvent: ev.PointEvent, Scrolled: ev.Dragged})

@@ -293,26 +293,44 @@ func textosEnCapa(w fyne.Window) string {
 	return b.String()
 }
 
-// TestLaVelocidadVaEnElMenuYSobreviveAlCambioDeCalidad: el menú de ajustes trae las
-// velocidades tras las calidades; elegir 1,5× la pone en el reproductor y cambiar de
-// calidad la conserva.
+// TestLaVelocidadVaEnElMenuYSobreviveAlCambioDeCalidad: el botón «1×» abre el menú de
+// velocidades y «Repetir», separado del engranaje de calidades (Player.tsx); elegir 1,5×
+// la pone en el reproductor y cambiar de calidad la conserva.
 func TestLaVelocidadVaEnElMenuYSobreviveAlCambioDeCalidad(t *testing.T) {
 	a, w, vaciar, _ := verConEscalera(t)
-	a.menuCalidad(a.visor.Objeto())
+	if a.visor.AlVelocidad == nil || a.visor.AlCalidad == nil {
+		t.Fatal("el visor debe ofrecer el menú de velocidad («1×») separado del engranaje de calidad")
+	}
+	a.menuVelocidad(a.visor.Objeto())
 	menu := textosEnCapa(w)
-	for _, quiero := range []string{"Automática", "0,5×", "Normal", "1,5×", "2×"} {
+	for _, quiero := range []string{"0,5×", "Normal", "1,5×", "2×", "Repetir"} {
 		if !strings.Contains(menu, quiero) {
-			t.Errorf("el menú no tiene «%s»: %q", quiero, menu)
+			t.Errorf("el menú de velocidad no tiene «%s»: %q", quiero, menu)
 		}
 	}
+	if strings.Contains(menu, "Automática") {
+		t.Errorf("el menú de velocidad no debe mezclar calidades: %q", menu)
+	}
 	w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
+
+	a.menuCalidad(a.visor.Objeto())
+	menuCal := textosEnCapa(w)
+	if strings.Contains(menuCal, "1,5×") || strings.Contains(menuCal, "Repetir") {
+		t.Errorf("el menú de calidad no debe mezclar velocidades ni repetir: %q", menuCal)
+	}
+	w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
+
 	if v := a.reproductor.Velocidad(); v != 1 {
 		t.Fatalf("un vídeo empieza a %v×", v)
 	}
 	a.elegirVelocidad(1.5)
 	viejo := a.reproductor
-	if v := viejo.Velocidad(); v != 1.5 {
-		t.Fatalf("elegir 1,5× deja el reproductor a %v×", v)
+	if v := viejo.Velocidad(); v != 1.5 || a.visor.Velocidad != 1.5 {
+		t.Fatalf("elegir 1,5× deja el reproductor a %v× (visor %v×)", v, a.visor.Velocidad)
+	}
+	a.alternarRepetir()
+	if !a.ver.repetir {
+		t.Error("alternarRepetir no activa repetir")
 	}
 	a.elegirCalidad(360)
 	vaciar("el WebM de 360p", func() bool { return a.reproductor != viejo && a.reproductor != nil })

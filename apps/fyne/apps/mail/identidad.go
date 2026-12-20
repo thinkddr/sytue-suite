@@ -106,6 +106,7 @@ func (b *Buzon) olvidarBuzon() {
 	m.EstadoCarpetas, m.EstadoCuota = SinPermiso, Vacio
 	m.CuotaFraccion, m.CuotaPorcentaje, m.CuotaUso, m.CuotaNota = 0, "", "", ""
 	b.P.Bandeja.Conversaciones = nil
+	b.P.Bandeja.ConteosFiltro = nil
 	b.P.Bandeja.Marcadas = make(map[string]bool)
 	b.P.Bandeja.Estado, b.P.Bandeja.Titulo = SinPermiso, ""
 	b.P.Bandeja.Buscando, b.P.Bandeja.Consulta = false, ""

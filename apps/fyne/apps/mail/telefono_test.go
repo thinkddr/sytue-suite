@@ -99,14 +99,11 @@ func TestLaRespuestaAbrePorElPrincipio(t *testing.T) {
 	}
 }
 
-// TestLaCasillaSeApartaDelAvatarConElDedo: en el teléfono la casilla se ve siempre, y a
-// 4 px del punto y del avatar se leían como una sola mancha; un dedo que se quedaba corto
-// abría el correo. Con el dedo la casilla va a `gap-3` (el hueco de la fila de Contacts)
-// y recoge el toque en ese hueco y en todo el alto; con ratón, el `gap-1` de la web.
-//
-// VISTO EN ROJO con el hueco fijo de antes: el avatar está a 4 px de la casilla también
-// con el dedo, y tocar ese hueco abre la conversación.
-func TestLaCasillaSeApartaDelAvatarConElDedo(t *testing.T) {
+// TestLaCasillaSeSuperponeAlAvatarConElDedo: en lugar de una columna permanente de
+// casilla, la casilla va superpuesta sobre el avatar `sm` (32 px) con el punto de 6 px
+// delante (`MessageList.tsx`). En reposo se ve el avatar; tocar su diana de 44×44 (o una
+// pulsación larga en la fila) marca sin abrir la conversación, mientras tocar el texto la abre.
+func TestLaCasillaSeSuperponeAlAvatarConElDedo(t *testing.T) {
 	for _, tactil := range []bool{false, true} {
 		restaurar := ui.TactilDePrueba(tactil)
 		f := NuevaFilaConversacion()
@@ -117,21 +114,27 @@ func TestLaCasillaSeApartaDelAvatarConElDedo(t *testing.T) {
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(390, AltoFilaConversacion()))
 		r := test.WidgetRenderer(f).(*filaRenderer)
-		hueco := r.punto.Position().X - (ui.InicioFila() + ui.LadoEleccion)
-		quiere := HuecoDelantero
-		if tactil {
-			quiere = HuecoBloque
+		if r.punto.Position().X != ui.InicioFila() || r.punto.Size().Width != PuntoSinLeer {
+			t.Errorf("táctil=%v: punto en x=%v ancho=%v; tocaba %v y %v", tactil, r.punto.Position().X, r.punto.Size().Width, ui.InicioFila(), PuntoSinLeer)
 		}
-		if hueco != quiere {
-			t.Errorf("táctil=%v: de la casilla al punto hay %v y tocaba %v", tactil, hueco, quiere)
+		if r.avatar.Position().X != xAvatarFila() || r.avatar.Size() != ui.MedidaAvatar(ui.AvatarSM) {
+			t.Errorf("táctil=%v: avatar en x=%v medida=%v; tocaba %v y %v", tactil, r.avatar.Position().X, r.avatar.Size(), xAvatarFila(), ui.MedidaAvatar(ui.AvatarSM))
+		}
+		if !r.avatar.Visible() || r.casilla.Visible() {
+			t.Errorf("táctil=%v: en reposo tiene que verse el avatar y no la casilla", tactil)
 		}
 		if got := AnchoTextoFila(390); got != 390-MargenFila-r.nombre.Position().X {
 			t.Errorf("táctil=%v: la columna de texto mide %v y la fila deja %v", tactil, got, 390-MargenFila-r.nombre.Position().X)
 		}
-		// Un toque en el hueco entre la casilla y el punto, por encima del cuadrado.
-		test.TapCanvas(w.Canvas(), fyne.NewPos(ui.InicioFila()+ui.LadoEleccion+quiere/2, 6))
-		if tactil && (marcadas != 1 || abiertas != 0) || !tactil && (marcadas != 0 || abiertas != 1) {
-			t.Errorf("táctil=%v: tocar el hueco marca %d y abre %d", tactil, marcadas, abiertas)
+		// Tocar el avatar marca sin abrir; tocar el texto abre.
+		avPos := r.avatar.Position()
+		test.TapCanvas(w.Canvas(), fyne.NewPos(avPos.X+16, avPos.Y+16))
+		if marcadas != 1 || abiertas != 0 {
+			t.Errorf("táctil=%v: tocar el avatar marca %d y abre %d", tactil, marcadas, abiertas)
+		}
+		test.TapCanvas(w.Canvas(), fyne.NewPos(r.nombre.Position().X+20, r.nombre.Position().Y+8))
+		if marcadas != 1 || abiertas != 1 {
+			t.Errorf("táctil=%v: tocar el texto marca %d y abre %d", tactil, marcadas, abiertas)
 		}
 		w.Close()
 		restaurar()

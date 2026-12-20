@@ -82,8 +82,10 @@ type Pantalla struct {
 	rechazo *CampoRechazado
 	// Copia es la ruta de la copia que dejó la última operación, para abrirla.
 	Copia string
-	// Trabajando es que hay una operación en vuelo.
+	// Trabajando es que hay una operación en vuelo; Progreso es el texto junto a la rueda
+	// desde `sm:` (p. ej. preparar las páginas para imprimir).
 	Trabajando bool
+	Progreso   string
 	// PanelAbierto es el cajón, que solo cuenta por debajo de [Estrecho].
 	PanelAbierto bool
 
@@ -176,6 +178,11 @@ type Pantalla struct {
 	desplazar *container.Scroll
 	// sombraCajon es el `shadow-xl` del cajón en estrecho.
 	sombraCajon *ui.Sombra
+	// cajonCapa es la superposición a pantalla completa del panel lateral en estrecho
+	// (`max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[var(--z-modal)]` en Paneles.tsx).
+	cajonCapa      *ui.Flotante
+	cajonContenido fyne.CanvasObject
+	cajonPanelRef  *PanelLateral
 	// animDesplazar es el salto de página animado en curso, si lo hay.
 	animDesplazar *fyne.Animation
 	imagenes      map[int]image.Image
@@ -184,15 +191,9 @@ type Pantalla struct {
 	escala        float64 // la escala a la que están pedidas las imágenes
 	visor         *fyne.Container
 	raiz          *fyne.Container
-	// arm y movil son el armazón del documento y su barra de la app: por debajo de `md`
-	// la salida, el nombre del documento y el panel suben a ella, que en el teléfono es
-	// la de la suite (la barra única, como Mail y Calendar).
-	arm   *ui.Armazon
-	movil *ui.BarraMovil
-	// marco es el contenido del armazón: la cinta, el cuerpo y el cajón. Es SIEMPRE el
-	// mismo y se le cambian los hijos; uno nuevo en cada recomposición no se volvía a
-	// colocar hasta el siguiente cambio de medida y las hojas se quedaban con el zoom de
-	// antes.
+	// marco es la pantalla del documento: la cinta y el cuerpo. Es SIEMPRE el mismo y se
+	// le cambian los hijos; uno nuevo en cada recomposición no se volvía a colocar hasta
+	// el siguiente cambio de medida y las hojas se quedaban con el zoom de antes.
 	marco *fyne.Container
 	// portal es donde se pintan las pistas de la cinta, encima de todo (ver ui.Pista).
 	portal *fyne.Container
@@ -231,28 +232,7 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 	p.barra.AlPulsarDialogo = p.abrirDialogo
 	p.barra.AlDescargar, p.barra.AlImprimir = p.descargar, p.imprimir
 	p.barra.AlDescargarTexto, p.barra.AlResumen, p.barra.AlCopiarPagina = p.descargarTexto, p.descargarResumen, p.copiarPagina
-	p.movil = ui.NuevaBarraMovil()
-	p.movil.EnDetalle, p.movil.AlVolver = true, p.barra.AlVolver
-	p.arm = ui.NuevoArmazon(nil)
-	p.arm.BarraMovil = p.movil
 	return p
-}
-
-// ponerBarraApp lleva a la barra de la app la salida, el nombre del documento y el panel.
-func (p *Pantalla) ponerBarraApp() {
-	b, rotulo := p.movil, "pdf.back"
-	if p.barra.DesdeDrive {
-		rotulo = "pdf.backToDrive"
-	}
-	b.RotuloVolver, b.Titulo = p.t(rotulo), p.barra.Titulo
-	panel := ui.NuevoBotonBarraMovil(iconos.Lista, p.t("pdf.panel.title"), func() {
-		if p.barra.AlPanel != nil {
-			p.barra.AlPanel(!p.PanelAbierto)
-		}
-	})
-	panel.Pulsado = p.PanelAbierto
-	b.Acciones = []fyne.CanvasObject{panel}
-	b.Refresh()
 }
 
 // Barra es la cinta, para que quien monta la ventana pueda cablear sus diálogos.
@@ -286,39 +266,33 @@ func (p *Pantalla) recomponer() {
 	}
 	b.SinImpresion = sinImpresion()
 	b.Pagina, b.Zoom, b.Ajuste, b.DosPaginas = p.PaginaActual, p.Zoom, p.Ajuste, p.DosPaginas
-	b.Trabajando, b.PanelAbierto, b.Ancho = p.Trabajando, p.PanelAbierto, p.ancho
+	b.Trabajando, b.Progreso, b.PanelAbierto, b.Ancho = p.Trabajando, p.Progreso, p.PanelAbierto, p.ancho
 	b.AlNuevo, b.AlAbrir = p.AlCrear, p.AlElegir
-	b.Titulo, b.EnBarraApp = "", p.ancho > 0 && p.ancho < md
-	if p.doc != nil {
-		b.Titulo = p.doc.Nombre()
+	if !p.enDocumento() || !p.enCajon() {
+		// Antes de recolocar el panel en la columna de escritorio (o de salir del
+		// documento), se retira la capa del cajón para que el panel no cuelgue de dos
+		// padres a la vez.
+		p.cerrarCajon()
 	}
 	cuerpo := p.cuerpo()
 	if p.enDocumento() {
 		p.sincronizarHojas()
-		objs := []fyne.CanvasObject{b.Objeto(), cuerpo}
-		if p.enCajon() {
-			objs = append(objs, p.cajon()...)
-		}
 		// La cinta se acaba de rehacer: una pista que estuviera abierta es de un botón
 		// que ya no está y no recibirá nunca su MouseOut.
 		p.portal.Objects = nil
-		p.ponerBarraApp()
 		if p.marco == nil {
 			p.marco = container.New(&marcoPantalla{p: p})
-			p.arm.Contenido = p.marco
 		}
-		p.marco.Objects = objs
-		p.raiz.Objects = []fyne.CanvasObject{p.arm, p.portal}
+		p.marco.Objects = []fyne.CanvasObject{b.Objeto(), cuerpo}
+		p.raiz.Objects = []fyne.CanvasObject{p.marco, p.portal}
 		p.marco.Refresh()
+		if p.enCajon() {
+			p.abrirCajon()
+		}
 		return
 	}
-	// Sin documento no hay cinta: `PdfApp` devuelve el estado a pantalla completa. Y sin
-	// armazón la barra de la suite vuelve a ser la suya, con la marca: se le avisa.
-	enArmazon := len(p.raiz.Objects) > 0 && p.raiz.Objects[0] == p.arm
+	// Sin documento no hay cinta: `PdfApp` devuelve el estado a pantalla completa.
 	p.raiz.Objects = []fyne.CanvasObject{cuerpo}
-	if enArmazon {
-		ui.RecolocarBarraSuite(p.raiz)
-	}
 }
 
 // enDocumento es si hay un documento que enseñar, con su cinta.
@@ -662,8 +636,6 @@ func (c *conPanel) medir(t fyne.Size) {
 }
 
 // marcoPantalla apila la cinta arriba, con su alto fijo, y le da el resto al cuerpo.
-// Con el cajón abierto en estrecho, pinta encima el velo y el panel: `fixed inset-y-0
-// left-0`, a todo el alto.
 type marcoPantalla struct{ p *Pantalla }
 
 var _ fyne.Layout = (*marcoPantalla)(nil)
@@ -681,10 +653,12 @@ func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		// esta pasada de colocación.
 		cruza := (p.ancho < Estrecho) != (t.Width < Estrecho)
 		franja := p.Error != "" || p.Aviso != "" || len(p.zonas) > 0 || len(p.camposNuevos) > 0
-		// Por debajo de `md` la banda de la cinta encoge y envuelve sus grupos, y su alto
+		// Por debajo de `md` la banda de la cinta encoge sin rótulos de grupo, y su alto
 		// depende del ancho: también se recompone, incluida la PRIMERA vez que se sabe.
 		estrecho := t.Width < md || (p.ancho > 0 && p.ancho < md)
-		cambia := (p.ancho > 0 && (franja || (cruza && p.PanelAbierto))) || estrecho
+		necesitaCajon := p.PanelAbierto && t.Width < Estrecho && (p.cajonCapa == nil || !p.cajonCapa.Visible())
+		sobraCajon := t.Width >= Estrecho && p.cajonCapa != nil && p.cajonCapa.Visible()
+		cambia := (p.ancho > 0 && (franja || (cruza && p.PanelAbierto))) || estrecho || necesitaCajon || sobraCajon
 		p.ancho = t.Width
 		if cambia {
 			fyne.Do(p.Recomponer)
@@ -695,23 +669,6 @@ func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(t.Width, alto))
 	objs[1].Move(fyne.NewPos(0, alto))
 	objs[1].Resize(fyne.NewSize(t.Width, max(t.Height-alto, 0)))
-	if len(objs) < 5 {
-		return
-	}
-	// El cajón: el velo a pantalla completa y el panel a todo el alto, a la izquierda.
-	// Solo existe en estrecho; en ancho el panel es la columna de siempre.
-	estrecho := t.Width < Estrecho
-	cajon := fyne.NewSize(min(AnchoPanel, t.Width), t.Height)
-	objs[2].Move(fyne.NewPos(0, 0))
-	objs[2].Resize(t)
-	if p.sombraCajon != nil {
-		p.sombraCajon.Ajustar(fyne.NewPos(0, 0), cajon, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	}
-	objs[4].Move(fyne.NewPos(0, 0))
-	objs[4].Resize(cajon)
-	for _, o := range objs[2:] {
-		esconder(o, !estrecho)
-	}
 }
 
 // esconder es el `hidden` de la web: lo oculto no se pinta ni recibe el puntero.
@@ -728,12 +685,55 @@ func (p *Pantalla) enCajon() bool {
 	return p.PanelAbierto && p.ancho > 0 && p.ancho < Estrecho
 }
 
-// cajon es el panel por encima de todo en estrecho: el velo (`bg-[var(--sytue-overlay)]`,
-// tocar fuera cierra) y la columna con su cabecera `lg:hidden` —`border-b pr-1 pl-3`, el
-// título en `text-xs font-medium` y el aspa de `h-11 w-11`—.
-// Lleva el `max-lg:shadow-xl` de la web detrás: la parte que cae a la izquierda del
-// borde de la ventana no se ve, igual que en el navegador.
-func (p *Pantalla) cajon() []fyne.CanvasObject {
+// abrirCajon presenta el panel lateral como superposición a pantalla completa
+// (`max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[var(--z-modal)]` en Paneles.tsx),
+// cubriendo también la barra de la suite igual que en la web.
+func (p *Pantalla) abrirCajon() {
+	if p.panel == nil || p.raiz == nil {
+		return
+	}
+	if p.cajonCapa != nil && p.cajonCapa.Visible() {
+		if p.cajonPanelRef == p.panel {
+			if p.cajonContenido != nil {
+				p.cajonContenido.Refresh()
+			}
+			return
+		}
+		p.cerrarCajon()
+	}
+	c := fyne.CurrentApp().Driver().CanvasForObject(p.raiz)
+	if c == nil {
+		return
+	}
+	contenido := p.panelCajon()
+	fl := ui.NuevoFlotante(contenido, c)
+	fl.AlCerrar(func() {
+		p.cajonCapa, p.cajonContenido, p.cajonPanelRef = nil, nil, nil
+		if p.PanelAbierto {
+			p.PanelAbierto = false
+			p.Recomponer()
+		}
+	})
+	p.cajonCapa, p.cajonContenido, p.cajonPanelRef = fl, contenido, p.panel
+	fl.MostrarEnHoja(func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		return fyne.NewPos(0, 0), fyne.NewSize(min(AnchoPanel, ventana.Width), ventana.Height)
+	})
+}
+
+// cerrarCajon retira la superposición del cajón si está abierta.
+func (p *Pantalla) cerrarCajon() {
+	if p.cajonCapa == nil {
+		return
+	}
+	fl := p.cajonCapa
+	p.cajonCapa, p.cajonContenido, p.cajonPanelRef = nil, nil, nil
+	fl.Hide()
+}
+
+// panelCajon es la columna del cajón en estrecho: cabecera `lg:hidden` (`border-b pr-1
+// pl-3`, título `text-xs font-medium` y aspa `h-11 w-11`), el panel lateral debajo y el
+// `max-lg:shadow-xl` detrás.
+func (p *Pantalla) panelCajon() fyne.CanvasObject {
 	cerrar := func() {
 		p.PanelAbierto = false
 		p.Recomponer()
@@ -745,13 +745,21 @@ func (p *Pantalla) cajon() []fyne.CanvasObject {
 	cabecera := container.New(cabeceraCajon{}, ui.NuevoLiso("border"), titulo, aspa)
 	fondo := ui.NuevoLiso("menu-surface")
 	if p.sombraCajon == nil {
-		p.sombraCajon = ui.NuevaSombra(tema.SombraXL, 0)
+		p.sombraCajon = ui.NuevaSombra(tema.SombraXL, 0).SinInterior()
 	}
-	return []fyne.CanvasObject{
-		ui.NuevoVelo(true, cerrar),
-		p.sombraCajon.Objeto(),
-		container.NewStack(fondo, container.New(ui.Pila{Elastico: 1}, cabecera, p.panel.Objeto())),
-	}
+	cuerpo := container.NewStack(fondo, container.New(ui.Pila{Elastico: 1}, cabecera, p.panel.Objeto()))
+	return container.New(cajonConSombra{s: p.sombraCajon}, p.sombraCajon.Objeto(), cuerpo)
+}
+
+// cajonConSombra ajusta el `shadow-xl` detrás de la columna del cajón.
+type cajonConSombra struct{ s *ui.Sombra }
+
+func (c cajonConSombra) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[1].MinSize() }
+
+func (c cajonConSombra) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	c.s.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	objs[1].Move(fyne.NewPos(0, 0))
+	objs[1].Resize(t)
 }
 
 // cabeceraCajon coloca [línea, título, aspa]: el título a `pl-3` y el aspa pegada al

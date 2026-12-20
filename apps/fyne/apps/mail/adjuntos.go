@@ -68,11 +68,25 @@ type AdjuntoVisible struct {
 
 // Visibles son los adjuntos menos las firmas de sobre.
 func Visibles(as []eml.Adjunto) []AdjuntoVisible {
+	return VisiblesEnHTML(as, "")
+}
+
+// VisiblesEnHTML son los adjuntos menos las firmas de sobre y las imágenes `cid:`
+// incrustadas que ya se pintan dentro del cuerpo HTML, conservando el índice original.
+func VisiblesEnHTML(as []eml.Adjunto, htmlCuerpo string) []AdjuntoVisible {
+	htmlMin := strings.ToLower(htmlCuerpo)
 	var out []AdjuntoVisible
 	for i, a := range as {
-		if !EsFirmaDeSobre(a) {
-			out = append(out, AdjuntoVisible{Indice: i, Adjunto: a})
+		if EsFirmaDeSobre(a) {
+			continue
 		}
+		if htmlMin != "" && a.Inline && a.CID != "" {
+			cid := strings.ToLower(strings.Trim(strings.TrimSpace(a.CID), "<>"))
+			if cid != "" && strings.Contains(htmlMin, "cid:"+cid) {
+				continue
+			}
+		}
+		out = append(out, AdjuntoVisible{Indice: i, Adjunto: a})
 	}
 	return out
 }

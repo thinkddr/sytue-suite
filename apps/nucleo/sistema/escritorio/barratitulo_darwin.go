@@ -8,6 +8,7 @@ package escritorio
 /*
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework AppKit
+#include <float.h>
 #include <stdint.h>
 #import <AppKit/AppKit.h>
 
@@ -43,6 +44,28 @@ static void sytueBarraTitulo(uintptr_t w, double r, double g, double b, int oscu
 	}
 }
 
+// Alterna el maximizado (zoom) de la ventana en el hilo principal, igual que al pulsar
+// dos veces sobre la barra de título nativa en macOS. No actúa a pantalla completa ni en
+// ventanas de tamaño fijo.
+static void sytueAlternarMaximizar(uintptr_t w) {
+	NSWindow *win = (NSWindow *)w;
+	void (^alternar)(void) = ^{
+		NSWindowStyleMask mask = win.styleMask;
+		if ((mask & NSWindowStyleMaskFullScreen) != 0) {
+			return;
+		}
+		if ((mask & NSWindowStyleMaskResizable) == 0) {
+			return;
+		}
+		[win zoom:nil];
+	};
+	if ([NSThread isMainThread]) {
+		alternar();
+	} else {
+		dispatch_async(dispatch_get_main_queue(), alternar);
+	}
+}
+
 // Para el guardián, porque cgo no entra en un _test.go: una ventana sin enseñar y si
 // lleva el título oculto. Se llaman FUERA del hilo principal, con este vaciando su cola
 // (`bucleprincipal`); la cola es en serie, así que la lectura va detrás de `poner`.
@@ -57,12 +80,63 @@ static uintptr_t sytueVentanaPrueba(void) {
 	return (uintptr_t)w;
 }
 
+static int sytueHayPantalla(void) {
+	__block int r = 0;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		(void)[NSApplication sharedApplication];
+		NSScreen *s = [NSScreen mainScreen];
+		if (s != nil) {
+			NSRect v = s.visibleFrame;
+			r = v.size.width > 300 && v.size.height > 200;
+		}
+	});
+	return r;
+}
+
+static uintptr_t sytueVentanaRedimensionablePrueba(void) {
+	__block NSWindow *w;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		(void)[NSApplication sharedApplication];
+		NSRect rect = NSMakeRect(40, 40, 200, 150);
+		NSScreen *s = [NSScreen mainScreen];
+		if (s != nil) {
+			NSRect v = s.visibleFrame;
+			rect = NSMakeRect(v.origin.x + 40, v.origin.y + 40, 200, 150);
+		}
+		w = [[NSWindow alloc] initWithContentRect:rect
+		                                styleMask:(NSWindowStyleMaskTitled |
+		                                           NSWindowStyleMaskClosable |
+		                                           NSWindowStyleMaskMiniaturizable |
+		                                           NSWindowStyleMaskResizable)
+		                                  backing:NSBackingStoreBuffered
+		                                    defer:NO];
+		// Igual que GLFW (`_glfwSetWindowSizeLimitsCocoa` con `GLFW_DONT_CARE`).
+		[w setContentMinSize:NSMakeSize(100, 100)];
+		[w setContentMaxSize:NSMakeSize(DBL_MAX, DBL_MAX)];
+	});
+	return (uintptr_t)w;
+}
+
 static int sytueTituloOculto(uintptr_t w) {
 	__block int r;
 	dispatch_sync(dispatch_get_main_queue(), ^{
 		r = ((NSWindow *)w).titleVisibility == NSWindowTitleHidden;
 	});
 	return r;
+}
+
+static int sytueVentanaMaximizada(uintptr_t w) {
+	__block int r;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		r = [((NSWindow *)w) isZoomed] ? 1 : 0;
+	});
+	return r;
+}
+
+static void sytueCerrarVentanaPrueba(uintptr_t w) {
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		[((NSWindow *)w) close];
+	});
 }
 
 */
@@ -78,10 +152,19 @@ func colorearBarraTitulo(w uintptr, c color.NRGBA, oscuro bool) {
 	C.sytueBarraTitulo(C.uintptr_t(w), C.double(c.R)/255, C.double(c.G)/255, C.double(c.B)/255, C.int(o))
 }
 
-// ventanaPrueba, tituloOculto y bucleprincipal solo las usa el guardián
+func alternarMaximizarVentana(w uintptr) {
+	C.sytueAlternarMaximizar(C.uintptr_t(w))
+}
+
+// ventanaPrueba, ventanaRedimensionablePrueba, hayPantalla, tituloOculto,
+// ventanaMaximizada, cerrarVentanaPrueba y bucleprincipal solo las usa el guardián
 // (barratitulo_darwin_test.go).
-func ventanaPrueba() uintptr      { return uintptr(C.sytueVentanaPrueba()) }
-func tituloOculto(w uintptr) bool { return C.sytueTituloOculto(C.uintptr_t(w)) != 0 }
-func bucleprincipal()             { C.CFRunLoopRun() }
+func ventanaPrueba() uintptr                { return uintptr(C.sytueVentanaPrueba()) }
+func ventanaRedimensionablePrueba() uintptr { return uintptr(C.sytueVentanaRedimensionablePrueba()) }
+func hayPantalla() bool                     { return C.sytueHayPantalla() != 0 }
+func tituloOculto(w uintptr) bool           { return C.sytueTituloOculto(C.uintptr_t(w)) != 0 }
+func ventanaMaximizada(w uintptr) bool      { return C.sytueVentanaMaximizada(C.uintptr_t(w)) != 0 }
+func cerrarVentanaPrueba(w uintptr)         { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
+func bucleprincipal()                       { C.CFRunLoopRun() }
 
 func identificarVentana(uintptr, string) {}

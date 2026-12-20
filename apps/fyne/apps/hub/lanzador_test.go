@@ -751,15 +751,32 @@ func TestLasAccionesDelDiaSonPildorasConMas(t *testing.T) {
 		}
 		p, es := o.(*PildoraDia)
 		quiero := slices.Concat(AccionesDelDia, []string{"launcher.more"})[i]
-		if !es || p.Rotulo != tr(quiero, nil) || p.Galon != (i == 4) {
-			t.Errorf("la píldora %d es %#v; es %q, y solo «Más» lleva galón", i, o, tr(quiero, nil))
+		if !es || p.Rotulo != tr(quiero, nil) || p.Galon != (i == 4) || p.tieneGlifo() != (i != 4) {
+			t.Errorf("la píldora %d es %#v; es %q, solo «Más» lleva galón y las demás icono", i, o, tr(quiero, nil))
 		}
 	}
-	// 14 de margen y el borde a cada lado del rótulo; «Más», además, el galón a 4.
+	// 12 de margen (`px-3`) y el borde a cada lado del rótulo; «Más» añade el galón a 6 (`gap-1.5`).
 	mas := r.pildoras[4].(*PildoraDia)
-	if got, quiero := mas.MinSize().Width, 2+28+ui.Medir(mas.Rotulo, tema.TextoSM, ui.SemiNegrita).Width+4+14; !cerca(got, quiero) {
+	if got, quiero := mas.MinSize().Width, 2+24+ui.Medir(mas.Rotulo, tema.TextoSM, ui.SemiNegrita).Width+6+14; !cerca(got, quiero) {
 		t.Errorf("«Más» mide %v de ancho y son %v", got, quiero)
 	}
+	sec := r.pildoras[1].(*PildoraDia)
+	if got, quiero := sec.MinSize().Width, 2+24+LadoGlifo+6+ui.Medir(sec.Rotulo, tema.TextoSM, ui.SemiNegrita).Width; !cerca(got, quiero) {
+		t.Errorf("la píldora secundaria mide %v de ancho y son %v", got, quiero)
+	}
+	if sec.fondoToken() != "surface" {
+		t.Errorf("en reposo el fondo es %q y quiero surface", sec.fondoToken())
+	}
+	sec.MouseIn(nil)
+	if sec.fondoToken() != "bg-subtle" {
+		t.Errorf("con el puntero encima el fondo es %q y quiero bg-subtle", sec.fondoToken())
+	}
+	sec.MouseDown(nil)
+	if sec.fondoToken() != "border" {
+		t.Errorf("pulsada el fondo es %q y quiero border", sec.fondoToken())
+	}
+	sec.MouseUp(nil)
+	sec.MouseOut()
 
 	test.Tap(r.pildoras[1].(*PildoraDia))
 	if len(abiertos) != 1 || abiertos[0] != "docs" {
@@ -1017,5 +1034,45 @@ func TestElVacioDeRecienteLlevaSuIlustracion(t *testing.T) {
 	// hay dibujo; una caja vacía da 0.
 	if tinta < 120*96*3/100 {
 		t.Errorf("en la caja de la ilustración solo hay %d píxeles pintados: no se ve", tinta)
+	}
+}
+
+func TestLaTarjetaDeAlmacenamientoExternoVaBajoPrimerosPasos(t *testing.T) {
+	t.Cleanup(tema.FormaDeLosGuardianes)
+	for _, forma := range []string{"marco", "carril"} {
+		tema.ElegirForma(forma)
+		sin := lanzadorDePrueba(t)
+		sin.Pasos = pasosDeCuentaNueva()[:1]
+		_, rSin := pinta(t, sin, 390)
+		appsSin := rSin.rotulo.Objetos()[0].Position().Y
+
+		l := lanzadorDePrueba(t)
+		l.Pasos = pasosDeCuentaNueva()[:1]
+		l.PuedeConectarAlmacen = true
+		pulsado := 0
+		l.AlConectarAlmacen = func() { pulsado++ }
+		_, r := pinta(t, l, 390)
+		if r.pasos == nil || len(r.conexiones) != 1 {
+			t.Fatalf("%s: pasos=%v conexiones=%d", forma, r.pasos != nil, len(r.conexiones))
+		}
+		card := r.conexiones[0]
+		esperadoY := r.pasos.Position().Y + r.pasos.Size().Height + MargenPasos
+		if !cerca(card.Position().Y, esperadoY) {
+			t.Errorf("%s: la tarjeta de almacenamiento empieza en y=%v; va bajo PrimerosPasos + mb-4 (%v)", forma, card.Position().Y, esperadoY)
+		}
+		if got, quiero := r.rotulo.Objetos()[0].Position().Y, appsSin+card.Size().Height+MargenPasos; !cerca(got, quiero) {
+			t.Errorf("%s: «Aplicaciones» empieza en %v y tras la tarjeta con mb-4 toca %v", forma, got, quiero)
+		}
+		if got, quiero := r.alto(390), rSin.alto(390)+card.Size().Height+MargenPasos; !cerca(got, quiero) {
+			t.Errorf("%s: alto(390)=%v; quiero %v", forma, got, quiero)
+		}
+		cr := test.WidgetRenderer(card).(*tarjetaConexionRenderer)
+		if cr.icono.Objeto().Size() != fyne.NewSize(24, 24) || cr.galon.Objeto().Size() != fyne.NewSize(16, 16) {
+			t.Errorf("%s: iconos de la tarjeta = %v y %v; quiero 24×24 y 16×16", forma, cr.icono.Objeto().Size(), cr.galon.Objeto().Size())
+		}
+		test.Tap(card)
+		if pulsado != 1 {
+			t.Errorf("%s: pulsar la tarjeta llamó %d veces a AlConectarAlmacen", forma, pulsado)
+		}
 	}
 }

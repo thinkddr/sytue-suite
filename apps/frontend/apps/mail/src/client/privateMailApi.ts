@@ -352,10 +352,23 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       const attachments = await Promise.all(
         (value.attachments ?? []).map(async (meta, index) => {
           if (!meta.cid && !meta.inline) return meta;
-          if (!/^image\/(png|jpeg|gif|webp|avif|bmp|x-icon)$/i.test(meta.type)) return meta;
+          const tipo = (meta.type || '').split(';')[0]!.trim().toLowerCase();
+          if (
+            !/^image\/(jpeg|jpg|pjpeg|png|x-png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/.test(
+              tipo,
+            )
+          ) {
+            return meta;
+          }
+          const tipoNorm =
+            tipo === 'image/jpg' || tipo === 'image/pjpeg'
+              ? 'image/jpeg'
+              : tipo === 'image/x-png'
+                ? 'image/png'
+                : tipo;
           const body = await client.attachment(id, index);
           try {
-            const url = client.objectURL(body, meta.type);
+            const url = client.objectURL(body, tipoNorm);
             urls.push(url);
             return { ...meta, url };
           } finally {

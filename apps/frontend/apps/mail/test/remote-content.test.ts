@@ -30,6 +30,14 @@ test('detecta las variantes que no son un <img src> directo', () => {
   );
 });
 
+test('detecta URLs sin esquema (//cdn…) y atributos minificados sin espacio previo', () => {
+  expect(hasRemoteContent('<img alt=""src="https://cdn.example/banner.jpg">')).toBe(true);
+  expect(hasRemoteContent('<img src="//img01.ztat.net/banner.jpg">')).toBe(true);
+  expect(hasRemoteContent('<div style="background:url(//cdn.example/bg.jpg)"></div>')).toBe(true);
+  // `data-src` no dispara petición real del navegador.
+  expect(hasRemoteContent('<img data-src="https://cdn.example/lazy.jpg">')).toBe(false);
+});
+
 test('no avisa cuando no hay nada que descargar de fuera', () => {
   expect(hasRemoteContent('<p>Hola, ¿cómo estás?</p>')).toBe(false);
   // Imagen incrustada en el propio mensaje: la CSP la deja pasar, no hay aviso.

@@ -377,14 +377,18 @@ func (b *Buzon) cargarEstadoHilo(hilo string) {
 // botonPosponer es el `PosponerMenu` del lector: el reloj, que abre las fechas fijas
 // (calculadas al ABRIR: un lector abierto desde la mañana no ofrece por la noche «Más
 // tarde hoy») y «Elegir fecha y hora…». Con el hilo ya pospuesto, «Cambiar la fecha».
-func (x *Lector) botonPosponer() *ui.Boton {
+func (x *Lector) botonPosponer() *ui.Boton { return x.botonPosponerEn(false) }
+
+// botonPosponerEn monta el botón de posponer en la barra superior (enDock=false) o en
+// el muelle inferior de pulgar (enDock=true: glifo de 18, diana 44×44 y menú hacia arriba).
+func (x *Lector) botonPosponerEn(enDock bool) *ui.Boton {
 	t, a := x.T, x.Acciones
 	clave := "snooze.action"
 	if !x.PospuestaHasta.IsZero() {
 		clave = "snooze.change"
 	}
 	var b *ui.Boton
-	b = botonIconoCabecera(t.T(clave, nil), RelojD, "", false, func() {
+	abrir := func() {
 		ahora := time.Now()
 		if x.Ahora != nil {
 			ahora = x.Ahora()
@@ -399,8 +403,17 @@ func (x *Lector) botonPosponer() *ui.Boton {
 		els = append(els, ui.NuevoElementoMenu(t.T("snooze.custom", nil), iconos.Ninguno, x.elegirFechaDePosponer))
 		m := ui.NuevoMenu(els...)
 		m.Rotulo = t.T(clave, nil)
+		if enDock {
+			m.Arriba = true
+			m.AlInicio = true
+		}
 		m.Mostrar(b)
-	})
+	}
+	if enDock {
+		b = botonIconoDock(t.T(clave, nil), RelojD, "", false, abrir)
+		return b
+	}
+	b = botonIconoCabecera(t.T(clave, nil), RelojD, "", false, abrir)
 	return b
 }
 

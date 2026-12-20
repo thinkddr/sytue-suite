@@ -4,6 +4,8 @@
 package calendario
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -215,6 +217,7 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 	objetos = append(objetos, r.tituloMovil)
 	objetos = append(objetos, c.Derecha...)
 	r.tira = ui.NuevaTiraDeslizable(c.altoFila(), huecoX, objetos...)
+	r.tira.Difuminar = "surface"
 	r.tira.AnchoPropio = true
 	for _, objeto := range objetos {
 		mostrar := func() {
@@ -225,11 +228,15 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 		switch o := objeto.(type) {
 		case *ui.BotonIcono:
 			o.AlEnfocar = mostrar
+		case *pildoraNavegacion:
+			o.ponerAlEnfocar(mostrar)
 		case *fyne.Container:
 			for _, hijo := range o.Objects {
 				switch b := hijo.(type) {
 				case *ui.BotonIcono:
 					b.AlEnfocar = mostrar
+				case *pildoraNavegacion:
+					b.ponerAlEnfocar(mostrar)
 				case *botonInvitaciones:
 					b.alEnfocar = mostrar
 				}
@@ -400,7 +407,6 @@ type botonInvitaciones struct {
 	n                  int
 	alPulsar           func()
 	alEnfocar          func()
-	sinIcono           bool
 
 	encima, enfocado bool
 }
@@ -462,11 +468,7 @@ func MedidaBotonInvitaciones(rotulo string, n int) fyne.Size {
 }
 
 func (b *botonInvitaciones) MinSize() fyne.Size {
-	m := MedidaBotonInvitaciones(b.rotulo, b.n)
-	if b.sinIcono {
-		m.Width -= 16 + espacio1p5
-	}
-	return m
+	return MedidaBotonInvitaciones(b.rotulo, b.n)
 }
 
 func (b *botonInvitaciones) CreateRenderer() fyne.WidgetRenderer {
@@ -478,10 +480,7 @@ func (b *botonInvitaciones) CreateRenderer() fyne.WidgetRenderer {
 		texto: ui.Texto(b.rotulo, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v)),
 		aro:   ui.NuevoAro(tema.Forma("radius-control"), 0, v),
 	}
-	r.objetos = append(r.caja.Objetos(), r.texto)
-	if !b.sinIcono {
-		r.objetos = append(r.objetos, r.icono.Objeto())
-	}
+	r.objetos = append(r.caja.Objetos(), r.texto, r.icono.Objeto())
 	r.objetos = r.aro.Antes(r.objetos...)
 	if b.n > 0 {
 		r.contador = ui.NuevoContador(contar(b.n))
@@ -508,10 +507,8 @@ func (r *invitacionesRenderer) Destroy()                     {}
 func (r *invitacionesRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	x := tema.Borde + tema.Espacio(3)
-	if !r.b.sinIcono {
-		r.icono.Colocar(x, (t.Height-16)/2, 16)
-		x += 16 + espacio1p5
-	}
+	r.icono.Colocar(x, (t.Height-16)/2, 16)
+	x += 16 + espacio1p5
 	ui.ColocarTexto(r.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 	x += ui.Medir(r.b.rotulo, tema.TextoSM, ui.SemiNegrita).Width
 	if r.contador != nil {
@@ -535,4 +532,285 @@ func (r *invitacionesRenderer) Refresh() {
 	r.texto.Color = tema.Color("text", v)
 	r.texto.Refresh()
 	r.aro.Ver(r.b.enfocado)
+}
+
+// ---- La píldora unida «[Hoy | ‹ | ›]» ----
+
+// tamIconoPildoraNav es el `size={16}` de los chevrones dentro de la píldora de
+// navegación (`CalendarApp.tsx:1402,1414`).
+const tamIconoPildoraNav float32 = 16
+
+// pildoraNavegacion es la píldora unida `[Hoy | ‹ | ›]` de `CalendarApp.tsx:1376-1416`:
+//
+//	border-border-strong divide-border rounded-control inline-flex items-center
+//	divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]
+type pildoraNavegacion struct {
+	widget.BaseWidget
+
+	rotuloHoy string
+	hoy       *segmentoNavegacion
+	antes     *segmentoNavegacion
+	despues   *segmentoNavegacion
+	// alto sobrescribe `ui.SueloTactil(AltoBotonCabecera)` cuando es > 0 (pruebas de 44 dp).
+	alto float32
+}
+
+var _ fyne.Widget = (*pildoraNavegacion)(nil)
+
+func nuevaPildoraNavegacion(
+	rotuloHoy string, alIrHoy func(),
+	rotuloAntes string, alAntes func(),
+	rotuloDespues string, alDespues func(),
+) *pildoraNavegacion {
+	p := &pildoraNavegacion{
+		rotuloHoy: rotuloHoy,
+		hoy:       nuevoSegmentoNavegacion(rotuloHoy, iconos.Ninguno, -1, alIrHoy),
+		antes:     nuevoSegmentoNavegacion(rotuloAntes, iconos.ChevronIzquierda, 0, alAntes),
+		despues:   nuevoSegmentoNavegacion(rotuloDespues, iconos.ChevronDerecha, 1, alDespues),
+	}
+	p.ExtendBaseWidget(p)
+	return p
+}
+
+func (p *pildoraNavegacion) ponerAlEnfocar(fn func()) {
+	p.hoy.alEnfocar = fn
+	p.antes.alEnfocar = fn
+	p.despues.alEnfocar = fn
+}
+
+func (p *pildoraNavegacion) altoEfectivo() float32 {
+	if p.alto > 0 {
+		return p.alto
+	}
+	return ui.SueloTactil(AltoBotonCabecera)
+}
+
+// MedidaPildoraNavegacion es la única fuente de verdad del tamaño de la píldora `[Hoy|‹|›]`.
+func MedidaPildoraNavegacion(rotuloHoy string, alto float32) fyne.Size {
+	if alto <= 0 {
+		alto = ui.SueloTactil(AltoBotonCabecera)
+	}
+	anchoHoy := 2*tema.Espacio(3) + ui.Medir(rotuloHoy, tema.TextoSM, ui.SemiNegrita).Width
+	ladoFlecha := alto
+	ancho := 2*tema.Borde + anchoHoy + tema.Borde + ladoFlecha + tema.Borde + ladoFlecha
+	return fyne.NewSize(ancho, alto)
+}
+
+func (p *pildoraNavegacion) MinSize() fyne.Size {
+	return MedidaPildoraNavegacion(p.rotuloHoy, p.altoEfectivo())
+}
+
+func (p *pildoraNavegacion) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := tema.Forma("radius-control")
+	r := &pildoraNavegacionRenderer{
+		p:      p,
+		sombra: ui.NuevaSombra(tema.SombraXS, radio),
+		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-strong", v), radio),
+		div1:   canvas.NewRectangle(tema.Color("border", v)),
+		div2:   canvas.NewRectangle(tema.Color("border", v)),
+	}
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
+	r.objetos = append(r.objetos, p.hoy, r.div1, p.antes, r.div2, p.despues)
+	r.Refresh()
+	return r
+}
+
+type pildoraNavegacionRenderer struct {
+	p          *pildoraNavegacion
+	sombra     *ui.Sombra
+	caja       *ui.Caja
+	div1, div2 *canvas.Rectangle
+	objetos    []fyne.CanvasObject
+}
+
+func (r *pildoraNavegacionRenderer) MinSize() fyne.Size           { return r.p.MinSize() }
+func (r *pildoraNavegacionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *pildoraNavegacionRenderer) Destroy()                     {}
+
+func (r *pildoraNavegacionRenderer) Layout(t fyne.Size) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.sombra.Ajustar(fyne.Position{}, t, v)
+	r.caja.Redimensionar(t)
+	altoInt := max(t.Height-2*tema.Borde, 0)
+	ladoFlecha := r.p.altoEfectivo()
+	anchoHoy := max(t.Width-4*tema.Borde-2*ladoFlecha, 0)
+	x, y := tema.Borde, tema.Borde
+
+	r.p.hoy.Move(fyne.NewPos(x, y))
+	r.p.hoy.Resize(fyne.NewSize(anchoHoy, altoInt))
+	x += anchoHoy
+
+	r.div1.Move(fyne.NewPos(x, y))
+	r.div1.Resize(fyne.NewSize(tema.Borde, altoInt))
+	x += tema.Borde
+
+	r.p.antes.Move(fyne.NewPos(x, y))
+	r.p.antes.Resize(fyne.NewSize(ladoFlecha, altoInt))
+	x += ladoFlecha
+
+	r.div2.Move(fyne.NewPos(x, y))
+	r.div2.Resize(fyne.NewSize(tema.Borde, altoInt))
+	x += tema.Borde
+
+	r.p.despues.Move(fyne.NewPos(x, y))
+	r.p.despues.Resize(fyne.NewSize(ladoFlecha, altoInt))
+}
+
+func (r *pildoraNavegacionRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.sombra.Ajustar(fyne.Position{}, r.p.Size(), v)
+	r.caja.Pintar(tema.Color("surface", v), tema.Color("border-strong", v))
+	borde := tema.Color("border", v)
+	r.div1.FillColor = borde
+	r.div2.FillColor = borde
+	r.div1.Refresh()
+	r.div2.Refresh()
+	r.p.hoy.Refresh()
+	r.p.antes.Refresh()
+	r.p.despues.Refresh()
+}
+
+// segmentoNavegacion es uno de los tres botones («Hoy», «‹», «›») dentro de la píldora.
+type segmentoNavegacion struct {
+	widget.BaseWidget
+	rotulo           string
+	icono            iconos.Icono
+	lado             int // -1 izquierdo, 0 centro, 1 derecho
+	alPulsar         func()
+	alEnfocar        func()
+	encima, enfocado bool
+}
+
+var (
+	_ fyne.Tappable     = (*segmentoNavegacion)(nil)
+	_ fyne.Focusable    = (*segmentoNavegacion)(nil)
+	_ desktop.Hoverable = (*segmentoNavegacion)(nil)
+)
+
+func nuevoSegmentoNavegacion(rotulo string, icono iconos.Icono, lado int, alPulsar func()) *segmentoNavegacion {
+	s := &segmentoNavegacion{rotulo: rotulo, icono: icono, lado: lado, alPulsar: alPulsar}
+	s.ExtendBaseWidget(s)
+	return s
+}
+
+func (s *segmentoNavegacion) Tapped(*fyne.PointEvent) {
+	if s.alPulsar != nil {
+		s.alPulsar()
+	}
+}
+
+func (s *segmentoNavegacion) FocusGained() {
+	s.enfocado = true
+	s.Refresh()
+	if s.alEnfocar != nil {
+		s.alEnfocar()
+	}
+}
+func (s *segmentoNavegacion) FocusLost()     { s.enfocado = false; s.Refresh() }
+func (s *segmentoNavegacion) TypedRune(rune) {}
+func (s *segmentoNavegacion) TypedKey(e *fyne.KeyEvent) {
+	pulsarConTecla(s, e, func() { s.Tapped(nil) })
+}
+func (s *segmentoNavegacion) MouseIn(*desktop.MouseEvent)    { s.encima = true; s.Refresh() }
+func (s *segmentoNavegacion) MouseMoved(*desktop.MouseEvent) {}
+func (s *segmentoNavegacion) MouseOut()                      { s.encima = false; s.Refresh() }
+func (s *segmentoNavegacion) AccessibilityLabel() string     { return s.rotulo }
+func (s *segmentoNavegacion) AccessibilityRole() fyne.AccessibleRole {
+	return fyne.AccessibleRoleButton
+}
+
+func (s *segmentoNavegacion) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radioInt := max(tema.Forma("radius-control")-tema.Borde, 0)
+	r := &segmentoNavegacionRenderer{
+		s:     s,
+		fondo: canvas.NewRectangle(color.NRGBA{}),
+		aro:   ui.NuevoAro(0, ui.SinHueco, v).Abierto(),
+	}
+	if s.lado != 0 {
+		r.fondo.CornerRadius = radioInt
+		r.parche = canvas.NewRectangle(color.NRGBA{})
+		r.objetos = append(r.objetos, r.fondo, r.parche)
+	} else {
+		r.objetos = append(r.objetos, r.fondo)
+	}
+	if s.icono != iconos.Ninguno {
+		r.icono = iconos.Trazo(s.icono, tamIconoPildoraNav, "text-muted", v)
+		r.objetos = append(r.objetos, r.icono.Objeto())
+	} else {
+		r.texto = ui.Texto(s.rotulo, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
+		r.objetos = append(r.objetos, r.texto)
+	}
+	r.objetos = append(r.objetos, r.aro.Objetos()...)
+	r.Refresh()
+	return r
+}
+
+type segmentoNavegacionRenderer struct {
+	s       *segmentoNavegacion
+	fondo   *canvas.Rectangle
+	parche  *canvas.Rectangle
+	icono   *iconos.Dibujo
+	texto   *canvas.Text
+	aro     *ui.Aro
+	objetos []fyne.CanvasObject
+}
+
+func (r *segmentoNavegacionRenderer) MinSize() fyne.Size {
+	alto := max(ui.SueloTactil(AltoBotonCabecera)-2*tema.Borde, 0)
+	if r.s.icono != iconos.Ninguno {
+		return fyne.NewSize(ui.SueloTactil(AltoBotonCabecera), alto)
+	}
+	return fyne.NewSize(2*tema.Espacio(3)+ui.Medir(r.s.rotulo, tema.TextoSM, ui.SemiNegrita).Width, alto)
+}
+func (r *segmentoNavegacionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *segmentoNavegacionRenderer) Destroy()                     {}
+
+func (r *segmentoNavegacionRenderer) Layout(t fyne.Size) {
+	r.fondo.Resize(t)
+	if r.parche != nil {
+		mitad := t.Width / 2
+		if r.s.lado < 0 {
+			r.parche.Move(fyne.NewPos(mitad, 0))
+			r.parche.Resize(fyne.NewSize(t.Width-mitad, t.Height))
+		} else {
+			r.parche.Move(fyne.NewPos(0, 0))
+			r.parche.Resize(fyne.NewSize(mitad, t.Height))
+		}
+	}
+	if r.icono != nil {
+		r.icono.Colocar((t.Width-tamIconoPildoraNav)/2, (t.Height-tamIconoPildoraNav)/2, tamIconoPildoraNav)
+	}
+	if r.texto != nil {
+		w := ui.Truncar(r.texto, r.s.rotulo, tema.TextoSM, ui.SemiNegrita, max(t.Width-2*tema.Espacio(3), 0))
+		ui.ColocarTexto(r.texto, tema.TextoSM, (t.Width-w)/2, (t.Height-tema.TextoSM.Linea)/2)
+	}
+	r.aro.Colocar(t)
+}
+
+func (r *segmentoNavegacionRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	var fondo color.Color = color.NRGBA{}
+	if r.s.encima {
+		fondo = tema.Color("surface-sunken", v)
+	}
+	r.fondo.FillColor = fondo
+	r.fondo.Refresh()
+	if r.parche != nil {
+		r.parche.FillColor = fondo
+		r.parche.Refresh()
+	}
+	if r.icono != nil {
+		tinta := "text-muted"
+		if r.s.encima {
+			tinta = "text"
+		}
+		r.icono.Tenir(tinta, v)
+	}
+	if r.texto != nil {
+		r.texto.Color = tema.Color("text", v)
+		r.texto.Refresh()
+	}
+	r.aro.Ver(r.s.enfocado)
 }

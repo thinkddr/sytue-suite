@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -180,8 +181,9 @@ type Barra struct {
 	DosPaginas    bool
 	Leyendo       bool
 	// Trabajando es la rueda del final de la fila (`pdf.working`) y apaga los botones
-	// de los diálogos.
+	// de los diálogos. Progreso es el texto que la acompaña desde `sm:` (ui.CorteSM).
 	Trabajando bool
+	Progreso   string
 	// DesdeDrive cambia el rótulo de la salida: vuelve a la carpeta y no al Hub.
 	DesdeDrive bool
 	// SinPedirFirma quita «Pedir firma»: sin servidor no hay a quién mandarle la petición
@@ -189,13 +191,6 @@ type Barra struct {
 	SinPedirFirma bool
 	// PanelAbierto es el `aria-expanded` del botón del cajón.
 	PanelAbierto bool
-	// Titulo es el nombre del documento, delante de las pestañas: no se decía en
-	// ninguna parte de la ventana (auditoría del 2026-11-24).
-	Titulo string
-	// EnBarraApp es la cinta por debajo de `md`: la salida, el cajón y el título van en
-	// la barra de la app (la de la suite en el teléfono) y la fila empieza por las
-	// pestañas. Eran ~200 px de cromo en dos barras.
-	EnBarraApp bool
 
 	// Portal es donde se pintan las pistas de sus botones, fuera del desplazador que las
 	// recortaría. Nil: junto al botón.
@@ -264,9 +259,9 @@ var (
 	rellenoCintaY = tema.Espacio(0.5)
 )
 
-// AltoFilaBarra es la fila de arriba: su `pt-1` y la salida de `h-9`, que es lo más
-// alto que lleva (las pestañas miden 28 px y van centradas).
-func AltoFilaBarra() float32 { return margenFila + ladoSalida }
+// AltoFilaBarra es la fila de arriba: su `pt-1` y la salida de `h-9` (o 44 en táctil),
+// que es lo más alto que lleva (las pestañas van centradas).
+func AltoFilaBarra() float32 { return margenFila + ui.SueloTactil(ladoSalida) }
 
 // AltoGrupoBarra es un `RibbonGroup` a su alto natural: `pt-1.5`, la fila de `min-h-11`,
 // el `gap-0.5`, el rótulo con `leading-none` y el `pb-1`. En el editor la banda tiene
@@ -392,78 +387,82 @@ func (b *Barra) fila() fyne.CanvasObject {
 	}
 	tira := deslizable(container.New(ui.Fila{Hueco: tema.Espacio(0.5)}, pestanas...))
 	var rueda fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
+	var progreso fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
 	if b.Trabajando {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		rueda = ui.NuevaRueda(16, "text-muted", v)
+		r := ui.NuevaRueda(16, "text-muted", v)
+		if b.Progreso != "" {
+			r.Rotulo = b.Progreso
+			progreso = ui.NuevoRotulo(b.Progreso, tema.TextoXS, ui.Normal, "text-muted")
+		} else {
+			r.Rotulo = b.t("pdf.working")
+		}
+		rueda = r
 	}
-	titulo := ui.NuevoRotulo(b.Titulo, tema.TextoSM, ui.SemiNegrita, "text")
-	titulo.Truncar = true
-	return container.New(&filaBarra{b: b}, b.pista(salida, salida.Rotulo), b.pista(cajon, cajon.Rotulo), tira, rueda, titulo)
+	return container.New(&filaBarra{b: b}, b.pista(salida, salida.Rotulo), b.pista(cajon, cajon.Rotulo), tira, rueda, progreso)
 }
 
-// filaBarra coloca [salida, cajón, tira, rueda, título]. El cajón es `lg:hidden`, y `lg:`
-// mide la VENTANA con el rem de 16: 1024. La fila ocupa la ventana entera de ancho, así
-// que su propio ancho es el de la ventana.
+// filaBarra coloca [salida, cajón, tira, rueda, progreso]. El cajón es `lg:hidden`, y
+// `lg:` mide la VENTANA con el rem de 16: 1024. La fila ocupa la ventana entera de ancho,
+// así que su propio ancho es el de la ventana.
 type filaBarra struct{ b *Barra }
 
 // Estrecho es `max-lg:`: por debajo de 1024 el panel es un cajón.
 const Estrecho float32 = 1024
 
-// Medidas del título del documento en la fila: hasta `max-w-72` y un `gap-3` hasta las
-// pestañas, que son lo primero que no se puede quedar sin sitio.
-var (
-	anchoMaxTitulo = tema.Espacio(72)
-	huecoTitulo    = tema.Espacio(3)
-	anchoMinTitulo = tema.Espacio(16)
-)
-
 func (*filaBarra) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(2*margenFila+2*ladoSalida, AltoFilaBarra())
+	lado := ui.SueloTactil(ladoSalida)
+	return fyne.NewSize(2*margenFila+2*lado, AltoFilaBarra())
 }
 
 func (f *filaBarra) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	lado := ui.SueloTactil(ladoSalida)
 	y := margenFila
 	x := margenFila
-	enBarra := f.b != nil && f.b.EnBarraApp
-	esconder(objs[0], enBarra)
-	if !enBarra {
-		objs[0].Move(fyne.NewPos(x, y))
-		objs[0].Resize(fyne.NewSize(ladoSalida, ladoSalida))
-		x += ladoSalida + margenFila
-	}
-	if t.Width < Estrecho && !enBarra {
+	objs[0].Show()
+	objs[0].Move(fyne.NewPos(x, y))
+	objs[0].Resize(fyne.NewSize(lado, lado))
+	x += lado + margenFila
+	if t.Width < Estrecho {
 		objs[1].Show()
 		objs[1].Move(fyne.NewPos(x, y))
-		objs[1].Resize(fyne.NewSize(ladoSalida, ladoSalida))
+		objs[1].Resize(fyne.NewSize(lado, lado))
 		// `mr-1` además del `gap-1`.
-		x += ladoSalida + margenFila + margenFila
+		x += lado + margenFila + margenFila
 	} else {
 		objs[1].Hide()
 	}
 	rueda := float32(0)
 	if _, es := objs[3].(*ui.Rueda); es {
-		// `mr-2` y el `gap-1`.
-		rueda = 16 + tema.Espacio(2) + margenFila
-		objs[3].Move(fyne.NewPos(t.Width-16-tema.Espacio(2), y+(ladoSalida-16)/2))
-		objs[3].Resize(fyne.NewSize(16, 16))
-	}
-	// El título, delante de las pestañas y solo con lo que estas le dejan: hasta
-	// `max-w-72`, y fuera si no le quedan ni `w-16` (en la barra de la app ya va en ella).
-	pestanas := contenidoDe(objs[2]).Width
-	titulo := objs[4].(*ui.Rotulo) //nolint:errcheck,forcetypeassert // fila() lo pone ahí
-	cabe := min(ui.Medir(titulo.Texto, tema.TextoSM, ui.SemiNegrita).Width, anchoMaxTitulo,
-		t.Width-x-margenFila-rueda-pestanas-huecoTitulo)
-	esconder(titulo, enBarra || titulo.Texto == "" || cabe < min(anchoMinTitulo, ui.Medir(titulo.Texto, tema.TextoSM, ui.SemiNegrita).Width))
-	if titulo.Visible() {
-		titulo.Move(fyne.NewPos(x+tema.Espacio(1), y+(ladoSalida-tema.TextoSM.Linea)/2))
-		titulo.Resize(fyne.NewSize(cabe, tema.TextoSM.Linea))
-		x += tema.Espacio(1) + cabe + huecoTitulo
+		conProgreso := t.Width >= ui.CorteSM && f.b != nil && f.b.Progreso != ""
+		if conProgreso {
+			pm := objs[4].MinSize()
+			hueco := tema.Espacio(1.5)
+			grupo := 16 + hueco + pm.Width
+			xg := t.Width - tema.Espacio(2) - grupo
+			objs[3].Move(fyne.NewPos(xg, y+(lado-16)/2))
+			objs[3].Resize(fyne.NewSize(16, 16))
+			objs[4].Show()
+			objs[4].Move(fyne.NewPos(xg+16+hueco, y+(lado-pm.Height)/2))
+			objs[4].Resize(pm)
+			// `mr-2` y el `gap-1`.
+			rueda = grupo + tema.Espacio(2) + margenFila
+		} else {
+			objs[4].Hide()
+			// `mr-2` y el `gap-1`.
+			rueda = 16 + tema.Espacio(2) + margenFila
+			objs[3].Move(fyne.NewPos(t.Width-16-tema.Espacio(2), y+(lado-16)/2))
+			objs[3].Resize(fyne.NewSize(16, 16))
+		}
+	} else {
+		objs[4].Hide()
 	}
 	// `min-w-0` con `flex-1` detrás: la tira mide lo que sus pestañas y, si no caben, se
 	// desliza.
+	pestanas := contenidoDe(objs[2]).Width
 	alto := objs[2].MinSize().Height
 	ancho := min(pestanas, max(t.Width-x-margenFila-rueda, 0))
-	objs[2].Move(fyne.NewPos(x, y+(ladoSalida-alto)/2))
+	objs[2].Move(fyne.NewPos(x, y+(lado-alto)/2))
 	objs[2].Resize(fyne.NewSize(ancho, alto))
 }
 
@@ -689,7 +688,7 @@ func botonBarra(i iconos.Icono, rotulo string, lado, icono float32, alPulsar fun
 			alPulsar()
 		}
 	})
-	b.Lado, b.TamIcono, b.Radio = lado, icono, tema.Forma("radius-control")
+	b.Lado, b.TamIcono, b.Radio = ui.SueloTactil(lado), icono, tema.Forma("radius-control")
 	b.Trazo, b.TrazoEncima = "text", "text"
 	b.FondoPulsado = ""
 	return b
@@ -767,7 +766,7 @@ func (b *Barra) botonesDeDocumento() []fyne.CanvasObject {
 		objs = append(objs, b.botonAccion("pdf.comments.summary", b.AlResumen))
 	}
 	if b.AlImprimir != nil && !b.SinImpresion {
-		imprimir := NuevaAccion(b.t("pdf.menu.print"), b.AlImprimir)
+		imprimir := accionBarra(b.t("pdf.menu.print"), b.AlImprimir)
 		imprimir.Inerte = b.Trabajando || !b.PuedeImprimir
 		if b.PuedeImprimir {
 			objs = append(objs, imprimir)
@@ -780,9 +779,18 @@ func (b *Barra) botonesDeDocumento() []fyne.CanvasObject {
 	return objs
 }
 
+// accionBarra es `BotonTexto` con el suelo táctil de `data-suelo-tactil` (44 px en dedo).
+func accionBarra(texto string, f func()) *Accion {
+	a := NuevaAccion(texto, f)
+	if ui.EsTactil() {
+		a.Alto = ui.SueloTactil(MedidaAccion(a).Height)
+	}
+	return a
+}
+
 // botonAccion es un `BotonTexto` que no abre un diálogo sino que hace algo.
 func (b *Barra) botonAccion(clave string, f func()) fyne.CanvasObject {
-	a := NuevaAccion(b.t(clave), f)
+	a := accionBarra(b.t(clave), f)
 	a.Inerte = b.Trabajando
 	return a
 }
@@ -790,7 +798,7 @@ func (b *Barra) botonAccion(clave string, f func()) fyne.CanvasObject {
 // botonDialogo es `BotonTexto`: `text-text hover:bg-bg-subtle rounded-md px-2 py-1.5
 // text-xs font-medium`, apagado mientras se trabaja.
 func (b *Barra) botonDialogo(clave string, d Dialogo) fyne.CanvasObject {
-	a := NuevaAccion(b.t(clave), func() {
+	a := accionBarra(b.t(clave), func() {
 		if b.AlPulsarDialogo != nil {
 			b.AlPulsarDialogo(d)
 		}
@@ -811,12 +819,11 @@ const (
 var AnchoDeslizadorGrosor = tema.Espacio(16)
 
 // La paleta es UNA pieza del grupo, con su propio aire (`flex items-center gap-1.5
-// px-0.5` en `Barra.tsx`): a los 2 px del grupo las seis muestras se tocaban y la elegida,
-// un 10 % mayor, pisaba a la de al lado.
-//
-// ponytail: con el dedo la web las separa lo que deja su diana de 44 (`pointer-coarse:`);
-// aquí la muestra no tiene suelo táctil (`ui.MuestraColor`, pendiente en design.md
-// §2.6.1) y abrirlas a 44 sin diana solo sacaba dos colores de la pantalla del teléfono.
+// px-0.5 pointer-coarse:gap-0 pointer-coarse:px-0` en `Barra.tsx`): a los 2 px del grupo
+// las seis muestras se tocaban y la elegida, un 10 % mayor, pisaba a la de al lado. Con
+// el dedo el aire lo pone la diana de 44 alrededor de la muestra de 24.
+const ladoMuestraBarra float32 = 24
+
 var (
 	HuecoPaleta  = tema.Espacio(1.5) // gap-1.5 → 6
 	MargenPaleta = tema.Espacio(0.5) // px-0.5 → 2
@@ -824,8 +831,12 @@ var (
 
 // paleta es la fila de las seis muestras.
 func (b *Barra) paleta() fyne.CanvasObject {
-	return container.New(ui.Margen{Izq: MargenPaleta, Der: MargenPaleta},
-		container.New(ui.Fila{Hueco: HuecoPaleta}, b.muestrasDeColor()...))
+	hueco, margen := HuecoPaleta, MargenPaleta
+	if ui.EsTactil() {
+		hueco, margen = 0, 0
+	}
+	return container.New(ui.Margen{Izq: margen, Der: margen},
+		container.New(ui.Fila{Hueco: hueco}, b.muestrasDeColor()...))
 }
 
 // muestrasDeColor son los seis botones redondos de la paleta.
@@ -836,16 +847,82 @@ func (b *Barra) muestrasDeColor() []fyne.CanvasObject {
 		if !ok {
 			continue
 		}
-		m := ui.NuevaMuestraColor(tinta, b.t(c.Clave), func() {
+		alElegir := func() {
 			b.Color = i
 			b.cambio()
-		})
-		// `h-[24px] w-[24px]`: el lado de CertiPDF es fijo, independiente del rem.
-		m.Lado, m.Elegida = 24, b.Color == i
-		objs = append(objs, b.pista(m, b.t(c.Clave)))
+		}
+		m := ui.NuevaMuestraColor(tinta, b.t(c.Clave), alElegir)
+		// `h-[24px] w-[24px]`: el lado de CertiPDF es fijo, independiente del rem. En
+		// táctil la muestra se queda en 24 centrada dentro de una diana de 44×44.
+		m.Lado, m.Elegida = ladoMuestraBarra, b.Color == i
+		var obj fyne.CanvasObject = m
+		if ui.EsTactil() {
+			obj = nuevaDianaMuestra(m)
+		}
+		objs = append(objs, b.pista(obj, b.t(c.Clave)))
 	}
 	return objs
 }
+
+// dianaMuestra envuelve una muestra de 24×24 en una diana táctil de 44×44 sin hinchar el
+// disco pintado (`grid h-[24px] w-[24px] place-items-center` bajo `data-suelo-tactil`).
+// Solo atiende el toque en el margen exterior y delega en la muestra, para no duplicar
+// parada de tabulador ni nombre accesible.
+type dianaMuestra struct {
+	widget.BaseWidget
+	muestra *ui.MuestraColor
+}
+
+func nuevaDianaMuestra(m *ui.MuestraColor) *dianaMuestra {
+	d := &dianaMuestra{muestra: m}
+	d.ExtendBaseWidget(d)
+	return d
+}
+
+// Tapped delega en la muestra interior: pulsar en cualquier punto de la diana de 44×44
+// elige el color.
+func (d *dianaMuestra) Tapped(e *fyne.PointEvent) { d.muestra.Tapped(e) }
+
+// MedidaDianaMuestra es el lado con suelo táctil de la diana de color.
+func MedidaDianaMuestra() fyne.Size {
+	lado := ui.SueloTactil(ladoMuestraBarra)
+	return fyne.NewSize(lado, lado)
+}
+
+func (d *dianaMuestra) MinSize() fyne.Size {
+	d.ExtendBaseWidget(d)
+	return MedidaDianaMuestra()
+}
+
+func (d *dianaMuestra) CreateRenderer() fyne.WidgetRenderer {
+	r := &dianaMuestraRenderer{d: d}
+	r.Refresh()
+	return r
+}
+
+type dianaMuestraRenderer struct{ d *dianaMuestra }
+
+func (r *dianaMuestraRenderer) MinSize() fyne.Size { return MedidaDianaMuestra() }
+func (r *dianaMuestraRenderer) Destroy()           {}
+func (r *dianaMuestraRenderer) Objects() []fyne.CanvasObject {
+	return []fyne.CanvasObject{r.d.muestra}
+}
+
+func (r *dianaMuestraRenderer) Layout(t fyne.Size) {
+	m := fyne.NewSize(ladoMuestraBarra, ladoMuestraBarra)
+	r.d.muestra.Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
+	r.d.muestra.Resize(m)
+}
+
+func (r *dianaMuestraRenderer) Refresh() {
+	r.d.muestra.Refresh()
+	r.Layout(r.d.Size())
+}
+
+var (
+	_ fyne.Widget   = (*dianaMuestra)(nil)
+	_ fyne.Tappable = (*dianaMuestra)(nil)
+)
 
 // controlDeGrosor es el `<label class="ml-2 flex items-center gap-1 text-xs">` con su
 // deslizador de `w-16`.
@@ -906,10 +983,11 @@ func nuevaPestanaBarra(rotulo string, activa bool, alPulsar func()) *pestanaBarr
 	return p
 }
 
-// MedidaPestanaBarra es el rótulo con su `px-3` y la caja de línea con su `py-1.5`.
+// MedidaPestanaBarra es el rótulo con su `px-3` y la caja de línea con su `py-1.5`
+// (suelo táctil de 44 px con el dedo).
 func MedidaPestanaBarra(rotulo string) fyne.Size {
 	return fyne.NewSize(ui.Medir(rotulo, tema.TextoXS, ui.Medio).Width+2*pestanaPXBarra,
-		tema.TextoXS.Linea+2*pestanaPYBarra)
+		ui.SueloTactil(tema.TextoXS.Linea+2*pestanaPYBarra))
 }
 
 func (p *pestanaBarra) MinSize() fyne.Size {
@@ -946,7 +1024,7 @@ func (r *pestanaBarraRenderer) Objects() []fyne.CanvasObject {
 func (r *pestanaBarraRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
-	ui.ColocarTexto(r.rotulo, tema.TextoXS, pestanaPXBarra, pestanaPYBarra)
+	ui.ColocarTexto(r.rotulo, tema.TextoXS, pestanaPXBarra, (t.Height-tema.TextoXS.Linea)/2)
 }
 
 func (r *pestanaBarraRenderer) Refresh() {

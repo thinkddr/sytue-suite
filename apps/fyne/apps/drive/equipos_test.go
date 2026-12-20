@@ -141,7 +141,7 @@ func TestLasFilasDeEquipoMidenLoDeLaWeb(t *testing.T) {
 	unidad.LadoGlifo, unidad.CajaGlifo, unidad.Meta = LadoGlifoEquipo, CajaGlifoEquipo, "x"
 	unidad.RellenoY, unidad.Filete = RellenoYFilaUnidad, SinFilete
 	casi(t, "la primera unidad de la lista", unidad.AltoFilaPlana(), 60)
-	casi(t, "la cabecera de una unidad", AltoCabeceraEquipo, 53)
+	casi(t, "la cabecera de una unidad", AltoCabeceraEquipo(), 53)
 }
 
 // TestLaListaDeUnidadesEsElMarcoDeAjustes: la página es el `SettingsShell` y la

@@ -49,6 +49,14 @@
     "other": "Roghnaithe: {count}"
   },
   "batch.toolbar": "Gníomhartha mórchóir",
+  "category.backToPrimary": "Ar ais go Príomhúil",
+  "category.emptyDescription": "Taispeánfar teachtaireachtaí sa chatagóir seo anseo.",
+  "category.emptyTitle": "Níl aon rud i {category}",
+  "category.group": "Catagóirí an bhosca isteach",
+  "category.newsletters": "Nuachtlitreacha",
+  "category.primary": "Príomhúil",
+  "category.promotions": "Arduithe céime",
+  "category.social": "Sóisialta",
   "common.add": "Cuir leis",
   "common.address": "Seoladh",
   "common.back": "Siar",
@@ -376,6 +384,7 @@
   "list.answered": "Freagartha",
   "list.attachment": "Ceangaltán",
   "list.clearSearch": "Glan an cuardach",
+  "list.closeSearch": "Dún an cuardach",
   "list.conversationCount": {
     "one": "Comhráite: {count}",
     "two": "Comhráite: {count}",
@@ -415,6 +424,7 @@
     "other": "Teachtaireachtaí sa snáithe: {count}"
   },
   "list.noPreview": "Gan réamhamharc",
+  "list.openSearch": "Cuardaigh sa ríomhphost",
   "list.region": "Comhráite in {folder}",
   "list.resultCount": {
     "one": "Torthaí: {count}",

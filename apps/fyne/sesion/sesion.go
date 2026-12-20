@@ -208,9 +208,10 @@ type compartida struct {
 	// de la barra— se para al dejar el primer plano (iOS: la app suspendida puede volver
 	// a correr para su widget). enFondo lo lleva repartir, y vuelta despierta a latir al
 	// volver (primerplano.go).
-	pausaEnFondo bool
-	enFondo      atomic.Bool
-	vuelta       chan struct{}
+	pausaEnFondo  bool
+	enFondo       atomic.Bool
+	vuelta        chan struct{}
+	vueltaVigilar chan struct{}
 	// arranque son las goroutines que lanza Arrancar y que mueren con su ctx: el
 	// vigilante, el latido y el enchufe de enlaces. Solo las pruebas esperan a que acaben
 	// (esperarArranque), para que nada escriba en su carpeta temporal cuando ya se borra.
@@ -1156,7 +1157,7 @@ func (s *Suite) Arrancar(ctx context.Context) {
 	if s.app.Driver().Device().IsMobile() {
 		registrarAtras()
 	}
-	s.arranque.Go(func() { ajustes.Vigilar(ctx, cadaVistazo, desde, s.aplicar) })
+	s.arranque.Go(func() { s.vigilarAjustes(ctx, cadaVistazo, desde) })
 	// Lanzada solo para el widget (iOS, sin escena), la app no está «En línea», no pide
 	// permisos ni escucha enlaces: todo eso espera a que haya interfaz (fondo.go).
 	s.CuandoHayaEscena(func() {
@@ -1177,6 +1178,47 @@ func (s *Suite) Arrancar(ctx context.Context) {
 			})
 		}
 	})
+}
+
+// vigilarAjustes vigila los ajustes compartidos y, en iOS (PausaEnFondo), deja de
+// sondear mientras la app está en segundo plano o el teléfono bloqueado: evita abrir
+// ficheros protegidos (EPERM) y tomar el cerrojo del App Group justo al suspenderse
+// (0xdead10cc). Al volver al primer plano comprueba enseguida.
+func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, desde ajustes.Estado) {
+	if !s.PausaEnFondo() {
+		ajustes.Vigilar(ctx, cada, desde, s.aplicar)
+		return
+	}
+	vuelta := s.senalVueltaVigilar()
+	anterior := desde
+	comprobar := func() {
+		if s.enFondo.Load() || !s.conductor().ProtectedDataAvailable() {
+			return
+		}
+		if ahora, ok := ajustes.LeerSiLegible(); ok && ahora != anterior {
+			anterior = ahora
+			s.aplicar(ahora)
+		}
+	}
+	for {
+		if s.enFondo.Load() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-vuelta:
+				comprobar()
+			}
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-vuelta:
+			comprobar()
+		case <-time.After(cada):
+			comprobar()
+		}
+	}
 }
 
 // esperarArranque es SOLO para pruebas: espera, como mucho hasta ctx, a que acaben las

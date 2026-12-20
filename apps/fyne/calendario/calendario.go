@@ -380,12 +380,12 @@ func capitalizar(s string) string {
 
 // cabecera arma la barra de control con sus dos grupos.
 func (p *Pantalla) cabecera() *CabeceraVista {
-	hoy := nuevoBotonInvitaciones(p.t("header.today", nil), 0, "", p.AlIrHoy)
-	hoy.sinIcono = true
 	izquierda := []fyne.CanvasObject{
-		hoy,
-		BotonIconoCabecera(iconos.ChevronIzquierda, p.t("nav.prev", nil), func() { p.navegar(-1) }),
-		BotonIconoCabecera(iconos.ChevronDerecha, p.t("nav.next", nil), func() { p.navegar(1) }),
+		nuevaPildoraNavegacion(
+			p.t("header.today", nil), p.AlIrHoy,
+			p.t("nav.prev", nil), func() { p.navegar(-1) },
+			p.t("nav.next", nil), func() { p.navegar(1) },
+		),
 	}
 
 	buscar := BotonIconoCabecera(iconos.Buscar, p.t("search.events", nil), p.AlBuscar)

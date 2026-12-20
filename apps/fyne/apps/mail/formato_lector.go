@@ -82,6 +82,7 @@ type estadoFormato struct {
 	preguntados map[string]bool        // remitentes por los que ya se preguntó
 	imagenes    map[string]image.Image // src (o id+cid) → imagen
 	pedidas     map[string]bool
+	fallidas    map[string]bool // URLs remotas que fallaron: no se reintentan en cada Layout
 	// invitaciones son las leídas, por mensaje (nil: no trae); contestadas, lo elegido.
 	invitaciones map[string]*ResumenInvitacion
 	contestadas  map[string]string
@@ -137,8 +138,8 @@ func (b *Buzon) formato() *estadoFormato {
 	if b.fmto == nil {
 		b.fmto = &estadoFormato{
 			verMensaje: map[string]bool{}, confiados: map[string]bool{}, preguntados: map[string]bool{},
-			imagenes: map[string]image.Image{}, pedidas: map[string]bool{}, invitaciones: map[string]*ResumenInvitacion{},
-			contestadas: map[string]string{}, sinAviso: map[string]bool{},
+			imagenes: map[string]image.Image{}, pedidas: map[string]bool{}, fallidas: map[string]bool{},
+			invitaciones: map[string]*ResumenInvitacion{}, contestadas: map[string]string{}, sinAviso: map[string]bool{},
 		}
 	}
 	return b.fmto
@@ -148,7 +149,9 @@ func (b *Buzon) formato() *estadoFormato {
 // pinta formato, y pide su invitación si la trae.
 func (b *Buzon) conFormatoCuerpo(id string, c Cuerpo, htmlOriginal string) Cuerpo {
 	if b.P.Lector.Imagen != nil && strings.TrimSpace(htmlOriginal) != "" {
-		c.HTML = SanearHTMLLectura(htmlOriginal)
+		if saneado := SanearHTMLLectura(htmlOriginal); tieneContenidoVisibleHTML(saneado) {
+			c.HTML = saneado
+		}
 	}
 	if b.Invitaciones != nil {
 		for _, a := range c.Adjuntos {
@@ -193,6 +196,7 @@ func (b *Buzon) imagenesVisibles(m Mensaje) bool {
 func (b *Buzon) verImagenes(m Mensaje, siempre bool) {
 	f := b.formato()
 	f.verMensaje[m.ID] = true
+	clear(f.fallidas)
 	if d := remitente(m); siempre && d != "" {
 		f.confiados[d] = true
 		if ri := b.proveedorImagenesRemotas(); ri != nil {
@@ -253,7 +257,7 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 		return im
 	}
 	ri := b.proveedorImagenesRemotas()
-	if ri == nil || f.pedidas[srcTrim] {
+	if ri == nil || f.pedidas[srcTrim] || f.fallidas[srcTrim] {
 		return nil
 	}
 	f.pedidas[srcTrim] = true
@@ -265,13 +269,13 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 		im, _, err := image.Decode(bytes.NewReader(datos))
 		return im, err
 	}, func(im image.Image, err error) {
+		delete(f.pedidas, srcTrim)
 		if err == nil && im != nil {
 			f.imagenes[srcTrim] = im
 			b.P.Lector.VersionImagenes++
 			b.P.Lector.Refresh()
 		} else {
-			// Fallo transitorio: libera la clave para permitir reintentar.
-			delete(f.pedidas, srcTrim)
+			f.fallidas[srcTrim] = true
 		}
 	})
 	return nil

@@ -90,15 +90,15 @@ type extrasLlamada struct {
 	// Esperar programa la vuelta de «Copiado» a «Copiar enlace»; nil, se queda.
 	Esperar func(time.Duration, func()) (parar func())
 
-	sinPalabra     map[string]bool
-	reacciones     []reaccionEnVuelo
-	grabPendiente  bool
-	enlaceCopiado  bool
-	pararCopiado   func()
-	aviso          *AvisoSolo
-	entradaChat    *ui.Entrada
-	menuReacciones *ui.Menu
-	menuMas        *ui.Menu
+	sinPalabra        map[string]bool
+	reacciones        []reaccionEnVuelo
+	grabPendiente     bool
+	enlaceCopiado     bool
+	pararCopiado      func()
+	aviso             *AvisoSolo
+	entradaChat       *ui.Entrada
+	reaccionesAbierto bool
+	menuMas           *ui.Menu
 }
 
 // AbrirPanel abre (o cierra, si ya lo está) un panel de la derecha.
@@ -256,26 +256,25 @@ func (v *VistaLlamada) botonesExtra() []fyne.CanvasObject {
 		return b
 	}
 	var out []fyne.CanvasObject
-	if v.ConChat {
-		out = append(out, icono(iconos.Comentario, t.T("meet.chat", nil), v.Panel == PanelChat,
-			func() { v.AbrirPanel(PanelChat) }))
-	}
-	n := len(v.L.Participantes())
-	out = append(out, icono(iconos.Usuarios, fmt.Sprintf("%s (%d)", t.T("meet.participants", nil), n),
-		v.Panel == PanelParticipantes, func() { v.AbrirPanel(PanelParticipantes) }))
-	var reaccionar *ui.Boton
-	reaccionar = icono(iconos.Mano, t.T("meet.react", nil), false, func() {
-		elems := make([]fyne.CanvasObject, 0, len(llamada.Reacciones))
-		for _, e := range llamada.Reacciones {
-			elems = append(elems, ui.NuevoElementoMenu(e, iconos.Ninguno, func() { v.Reaccionar(e) }))
+	// Chat y participantes van directos desde `sm` (640 px); por debajo se repliegan al «…».
+	if !v.barraEstrecha {
+		if v.ConChat {
+			out = append(out, icono(iconos.Comentario, t.T("meet.chat", nil), v.Panel == PanelChat,
+				func() { v.AbrirPanel(PanelChat) }))
 		}
-		v.menuReacciones = ui.NuevoMenu(elems...)
-		v.menuReacciones.Rotulo = t.T("meet.react", nil)
-		v.menuReacciones.Mostrar(reaccionar)
+		n := len(v.L.Participantes())
+		out = append(out, icono(iconos.Usuarios, fmt.Sprintf("%s (%d)", t.T("meet.participants", nil), n),
+			v.Panel == PanelParticipantes, func() { v.AbrirPanel(PanelParticipantes) }))
+	}
+	reaccionar := icono(iconos.Mano, t.T("meet.react", nil), v.reaccionesAbierto, func() {
+		v.reaccionesAbierto = !v.reaccionesAbierto
+		v.Refresh()
 	})
+	reaccionar.Inerte = !v.L.PuedePublicar()
 	out = append(out, reaccionar)
 	var mas *ui.Boton
 	mas = icono(iconos.Puntos, t.T("meet.more", nil), false, func() {
+		v.reaccionesAbierto = false
 		v.menuMas = ui.NuevoMenu(v.elementosMas()...)
 		v.menuMas.Rotulo = t.T("meet.more", nil)
 		v.menuMas.Mostrar(mas)
@@ -283,7 +282,37 @@ func (v *VistaLlamada) botonesExtra() []fyne.CanvasObject {
 	return append(out, mas)
 }
 
-// elementosMas es el «…»: lo secundario.
+// tiraReacciones es la tira horizontal flotante de reacciones sobre la barra
+// (`VideoRoom.tsx` `rounded-lg border bg-neutral-900 px-2 py-1 flex gap-1`), en lugar de
+// un menú vertical.
+func (v *VistaLlamada) tiraReacciones(vr tema.Variante) fyne.CanvasObject {
+	if !v.reaccionesAbierto {
+		return nil
+	}
+	lado := ui.SueloTactil(tema.Espacio(7))
+	botones := make([]fyne.CanvasObject, 0, len(llamada.Reacciones))
+	for _, e := range llamada.Reacciones {
+		emoji := e
+		b := ui.NuevoBoton(emoji, func() {
+			v.reaccionesAbierto = false
+			v.Reaccionar(emoji)
+		}).Con(ui.Fantasma, ui.TallaSM)
+		b.SobreCromo = true
+		b.Rotulo = emoji
+		b.Ancho = lado
+		botones = append(botones, b)
+	}
+	fondo := canvas.NewRectangle(tema.Color("neutral-900", vr))
+	fondo.CornerRadius = tema.RadioLG
+	borde := canvas.NewRectangle(conAlfa(tema.Color("neutral-0", vr), 0x1a))
+	borde.CornerRadius = tema.RadioLG
+	fila := container.New(ui.Fila{Hueco: tema.Espacio(1)}, botones...)
+	padX, padY := tema.Espacio(2), tema.Espacio(1)
+	interior := container.New(ui.Margen{Izq: padX, Der: padX, Arr: padY, Abj: padY}, fila)
+	return container.NewStack(borde, container.New(ui.Margen{Izq: tema.Borde, Der: tema.Borde, Arr: tema.Borde, Abj: tema.Borde}, container.NewStack(fondo, interior)))
+}
+
+// elementosMas es el «…»: lo secundario, más Chat y Participantes por debajo de `sm`.
 func (v *VistaLlamada) elementosMas() []fyne.CanvasObject {
 	t := v.T
 	var out []fyne.CanvasObject
@@ -293,17 +322,26 @@ func (v *VistaLlamada) elementosMas() []fyne.CanvasObject {
 	if v.AlCopiarEnlace != nil {
 		out = append(out, ui.NuevoElementoMenu(v.rotuloCopiar(), iconos.Ninguno, v.CopiarEnlace))
 	}
+	mano := t.T("meet.raiseHand", nil)
+	if v.manoPropia() {
+		mano = t.T("meet.lowerHand", nil)
+	}
+	out = append(out, ui.NuevoElementoMenu(mano, iconos.Ninguno, v.AlternarMano))
+	if v.barraEstrecha {
+		if v.ConChat {
+			out = append(out, ui.NuevoElementoMenu(t.T("meet.chat", nil), iconos.Comentario,
+				func() { v.AbrirPanel(PanelChat) }))
+		}
+		n := len(v.L.Participantes())
+		out = append(out, ui.NuevoElementoMenu(fmt.Sprintf("%s (%d)", t.T("meet.participants", nil), n),
+			iconos.Usuarios, func() { v.AbrirPanel(PanelParticipantes) }))
+	}
 	// La vista: mosaico u orador (el último que habló en grande).
 	modo := t.T("meet.layoutSpeaker", nil)
 	if v.Modo == ModoOrador {
 		modo = t.T("meet.layoutGrid", nil)
 	}
 	out = append(out, ui.NuevoElementoMenu(modo, iconos.Ninguno, v.AlternarModo))
-	mano := t.T("meet.raiseHand", nil)
-	if v.manoPropia() {
-		mano = t.T("meet.lowerHand", nil)
-	}
-	out = append(out, ui.NuevoElementoMenu(mano, iconos.Ninguno, v.AlternarMano))
 	if v.ofrecePantallaCompleta() {
 		completa := t.T("meet.fullscreen", nil)
 		if v.PantallaCompleta() {
@@ -585,7 +623,10 @@ func (v *VistaLlamada) Tecla(k *fyne.KeyEvent) {
 	case fyne.KeyF11:
 		v.AlternarPantallaCompleta()
 	case fyne.KeyEscape:
-		if v.PantallaCompleta() {
+		if v.reaccionesAbierto {
+			v.reaccionesAbierto = false
+			v.Refresh()
+		} else if v.PantallaCompleta() {
 			v.AlternarPantallaCompleta()
 		}
 	default:

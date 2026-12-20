@@ -17,6 +17,7 @@ package cifrado
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"sync"
 
@@ -175,8 +176,13 @@ type PuertaBoveda struct {
 	// acabe, confirmándolo otra vez.
 	fusion bool
 	// modo es el de la fuente retenida, mientras el estado es BovedaRetenida.
-	modo  string
-	vista *vistaBoveda
+	modo string
+	// ultimaClave y conUltimaClave guardan el resumen SHA-256 de la última clave
+	// probada (nunca la clave en claro), para que NotificarClave reintente solo si
+	// llegó una clave nueva por la sesión compartida.
+	ultimaClave    [sha256.Size]byte
+	conUltimaClave bool
+	vista          *vistaBoveda
 }
 
 // NuevaPuertaBoveda crea la puerta; Iniciar la abre.
@@ -313,6 +319,30 @@ func (p *PuertaBoveda) Reintentar() {
 	p.abrir(false)
 }
 
+// NotificarClave reintenta abrir la bóveda automáticamente cuando otra app o sección
+// ha entregado la clave de desbloqueo de Sytue ID en la sesión compartida. Si la puerta
+// ya probó exactamente esa misma clave sin éxito (BovedaNoAbre/BovedaFallo), no entra
+// en bucle.
+func (p *PuertaBoveda) NotificarClave() {
+	p.mu.Lock()
+	reintentar := p.life != nil && !p.cerrada && !p.ocupada && !p.confirmando &&
+		(p.estado == BovedaEntrar || p.estado == BovedaNoAbre || p.estado == BovedaFallo)
+	estado, conUltima, ultima := p.estado, p.conUltimaClave, p.ultimaClave
+	p.mu.Unlock()
+	if !reintentar {
+		return
+	}
+	clave := p.cfg.Clave()
+	defer clear(clave)
+	if len(clave) != recoverywrap.UnlockKeyLen {
+		return
+	}
+	if estado != BovedaEntrar && conUltima && sha256.Sum256(clave) == ultima {
+		return
+	}
+	p.abrir(false)
+}
+
 // VolverAEntrar trae la clave de desbloqueo de Sytue ID y vuelve a abrir (o, si un
 // «vaciar» confirmado se quedó esperando la clave, termina de vaciar).
 func (p *PuertaBoveda) VolverAEntrar() { p.volverCon(p.cfg.Entrar) }
@@ -354,10 +384,12 @@ func (p *PuertaBoveda) volverCon(entrar func(context.Context) error) {
 		switch {
 		case entro:
 			ctx, vault, err = p.abrirCon(life, open)
-		case cancelada:
-			// La persona dejó de esperar al navegador: la puerta vuelve a lo que hay,
-			// abriendo con la clave que tenga (nunca vaciando: eso espera a entrar), en
-			// vez de quedarse en un fallo de algo que nadie rompió.
+		case cancelada || errors.Is(err, sesion.ErrYaEntrando):
+			// La persona dejó de esperar al navegador, u otra sección del proceso ya está
+			// completando el inicio de sesión en el navegador: la puerta vuelve a lo que
+			// hay abriendo con la clave que tenga (nunca vaciando: eso espera a entrar),
+			// en vez de quedarse en un fallo de algo que nadie rompió. Si la clave aún
+			// no ha llegado, NotificarClave abrirá en cuanto termine el otro login.
 			ctx, vault, err = p.abrirCon(life, p.cfg.abrir)
 		}
 		// Si no se pudo entrar, o sigue sin clave, el vaciado pendiente sigue
@@ -550,6 +582,7 @@ func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context,
 			}
 		}
 		clave := p.cfg.Clave()
+		p.anotarClave(clave)
 		vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave})
 		clear(clave)
 		if err == nil && p.cfg.Retenida != nil {
@@ -571,6 +604,19 @@ func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context,
 		return ctx, vault, err
 	}
 	return life, nil, auth.ErrAuthorizationChanged
+}
+
+// anotarClave recuerda el resumen SHA-256 de la última clave probada (nunca la clave).
+func (p *PuertaBoveda) anotarClave(clave []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(clave) == recoverywrap.UnlockKeyLen {
+		p.ultimaClave = sha256.Sum256(clave)
+		p.conUltimaClave = true
+	} else {
+		p.ultimaClave = [sha256.Size]byte{}
+		p.conUltimaClave = false
+	}
 }
 
 // errFuenteRetenida: la bóveda abrió, pero la fuente del producto está retenida.

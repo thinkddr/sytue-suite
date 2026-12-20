@@ -37,3 +37,33 @@ func TestLaFranjaDelSistemaVaSinTitulo(t *testing.T) {
 		}
 	}
 }
+
+// TestAlternarMaximizarVentanaEnMacOS comprueba que una ventana redimensionable (con el
+// mismo estilo de barra de título y límites que GLFW/Fyne) se maximiza y vuelve a su
+// tamaño con AlternarMaximizarVentana, mientras una fija no se mueve.
+func TestAlternarMaximizarVentanaEnMacOS(t *testing.T) {
+	fija := ventanaPrueba()
+	t.Cleanup(func() { cerrarVentanaPrueba(fija) })
+	AlternarMaximizarVentana(fija)
+	if ventanaMaximizada(fija) {
+		t.Fatal("una ventana no redimensionable no debe maximizarse")
+	}
+
+	if !hayPantalla() {
+		t.Skip("sin pantalla activa para comprobar el zoom de NSWindow")
+	}
+	w := ventanaRedimensionablePrueba()
+	t.Cleanup(func() { cerrarVentanaPrueba(w) })
+	ColorearBarraTitulo(w, color.NRGBA{R: 30, G: 30, B: 30, A: 255}, false)
+	if ventanaMaximizada(w) {
+		t.Fatal("la ventana nace ya maximizada: la prueba no distinguiría nada")
+	}
+	AlternarMaximizarVentana(w)
+	if !ventanaMaximizada(w) {
+		t.Fatal("la ventana no se maximizó al primer AlternarMaximizarVentana")
+	}
+	AlternarMaximizarVentana(w)
+	if ventanaMaximizada(w) {
+		t.Fatal("la ventana no volvió a su tamaño al segundo AlternarMaximizarVentana")
+	}
+}

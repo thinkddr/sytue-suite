@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
 
 // TestLasPiezasDeLaPortadaMidenLoQueLaHoja ata las medidas de la portada a las clases de
@@ -495,5 +496,34 @@ func TestLaPortadaConservaElBuscadorAlGirar(t *testing.T) {
 				t.Fatalf("en el teléfono el buscador acaba en %g y no en el margen", fin)
 			}
 		}
+	}
+}
+
+func TestLaBandaSinConexionEnvuelveEnPantallaEstrecha(t *testing.T) {
+	tr, err := i18n.New("es", i18n.Common(), catalogos.Docs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	red := &offline.Monitor{}
+	red.Report(offline.Offline)
+	p := NuevaPortada(Documento, tr.T, "es", nil)
+	p.Red = red
+	p.Estado = SinConexion
+	p.Repintar()
+	w := test.NewTempWindow(t, p.Objeto())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(320, 700))
+
+	r := p.vista.r
+	if r == nil {
+		t.Fatal("la vista no montó su renderer")
+	}
+	bordeDer := 320 - MargenPortada
+	if fin := r.redD.Position().X + r.redD.Size().Width; fin > bordeDer+0.5 {
+		t.Errorf("el texto sin conexión desborda a 320 px: acaba en %g (límite %g)", fin, bordeDer)
+	}
+	if r.redD.Position().Y <= r.redT.Position().Y {
+		t.Errorf("en 320 px la descripción debe bajar y envolver bajo el título (redT.Y=%g, redD.Y=%g)",
+			r.redT.Position().Y, r.redD.Position().Y)
 	}
 }

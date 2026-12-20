@@ -367,6 +367,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				control.reintentar()
 			}
 		}
+		control.notificarClave = panels.NotifyKey
 		control.cerrarPaneles = func(drain func()) { //nolint:contextcheck // UI teardown cancels both device lifetimes; the joined cleanup deliberately outlives that cancellation.
 			panels.Invalidate()
 			legacy.AlCerrar = func() func() { return drain }
@@ -451,6 +452,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				control.panel = nil
 				control.reintentar = control.reabrir
 				control.mostrar = control.reabrir
+				control.notificarClave = nil
 				control.cerrarPaneles = func(drain func()) {
 					go func() {
 						if drain != nil {
@@ -519,6 +521,18 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		}
 		control.mostrar = enseñarPuerta
+		control.notificarClave = func() {
+			if ctx.Err() != nil || abierta != nil || fallida {
+				return
+			}
+			if prestamo, ok := cifrado.TomarDriveCompartido(s, owner, driveURL); ok { //nolint:contextcheck // Comprueba la vida compartida del pool.
+				puerta.Cerrar()
+				abierta = prestamo
+				ready(prestamo.Context(), prestamo, prestamo.Check) //nolint:contextcheck // El repositorio compartido vive lo que la cuenta en el pool.
+				return
+			}
+			puerta.NotificarClave() //nolint:contextcheck // NotificarClave usa la vida de la puerta, atada a ctx en Iniciar.
+		}
 		control.cerrarPaneles = func(drain func()) {
 			puerta.Cerrar()
 			prestamo := abierta

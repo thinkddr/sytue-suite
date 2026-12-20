@@ -256,7 +256,7 @@ func (a *App) AbrirID(id, titulo string) {
 	a.titulo(titulo)
 	ctx := &editor.Contexto{
 		Tipo: editor.Documento, Titulo: titulo, Estado: editor.Cargando,
-		Zoom: 100, Regla: true, T: a.T, Loc: a.loc, Avisar: a.Avisar, IA: a.Asistir != nil,
+		Zoom: 100, Regla: true, ModoMovil: true, T: a.T, Loc: a.loc, Avisar: a.Avisar, IA: a.Asistir != nil,
 	}
 	folio := NuevoFolio(ctx)
 	ctx.Lienzo = folio

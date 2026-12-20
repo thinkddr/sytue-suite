@@ -16,36 +16,35 @@ import (
 
 var _ editor.ProveedorMovil = (*Editor)(nil)
 
-// BotonesDockMovil aporta Presentar, Nueva diapositiva, Caja de texto, formato rápido y
-// notas para el dock móvil de Diapos.
+// BotonesDockMovil aporta formato rápido, alineación, caja de texto, nueva diapositiva y
+// notas para el dock móvil de Diapos (paridad con `MobileFormatDock.tsx`; «Presentar» vive
+// en la cabecera superior de 52 px).
 func (e *Editor) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 	f := e.Formato()
 	ro := c.SoloLectura
-	presentar := editor.NuevoBotonCinta(iconos.EdPresentar, c.Traducir("slides.present"), func() {
-		e.Presentar(false)
-	})
-	nueva := editor.NuevoBotonCinta(iconos.EdDiapoNueva, c.Traducir("slides.new"), e.NuevaDiapositiva)
-	nueva.Inerte = ro
 	caja := editor.NuevoBotonCinta(iconos.EdCajaTexto, c.Traducir("slides.textBox"), e.NuevaCajaTexto)
 	caja.Inerte = ro
+	nueva := editor.NuevoBotonCinta(iconos.EdDiapoNueva, c.Traducir("slides.new"), e.NuevaDiapositiva)
+	nueva.Inerte = ro
 	notas := editor.NuevoBotonCinta(iconos.EdComentario, c.Traducir("slides.notes"), e.AlternarNotas)
 	notas.Activo = e.abajo == abajoNotas
 	return []fyne.CanvasObject{
-		presentar,
-		nueva,
-		caja,
 		c.Boton(iconos.EdNegrita, "format.bold", f.Negrita, editor.Negrita),
 		c.Boton(iconos.EdCursiva, "format.italic", f.Cursiva, editor.Cursiva),
 		c.Boton(iconos.EdSubrayado, "format.underline", f.Subrayado, editor.Subrayado),
+		editor.Divisor(),
 		c.Boton(iconos.EdAlinearIzq, "align.left", f.Alineacion == editor.Izquierda, editor.AlinearIzq),
 		c.Boton(iconos.EdAlinearCentro, "align.center", f.Alineacion == editor.Centro, editor.AlinearCen),
 		c.Boton(iconos.EdAlinearDer, "align.right", f.Alineacion == editor.Derecha, editor.AlinearDer),
+		editor.Divisor(),
+		caja,
+		nueva,
 		notas,
 	}
 }
 
 // PanelContextoMovil es la pestaña «Diapositiva» de la hoja Formato en Diapos móvil:
-// disposición, fondo, tema, transición, notas y ocultar diapositiva.
+// disposición, fondo (muestras envolventes), tema, transición, notas y ocultar diapositiva.
 func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
 	diapo := e.m.Diapos[e.activa]
@@ -106,11 +105,12 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	})
 	oculta.Inerte = ro
 
+	ladoMuestra := max(ui.SueloTactil(tema.Espacio(9)), editor.LadoBotonMovil)
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)},
 		editor.SeccionHojaMovil(c.Traducir("slides.layout")),
 		editor.RejillaMovil(3, dispBtns...),
 		editor.SeccionHojaMovil(c.Traducir("slides.background")),
-		editor.RejillaMovil(7, fondos...),
+		editor.RejillaMovilAuto(ladoMuestra, fondos...),
 		editor.SeccionHojaMovil(c.Traducir("slides.theme")),
 		editor.RejillaMovil(2, temas...),
 		editor.SeccionHojaMovil(c.Traducir("slides.transition")),
@@ -125,10 +125,12 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	)
 }
 
-// PanelInsertarMovil es la cuadrícula táctil de inserción en Diapos móvil.
+// PanelInsertarMovil es la cuadrícula táctil de inserción en Diapos móvil (paridad con
+// `MobileInspectorSheet.tsx`: seis acciones principales, las ocho formas básicas y los
+// cuatro diagramas SmartArt).
 func (e *Editor) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
-	ficha := func(ic iconos.Ed, clave string, fn func()) fyne.CanvasObject {
+	ficha := func(ic iconos.Ed, clave string, fn func()) *editor.BotonFichaMovil {
 		b := editor.NuevoBotonFichaMovil(ic, c.Traducir(clave), false, func() {
 			fn()
 			cerrar()
@@ -136,21 +138,40 @@ func (e *Editor) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 		b.Inerte = ro
 		return b
 	}
+	img := ficha(iconos.EdImagen, "insert.image", e.pedirImagen)
+	img.Inerte = ro || e.ElegirImagen == nil
+
+	nFormas := min(8, len(formasUI))
+	formas := make([]fyne.CanvasObject, 0, nFormas)
+	for _, sh := range formasUI[:nFormas] {
+		id := sh.ID
+		b := editor.NuevoBotonCinta(sh.Icono, c.Traducir(sh.Clave), func() {
+			e.NuevaForma(id)
+			cerrar()
+		})
+		b.LadoMin = editor.LadoBotonMovil
+		b.Inerte = ro
+		formas = append(formas, b)
+	}
+
+	smarts := make([]fyne.CanvasObject, 0, len(disposicionesSmartUI))
+	for _, sm := range disposicionesSmartUI {
+		id := sm.ID
+		smarts = append(smarts, ficha(sm.Icono, sm.Clave, func() { e.NuevoDiagrama(id) }))
+	}
+
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)},
 		editor.RejillaMovil(2,
 			ficha(iconos.EdDiapoNueva, "slides.new", e.NuevaDiapositiva),
 			ficha(iconos.EdCopiar, "slides.duplicate", e.Duplicar),
 			ficha(iconos.EdCajaTexto, "slides.textBox", e.NuevaCajaTexto),
+			img,
 			ficha(iconos.EdGrafico, "data.chart.insert", e.NuevoGrafico),
-			ficha(iconos.EdPresentar, "slides.present", func() { e.Presentar(false) }),
 			ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
 		),
 		editor.SeccionHojaMovil(c.Traducir("slides.box.shape")),
-		editor.RejillaMovil(4,
-			ficha(iconos.EdRect, "slides.shape.rect", func() { e.NuevaForma("rect") }),
-			ficha(iconos.EdElipse, "slides.shape.ellipse", func() { e.NuevaForma("ellipse") }),
-			ficha(iconos.EdFlecha, "slides.shape.arrow", func() { e.NuevaForma("arrow") }),
-			ficha(iconos.EdEstrella, "slides.shape.star", func() { e.NuevaForma("star") }),
-		),
+		editor.RejillaMovilAuto(editor.LadoBotonMovil, formas...),
+		editor.SeccionHojaMovil(c.Traducir("slides.box.smartart")),
+		editor.RejillaMovil(2, smarts...),
 	)
 }

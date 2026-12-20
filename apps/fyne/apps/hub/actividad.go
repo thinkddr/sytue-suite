@@ -325,13 +325,35 @@ func AltoEncabezadoDia() float32 {
 	return tema.TextoXS.Linea + MargenEncabezado + tema.Borde
 }
 
+// colocarFiltros mide (mover=false) o coloca (mover=true) las píldoras de filtro con
+// `flex-wrap gap-2`, devolviendo la Y donde sigue el contenido tras `mb-6`. Es la ÚNICA
+// cuenta: `alto` y `Layout` la comparten para que varias filas de píldoras nunca recorten
+// la actividad de debajo.
+func (r *actividadRenderer) colocarFiltros(x, y, ancho float32, mover bool) float32 {
+	if len(r.filtros) == 0 {
+		return y
+	}
+	px, alto := x, MedidaPildora("").Height
+	for _, p := range r.filtros {
+		m := p.MinSize()
+		if px > x && px+m.Width > x+ancho {
+			px = x
+			y += alto + HuecoFiltros
+		}
+		if mover {
+			p.Move(fyne.NewPos(px, y))
+			p.Resize(m)
+		}
+		px += m.Width + HuecoFiltros
+	}
+	return y + alto + MargenCabeceraActividad
+}
+
 // alto es lo que ocupa la pantalla entera. Es la ÚNICA cuenta.
 func (r *actividadRenderer) alto(ventana float32) float32 {
 	_, ancho := CajaContenido(ventana)
 	y := MargenY + r.cabecera.alto(ancho) + MargenCabeceraActividad
-	if len(r.filtros) > 0 {
-		y += MedidaPildora("").Height + MargenCabeceraActividad
-	}
+	y = r.colocarFiltros(0, y, ancho, false)
 	switch {
 	case len(r.esqueleto) > 0:
 		y += float32(len(r.esqueleto))*MedidaActividad(true) + float32(len(r.esqueleto)-1)*HuecoFilas
@@ -364,25 +386,7 @@ func (r *actividadRenderer) Layout(t fyne.Size) {
 	r.carga.Cubrir(tam)
 	x, ancho := CajaContenido(t.Width)
 	y := r.cabecera.colocar(x) + MargenCabeceraActividad
-
-	if len(r.filtros) > 0 {
-		// `flex-wrap gap-2`: las píldoras van en fila y saltan de línea al no caber,
-		// que es lo que hace la web en un teléfono.
-		px, alto := x, MedidaPildora("").Height
-		filas := float32(1)
-		for _, p := range r.filtros {
-			m := p.MinSize()
-			if px > x && px+m.Width > x+ancho {
-				px = x
-				y += alto + HuecoFiltros
-				filas++
-			}
-			p.Move(fyne.NewPos(px, y))
-			p.Resize(m)
-			px += m.Width + HuecoFiltros
-		}
-		y += alto + MargenCabeceraActividad
-	}
+	y = r.colocarFiltros(x, y, ancho, true)
 
 	for i, e := range r.esqueleto {
 		e.Move(fyne.NewPos(x, y+float32(i)*(MedidaActividad(true)+HuecoFilas)))

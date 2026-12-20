@@ -39,6 +39,12 @@ import (
 // el de `nucleo/autorizacion`, que el cliente `api` mira sin enlazar la sesión.
 var ErrLoginRequired = autorizacion.ErrLoginRequired
 
+// ErrLlaveroBloqueado indica que el almacén seguro del sistema está bloqueado
+// temporalmente (p. ej. Keychain de Apple con el dispositivo bloqueado, OSStatus -25308).
+// No borra la sesión en memoria ni intenta renovar con el IdP: rotar el refresh token
+// sin poder persistirlo provocaría su revocación por reuso en otra app al despertar.
+var ErrLlaveroBloqueado = errors.New("auth: el almacén seguro está bloqueado mientras el dispositivo está cerrado")
+
 // guardado es lo ÚNICO que llega al almacén seguro del sistema —el llavero en el
 // escritorio, el Keystore en Android, el Keychain en iOS—: el refresh token y de quién
 // es. El access token se vuelve a pedir al arrancar: dura minutos, y con él dentro la
@@ -322,7 +328,7 @@ func (s *Session) AdoptarCon(ctx context.Context, t Tokens) error {
 	// guarda con la sesión: la clave es de la cuenta, no de cada login. Antes un
 	// «Entrar» así dejaba todas las apps nativas sin poder abrir sus datos cifrados
 	// hasta otro viaje a Sytue ID. La de otra persona nunca pasa (la sesión cambia).
-	if t.Desbloqueo == nil && t.Subject != "" && t.Subject == s.tokens.Subject && t.Issuer == s.tokens.Issuer && s.tokens.Desbloqueo.valida() {
+	if !t.Desbloqueo.valida() && t.Subject != "" && t.Subject == s.tokens.Subject && t.Issuer == s.tokens.Issuer && s.tokens.Desbloqueo.valida() {
 		t.Desbloqueo = s.tokens.Desbloqueo
 	}
 	s.actionVersion++
@@ -437,7 +443,9 @@ func (s *Session) Sincronizar(t Tokens) {
 	s.tokens.Issuer, s.tokens.Cliente = t.Issuer, t.Cliente
 	s.tokens.Organizacion = t.Organizacion
 	s.tokens.OrgColor, s.tokens.OrgForma = t.OrgColor, t.OrgForma
-	s.tokens.Desbloqueo = t.Desbloqueo
+	if t.Desbloqueo.valida() {
+		s.tokens.Desbloqueo = t.Desbloqueo
+	}
 }
 
 // Desbloqueo es la clave de desbloqueo del cifrado de la persona de la sesión y lo
@@ -635,6 +643,10 @@ func Compartida(renovar Renewer, cargar func() (Tokens, error), guardar func(Tok
 		switch {
 		case errors.Is(err, ErrSesionNoDisponible):
 			return Tokens{}, err
+		case errors.Is(err, ErrLlaveroBloqueado):
+			// Almacén bloqueado temporalmente (pantalla bloqueada): no se rota el
+			// refresh en el IdP sin poder guardarlo y se conserva la sesión en memoria.
+			return Tokens{}, err
 		case err != nil:
 			// Lo guardado no se deja leer: se sigue con lo que hay en memoria.
 		case guardados.Refresh == "":
@@ -643,14 +655,18 @@ func Compartida(renovar Renewer, cargar func() (Tokens, error), guardar func(Tok
 		default:
 			// La cuenta puede haber cambiado en otra app. El refresh y su dueño
 			// son una sola unidad; no se conserva el sub de la sesión anterior.
-			if actuales.Subject != guardados.Subject {
+			mismaCuenta := actuales.Subject != "" && actuales.Subject == guardados.Subject &&
+				(actuales.Issuer == "" || guardados.Issuer == "" || actuales.Issuer == guardados.Issuer)
+			if !mismaCuenta {
 				actuales = guardados
 			}
 			actuales.Refresh, actuales.Subject = guardados.Refresh, guardados.Subject
 			actuales.Issuer, actuales.Cliente = guardados.Issuer, guardados.Cliente
 			actuales.Organizacion = guardados.Organizacion
 			actuales.OrgColor, actuales.OrgForma = guardados.OrgColor, guardados.OrgForma
-			actuales.Desbloqueo = guardados.Desbloqueo
+			if guardados.Desbloqueo.valida() || !mismaCuenta {
+				actuales.Desbloqueo = guardados.Desbloqueo
+			}
 		}
 		nuevos, err := renovar(ctx, actuales)
 		nuevos.persistenciaAtendida = false
@@ -685,7 +701,9 @@ func conservar(nuevos, viejos Tokens) Tokens {
 		nuevos.OrgColor, nuevos.OrgForma = viejos.OrgColor, viejos.OrgForma
 	}
 	// Una renovación no trae la clave de desbloqueo: sigue la de la misma persona.
-	if nuevos.Desbloqueo == nil && nuevos.Subject == viejos.Subject {
+	if !nuevos.Desbloqueo.valida() && nuevos.Subject == viejos.Subject &&
+		(nuevos.Issuer == "" || viejos.Issuer == "" || nuevos.Issuer == viejos.Issuer) &&
+		viejos.Desbloqueo.valida() {
 		nuevos.Desbloqueo = viejos.Desbloqueo
 	}
 	return nuevos

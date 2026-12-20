@@ -1174,7 +1174,7 @@ function splitParts(body: string, boundary: string): string[] {
   for (let i = 1; i < segs.length; i++) {
     let s = segs[i]!;
     if (s.startsWith('--')) break; // delimitador de cierre → fin
-    s = s.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+    s = s.replace(/^[ \t]*\r?\n/, '').replace(/\r?\n$/, '');
     out.push(s);
   }
   return out;
@@ -1182,16 +1182,18 @@ function splitParts(body: string, boundary: string): string[] {
 
 /** Valor de un parámetro MIME (boundary, filename, name), con o sin comillas o RFC 2231. */
 function mimeParam(header: string, name: string): string {
-  const exact = new RegExp(`(?:^|[;\\s])${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(
-    header,
-  );
-  if (exact) return exact[1] ?? exact[2] ?? '';
+  const exact = new RegExp(
+    `(?:^|[;\\s])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^;\\s]+))`,
+    'i',
+  ).exec(header);
+  if (exact) return exact[1] ?? exact[2] ?? exact[3] ?? '';
   // RFC 2231 (`filename*=UTF-8''nombre%20real.png`): muchos clientes mandan solo esta forma.
-  const ext = new RegExp(`(?:^|[;\\s])${name}\\*\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(
-    header,
-  );
+  const ext = new RegExp(
+    `(?:^|[;\\s])${name}\\*\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^;\\s]+))`,
+    'i',
+  ).exec(header);
   if (!ext) return '';
-  const raw = ext[1] ?? ext[2] ?? '';
+  const raw = ext[1] ?? ext[2] ?? ext[3] ?? '';
   const parts = raw.split("'");
   const encoded = parts.length >= 3 ? parts.slice(2).join("'") : raw;
   try {
@@ -1216,10 +1218,10 @@ function decodePartBody(body: string, cte: string): Uint8Array {
   return binaryToBytes(body); // 7bit / 8bit / binary / desconocido
 }
 
-/** Quoted-printable (RFC 2045 §6.7): =XX y saltos blandos (=\r\n). */
+/** Quoted-printable (RFC 2045 §6.7): =XX y saltos blandos (=[ \t]*\r?\n). */
 function decodeQuotedPrintable(s: string): string {
   return s
-    .replace(/=\r?\n/g, '')
+    .replace(/=[ \t]*\r?\n/g, '')
     .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(String(hex), 16)));
 }
 

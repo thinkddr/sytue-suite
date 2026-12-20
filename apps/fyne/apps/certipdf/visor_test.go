@@ -441,8 +441,10 @@ func TestLaCintaTactilSeDesplazaConElDedoSinEnvolver(t *testing.T) {
 	defer w.Close()
 	w.Resize(fyne.NewSize(360, b.Alto()))
 
-	if got := b.Alto(); math.Abs(float64(got-97)) > 0.02 {
-		t.Fatalf("«Anotar» táctil a 360 mide %g de alto; debe conservar una fila de 97 y desplazarse", got)
+	// Fila superior con dianas táctiles de 44 (48) + banda en una fila sin rótulos (52) +
+	// relleno (4) + borde (1) = 105.
+	if got := b.Alto(); math.Abs(float64(got-105)) > 0.02 {
+		t.Fatalf("«Anotar» táctil a 360 mide %g de alto; debe conservar una fila de 105 y desplazarse", got)
 	}
 	var deslizadores []*ui.DesplazaLado
 	var pestanas []*pestanaBarra

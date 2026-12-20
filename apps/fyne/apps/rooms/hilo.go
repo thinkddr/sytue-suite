@@ -104,16 +104,19 @@ type PanelHilo struct {
 	// esto una reacción ajena borraba la edición a medias.
 	borrador  *string
 	reenfocar bool
+	// tocadoID es el único mensaje del hilo con su barra táctil desplegada.
+	tocadoID string
 }
 
 var _ fyne.Widget = (*PanelHilo)(nil)
 
-// La fila de «Enviar también a #canal» (`ThreadPanel.tsx`): `flex min-h-8 items-center
-// gap-2 px-4 pb-2 text-sm`, debajo de la caja de contestar. HOJA.
+// La fila de «Enviar también a #canal» (`ThreadPanel.tsx`): `flex min-h-11 md:min-h-8
+// items-center gap-2 px-4 pb-2 text-sm`, debajo de la caja de contestar. HOJA.
 var (
-	CanalonCasillaHilo = tema.Espacio(4)
-	AbajoCasillaHilo   = tema.Espacio(2)
-	MinCasillaHilo     = tema.Espacio(8)
+	CanalonCasillaHilo  = tema.Espacio(4)
+	AbajoCasillaHilo    = tema.Espacio(2)
+	MinCasillaHilo      = tema.Espacio(8)
+	MinCasillaHiloMovil = tema.Espacio(11)
 )
 
 // NuevoPanelHilo crea el panel con su caja de contestar.
@@ -144,7 +147,13 @@ func (p *PanelHilo) altoCasilla() float32 {
 	if !p.conCasilla() {
 		return 0
 	}
-	return max(MinCasillaHilo, p.casilla.MinSize().Height+AbajoCasillaHilo)
+	minimo := MinCasillaHilo
+	if ui.EsTactil() {
+		minimo = MinCasillaHiloMovil
+	} else if c := fyne.CurrentApp().Driver().CanvasForObject(p); c != nil && c.Size().Width > 0 && c.Size().Width < ui.Estrecho {
+		minimo = MinCasillaHiloMovil
+	}
+	return max(minimo, p.casilla.MinSize().Height+AbajoCasillaHilo)
 }
 
 // AccessibilityLabel es el `aria-label` del `<aside>`.
@@ -228,10 +237,28 @@ func (p *PanelHilo) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 	return container.NewVScroll(container.New(ui.Columna{}, cosas...))
 }
 
+// alternarTocado activa o recoge la barra táctil del mensaje `id` en el hilo,
+// cerrando cualquier otra fila que la tuviera abierta.
+func (p *PanelHilo) alternarTocado(id string) {
+	if p.tocadoID == id {
+		p.tocadoID = ""
+	} else {
+		p.tocadoID = id
+	}
+	for _, f := range p.filas {
+		f.ponerTocado(f.Mensaje.ID != "" && f.Mensaje.ID == p.tocadoID)
+	}
+	if s, ok := p.cuerpo.(*container.Scroll); ok {
+		s.Content.Refresh()
+		s.Refresh()
+	}
+}
+
 // fila crea la fila de un mensaje del hilo con sus acciones.
 func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
 	f := NuevaFilaMensaje(p.T, p.Locale, m, false, p.AlReaccionar)
 	f.EnHilo, f.Cifrado = true, p.Cifrado
+	f.tocado = m.ID != "" && m.ID == p.tocadoID
 	// La barra desplegada con el dedo estira la fila: se vuelve a repartir la columna.
 	f.AlCambiarAlto = func() {
 		if s, ok := p.cuerpo.(*container.Scroll); ok {
@@ -239,6 +266,7 @@ func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
 			s.Refresh()
 		}
 	}
+	f.AlTocar = func() { p.alternarTocado(m.ID) }
 	f.AlEmojis, f.Menu = p.AlEmojis, p.Menu
 	if m.ID != "" && m.ID == p.EditandoID {
 		f.Editando, f.AlGuardarEdicion, f.AlCancelarEdicion = true, p.AlGuardarEdicion, p.AlCancelarEdicion

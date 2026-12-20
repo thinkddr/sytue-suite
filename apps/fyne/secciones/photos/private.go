@@ -233,10 +233,12 @@ func (h *photosStorage) drivePrivado(ctx context.Context, cuenta cifrado.Cuenta,
 		return nil, err
 	}
 	if access := h.driveRepository.Load(); access != nil {
-		if err := access.resources.Check(ctx); err != nil {
-			return nil, err
+		if err := access.resources.Check(ctx); err == nil {
+			return access.repository, nil
 		}
-		return access.repository, nil
+		// Si el testigo del Drive compartido caducó tras una reidentificación de la misma
+		// cuenta, se suelta el puntero viejo para reabrirlo automáticamente abajo.
+		h.driveRepository.CompareAndSwap(access, nil)
 	}
 	//nolint:contextcheck // Device setup/retry retains its own witnessed resource lifetime, not the failed pin request.
 	fyne.Do(func() {

@@ -28,10 +28,13 @@ La etiqueta de compilación es `conjunto` (no `suite`, que choca con `sesion.Sui
   vez que se visitan o que les llega un enlace; cambiar de sección no desmonta nada
   (`AlDesactivar`/`AlActivar`, y `Montada.Barra` otra vez). La navegación va por el
   ancho: un carril de iconos desde 768 (macOS, iPad), pestañas abajo en el teléfono con
-  cinco destinos o menos y, con más, la marca de la barra abre una hoja de secciones; en
-  macOS, el menú «Secciones» con ⌘1…⌘9. Cerrar pregunta a todas las montadas. Está en
-  `ejecutar.go` (el anfitrión), `apoderado.go` (la ventana y el lienzo de cada sección)
-  y `navegacion.go`.
+  cinco destinos o menos y, con más, la marca de la barra abre una hoja de secciones;
+  con `Config.SelectorSuperior` (Sytue Mail con Contacts), no se monta ni carril ni
+  pestañas en ningún ancho y el cambio vive en un único icono selector con galón en la
+  barra superior (`BarraSuite.AlPulsarMarcaEnBarra` + `ui.Menu`), dejando el 100 % del
+  área útil al contenido. En macOS, además, el menú «Secciones» con ⌘1…⌘9. Cerrar
+  pregunta a todas las montadas. Está en `ejecutar.go` (el anfitrión), `apoderado.go`
+  (la ventana y el lienzo de cada sección) y `navegacion.go`.
 - **`sesion`** (`sesion/secciones.go`, hecho por W1): `ConSecciones`, `Seccion`,
   `AbrirDentro`, `AlAbrirURLDe`, `AlAbrirFicheroDe`, `RutaPropiaDe`,
   `ConsumidorAlmacenamientoDe`, `PublicadorWidgetDe`. El anfitrión llama a

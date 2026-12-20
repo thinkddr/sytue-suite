@@ -233,7 +233,8 @@ func TestLosTextosSalenDelCatalogo(t *testing.T) {
 		"detail.sendEmail", "detail.moreActions", "detail.star", "detail.unstar",
 		"field.email", "field.phone", "field.organization", "field.address",
 		"field.birthday", "field.note", "common.edit", "common.retry", "io.button",
-		"list.countWithLabel", "list.select", "list.selectAll", "nav.labelsError",
+		"list.countWithLabel", "list.select", "list.selectAll", "list.selectMode", "list.moreActions",
+		"nav.labelsError",
 		"detail.starFailed", "common.tryAgainSoon",
 	} {
 		if got := tr.T(clave, i18n.Vars{"count": 1, "shown": 1, "label": "x", "name": "x", "summary": "x"}); got == clave {

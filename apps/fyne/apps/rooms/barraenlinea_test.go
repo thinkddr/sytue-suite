@@ -89,10 +89,16 @@ func TestConElDedoLaBarraDeAccionesVaBajoElMensaje(t *testing.T) {
 		}
 	}
 
-	test.Tap(f)
-	if f.barra.EnLinea || !f.barra.Apagada || f.Size().Height != altoAntes || siguiente.Position().Y != yDeDebajo {
+	// Tocar un segundo mensaje recoge la barra del primero (`tocado` de MessageView.tsx).
+	test.Tap(siguiente)
+	if f.barra.EnLinea || !f.barra.Apagada || !siguiente.barra.EnLinea || siguiente.barra.Apagada {
+		t.Errorf("tocar el siguiente mensaje no cerró el anterior: m1=%v/%v m4=%v/%v",
+			f.barra.EnLinea, f.barra.Apagada, siguiente.barra.EnLinea, siguiente.barra.Apagada)
+	}
+	test.Tap(siguiente)
+	if siguiente.barra.EnLinea || !siguiente.barra.Apagada || f.Size().Height != altoAntes || siguiente.Position().Y != yDeDebajo {
 		t.Errorf("volver a tocar no la recoge: EnLinea=%v, fila de %v (era %v), lo de debajo en %v (era %v)",
-			f.barra.EnLinea, f.Size().Height, altoAntes, siguiente.Position().Y, yDeDebajo)
+			siguiente.barra.EnLinea, f.Size().Height, altoAntes, siguiente.Position().Y, yDeDebajo)
 	}
 
 	// Con ratón, la de siempre: flotante en su esquina, y tocar no hace nada.

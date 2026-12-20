@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -29,14 +30,15 @@ var (
 )
 
 // Medidas de la píldora secundaria, de la constante `PILDORA` de la web:
-// `rounded-control border-border bg-surface text-text hover:border-border-strong
-// inline-flex h-8 items-center gap-1 border px-3.5 text-sm font-semibold shadow-xs`.
+// `rounded-control border-border bg-surface text-text hover:bg-bg-subtle
+// hover:border-border-strong active:bg-border inline-flex h-8 items-center gap-1.5
+// border px-3 text-sm font-semibold shadow-xs pointer-coarse:min-h-[max(44px,2.75rem)]`.
 const (
 	// AltoPildoraDia es el `h-8`, con el borde dentro.
 	AltoPildoraDia float32 = 8 * 0.25 * tema.Rem
-	// PildoraDiaPX es el `px-3.5` y HuecoGalonPildora el `gap-1` hasta el galón.
-	PildoraDiaPX      float32 = 3.5 * 0.25 * tema.Rem
-	HuecoGalonPildora float32 = 1 * 0.25 * tema.Rem
+	// PildoraDiaPX es el `px-3` y HuecoGalonPildora el `gap-1.5` con icono o galón.
+	PildoraDiaPX      float32 = 3 * 0.25 * tema.Rem
+	HuecoGalonPildora float32 = 1.5 * 0.25 * tema.Rem
 	// LadoGalonPildora es el `<Icon name="chevronDown" size={14} />` de «Más».
 	LadoGalonPildora float32 = 14
 )
@@ -46,11 +48,18 @@ type PildoraDia struct {
 	ui.Pulsable
 
 	Rotulo string
+	// Glifo es el icono delantero de 16 px en `text-muted` (Launcher.tsx:522-524).
+	Glifo GlifoAcceso
 	// Galon le pone el `chevronDown` detrás: es «Más», que despliega un menú.
 	Galon bool
+
+	apretado bool
 }
 
-var _ fyne.Widget = (*PildoraDia)(nil)
+var (
+	_ fyne.Widget       = (*PildoraDia)(nil)
+	_ desktop.Mouseable = (*PildoraDia)(nil)
+)
 
 // NuevaPildoraDia crea la píldora.
 func NuevaPildoraDia(rotulo string, alPulsar func()) *PildoraDia {
@@ -60,10 +69,32 @@ func NuevaPildoraDia(rotulo string, alPulsar func()) *PildoraDia {
 	return p
 }
 
-// MinSize es el rótulo con su `px-3.5` y su borde, y el galón con su hueco si lo lleva.
+func (p *PildoraDia) tieneGlifo() bool {
+	return p.Glifo.Icono != iconos.Ninguno || p.Glifo.Ruta != ""
+}
+
+// MouseDown y MouseUp pintan `active:bg-border` mientras se mantiene pulsada.
+func (p *PildoraDia) MouseDown(e *desktop.MouseEvent) {
+	if !p.Inerte {
+		p.apretado = true
+	}
+	p.Pulsable.MouseDown(e)
+	p.Refresh()
+}
+
+func (p *PildoraDia) MouseUp(e *desktop.MouseEvent) {
+	p.apretado = false
+	p.Pulsable.MouseUp(e)
+	p.Refresh()
+}
+
+// MinSize es el rótulo con su `px-3` y su borde, el icono delantero y el galón si los lleva.
 func (p *PildoraDia) MinSize() fyne.Size {
 	p.ExtendBaseWidget(p)
 	ancho := 2*tema.Borde + 2*PildoraDiaPX + ui.Medir(p.Rotulo, tema.TextoSM, ui.SemiNegrita).Width
+	if p.tieneGlifo() {
+		ancho += LadoGlifo + HuecoGalonPildora
+	}
 	if p.Galon {
 		ancho += HuecoGalonPildora + LadoGalonPildora
 	}
@@ -74,16 +105,27 @@ func (p *PildoraDia) MinSize() fyne.Size {
 	return fyne.NewSize(ancho, alto)
 }
 
+// fondoToken es `bg-surface` en reposo, `hover:bg-bg-subtle` encima y `active:bg-border` pulsada.
+func (p *PildoraDia) fondoToken() string {
+	switch {
+	case p.apretado:
+		return "border"
+	case p.Encima():
+		return "bg-subtle"
+	}
+	return "surface"
+}
+
 // borde es `border-border` y, con el puntero encima, `hover:border-border-strong`.
 func (p *PildoraDia) borde(v tema.Variante) color.NRGBA {
 	nombre := "border"
 	if p.Encima() {
 		nombre = "border-strong"
 	}
-	return ui.BordeSobre(nombre, "surface", v)
+	return ui.BordeSobre(nombre, p.fondoToken(), v)
 }
 
-// CreateRenderer compone la sombra, la caja, el rótulo y el galón.
+// CreateRenderer compone la sombra, la caja, el glifo, el rótulo y el galón.
 func (p *PildoraDia) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	radio := tema.Forma("radius-control")
@@ -91,11 +133,15 @@ func (p *PildoraDia) CreateRenderer() fyne.WidgetRenderer {
 		p:      p,
 		sombra: ui.NuevaSombra(tema.SombraXS, radio).SinInterior(),
 		aro:    ui.NuevoAro(radio, ui.SinHueco, v),
-		caja:   ui.NuevaCaja(tema.Color("surface", v), p.borde(v), radio).ConTrazo(),
+		caja:   ui.NuevaCaja(tema.Color(p.fondoToken(), v), p.borde(v), radio).ConTrazo(),
 		rotulo: ui.Texto(p.Rotulo, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v)),
 	}
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
+	if p.tieneGlifo() {
+		r.glifo = p.Glifo.dibujo(tema.Color("text-muted", v))
+		r.objetos = append(r.objetos, r.glifo.Objeto())
+	}
 	r.objetos = append(r.objetos, r.rotulo)
 	if p.Galon {
 		r.galon = iconos.Trazo(iconos.ChevronAbajo, LadoGalonPildora, "text", v)
@@ -111,6 +157,7 @@ type pildoraDiaRenderer struct {
 	sombra  *ui.Sombra
 	aro     *ui.Aro
 	caja    *ui.Caja
+	glifo   *iconos.Dibujo
 	rotulo  *canvas.Text
 	galon   *iconos.Dibujo
 	objetos []fyne.CanvasObject
@@ -125,6 +172,10 @@ func (r *pildoraDiaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 	x := tema.Borde + PildoraDiaPX
+	if r.glifo != nil {
+		r.glifo.Colocar(x, (t.Height-LadoGlifo)/2, LadoGlifo)
+		x += LadoGlifo + HuecoGalonPildora
+	}
 	ui.ColocarTexto(r.rotulo, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 	if r.galon != nil {
 		x += ui.Medir(r.p.Rotulo, tema.TextoSM, ui.SemiNegrita).Width + HuecoGalonPildora
@@ -140,9 +191,12 @@ func (r *pildoraDiaRenderer) Refresh() {
 	r.sombra.CambiarRadio(radio)
 	r.aro.CambiarRadio(radio)
 	r.caja.CambiarRadio(radio)
-	r.caja.Pintar(tema.Color("surface", v), r.p.borde(v))
+	r.caja.Pintar(tema.Color(r.p.fondoToken(), v), r.p.borde(v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.p.Enfocado())
+	if r.glifo != nil {
+		r.glifo.Tenir("text-muted", v)
+	}
 	r.rotulo.Color = tema.Color("text", v)
 	r.rotulo.Refresh()
 	if r.galon != nil {
@@ -179,7 +233,9 @@ func (r *lanzadorRenderer) pildorasDe(v tema.Variante) []fyne.CanvasObject {
 			continue
 		}
 		if i > 0 {
-			out = append(out, NuevaPildoraDia(t.T(clave, nil), a.pulsar))
+			p := NuevaPildoraDia(t.T(clave, nil), a.pulsar)
+			p.Glifo = a.glifo
+			out = append(out, p)
 			continue
 		}
 		// La principal: `<Button size="sm" leadingIcon={qa.icon()}>`.

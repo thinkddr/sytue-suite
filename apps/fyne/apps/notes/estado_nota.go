@@ -71,20 +71,24 @@ func minutosLectura(palabras int) int {
 	return (palabras + PalabrasPorMinuto - 1) / PalabrasPorMinuto
 }
 
-// textoEstado es la línea del pie para estas cuentas.
-func textoEstado(tr *i18n.Translator, palabras, caracteres int) string {
-	return strings.Join([]string{
-		tr.T("editor.words", i18n.Vars{"count": palabras}),
-		tr.T("editor.chars", i18n.Vars{"count": caracteres}),
-		tr.T("editor.readingTime", i18n.Vars{"minutes": minutosLectura(palabras)}),
-	}, " · ")
+// textoEstadoCon oculta la cuenta de caracteres por debajo de `sm` (`max-sm:hidden` de
+// RichText.tsx), para que la línea quepa en una pantalla de teléfono sin recortarse.
+func textoEstadoCon(tr *i18n.Translator, palabras, caracteres int, conCaracteres bool) string {
+	partes := []string{tr.T("editor.words", i18n.Vars{"count": palabras})}
+	if conCaracteres {
+		partes = append(partes, tr.T("editor.chars", i18n.Vars{"count": caracteres}))
+	}
+	partes = append(partes, tr.T("editor.readingTime", i18n.Vars{"minutes": minutosLectura(palabras)}))
+	return strings.Join(partes, " · ")
 }
 
 // pieEstado es el pie del editor.
 type pieEstado struct {
 	widget.BaseWidget
-	e     *EditorNota
-	texto string
+	e          *EditorNota
+	texto      string
+	palabras   int
+	caracteres int
 	// visto es lo último que se contó: el documento y la selección. Si no cambian, no se
 	// vuelve a contar.
 	visto      *Documento
@@ -126,11 +130,21 @@ func (e *EditorNota) refrescarEstado() {
 		palabras, caracteres = cuentaDocumento(e.doc)
 	}
 	p.visto, p.vistoA, p.vistoB, p.conCuentas = e.doc, a, b, true
+	p.palabras, p.caracteres = palabras, caracteres
 	p.limpio()
-	if t := textoEstado(e.tr, palabras, caracteres); t != p.texto {
+	if t := p.lineaActual(); t != p.texto {
 		p.texto = t
 		p.Refresh()
 	}
+}
+
+func (p *pieEstado) conCaracteres() bool {
+	w := anchoLienzo(p)
+	return w == 0 || w >= ui.CorteSM
+}
+
+func (p *pieEstado) lineaActual() string {
+	return textoEstadoCon(p.e.tr, p.palabras, p.caracteres, p.conCaracteres())
 }
 
 // sucio y limpio llevan la cuenta de los cambios en el MISMO documento: el editor
@@ -147,7 +161,9 @@ func (p *pieEstado) AccessibilityRole() fyne.AccessibleRole { return fyne.Access
 func (p *pieEstado) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	p.linea = ui.Texto(p.texto, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
-	return &pieEstadoRenderer{p: p}
+	r := &pieEstadoRenderer{p: p}
+	r.Refresh()
+	return r
 }
 
 type pieEstadoRenderer struct{ p *pieEstado }
@@ -159,6 +175,9 @@ func (r *pieEstadoRenderer) Objects() []fyne.CanvasObject {
 func (r *pieEstadoRenderer) Destroy() {}
 
 func (r *pieEstadoRenderer) Layout(t fyne.Size) {
+	if r.p.conCuentas {
+		r.p.texto = r.p.lineaActual()
+	}
 	l := r.p.linea
 	ancho := ui.Truncar(l, r.p.texto, tema.TextoXS, ui.Normal, max(t.Width-2*PXZonaEd, 0))
 	ui.ColocarTexto(l, tema.TextoXS, max(t.Width-PXZonaEd-ancho, PXZonaEd), pyPieEstado)

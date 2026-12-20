@@ -4,6 +4,7 @@
 package diapos
 
 import (
+	"math"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -11,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -58,7 +60,11 @@ type Miniatura struct {
 	AlDuplicar func()
 	// Rotulo traduce una clave del catálogo (para el nombre accesible).
 	Rotulo func(clave string, n, total int) string
+	// Horizontal indica que la miniatura va en la tira inferior del móvil, para que el
+	// asa de reordenar (`grip`) mida el arrastre a lo largo del eje horizontal.
+	Horizontal bool
 
+	asa      *asaMiniatura
 	enfocada bool
 }
 
@@ -73,6 +79,9 @@ var (
 // NuevaMiniatura crea la miniatura de la diapositiva `i`.
 func NuevaMiniatura(m *Modelo, i int, alElegir func(int)) *Miniatura {
 	t := &Miniatura{M: m, Indice: i, AlElegir: alElegir}
+	t.asa = &asaMiniatura{t: t}
+	t.asa.ExtendBaseWidget(t.asa)
+	t.asa.Hide()
 	t.ExtendBaseWidget(t)
 	return t
 }
@@ -223,6 +232,10 @@ func (t *Miniatura) CreateRenderer() fyne.WidgetRenderer {
 	// anillo TAPA la miniatura entera, que es lo que pasó la primera vez. El velo va
 	// sobre el lienzo y bajo el número, que en la web no se atenúa.
 	r.objetos = append(r.aro.Objetos(), l, r.velo, placa, num, r.tachon)
+	if t.asa != nil {
+		r.objetos = append(r.objetos, t.asa)
+	}
+	r.Refresh()
 	return r
 }
 
@@ -260,6 +273,22 @@ func (r *miniaturaRenderer) Layout(t fyne.Size) {
 	r.velo.Resize(t)
 	r.tachon.Resize(fyne.NewSize(m.Width, 1))
 	r.tachon.Move(fyne.NewPos(x+tema.Espacio(1), y+alto/2))
+
+	if r.t.asa != nil {
+		mostrarAsa := len(r.t.M.Diapos) > 1 && r.t.AlMover != nil
+		if mostrarAsa {
+			r.t.asa.Show()
+			tamAsa := MedidaAsaMiniatura()
+			posAsa := fyne.NewPos(tema.Espacio(1), tema.Espacio(1))
+			if ui.EsTactil() {
+				posAsa = fyne.NewPos(0, 0)
+			}
+			r.t.asa.Move(posAsa)
+			r.t.asa.Resize(tamAsa)
+		} else {
+			r.t.asa.Hide()
+		}
+	}
 }
 
 func (r *miniaturaRenderer) Refresh() {
@@ -274,8 +303,176 @@ func (r *miniaturaRenderer) Refresh() {
 	r.num.Color = tema.Color("text-muted", v)
 	r.velo.FillColor = tokens.ConAlfa(tema.Color("surface", v), atenuadoOculta)
 	r.tachon.FillColor = r.num.Color
+	if r.t.asa != nil {
+		r.t.asa.Refresh()
+	}
 	r.Layout(r.t.Size())
 	canvas.Refresh(r.t)
+}
+
+// ---- asa de reordenar (`grip`) de la miniatura ----
+
+// Medidas del asa de reordenar (`SlidesCanvas.tsx`): pastilla visual de 24×24 con el
+// glifo `grip` de 14 px en `top-1 left-1`; en táctil la diana crece a 44×44.
+var (
+	LadoAsaMiniatura          = tema.Espacio(6)
+	LadoIconoAsaDiapo float32 = 14
+)
+
+// MedidaAsaMiniatura declara la diana del asa de reordenar (24×24, o 44×44 en táctil).
+func MedidaAsaMiniatura() fyne.Size {
+	lado := ui.SueloTactil(LadoAsaMiniatura)
+	return fyne.NewSize(lado, lado)
+}
+
+// asaMiniatura es el botón `grip` de la esquina superior izquierda de cada miniatura:
+// reordena la diapositiva por arrastre (también con el dedo en la tira horizontal) o con
+// flechas / Inicio / Fin.
+type asaMiniatura struct {
+	widget.BaseWidget
+
+	t                *Miniatura
+	acumX, acumY     float32
+	encima, enfocado bool
+	cancelado        bool
+}
+
+var (
+	_ fyne.Widget       = (*asaMiniatura)(nil)
+	_ fyne.Draggable    = (*asaMiniatura)(nil)
+	_ fyne.Focusable    = (*asaMiniatura)(nil)
+	_ fyne.Accessible   = (*asaMiniatura)(nil)
+	_ desktop.Hoverable = (*asaMiniatura)(nil)
+)
+
+func (a *asaMiniatura) FocusGained()                   { a.enfocado = true; a.Refresh() }
+func (a *asaMiniatura) FocusLost()                     { a.enfocado = false; a.Refresh() }
+func (a *asaMiniatura) MouseIn(*desktop.MouseEvent)    { a.encima = true; a.Refresh() }
+func (a *asaMiniatura) MouseMoved(*desktop.MouseEvent) {}
+func (a *asaMiniatura) MouseOut()                      { a.encima = false; a.Refresh() }
+func (a *asaMiniatura) TypedRune(rune)                 {}
+
+func (a *asaMiniatura) TypedKey(e *fyne.KeyEvent) {
+	if ui.SubirEscape(a, e) || a.t.AlMover == nil || e == nil {
+		return
+	}
+	n := len(a.t.M.Diapos)
+	var hasta int
+	switch e.Name {
+	case fyne.KeyUp, fyne.KeyLeft:
+		hasta = max(a.t.Indice-1, 0)
+	case fyne.KeyDown, fyne.KeyRight:
+		hasta = min(a.t.Indice+1, n-1)
+	case fyne.KeyHome:
+		hasta = 0
+	case fyne.KeyEnd:
+		hasta = n - 1
+	default:
+		return
+	}
+	if hasta != a.t.Indice {
+		a.t.AlMover(hasta)
+	}
+}
+
+func (a *asaMiniatura) Dragged(e *fyne.DragEvent) {
+	if a.cancelado || a.t.AlMover == nil {
+		return
+	}
+	a.acumX += e.Dragged.DX
+	a.acumY += e.Dragged.DY
+}
+
+func (a *asaMiniatura) DragEnd() {
+	if a.cancelado {
+		a.cancelado = false
+		a.acumX, a.acumY = 0, 0
+		return
+	}
+	ax, ay := a.acumX, a.acumY
+	a.acumX, a.acumY = 0, 0
+	if a.t.AlMover == nil || len(a.t.M.Diapos) <= 1 {
+		return
+	}
+	med := MedidaMiniatura(a.t.M)
+	paso := med.Height + tema.Espacio(2)
+	delta := ay
+	if a.t.Horizontal {
+		paso = med.Width + tema.Espacio(2)
+		delta = ax
+	}
+	if paso <= 0 {
+		return
+	}
+	pasos := int(math.Round(float64(delta / paso)))
+	hasta := min(max(a.t.Indice+pasos, 0), len(a.t.M.Diapos)-1)
+	if hasta != a.t.Indice {
+		a.t.AlMover(hasta)
+	}
+}
+
+// CancelarArrastre cancela el reordenado en curso sin mover la diapositiva.
+func (a *asaMiniatura) CancelarArrastre() {
+	a.cancelado, a.acumX, a.acumY = true, 0, 0
+}
+
+func (a *asaMiniatura) AccessibilityLabel() string             { return a.t.AccessibilityLabel() }
+func (a *asaMiniatura) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+
+func (a *asaMiniatura) MinSize() fyne.Size {
+	a.ExtendBaseWidget(a)
+	return MedidaAsaMiniatura()
+}
+
+func (a *asaMiniatura) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &asaMiniaturaRenderer{
+		a:     a,
+		aro:   ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
+		caja:  ui.NuevaCaja(tokens.ConAlfa(tema.Color("surface", v), 0.9), tema.Color("border", v), tema.RadioSM),
+		glifo: iconos.Trazo(iconos.Arrastrar, LadoIconoAsaDiapo, "text-muted", v),
+	}
+	r.objetos = append(r.aro.Antes(r.caja.Objetos()...), r.glifo.Objeto())
+	r.Refresh()
+	return r
+}
+
+type asaMiniaturaRenderer struct {
+	a       *asaMiniatura
+	aro     *ui.Aro
+	caja    *ui.Caja
+	glifo   *iconos.Dibujo
+	objetos []fyne.CanvasObject
+}
+
+func (r *asaMiniaturaRenderer) MinSize() fyne.Size           { return r.a.MinSize() }
+func (r *asaMiniaturaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *asaMiniaturaRenderer) Destroy()                     {}
+
+func (r *asaMiniaturaRenderer) Layout(t fyne.Size) {
+	pos := fyne.NewPos(0, 0)
+	if ui.EsTactil() {
+		pos = fyne.NewPos(tema.Espacio(1), tema.Espacio(1))
+	}
+	tam := fyne.NewSize(LadoAsaMiniatura, LadoAsaMiniatura)
+	ui.MoverCaja(r.caja, pos, tam)
+	r.aro.ColocarEn(pos, tam)
+	r.glifo.Colocar(pos.X+(LadoAsaMiniatura-LadoIconoAsaDiapo)/2, pos.Y+(LadoAsaMiniatura-LadoIconoAsaDiapo)/2, LadoIconoAsaDiapo)
+}
+
+func (r *asaMiniaturaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	fondo := tokens.ConAlfa(tema.Color("surface", v), 0.9)
+	tinta := tema.Color("text-muted", v)
+	if r.a.encima {
+		fondo = tema.Color("surface", v)
+		tinta = tema.Color("text", v)
+	}
+	r.caja.Pintar(fondo, tema.Color("border", v))
+	r.glifo.TenirCon(tinta)
+	r.aro.Pintar(v)
+	r.aro.Ver(r.a.enfocado)
+	r.Layout(r.a.Size())
 }
 
 // pila apila las miniaturas: `flex-col items-center gap-2 p-2`, o en fila

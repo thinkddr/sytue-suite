@@ -639,10 +639,11 @@ func (b *Bienvenida) resumen(v tema.Variante, ancho float32) (fyne.CanvasObject,
 	if o, alto := b.tarjetaFacturacion(v, ancho); o != nil {
 		p.add(o, alto, HuecoTarjetas)
 	}
-	// La antigüedad de lo pendiente y lo que falta en el almacén (cartera.go), a lo
-	// ancho de la rejilla y a su `gap-3`.
-	for _, c := range b.tarjetasCartera(v, ancho) {
-		p.add(c.o, c.alto, HuecoTarjetas)
+	// La antigüedad de lo pendiente y lo que falta en el almacén (cartera.go): lado a
+	// lado (2:1, `sm:col-span-2` + 1 col) desde `sm`, apiladas por debajo o cuando solo
+	// hay una.
+	if o, alto := b.bloqueCartera(v, ancho, cols); o != nil {
+		p.add(o, alto, HuecoTarjetas)
 	}
 	return p.objeto()
 }

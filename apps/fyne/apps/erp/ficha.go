@@ -109,6 +109,8 @@ type Ficha struct {
 	SinAsentar bool
 	// Movil es la ventana por debajo de `md`: el panel va a pantalla completa.
 	Movil bool
+	// Ventana es el ancho del lienzo (decide los cortes `sm` dentro de la ficha).
+	Ventana float32
 
 	// Lo que cuelga del registro. Nil es «todavía no ha llegado» (la rueda de 14).
 	Asientos   []api.ERPAsiento

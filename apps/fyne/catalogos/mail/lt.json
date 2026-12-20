@@ -48,6 +48,14 @@
     "other": "Pasirinkta: {count}"
   },
   "batch.toolbar": "Masiniai veiksmai",
+  "category.backToPrimary": "Grįžti į Pagrindinius",
+  "category.emptyDescription": "Šios kategorijos laiškai bus rodomi čia.",
+  "category.emptyTitle": "Kategorijoje {category} nieko nėra",
+  "category.group": "Gautųjų kategorijos",
+  "category.newsletters": "Naujienlaiškiai",
+  "category.primary": "Pagrindiniai",
+  "category.promotions": "Akcijos",
+  "category.social": "Socialiniai",
   "common.add": "Pridėti",
   "common.address": "Adresas",
   "common.back": "Atgal",
@@ -372,6 +380,7 @@
   "list.answered": "Atsakyta",
   "list.attachment": "Priedas",
   "list.clearSearch": "Išvalyti paiešką",
+  "list.closeSearch": "Uždaryti paiešką",
   "list.conversationCount": {
     "one": "{count} pokalbis",
     "few": "{count} pokalbiai",
@@ -409,6 +418,7 @@
     "other": "{count} laiškų gijoje"
   },
   "list.noPreview": "Nėra peržiūros",
+  "list.openSearch": "Ieškoti pašte",
   "list.region": "Pokalbiai: {folder}",
   "list.resultCount": {
     "one": "{count} rezultatas",

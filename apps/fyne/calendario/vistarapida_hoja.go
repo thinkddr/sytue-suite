@@ -34,25 +34,29 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 		}
 	}
 	solo := o.SoloLectura
-	var pie fyne.CanvasObject
-	var eliminar *ui.Boton
+	var pieObjs []fyne.CanvasObject
+	var pieLayout ui.PieAcciones
 	switch {
 	case solo:
-		pie = container.New(ui.PieAcciones{},
-			ui.NuevoBoton(p.t("popover.copyToMine", nil), cerrar(func() { a.duplicar(o) })).Con(ui.Secundario, ui.TallaMD))
+		if a.Cal != nil && o.Event.ID != "" {
+			pieObjs = append(pieObjs, ui.NuevoBoton(p.t("popover.downloadIcs", nil), cerrar(func() { a.descargarEventoICS(o) })).
+				Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Descargar, 16))
+		}
+		pieObjs = append(pieObjs, ui.NuevoBoton(p.t("popover.copyToMine", nil), cerrar(func() { a.duplicar(o) })).Con(ui.Secundario, ui.TallaMD))
 	default:
-		// Duplicar | Editar en el pie, con el principal abajo a la derecha. «Eliminar» NO
-		// va en él: con tres acciones la primera sale sola a todo el ancho, y la hoja
-		// abría con un botón rojo macizo encima de todo (auditoría del 2026-11-24). Va al
-		// final del cuerpo, de fantasma de peligro y a su ancho: se encuentra, pero no
-		// es lo primero que se ve.
-		pie = container.New(ui.PieAcciones{},
+		// Mismo pie que `EventPopover.tsx:399-460`: Eliminar (`danger`), Descargar .ics
+		// (`ghost`) si procede, Duplicar (`secondary`) y Editar (`primary`).
+		pieLayout = ui.PieAcciones{Izquierda: 1}
+		pieObjs = append(pieObjs, ui.NuevoBoton(p.t("common.delete", nil), cerrar(func() { a.eliminar(o) })).Con(ui.Peligro, ui.TallaMD))
+		if a.Cal != nil && o.Event.ID != "" {
+			pieObjs = append(pieObjs, ui.NuevoBoton(p.t("popover.downloadIcs", nil), cerrar(func() { a.descargarEventoICS(o) })).
+				Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Descargar, 16))
+		}
+		pieObjs = append(pieObjs,
 			ui.NuevoBoton(p.t("popover.duplicate", nil), cerrar(func() { a.duplicar(o) })).Con(ui.Secundario, ui.TallaMD),
 			ui.NuevoBoton(p.t("common.edit", nil), cerrar(func() { a.editar(o) })).Con(ui.Primario, ui.TallaMD))
-		eliminar = ui.NuevoBoton(p.t("common.delete", nil), cerrar(func() { a.eliminar(o) })).Con(ui.Fantasma, ui.TallaMD).
-			ConIcono(iconos.Papelera, 16)
-		eliminar.Destructivo = true
 	}
+	pie := container.New(pieLayout, pieObjs...)
 	d = ui.NuevoDialogo(resumenDe(o, p.t("event.untitled", nil)), nil).Con(ui.DialogoSM, pie)
 	ancho := ui.AnchoCuerpoDialogo(d, c.Size())
 	hijos := []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, p.detalleHoja(o, ancho, v)...)}
@@ -102,19 +106,11 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	if solo {
 		hijos = append(hijos, ui.NuevoParrafo(p.t("popover.readOnly", nil), tema.TextoXS, ui.Normal, "text-subtle", v).A(ancho))
 	}
-	// «Copiar detalles», «Descargar .ics» y «Eliminar», al final del cuerpo y a su ancho:
-	// se encuentran sin ser lo primero que se ve. Copiar no cierra la hoja. Van en un
-	// flujo que parte la línea si los tres no caben en el ancho del teléfono.
-	finales := []fyne.CanvasObject{ui.NuevoBoton(p.t("popover.copyDetails", nil), func() { a.copiarDetalles(o) }).
-		Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Copias, 16)}
-	if a.Cal != nil && o.Event.ID != "" {
-		finales = append(finales, ui.NuevoBoton(p.t("popover.downloadIcs", nil), cerrar(func() { a.descargarEventoICS(o) })).
-			Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Descargar, 16))
-	}
-	if eliminar != nil {
-		finales = append(finales, eliminar)
-	}
-	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, finales...))
+	// Solo «Copiar detalles» queda al final del cuerpo (`EventPopover.tsx:552-561`):
+	// «Descargar .ics» y «Eliminar» viven en el pie junto a Duplicar y Editar.
+	copiar := ui.NuevoBoton(p.t("popover.copyDetails", nil), func() { a.copiarDetalles(o) }).
+		Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Copias, 16)
+	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, copiar))
 	d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(3)}, hijos...))
 	a.mostrarDialogo(d, c)
 }

@@ -6,6 +6,7 @@ package calcus
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -428,8 +429,14 @@ func (c *Lienzo) Formato() editor.Formato {
 	s := c.Rejilla.sel
 	b, i, a := c.Libro.Formato(s.C, s.F)
 	e := c.Libro.Estilo(s.C, s.F)
+	tam := ""
+	if e.Tam > 0 {
+		tam = strconv.Itoa(e.Tam)
+	}
 	f := editor.Formato{
 		Negrita: b, Cursiva: i, Subrayado: e.Subraya, Tachado: e.Tacha,
+		Fuente: e.Fuente, Tamano: tam, ColorTexto: e.Tinta, ColorFondo: e.Relleno,
+		AlineacionVertical: e.Vertical, AjustarTexto: e.Ajustar,
 		PuedeDeshacer: c.Libro.PuedeDeshacer(), PuedeRehacer: c.Libro.PuedeRehacer(),
 	}
 	switch a {

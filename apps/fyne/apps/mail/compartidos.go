@@ -88,6 +88,7 @@ func (b *Buzon) ElegirCompartido(c Compartido) {
 	b.P.CerrarCajon()
 	b.dejarAjustes()
 	b.P.Bandeja.Filtro = FiltroTodas // otra vista empieza sin filtro
+	b.P.Bandeja.Categoria = CategoriaPrincipal
 	b.dejarExterna()
 	x := b.compartidos[i]
 	b.compartido, b.carpetaComp = &x, ""

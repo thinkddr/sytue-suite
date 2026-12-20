@@ -37,19 +37,29 @@ type Cabecera struct {
 
 	ctx *Contexto
 
-	volver      *BotonCinta
-	marca       *iconos.Dibujo
-	filete      *canvas.Rectangle
-	titulo      *ui.Entrada
-	deshacer    *BotonCinta
-	rehacer     *BotonCinta
-	comentarios *BotonCinta
-	inspector   *BotonCinta
-	compartir   *ui.Boton
-	descargar   *ui.Boton
-	menu        *ui.Menu
+	volver       *BotonCinta
+	marca        *iconos.Dibujo
+	filete       *canvas.Rectangle
+	titulo       *ui.Entrada
+	deshacer     *BotonCinta
+	rehacer      *BotonCinta
+	comentarios  *BotonCinta
+	inspector    *BotonCinta
+	vistaMovil   *BotonCinta
+	formatoMovil *BotonCinta
+	presentar    *BotonCinta
+	mas          *BotonCinta
+	compartir    *ui.Boton
+	descargar    *ui.Boton
+	menu         *ui.Menu
 	// chip es el «Guardado hace 2 min»: abre el historial o, en error, reintenta.
 	chip *ChipGuardado
+
+	// AlFormato, AlMas y HojaAbierta enlazan la cabecera móvil de 52 px con las hojas
+	// del dock móvil (`DockMovil`); las cablea NuevoMarco.
+	AlFormato   func()
+	AlMas       func()
+	HojaAbierta func() string
 
 	// guardadoEn es cuándo pasó el chip a «Guardado», para «hace N s»; ultimo, el
 	// estado anterior, y reloj si el tic de 5 s está en marcha.
@@ -101,6 +111,30 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 			ctx.Refrescar()
 		}
 	})
+	c.vistaMovil = NuevoBotonCinta(iconos.EdVertical, ctx.Traducir("mobile.viewMode"), func() {
+		ctx.AlternarModoMovil()
+	})
+	c.vistaMovil.LadoMin = LadoBotonMovil
+	c.formatoMovil = NuevoBotonCinta(iconos.EdColorTexto, ctx.Traducir("mobile.format"), func() {
+		if c.AlFormato != nil {
+			c.AlFormato()
+		}
+	})
+	c.formatoMovil.LadoMin = LadoBotonMovil
+	c.presentar = NuevoBotonCinta(iconos.EdPresentar, ctx.Traducir("slides.present"), func() {
+		if ctx.Presentar != nil {
+			ctx.Presentar()
+		}
+	})
+	c.presentar.TintaReposo = "primary-text"
+	c.mas = NuevoBotonCinta(iconos.EdAjustes, ctx.Traducir("mobile.more"), func() {
+		if c.AlMas != nil {
+			c.AlMas()
+		}
+	})
+	c.mas.Glifo = iconos.Trazo(iconos.Puntos, IconoBotonCinta, "text-muted", v)
+	c.mas.LadoGlifo = IconoBotonCinta
+	c.mas.LadoMin = LadoBotonMovil
 	// Fantasma y no Secundario: cuando `secondary` era el MISMO relleno que `primary` con
 	// borde (hasta el 2026-11-24; hoy es de contorno), la cabecera enseñaba dos llamadas a la
 	// acción iguales, una al lado de la otra. Se queda en fantasma: la que importa es
@@ -186,6 +220,29 @@ func (c *Cabecera) Sincronizar() {
 	c.rehacer.Refresh()
 	c.comentarios.Refresh()
 	c.inspector.Refresh()
+	hoja := ""
+	if c.HojaAbierta != nil {
+		hoja = c.HojaAbierta()
+	}
+	if c.ctx.ModoMovil {
+		c.vistaMovil.Icono = iconos.EdLibro
+		c.vistaMovil.Rotulo = c.ctx.Traducir("mobile.pageLayout")
+	} else {
+		c.vistaMovil.Icono = iconos.EdVertical
+		c.vistaMovil.Rotulo = c.ctx.Traducir("mobile.viewMode")
+	}
+	c.vistaMovil.Activo = c.ctx.ModoMovil
+	c.vistaMovil.Refresh()
+	c.formatoMovil.Rotulo = c.ctx.Traducir("mobile.format")
+	c.formatoMovil.Inerte = c.ctx.SoloLectura
+	c.formatoMovil.Activo = hoja == "formato"
+	c.formatoMovil.Refresh()
+	c.presentar.Rotulo = c.ctx.Traducir("slides.present")
+	c.presentar.Inerte = c.ctx.Presentar == nil
+	c.presentar.Refresh()
+	c.mas.Rotulo = c.ctx.Traducir("mobile.more")
+	c.mas.Activo = hoja == "mas"
+	c.mas.Refresh()
 	c.compartir.AlPulsar = nil
 	if f := c.ctx.Compartir; f != nil {
 		c.compartir.AlPulsar = func() { f(c.compartir) }
@@ -257,6 +314,15 @@ func (c *Cabecera) AccessibilityRole() fyne.AccessibleRole { return fyne.Accessi
 
 // AccessibilityLabel es el `role="banner"` del editor.
 func (c *Cabecera) AccessibilityLabel() string { return c.ctx.Traducir("header.label") }
+
+// Alto es la altura de la cabecera a este ancho: 52 px por debajo de `md` (`h-[52px]` en
+// EditorHeader.tsx) y 48 px en escritorio.
+func (c *Cabecera) Alto(ancho float32) float32 {
+	if ancho > 0 && ancho < ui.CorteMD {
+		return AltoCabeceraMovil
+	}
+	return AltoCabecera
+}
 
 // MinSize es la altura declarada; el ancho lo pone el marco.
 func (c *Cabecera) MinSize() fyne.Size {
@@ -346,6 +412,7 @@ func (c *Cabecera) CreateRenderer() fyne.WidgetRenderer {
 		acento: canvas.NewRectangle(tema.Color(c.ctx.Tipo.TokenAcento(), v)),
 		linea:  canvas.NewRectangle(tema.Color("border", v)),
 	}
+	r.Refresh()
 	return r
 }
 
@@ -368,6 +435,7 @@ func (r *cabeceraRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
 		r.fondo, r.acento, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete, r.c.titulo, r.c.chip,
 		r.c.deshacer, r.c.rehacer, r.c.comentarios, r.c.inspector,
+		r.c.vistaMovil, r.c.formatoMovil, r.c.presentar, r.c.mas,
 		r.c.compartir, r.c.descargar,
 	}
 }
@@ -383,6 +451,100 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 	r.linea.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 
+	// `max-md:hidden`: md es una media query, así que mide la VENTANA —que es el ancho
+	// de esta banda— y con el rem inicial de 16 (768), no con el 14 de la suite.
+	if t.Width < ui.CorteMD {
+		r.layoutMovil(t)
+		return
+	}
+	r.layoutEscritorio(t)
+}
+
+// layoutMovil coloca la cabecera compacta de 52 px por debajo de `md` (EditorHeader.tsx):
+// volver · [marca 20 si ≥400] · título flex-1 · [punto de error si falló el guardado] ·
+// acciones del producto (Docus: Deshacer/Rehacer/Vista/Más; Calcus: Formato/Más;
+// Diapos: Deshacer/Rehacer/Presentar/Más).
+func (r *cabeceraRenderer) layoutMovil(t fyne.Size) {
+	r.c.filete.Hide()
+	r.c.comentarios.Hide()
+	r.c.inspector.Hide()
+	r.c.compartir.Hide()
+	r.c.descargar.Hide()
+	r.c.deshacer.Hide()
+	r.c.rehacer.Hide()
+	r.c.vistaMovil.Hide()
+	r.c.formatoMovil.Hide()
+	r.c.presentar.Hide()
+	r.c.mas.Hide()
+
+	lado := max(ui.SueloTactil(LadoBotonCinta), LadoBotonMovil)
+	yBtn := (t.Height - tema.Borde - lado) / 2
+	x := MargenCabeceraMovil
+
+	r.c.volver.Show()
+	r.c.volver.Move(fyne.NewPos(x, yBtn))
+	r.c.volver.Resize(fyne.NewSize(lado, lado))
+	x += lado + HuecoCabeceraMovil
+
+	mostrarMarca := t.Width >= 400
+	r.c.marca.Ver(mostrarMarca)
+	if mostrarMarca {
+		r.c.marca.Colocar(x, (t.Height-tema.Borde-LadoMarcaMovil)/2, LadoMarcaMovil)
+		x += LadoMarcaMovil + HuecoCabeceraMovil
+	}
+
+	var moviles []*BotonCinta
+	switch r.c.ctx.Tipo {
+	case Hoja:
+		moviles = []*BotonCinta{r.c.mas, r.c.formatoMovil}
+	case Presentacion:
+		moviles = []*BotonCinta{r.c.mas, r.c.presentar, r.c.rehacer, r.c.deshacer}
+	case Documento:
+		moviles = []*BotonCinta{r.c.mas, r.c.vistaMovil, r.c.rehacer, r.c.deshacer}
+	}
+	der := t.Width - MargenCabeceraMovil
+	gap := tema.Espacio(0.5)
+	for i, b := range moviles {
+		b.Show()
+		if i > 0 {
+			der -= gap
+		}
+		der -= lado
+		b.Move(fyne.NewPos(der, yBtn))
+		b.Resize(fyne.NewSize(lado, lado))
+	}
+
+	r.c.ponerChip(time.Now())
+	r.c.chip.SoloPunto = true
+	if r.c.ctx.Guardado == FalloAlGuardar && !r.c.ctx.SinRed {
+		r.c.chip.Show()
+		anchoChip := min(lado, max(der-x-HuecoCabeceraMovil-tema.Espacio(16), tema.Espacio(7)))
+		der -= gap + anchoChip
+		r.c.chip.Move(fyne.NewPos(der, yBtn))
+		r.c.chip.Resize(fyne.NewSize(anchoChip, lado))
+	} else {
+		r.c.chip.Hide()
+	}
+
+	anchoTit := max(der-HuecoCabeceraMovil-x, 0)
+	r.c.titulo.Ancho = anchoTit
+	altoTit := r.c.titulo.MinSize().Height
+	r.c.titulo.Move(fyne.NewPos(x, (t.Height-tema.Borde-altoTit)/2))
+	r.c.titulo.Resize(fyne.NewSize(anchoTit, altoTit))
+}
+
+func (r *cabeceraRenderer) layoutEscritorio(t fyne.Size) {
+	r.c.vistaMovil.Hide()
+	r.c.formatoMovil.Hide()
+	r.c.mas.Hide()
+	r.c.chip.SoloPunto = false
+	r.c.chip.Show()
+	if r.c.ctx.sinCompartir() {
+		r.c.compartir.Hide()
+	} else {
+		r.c.compartir.Show()
+	}
+
 	centrar := func(o fyne.CanvasObject, x float32) float32 {
 		m := o.MinSize()
 		o.Move(fyne.NewPos(x, (t.Height-tema.Borde-m.Height)/2))
@@ -391,67 +553,39 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 	}
 
 	x := MargenCabecera
+	r.c.volver.Show()
 	x = centrar(r.c.volver, x)
-	// `max-md:hidden`: md es una media query, así que mide la VENTANA —que es el ancho
-	// de esta banda— y con el rem inicial de 16 (768), no con el 14 de la suite.
-	ancha := t.Width >= ui.CorteMD
-	r.c.marca.Ver(ancha)
-	if ancha {
-		r.c.marca.Colocar(x, (t.Height-tema.Borde-LadoMarcaCabecera)/2, LadoMarcaCabecera)
-		x += LadoMarcaCabecera + HuecoCabecera
-		r.c.filete.Show()
-		r.c.filete.Move(fyne.NewPos(x, (t.Height-tema.Borde-AltoFileteCabecera)/2))
-		r.c.filete.Resize(fyne.NewSize(tema.Borde, AltoFileteCabecera))
-		x += tema.Borde + HuecoCabecera
-	} else {
-		r.c.filete.Hide()
-	}
+	r.c.marca.Ver(true)
+	r.c.marca.Colocar(x, (t.Height-tema.Borde-LadoMarcaCabecera)/2, LadoMarcaCabecera)
+	x += LadoMarcaCabecera + HuecoCabecera
+	r.c.filete.Show()
+	r.c.filete.Move(fyne.NewPos(x, (t.Height-tema.Borde-AltoFileteCabecera)/2))
+	r.c.filete.Resize(fyne.NewSize(tema.Borde, AltoFileteCabecera))
+	x += tema.Borde + HuecoCabecera
+
 	r.c.ponerChip(time.Now())
 	chip := MedidaChipGuardado(r.c.chip.Texto).Width
-	// Oculto (edición local, O-02), «Compartir» no ocupa sitio.
-	anchoCompartir := r.c.compartir.MinSize().Width
-	if !r.c.compartir.Visible() {
-		anchoCompartir = -HuecoCabecera
+	// El título se ciñe a lo que pide su texto, con el `max-w-[360px]` como tope: en
+	// producción mide 217,5, no 360. El suelo es el ancho de la marca de agua, que si
+	// no se sale de la caja y se mete debajo del chip de guardado — se vio en la
+	// captura con el documento sin título.
+	texto := r.c.titulo.Texto()
+	if texto == "" {
+		texto = r.c.ctx.Traducir("header.title.label")
 	}
-	if ancha {
-		// El título se ciñe a lo que pide su texto, con el `max-w-[360px]` como tope: en
-		// producción mide 217,5, no 360. El suelo es el ancho de la marca de agua, que si
-		// no se sale de la caja y se mete debajo del chip de guardado — se vio en la
-		// captura con el documento sin título.
-		texto := r.c.titulo.Texto()
-		if texto == "" {
-			texto = r.c.ctx.Traducir("header.title.label")
-		}
-		ancho := min(ui.Medir(texto, tema.TextoSM, ui.SemiNegrita).Width+
-			2*tema.Espacio(1.5), AnchoTitulo)
-		r.c.titulo.Ancho = max(ancho, tema.Espacio(24))
-	} else {
-		// En un móvil (`max-md:`) no hay hueco flexible ni «Descargar» —está en Archivo—,
-		// y el título es el `flex-1` que se queda lo que dejan el chip y «Compartir», entre
-		// `min-w-24` y `max-w-[40vw]`; si ni así cabe, el chip cede y se corta. Medido en
-		// raíz de 16: h-7=28, px-1.5=6 y el chip no se pisa con Compartir.
-		libre := t.Width - x - MargenCabecera - anchoCompartir - 2*HuecoCabecera
-		r.c.titulo.Ancho = min(max(libre-chip, tema.Espacio(24)), 0.4*t.Width)
-		chip = max(min(chip, libre-r.c.titulo.Ancho), 0)
-	}
+	ancho := min(ui.Medir(texto, tema.TextoSM, ui.SemiNegrita).Width+
+		2*tema.Espacio(1.5), AnchoTitulo)
+	r.c.titulo.Ancho = max(ancho, tema.Espacio(24))
 	x = centrar(r.c.titulo, x)
 
 	altoChip := r.c.chip.MinSize().Height
 	r.c.chip.Move(fyne.NewPos(x, (t.Height-tema.Borde-altoChip)/2))
 	r.c.chip.Resize(fyne.NewSize(chip, altoChip))
 
-	// `flex-1` y luego los dos botones pegados a la derecha; en un móvil, «Compartir»
-	// detrás del chip, y «Descargar» fuera.
+	// `flex-1` y luego los dos botones pegados a la derecha.
 	der := t.Width - MargenCabecera
-	botones := []*ui.Boton{r.c.descargar, r.c.compartir}
-	if !ancha {
-		r.c.descargar.Hide()
-		botones = botones[1:]
-		der = min(der, x+chip+HuecoCabecera+anchoCompartir)
-	} else {
-		r.c.descargar.Show()
-	}
-	for _, b := range botones {
+	r.c.descargar.Show()
+	for _, b := range []*ui.Boton{r.c.descargar, r.c.compartir} {
 		if !b.Visible() {
 			continue
 		}
@@ -462,33 +596,32 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 		der -= HuecoCabecera
 	}
 
-	// Accesos rápidos de escritorio (Deshacer, Rehacer, Comentarios e Inspector lateral)
-	// cuando hay anchura suficiente sin pisar el chip de guardado.
+	// Accesos rápidos de escritorio (Deshacer, Rehacer, Presentar en Diapos, Comentarios
+	// e Inspector lateral) cuando hay anchura suficiente sin pisar el chip de guardado.
 	rapidos := []*BotonCinta{r.c.inspector, r.c.comentarios}
-	if r.c.ctx.Tipo != Hoja {
+	switch r.c.ctx.Tipo {
+	case Presentacion:
+		rapidos = append(rapidos, r.c.presentar, r.c.rehacer, r.c.deshacer)
+	case Documento:
+		r.c.presentar.Hide()
 		rapidos = append(rapidos, r.c.rehacer, r.c.deshacer)
-	} else {
+	case Hoja:
+		r.c.presentar.Hide()
 		r.c.deshacer.Hide()
 		r.c.rehacer.Hide()
 	}
 	finChip := x + chip + HuecoCabecera
-	if !ancha {
-		for _, q := range rapidos {
+	for _, q := range rapidos {
+		m := q.MinSize()
+		if der-m.Width < finChip {
 			q.Hide()
+			continue
 		}
-	} else {
-		for _, q := range rapidos {
-			m := q.MinSize()
-			if der-m.Width < finChip {
-				q.Hide()
-				continue
-			}
-			q.Show()
-			der -= m.Width
-			q.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
-			q.Resize(m)
-			der -= tema.Espacio(0.5)
-		}
+		q.Show()
+		der -= m.Width
+		q.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
+		q.Resize(m)
+		der -= tema.Espacio(0.5)
 	}
 }
 

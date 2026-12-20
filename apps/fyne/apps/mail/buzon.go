@@ -382,7 +382,15 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Bandeja.Logo, p.Lector.Logo = b.LogoDe, b.LogoDe
 	p.Bandeja.AlBuscar = b.Buscar
 	p.Bandeja.AlFiltrar = b.ElegirFiltro
+	p.Bandeja.AlCategoria = b.ElegirCategoria
 	p.Bandeja.AlSeguirFiltro = b.seguirFiltrando
+	p.AlCambiarModoMovil = func(bool) {
+		if e := b.P.Bandeja.Estado; e == Listo || e == Vacio {
+			b.pintarLista()
+		} else {
+			b.P.Bandeja.Refresh()
+		}
+	}
 	p.Bandeja.AlReintentar = b.Reintentar
 	p.Bandeja.Refresco.Actualizar = b.Reintentar
 	p.Bandeja.Refresco.Puede = func() bool {
@@ -661,6 +669,7 @@ func (b *Buzon) cargarCuota() {
 // de un SidebarItem de carpeta.
 func (b *Buzon) ElegirCarpeta(c Carpeta) {
 	b.P.Bandeja.Filtro = FiltroTodas // otra vista empieza sin filtro
+	b.P.Bandeja.Categoria = CategoriaPrincipal
 	b.P.CerrarCajon()
 	b.dejarAjustes()
 	b.dejarCompartido()
@@ -679,6 +688,7 @@ func (b *Buzon) ElegirCarpeta(c Carpeta) {
 // de Papelera y Spam.
 func (b *Buzon) ElegirEtiqueta(e Etiqueta) {
 	b.P.Bandeja.Filtro = FiltroTodas // otra vista empieza sin filtro
+	b.P.Bandeja.Categoria = CategoriaPrincipal
 	b.P.CerrarCajon()
 	b.dejarAjustes()
 	b.dejarCompartido()
@@ -695,7 +705,7 @@ func (b *Buzon) limpiarBusqueda() {
 		b.pararBusca()
 	}
 	b.consulta, b.resultados = "", nil
-	b.P.Bandeja.Buscando, b.P.Bandeja.Consulta = false, ""
+	b.P.Bandeja.Buscando, b.P.Bandeja.Consulta, b.P.Bandeja.BusquedaMovilAbierta = false, "", false
 }
 
 // cargarLista pide la primera página de la vista. Es el efecto de `[viewKind, viewId,
@@ -710,6 +720,7 @@ func (b *Buzon) cargarLista() {
 	b.paginasFiltro, b.listaCaducada = 0, false
 	b.P.Bandeja.Estado = Cargando
 	b.P.Bandeja.Conversaciones = nil
+	b.P.Bandeja.ConteosFiltro = nil
 	b.P.Refrescar()
 	b.estadoDelta = "" // otra vista, otro arranque del delta
 	b.cargarVuelven()
@@ -949,6 +960,39 @@ func (b *Buzon) visibles() []api.MailMessage {
 	return b.mensajes
 }
 
+// ElegirCategoria cambia la categoría móvil activa de la bandeja de entrada y repinta.
+func (b *Buzon) ElegirCategoria(cat CategoriaBandeja) {
+	if cat == "" {
+		cat = CategoriaPrincipal
+	}
+	b.P.Bandeja.Categoria = cat
+	b.P.Bandeja.Marcadas, b.ancla = map[string]bool{}, -1
+	b.cursorAtajo = 0
+	b.paginasFiltro = 0
+	if e := b.P.Bandeja.Estado; e != Listo && e != Vacio {
+		b.P.Bandeja.Refresh()
+		return
+	}
+	b.pintarLista()
+}
+
+func (b *Buzon) noLeidosVista(todas []Conversacion) int {
+	n := 0
+	for _, c := range todas {
+		if c.SinLeer {
+			n++
+		}
+	}
+	if b.consulta == "" && b.externa == nil && b.carpetaID != "" {
+		for _, m := range b.carpetas {
+			if m.ID == b.carpetaID {
+				return max(m.UnreadEmails, n)
+			}
+		}
+	}
+	return n
+}
+
 // pintarLista pliega los sobres en conversaciones y los pasa a la bandeja.
 func (b *Buzon) pintarLista() {
 	vis := b.visibles()
@@ -956,7 +1000,17 @@ func (b *Buzon) pintarLista() {
 	for _, m := range vis {
 		mensajes = append(mensajes, MensajeDe(m))
 	}
-	b.P.Bandeja.Conversaciones = FiltrarConversaciones(AgruparPorHilo(mensajes), b.P.Bandeja.Filtro, b.hiloID)
+	todas := AgruparPorHilo(mensajes)
+	conteos := ContarFiltros(todas)
+	b.P.Bandeja.ConteosFiltro = &conteos
+	b.P.Bandeja.CategoriaNoLeidos = NoLeidosPorCategoria(todas)
+	b.P.Bandeja.TotalNoLeidos = b.noLeidosVista(todas)
+	filtradas := todas
+	if b.P.Bandeja.ModoMovil && b.consulta == "" && b.rolVista() == "inbox" &&
+		b.P.Bandeja.Filtro != FiltroDestacadas && b.P.Bandeja.Filtro != FiltroConAdjuntos {
+		filtradas = FiltrarPorCategoria(todas, b.P.Bandeja.categoriaActiva(), b.hiloID)
+	}
+	b.P.Bandeja.Conversaciones = FiltrarConversaciones(filtradas, b.P.Bandeja.Filtro, b.hiloID)
 	b.P.Bandeja.HayMas = b.cursor != ""
 	b.P.Bandeja.Vuelven = b.vuelven
 	if v := b.externa; v != nil && v.Mezclada() {

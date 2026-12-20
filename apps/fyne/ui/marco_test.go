@@ -111,7 +111,7 @@ func TestLaHojaFlotaEnElMarco(t *testing.T) {
 	// Bajo la barra móvil, que prolonga el marco y deja la hoja debajo.
 	mira(t, img, "a sangre, el borde derecho es contenido", 598, 300, magenta)
 	mira(t, img, "a sangre, el borde de abajo es contenido", 300, alto-2, magenta)
-	mira(t, img, "a sangre, la esquina de abajo es del marco", 1, alto-2, marco)
+	mira(t, img, "a sangre, la esquina de abajo es recta y de contenido", 1, alto-2, magenta)
 	mira(t, img, "a sangre, la esquina superior de la hoja es del marco", 1, AltoBarraMovil+1, marco)
 	mira(t, img, "a sangre, arriba sí", 1, 1, marco)
 	if l := lateralEn(a.Menu); l == nil || !l.SinFondo {
@@ -466,7 +466,7 @@ func TestMontarPintaLaHojaDeLoQueNoTraeArmazon(t *testing.T) {
 		t.Errorf("a sangre la hoja ocupa %v %v y quiero todo lo de debajo de la barra", got, sangre.Size())
 	}
 	mira(t, img, "a sangre, la esquina de arriba es del marco", 1, barra+1, marco)
-	mira(t, img, "a sangre, la esquina de abajo es del marco", 1, alto-2, marco)
+	mira(t, img, "a sangre, la esquina de abajo es recta y de contenido", 1, alto-2, magenta)
 
 	// Con armazón, la hoja es suya: Montar le da todo el sitio y no pinta nada.
 	arm := NuevoArmazon(contenidoDePrueba())
@@ -846,8 +846,9 @@ func TestElMarcoEsDeUnSoloColor(t *testing.T) {
 	}
 }
 
-// La hoja móvil conserva sus cuatro arcos aunque el contenido opaco llegue al borde.
-// A sangre sigue ocupando todo el ancho y el pie, sin añadir huecos ni sombras.
+// En móvil a sangre (< 768 px), igual que `rounded-b-none` en la web, las esquinas
+// inferiores de la hoja son rectas: el contenido opaco llega hasta el borde inferior
+// sin muescas del marco, sin añadir huecos ni sombras.
 // SYTUE_CAPTURA_DIR guarda los seis retratos de 390 px, a ×2, con el helper común.
 func TestLasEsquinasInferioresDeMarcoMovil(t *testing.T) {
 	enMarco(t)
@@ -890,14 +891,14 @@ func TestLasEsquinasInferioresDeMarcoMovil(t *testing.T) {
 						img := pintaA(t, esc, ancho, alto, montado)
 						izquierda := m.hoja.Position().X
 						for _, x := range []float32{izquierda + 1, ancho - 2} {
-							if got, quiero := px(img, int(x*esc), int((alto-2)*esc)), m.fondo.colorEn(x, ancho); !cercaDe(got, quiero, 3) {
-								t.Errorf("×%g esquina inferior x=%g: %v, quiero marco %v", esc, x, got, quiero)
+							if got := px(img, int(x*esc), int((alto-2)*esc)); !cercaDe(got, magenta, 3) {
+								t.Errorf("×%g esquina inferior recta x=%g: %v, quiero contenido %v", esc, x, got, magenta)
 							}
 						}
-						// El centro del pie y el borde tras el arco siguen siendo contenido.
+						// El centro del pie y el lateral inferior también son contenido.
 						for _, p := range []fyne.Position{{X: ancho / 2, Y: alto - 2}, {X: izquierda + 16, Y: alto - 2}, {X: izquierda + 1, Y: alto - 17}} {
 							if got := px(img, int(p.X*esc), int(p.Y*esc)); !cercaDe(got, magenta, 3) {
-								t.Errorf("×%g se perdió contenido tras el arco en %v: %v", esc, p, got)
+								t.Errorf("×%g se perdió contenido en %v: %v", esc, p, got)
 							}
 						}
 						if ancho == 390 && esc == 2 {

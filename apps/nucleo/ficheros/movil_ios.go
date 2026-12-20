@@ -6,7 +6,7 @@
 package ficheros
 
 /*
-#cgo CFLAGS: -x objective-c
+#cgo CFLAGS: -x objective-c -fobjc-arc
 #cgo LDFLAGS: -framework UIKit -framework Foundation -framework MobileCoreServices -framework CoreGraphics -framework PhotosUI -framework UniformTypeIdentifiers
 #import <UIKit/UIKit.h>
 #import <MobileCoreServices/MobileCoreServices.h>
@@ -18,13 +18,16 @@ package ficheros
 extern void sytue_elegir_ios_retorno(char *rutas);
 
 static UIViewController* sytue_top_view_controller(void) {
-	UIViewController *root = nil;
-	for (UIWindow *w in [UIApplication sharedApplication].windows) {
-		if (w.isKeyWindow) { root = w.rootViewController; break; }
+	UIWindow *keyWindow = nil;
+	for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+		if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+		for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+			if (w.isKeyWindow) { keyWindow = w; break; }
+			if (!keyWindow) keyWindow = w;
+		}
+		if (keyWindow.isKeyWindow) break;
 	}
-	if (!root) {
-		root = [UIApplication sharedApplication].keyWindow.rootViewController;
-	}
+	UIViewController *root = keyWindow.rootViewController;
 	while (root.presentedViewController && !root.presentedViewController.isBeingDismissed) {
 		root = root.presentedViewController;
 	}
@@ -32,8 +35,10 @@ static UIViewController* sytue_top_view_controller(void) {
 }
 
 static int sytue_imprimir_ios(const char *ruta) {
+	if (!ruta) return -1;
 	@autoreleasepool {
 		NSString *path = [NSString stringWithUTF8String:ruta];
+		if (!path) return -1;
 		NSURL *url = [NSURL fileURLWithPath:path];
 		if (![UIPrintInteractionController canPrintURL:url]) {
 			return -1;
@@ -54,22 +59,31 @@ static int sytue_imprimir_ios(const char *ruta) {
 	}
 }
 
+static UIDocumentInteractionController *sytue_retained_doc = nil;
+
 @interface SytueDocDelegate : NSObject <UIDocumentInteractionControllerDelegate>
 @end
 
 @implementation SytueDocDelegate
 - (void)documentInteractionControllerDidDismissOpenInMenu:(UIDocumentInteractionController *)controller {
+	if (sytue_retained_doc == controller) {
+		sytue_retained_doc = nil;
+	}
 }
 - (void)documentInteractionControllerDidDismissOptionsMenu:(UIDocumentInteractionController *)controller {
+	if (sytue_retained_doc == controller) {
+		sytue_retained_doc = nil;
+	}
 }
 @end
 
-static UIDocumentInteractionController *sytue_retained_doc = nil;
 static SytueDocDelegate *sytue_doc_del = nil;
 
 static int sytue_abrir_ios(const char *ruta, int compartir) {
+	if (!ruta) return -1;
 	@autoreleasepool {
 		NSString *path = [NSString stringWithUTF8String:ruta];
+		if (!path) return -1;
 		NSURL *url = [NSURL fileURLWithPath:path];
 		dispatch_async(dispatch_get_main_queue(), ^{
 			UIViewController *root = sytue_top_view_controller();
@@ -108,6 +122,10 @@ static void* sytue_leer_fichero_ios(const char *ruta, int *longitud) {
 	}
 	@autoreleasepool {
 		NSString *path = [NSString stringWithUTF8String:ruta];
+		if (!path) {
+			*longitud = 0;
+			return NULL;
+		}
 		NSURL *url = nil;
 		if ([path hasPrefix:@"file://"]) {
 			url = [NSURL URLWithString:path];
@@ -173,15 +191,17 @@ static void* sytue_leer_fichero_ios(const char *ruta, int *longitud) {
 		}
 	}
 	if (self.onDone) {
-		self.onDone(paths);
+		void (^cb)(NSArray<NSString *> *) = self.onDone;
 		self.onDone = nil;
+		cb(paths);
 	}
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
 	if (self.onDone) {
-		self.onDone(@[]);
+		void (^cb)(NSArray<NSString *> *) = self.onDone;
 		self.onDone = nil;
+		cb(@[]);
 	}
 }
 @end
@@ -189,46 +209,49 @@ static void* sytue_leer_fichero_ios(const char *ruta, int *longitud) {
 static SytuePickerDelegate *sytue_picker_del = nil;
 
 static void sytue_elegir_ios(const char *exts_csv) {
-	dispatch_async(dispatch_get_main_queue(), ^{
-		UIViewController *root = sytue_top_view_controller();
-		if (!root) {
-			sytue_elegir_ios_retorno(NULL);
-			return;
-		}
+	@autoreleasepool {
+		// Copiar exts_csv antes del dispatch_async para no depender del ciclo de vida del puntero C.
+		NSString *csvCopy = (exts_csv && strlen(exts_csv) > 0) ? [NSString stringWithUTF8String:exts_csv] : nil;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			UIViewController *root = sytue_top_view_controller();
+			if (!root) {
+				sytue_elegir_ios_retorno(NULL);
+				return;
+			}
 
-		NSMutableArray *docTypes = [NSMutableArray array];
-		if (exts_csv && strlen(exts_csv) > 0) {
-			NSString *str = [NSString stringWithUTF8String:exts_csv];
-			for (NSString *ext in [str componentsSeparatedByString:@","]) {
-				NSString *e = [ext stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-				if ([e hasPrefix:@"."]) e = [e substringFromIndex:1];
-				if (e.length > 0) {
-					CFStringRef uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (__bridge CFStringRef)e, NULL);
-					if (uti) {
-						[docTypes addObject:(__bridge_transfer NSString *)uti];
+			NSMutableArray *docTypes = [NSMutableArray array];
+			if (csvCopy.length > 0) {
+				for (NSString *ext in [csvCopy componentsSeparatedByString:@","]) {
+					NSString *e = [ext stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+					if ([e hasPrefix:@"."]) e = [e substringFromIndex:1];
+					if (e.length > 0) {
+						CFStringRef uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (__bridge CFStringRef)e, NULL);
+						if (uti) {
+							[docTypes addObject:(__bridge_transfer NSString *)uti];
+						}
 					}
 				}
 			}
-		}
-		if (docTypes.count == 0) {
-			[docTypes addObject:@"public.data"];
-			[docTypes addObject:@"public.content"];
-		}
+			if (docTypes.count == 0) {
+				[docTypes addObject:@"public.data"];
+				[docTypes addObject:@"public.content"];
+			}
 
-		UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-			initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeImport];
-		picker.allowsMultipleSelection = YES;
+			UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
+				initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeImport];
+			picker.allowsMultipleSelection = YES;
 
-		sytue_picker_del = [[SytuePickerDelegate alloc] init];
-		sytue_picker_del.onDone = ^(NSArray<NSString *> *paths) {
-			NSString *joined = [paths componentsJoinedByString:@"\n"];
-			sytue_elegir_ios_retorno((char *)[joined UTF8String]);
-			sytue_picker_del = nil;
-		};
-		picker.delegate = sytue_picker_del;
+			sytue_picker_del = [[SytuePickerDelegate alloc] init];
+			sytue_picker_del.onDone = ^(NSArray<NSString *> *paths) {
+				NSString *joined = [paths componentsJoinedByString:@"\n"];
+				sytue_elegir_ios_retorno((char *)[joined UTF8String]);
+				sytue_picker_del = nil;
+			};
+			picker.delegate = sytue_picker_del;
 
-		[root presentViewController:picker animated:YES completion:nil];
-	});
+			[root presentViewController:picker animated:YES completion:nil];
+		});
+	}
 }
 
 // EL SELECTOR DE FOTOS (PHPicker): el de la app Fotos, con sus álbumes, y no el de
@@ -263,29 +286,33 @@ static BOOL sytue_fotos_videos = NO;
 		NSString *sugerido = p.suggestedName;
 		dispatch_group_enter(grupo);
 		[p loadFileRepresentationForTypeIdentifier:tipo completionHandler:^(NSURL *url, NSError *error) {
-			if (url) {
-				NSString *nombre = url.lastPathComponent;
-				if (sugerido.length > 0 && url.pathExtension.length > 0) {
-					nombre = [sugerido stringByAppendingPathExtension:url.pathExtension];
-				}
-				NSFileManager *fm = [NSFileManager defaultManager];
-				[fm createDirectoryAtPath:sub withIntermediateDirectories:YES attributes:nil error:nil];
-				NSString *dest = [sub stringByAppendingPathComponent:nombre];
-				if ([fm copyItemAtURL:url toURL:[NSURL fileURLWithPath:dest] error:nil]) {
-					@synchronized (paths) {
-						[paths addObject:dest];
+			@autoreleasepool {
+				if (url) {
+					NSString *nombre = url.lastPathComponent;
+					if (sugerido.length > 0 && url.pathExtension.length > 0) {
+						nombre = [sugerido stringByAppendingPathExtension:url.pathExtension];
+					}
+					NSFileManager *fm = [NSFileManager defaultManager];
+					[fm createDirectoryAtPath:sub withIntermediateDirectories:YES attributes:nil error:nil];
+					NSString *dest = [sub stringByAppendingPathComponent:nombre];
+					if ([fm copyItemAtURL:url toURL:[NSURL fileURLWithPath:dest] error:nil]) {
+						@synchronized (paths) {
+							[paths addObject:dest];
+						}
 					}
 				}
+				dispatch_group_leave(grupo);
 			}
-			dispatch_group_leave(grupo);
 		}];
 	}
 	dispatch_group_notify(grupo, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-		NSString *joined = nil;
-		@synchronized (paths) {
-			joined = [paths componentsJoinedByString:@"\n"];
+		@autoreleasepool {
+			NSString *joined = nil;
+			@synchronized (paths) {
+				joined = [paths componentsJoinedByString:@"\n"];
+			}
+			sytue_elegir_ios_retorno((char *)[joined UTF8String]);
 		}
-		sytue_elegir_ios_retorno((char *)[joined UTF8String]);
 	});
 }
 @end
@@ -293,27 +320,30 @@ static BOOL sytue_fotos_videos = NO;
 static SytueFotosDelegate *sytue_fotos_del = nil;
 
 static void sytue_elegir_fotos_ios(int videos) {
-	sytue_fotos_videos = videos != 0;
-	dispatch_async(dispatch_get_main_queue(), ^{
-		UIViewController *root = sytue_top_view_controller();
-		if (!root) {
-			sytue_elegir_ios_retorno(NULL);
-			return;
-		}
-		PHPickerConfiguration *conf = [[PHPickerConfiguration alloc] init];
-		conf.filter = sytue_fotos_videos
-			? [PHPickerFilter anyFilterMatchingSubfilters:@[[PHPickerFilter imagesFilter], [PHPickerFilter videosFilter]]]
-			: [PHPickerFilter imagesFilter];
-		conf.selectionLimit = 0; // sin tope, como `multiple`
-		// El original (HEIC, RAW), no una conversión a JPEG.
-		conf.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
-		PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:conf];
-		if (!sytue_fotos_del) {
-			sytue_fotos_del = [[SytueFotosDelegate alloc] init];
-		}
-		picker.delegate = sytue_fotos_del;
-		[root presentViewController:picker animated:YES completion:nil];
-	});
+	@autoreleasepool {
+		BOOL incluirVideos = videos != 0;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			sytue_fotos_videos = incluirVideos;
+			UIViewController *root = sytue_top_view_controller();
+			if (!root) {
+				sytue_elegir_ios_retorno(NULL);
+				return;
+			}
+			PHPickerConfiguration *conf = [[PHPickerConfiguration alloc] init];
+			conf.filter = sytue_fotos_videos
+				? [PHPickerFilter anyFilterMatchingSubfilters:@[[PHPickerFilter imagesFilter], [PHPickerFilter videosFilter]]]
+				: [PHPickerFilter imagesFilter];
+			conf.selectionLimit = 0; // sin tope, como `multiple`
+			// El original (HEIC, RAW), no una conversión a JPEG.
+			conf.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
+			PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:conf];
+			if (!sytue_fotos_del) {
+				sytue_fotos_del = [[SytueFotosDelegate alloc] init];
+			}
+			picker.delegate = sytue_fotos_del;
+			[root presentViewController:picker animated:YES completion:nil];
+		});
+	}
 }
 */
 import "C"

@@ -26,7 +26,7 @@ func exploradorEnElTelefono(t *testing.T) (*Explorador, fyne.Window) {
 	tema.ElegirForma("marco")
 	e := NuevoExplorador(traductor(t))
 	e.Fase, e.Ventana = Exito, 390
-	for i, n := range []string{"Actas", "Contratos firmados", "Diseño", "Fotografías del viaje"} {
+	for i, n := range []string{"Actas", "Contratos firmados", "Diseño", "Fotografías del viaje", "Facturas", "Legal"} {
 		e.Elementos = append(e.Elementos, Elemento{ID: fmt.Sprintf("c%d", i), Nombre: n, Carpeta: true, Tamano: -1})
 	}
 	for i := range 3 {
@@ -50,10 +50,15 @@ func exploradorEnElTelefono(t *testing.T) (*Explorador, fyne.Window) {
 func TestLaFranjaDeCarpetasNoPartaUnaTarjeta(t *testing.T) {
 	e, _ := exploradorEnElTelefono(t)
 	franja := e.franjaScroll
-	if franja == nil || len(e.tarjetas) != 4 {
+	if franja == nil || len(e.tarjetas) != 6 {
 		t.Fatalf("sin franja de carpetas: %v, %d tarjetas", franja, len(e.tarjetas))
 	}
 	d := fyne.CurrentApp().Driver()
+	// En el teléfono la franja mantiene dos columnas (`grid-cols-2`), como FileGrid.
+	p0, p1 := d.AbsolutePositionForObject(e.tarjetas[0].objeto), d.AbsolutePositionForObject(e.tarjetas[1].objeto)
+	if p0.Y != p1.Y || p0.X >= p1.X {
+		t.Errorf("la franja < 640 no va en dos columnas: primera en %v, segunda en %v", p0, p1)
+	}
 	arriba := d.AbsolutePositionForObject(franja).Y
 	abajo := arriba + franja.Size().Height
 	enteras := 0
@@ -75,12 +80,9 @@ func TestLaFranjaDeCarpetasNoPartaUnaTarjeta(t *testing.T) {
 	}
 }
 
-// TestLaBarraDeSeleccionCabeEnElTelefono: con dos marcados, «Mover», «Descargar» y
-// «Papelera» con su rótulo no caben entre el número y el aspa a 390, y la tira dejaba
-// «Papeler» contra el borde. En el teléfono, si no caben, van solo con su glifo (con el
-// rótulo como nombre accesible); con ratón, o si caben, con su rótulo.
-//
-// VISTO EN ROJO sin el paso a solo glifo: las tres siguen con su rótulo.
+// TestLaBarraDeSeleccionCabeEnElTelefono: en el teléfono la barra de lote mantiene glifo
+// y rótulo en todas sus acciones (como `BulkActionBar` en FileBrowser.tsx y
+// PrivateFileBrowser.tsx); `ui.BarraDeLote` las desplaza dentro del ancho de 390 px.
 func TestLaBarraDeSeleccionCabeEnElTelefono(t *testing.T) {
 	e, _ := exploradorEnElTelefono(t)
 	e.Seleccion["f0"], e.Seleccion["c1"] = true, true
@@ -92,20 +94,20 @@ func TestLaBarraDeSeleccionCabeEnElTelefono(t *testing.T) {
 	ventana.SetPadded(false)
 	ventana.Resize(fyne.NewSize(390, ui.MedidaBarraDeLoteEn(b, 390).Height))
 	for _, a := range b.Acciones {
-		if !a.SoloIcono || a.Rotulo != a.Texto || a.Texto == "" {
-			t.Errorf("«%s» en el teléfono: solo glifo %v, nombre %q", a.Texto, a.SoloIcono, a.Rotulo)
-		}
-		if fin := fyne.CurrentApp().Driver().AbsolutePositionForObject(a).X + a.Size().Width; fin > 390 {
-			t.Errorf("«%s» acaba en x = %v, fuera de la barra", a.Texto, fin)
+		if a.SoloIcono || a.Texto == "" || a.Glifo == nil {
+			t.Errorf("«%s» en el teléfono pierde icono o rótulo: soloIcono=%v glifo=%v", a.Texto, a.SoloIcono, a.Glifo != nil)
 		}
 	}
+	if b.Size().Width > 390+0.5 {
+		t.Errorf("la barra de lote mide %v y rebasa los 390", b.Size().Width)
+	}
 
-	// Con ratón la barra es la de siempre, con sus rótulos.
+	// Con ratón la barra mantiene igualmente glifo y rótulo.
 	restaurar := ui.TactilDePrueba(false)
 	defer restaurar()
 	b, _ = e.barraSeleccion(tema.Claro, 2).(*ui.BarraDeLote)
 	for _, a := range b.Acciones {
-		if a.SoloIcono {
+		if a.SoloIcono || a.Texto == "" {
 			t.Errorf("con ratón «%s» pierde su rótulo", a.Texto)
 		}
 	}

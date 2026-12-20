@@ -826,6 +826,7 @@ func (p *Pantalla) enganchar() {
 	e.AlPapeleraLote = p.papeleraLote
 	e.AlDescargarLote = p.descargarLote
 	e.AlMoverLote = p.pedirMoverLote
+	e.AlMover = p.pedirMover
 	e.AlMoverA = func(origenes []Elemento, destino Elemento) { go p.moverArrastrando(origenes, destino) }
 	e.Miniaturas = map[string]image.Image{}
 	e.AlMiniatura = p.pedirMiniatura

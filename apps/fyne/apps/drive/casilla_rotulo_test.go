@@ -34,6 +34,9 @@ func rotulosDeCasillas(o fyne.CanvasObject) []string {
 			if _, fila := x.(*filaArrastrable); fila && !x.Visible() {
 				return
 			}
+			if _, fila := x.(*filaTactilDrive); fila && !x.Visible() {
+				return
+			}
 			if f, fila := x.(*ui.FilaDrive); fila && !f.Visible() {
 				return
 			}

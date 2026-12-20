@@ -23,6 +23,7 @@ import {
 } from '@sytue/ui';
 import { appDomains } from '@sytue/config';
 import { localePath } from '../i18n/paths';
+import { GITHUB_GLYPH_D, PUBLIC_REPO_URL } from '../lib/repo';
 
 /**
  * El cambio de tema. En la barra, solo el glifo; en el menú móvil (`conTexto`), con
@@ -199,6 +200,25 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
             <span class="hidden min-[360px]:inline-flex">
               <ThemeToggle labels={labels} />
             </span>
+            {PUBLIC_REPO_URL ? (
+              <a
+                href={PUBLIC_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded-control border-border text-text hover:bg-bg-subtle hidden items-center gap-1.5 border px-2.5 py-1 text-sm font-medium transition-colors sm:inline-flex"
+                aria-label="GitHub Repository"
+              >
+                <Glifo
+                  d={GITHUB_GLYPH_D}
+                  size={16}
+                  fill="currentColor"
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  stroke="none"
+                />
+                <span>GitHub</span>
+              </a>
+            ) : null}
             {/* «Acceder» se ve en TODOS los anchos. En el teléfono estaba oculto
                 (`hidden md:inline-flex`) y el menú solo traía «Empieza gratis»:
                 quien ya tenía cuenta no tenía por dónde entrar. Por debajo de
@@ -245,6 +265,24 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
             <div class="min-[360px]:hidden">
               <ThemeToggle labels={labels} conTexto />
             </div>
+            {PUBLIC_REPO_URL ? (
+              <a
+                href={PUBLIC_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-text hover:bg-bg-subtle active:bg-surface-sunken rounded-control flex items-center gap-2 px-3 py-2 text-base font-medium transition-colors"
+              >
+                <Glifo
+                  d={GITHUB_GLYPH_D}
+                  size={20}
+                  fill="currentColor"
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  stroke="none"
+                />
+                <span>GitHub (Código fuente)</span>
+              </a>
+            ) : null}
             <a href={`${appDomains.id}/signup`} class="mt-1">
               <Button variant="primary" fullWidth>
                 {labels.start}

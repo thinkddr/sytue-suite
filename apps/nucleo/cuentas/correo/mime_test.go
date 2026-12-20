@@ -98,3 +98,55 @@ func TestDecodePreservesInlineCIDAndNamedHTML(t *testing.T) {
 		t.Fatalf("CID/Inline perdido: %+v", m.Attachments)
 	}
 }
+
+func TestDecodePromotionalHTMLWithUnknownCharsetAndDuplicateParams(t *testing.T) {
+	// Caso 1: boletín comercial multipart/mixed → multipart/related → multipart/alternative
+	// con charset `cp1252` (alias no registrado en go-message/charset) e imagen CID.
+	promo := []byte("From: Zalando <message@news1.zalando.com>\r\n" +
+		"To: daniel@outlook.es\r\n" +
+		"Subject: Renueva tu armario\r\n" +
+		"Content-Type: multipart/related; boundary=\"rel\"\r\n\r\n" +
+		"--rel\r\n" +
+		"Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n" +
+		"--alt\r\n" +
+		"Content-Type: text/plain; charset=cp1252\r\n\r\n" +
+		"Nuevos looks a precios irresistibles\r\n" +
+		"--alt\r\n" +
+		"Content-Type: text/html; charset=cp1252\r\n\r\n" +
+		"<!doctype html><html><body><table><tr><td>Oferta de oto\xf1o \x80</td><td><img src=\"cid:hero@zalando\"></td></tr></table></body></html>\r\n" +
+		"--alt--\r\n" +
+		"--rel\r\n" +
+		"Content-Type: image/png\r\n" +
+		"Content-ID: <hero@zalando>\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\n" +
+		"iVBORw0KGgo=\r\n" +
+		"--rel--\r\n")
+	m, err := DecodeMessage(promo, "z1", "INBOX")
+	if err != nil {
+		t.Fatalf("DecodeMessage boletín cp1252: %v", err)
+	}
+	if !strings.Contains(m.HTML, "Oferta de otoño €") || !strings.Contains(m.HTML, "cid:hero@zalando") {
+		t.Fatalf("HTML del boletín perdido o mal decodificado: %q", m.HTML)
+	}
+	if len(m.Attachments) != 1 || m.Attachments[0].CID != "hero@zalando" || !m.Attachments[0].Inline {
+		t.Fatalf("imagen CID perdida: %+v", m.Attachments)
+	}
+
+	// Caso 2: parámetro `charset` duplicado (habitual en plataformas de campañas).
+	dup := []byte("From: Promo <promo@example.eu>\r\n" +
+		"Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n" +
+		"--b\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+		"Versión texto\r\n" +
+		"--b\r\n" +
+		"Content-Type: text/html; charset=\"utf-8\"; charset=\"utf-8\"\r\n\r\n" +
+		"<table><tr><td><b>Campaña</b></td></tr></table>\r\n" +
+		"--b--\r\n")
+	m2, err := DecodeMessage(dup, "z2", "INBOX")
+	if err != nil {
+		t.Fatalf("DecodeMessage charset duplicado: %v", err)
+	}
+	if !strings.Contains(m2.HTML, "<b>Campaña</b>") {
+		t.Fatalf("HTML con charset duplicado perdido: %q (adjuntos: %+v)", m2.HTML, m2.Attachments)
+	}
+}

@@ -17,6 +17,7 @@ import PricingPlans from '../../components/PricingPlans.astro';
 import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
 import { organizationJsonLd, webSiteJsonLd, softwareApplicationJsonLd } from '../../lib/seo';
 import { APPS_CON_IDENTIDAD } from '../../lib/product-content';
+import { GITHUB_GLYPH_D, PUBLIC_REPO_URL } from '../../lib/repo';
 
 export const getStaticPaths = localeParams;
 
@@ -132,6 +133,24 @@ const sovereignty = [
         <Button href="#products" variant="secondary" size="lg">
           {t('cta.seeSuite')}
         </Button>
+        {PUBLIC_REPO_URL && (
+          <a
+            href={PUBLIC_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="border-border-strong bg-surface text-text hover:bg-bg-subtle active:bg-surface-sunken rounded-control inline-flex h-11 items-center gap-2 border px-6 font-semibold transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]"
+          >
+            <Glifo
+              d={GITHUB_GLYPH_D}
+              size={20}
+              fill="currentColor"
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              stroke="none"
+            />
+            <span>GitHub</span>
+          </a>
+        )}
       </div>
       <p class="text-text-subtle mt-4 text-sm">{t('home.hero.note')}</p>
       <a

@@ -23,6 +23,9 @@ type ChipGuardado struct {
 	Texto string
 	// Token es el color del punto: `success`, `warning` o `danger`.
 	Token string
+	// SoloPunto pinta solo el punto centrado en un botón táctil de 44×44 (aviso de error
+	// en la cabecera móvil de 52 px, igual que `EditorHeader.tsx` en `<48rem`).
+	SoloPunto bool
 
 	menu *ui.Menu
 }
@@ -49,6 +52,9 @@ func MedidaChipGuardado(texto string) fyne.Size {
 // MinSize es la medida con el texto de ahora.
 func (c *ChipGuardado) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
+	if c.SoloPunto {
+		return fyne.NewSize(LadoBotonMovil, LadoBotonMovil)
+	}
 	return MedidaChipGuardado(c.Texto)
 }
 
@@ -87,6 +93,13 @@ func (r *chipGuardadoRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
 	r.aro.Colocar(t)
+	if r.c.SoloPunto {
+		r.texto.Hidden = true
+		r.punto.Move(fyne.NewPos((t.Width-LadoPuntoGuardado)/2, (t.Height-LadoPuntoGuardado)/2))
+		r.punto.Resize(fyne.NewSize(LadoPuntoGuardado, LadoPuntoGuardado))
+		return
+	}
+	r.texto.Hidden = false
 	x := tema.Espacio(1.5)
 	r.punto.Move(fyne.NewPos(x, (t.Height-LadoPuntoGuardado)/2))
 	r.punto.Resize(fyne.NewSize(LadoPuntoGuardado, LadoPuntoGuardado))

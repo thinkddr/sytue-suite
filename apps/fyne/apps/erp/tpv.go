@@ -98,13 +98,14 @@ const (
 
 var (
 	// Los escalones propios de `.erp-tpv*`.
-	escalonNombreTPV = tema.Escalon{Tam: 1.0625 * tema.Rem, Linea: 1.35 * 1.0625 * tema.Rem}
-	escalonPrecioTPV = tema.Escalon{Tam: 1.125 * tema.Rem, Linea: 1.5 * 1.125 * tema.Rem}
-	escalonCuentaTPV = tema.Escalon{Tam: 1.25 * tema.Rem, Linea: 1.5 * 1.25 * tema.Rem}
-	escalonTicketTPV = tema.Escalon{Tam: 1.25 * tema.Rem, Linea: 1.5 * 1.25 * tema.Rem}
-	escalonTotalTPV  = tema.Escalon{Tam: 1.75 * tema.Rem, Linea: 1.5 * 1.75 * tema.Rem}
-	escalonHechaTPV  = tema.Escalon{Tam: 1.4 * tema.Rem, Linea: 1.5 * 1.4 * tema.Rem}
-	escalonGranTPV   = tema.Escalon{Tam: 2.5 * tema.Rem, Linea: 1.5 * 2.5 * tema.Rem}
+	escalonNombreTPV      = tema.Escalon{Tam: 1.0625 * tema.Rem, Linea: 1.35 * 1.0625 * tema.Rem}
+	escalonNombreTPVMovil = tema.Escalon{Tam: 1 * tema.Rem, Linea: 1.35 * 1 * tema.Rem}
+	escalonPrecioTPV      = tema.Escalon{Tam: 1.125 * tema.Rem, Linea: 1.5 * 1.125 * tema.Rem}
+	escalonCuentaTPV      = tema.Escalon{Tam: 1.25 * tema.Rem, Linea: 1.5 * 1.25 * tema.Rem}
+	escalonTicketTPV      = tema.Escalon{Tam: 1.25 * tema.Rem, Linea: 1.5 * 1.25 * tema.Rem}
+	escalonTotalTPV       = tema.Escalon{Tam: 1.75 * tema.Rem, Linea: 1.5 * 1.75 * tema.Rem}
+	escalonHechaTPV       = tema.Escalon{Tam: 1.4 * tema.Rem, Linea: 1.5 * 1.4 * tema.Rem}
+	escalonGranTPV        = tema.Escalon{Tam: 2.5 * tema.Rem, Linea: 1.5 * 2.5 * tema.Rem}
 	// escalonFinoTPV es el `0.8rem` de la fecha y del precio de una línea.
 	escalonFinoTPV = tema.Escalon{Tam: 0.8 * tema.Rem, Linea: 1.5 * 0.8 * tema.Rem}
 )
@@ -139,6 +140,9 @@ type TPV struct {
 	// Busqueda es lo escrito en el buscador y Categoria la píldora elegida ("" todas).
 	Busqueda, Categoria string
 	Lineas              []LineaTPV
+	// yTicket es la ordenada del ticket dentro de `scrollMain` por debajo de 1100 px,
+	// adonde salta la barra inferior fija de acceso rápido.
+	yTicket float32
 	// Cliente es el id del contacto y NombreCliente su nombre.
 	Cliente, NombreCliente string
 	// Medio es api.ERPMedioTarjeta o api.ERPMedioEfectivo; Recibido, lo que se teclea.
@@ -539,12 +543,28 @@ func (t *TPV) relleno() float32 {
 	return HuecoTPV
 }
 
+// MargenInferiorTPV es el `padding-block-end: 6rem` de `.erp-tpv` por debajo de 1100 px,
+// para que el final del catálogo y del ticket no queden bajo la barra fija de salto.
+const MargenInferiorTPV float32 = 6 * tema.Rem
+
+// BarraTicketMovil es `.erp-tpv-mobile-ticket` de PuntoVenta.tsx / app.css: barra fija
+// inferior por debajo de 1100 px cuando hay cesta y la venta aún no está cerrada.
+func (t *TPV) BarraTicketMovil(alIr func()) fyne.CanvasObject {
+	if t.ancho() || len(t.Lineas) == 0 || t.Venta != nil {
+		return nil
+	}
+	total, _ := t.Totales()
+	rotulo := t.t("pos.sale") + " · " + strconv.FormatInt(t.Unidades(), 10)
+	return NuevaBarraTicketTPV(rotulo, t.dinero(total), alIr)
+}
+
 // Objeto arma la pantalla.
 func (t *TPV) Objeto(v tema.Variante) fyne.CanvasObject {
 	ancho := anchoUtilDe(t.Ventana, AnchoTPV)
 	p := &pila{}
 	cab, hc := t.cabecera(v, ancho)
 	p.add(cab, hc, 0)
+	yDisp := hc
 	if t.Fallo != "" {
 		bnd := &banda{
 			caja:     ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD),
@@ -552,10 +572,21 @@ func (t *TPV) Objeto(v tema.Variante) fyne.CanvasObject {
 			completo: t.Fallo,
 		}
 		p.add(container.New(bnd, append(bnd.caja.Objetos(), bnd.texto)...), AltoBandaAviso, HuecoDos)
+		yDisp += HuecoDos + AltoBandaAviso
 	}
-	o, alto := t.disposicion(v, ancho)
+	yDisp += 1.5 * tema.Rem
+	o, alto, yTicketRel := t.disposicion(v, ancho)
+	if !t.ancho() {
+		t.yTicket = MargenLista + yDisp + yTicketRel
+	} else {
+		t.yTicket = 0
+	}
 	p.add(o, alto, 1.5*tema.Rem)
 	todo, h := p.objeto()
+	if !t.ancho() {
+		// `enPagina` añade `MargenLista` abajo: sumamos la diferencia para completar `6rem`.
+		h += max(MargenInferiorTPV-MargenLista, 0)
+	}
 	return enPagina(todo, h, AnchoTPV)
 }
 
@@ -610,13 +641,14 @@ func (t *TPV) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, float
 }
 
 // disposicion es `.erp-tpv-layout`: la caja `bg-subtle` con el catálogo y el ticket, lado
-// a lado en ancho y uno debajo del otro por debajo del corte.
-func (t *TPV) disposicion(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
+// a lado en ancho y uno debajo del otro por debajo del corte. Devuelve también la
+// ordenada relativa del ticket cuando va debajo.
+func (t *TPV) disposicion(v tema.Variante, ancho float32) (fyne.CanvasObject, float32, float32) {
 	pad := t.relleno()
 	dentro := ancho - 2*pad
 	l := &lienzo{}
 	l.caja(ui.NuevaCaja(tema.Color("bg-subtle", v), sinColor, tema.RadioXL), 0, 0)
-	var alto float32
+	var alto, yTicket float32
 	if t.ancho() {
 		wc := max(dentro-AnchoTicketTPV-HuecoTPV, 0)
 		oc, hc := t.catalogo(v, wc)
@@ -632,12 +664,14 @@ func (t *TPV) disposicion(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 		oc, hc := t.catalogo(v, dentro)
 		wt := min(dentro, 40*tema.Rem) // `max-width: 40rem`
 		ot, ht := t.ticket(v, wt)
+		yTicket = pad + hc + hueco
 		l.poner(oc, pad, pad, dentro, hc)
-		l.poner(ot, pad, pad+hc+hueco, wt, ht)
+		l.poner(ot, pad, yTicket, wt, ht)
 		alto = hc + hueco + ht + 2*pad
 	}
 	l.puestos[0].w, l.puestos[0].h = ancho, alto
-	return l.objeto(alto)
+	o, h := l.objeto(alto)
+	return o, h, yTicket
 }
 
 // catalogo es `.erp-tpv-catalogue`: el buscador, las categorías, la rejilla, «Ver más» y
@@ -1094,14 +1128,6 @@ func (t *TPV) hecha(v tema.Variante, ancho float32) (fyne.CanvasObject, float32)
 // cajaSuelta es una `ui.Caja` para colocarla en un lienzo con el resto.
 func cajaSuelta(c *ui.Caja) fyne.CanvasObject { return container.New(&soloCaja{c}, c.Objetos()...) }
 
-// parrafoNombreTPV es el nombre de un producto: parte palabras largas, como el
-// `overflow-wrap: anywhere` de la hoja.
-func parrafoNombreTPV(s string) *ui.Parrafo {
-	p := ui.NuevoParrafoConTinta(s, escalonNombreTPV, ui.Medio, sinColor)
-	p.PartirPalabras = true
-	return p
-}
-
 // --- La tesela de un producto (`.erp-tpv-product`) ---------------------------------
 
 // TeselaTPV es un producto del catálogo: su código, su nombre y, abajo, el precio y las
@@ -1159,10 +1185,20 @@ func (te *TeselaTPV) minimo() float32 {
 	return TeselaTPVAlto
 }
 
+func (te *TeselaTPV) parrafoNombre() *ui.Parrafo {
+	esc := escalonNombreTPV
+	if te.Movil {
+		esc = escalonNombreTPVMovil
+	}
+	p := ui.NuevoParrafoConTinta(te.NombreProd, esc, ui.Medio, sinColor)
+	p.PartirPalabras = true
+	return p
+}
+
 // AltoPara es la altura con ese ancho: el nombre se reparte en líneas.
 func (te *TeselaTPV) AltoPara(ancho float32) float32 {
 	dentro := max(ancho-2*te.pad(), 0)
-	par := parrafoNombreTPV(te.NombreProd)
+	par := te.parrafoNombre()
 	if te.Imagen != nil {
 		// Con imagen el nombre va en la etiqueta, sin su margen de arriba.
 		alto := 2*te.pad() + tema.TextoXS.Linea + TeselaTPVNombreMY + te.altoEtiqueta(dentro) - EtiquetaTPVMargen
@@ -1181,12 +1217,24 @@ func anchoEtiqueta(dentro float32) float32 {
 // del precio, con su relleno.
 func (te *TeselaTPV) altoEtiqueta(dentro float32) float32 {
 	w := anchoEtiqueta(dentro)
-	return 2*EtiquetaTPVPY + ui.AltoParrafo(parrafoNombreTPV(te.NombreProd), w) + 0.5*tema.Rem + te.altoAbajo(w)
+	return 2*EtiquetaTPVPY + ui.AltoParrafo(te.parrafoNombre(), w) + 0.5*tema.Rem + te.altoAbajo(w)
 }
 
-// altoAbajo es el de la fila del precio y la cuenta: «Configura precio e IVA» se
-// reparte en líneas al lado del cuadro, como el `<strong>` de la web.
+// envuelveAbajo es `.erp-tpv-product-bottom { flex-wrap: wrap }` por debajo de 600 px: si
+// el precio y el cuadro de cuenta no caben en una línea, la cuenta salta debajo.
+func (te *TeselaTPV) envuelveAbajo(dentro float32) bool {
+	if !te.Movil {
+		return false
+	}
+	return ui.Medir(te.Precio, escalonPrecioTPV, ui.SemiNegrita).Width+HuecoDos+LadoCuentaTPV > dentro
+}
+
+// altoAbajo es el de la fila del precio y la cuenta: en móvil se envuelve si no caben
+// juntos; en ancho, «Configura precio e IVA» se reparte en líneas al lado del cuadro.
 func (te *TeselaTPV) altoAbajo(dentro float32) float32 {
+	if te.envuelveAbajo(dentro) {
+		return ui.AltoParrafo(parrafoPrecioTPV(te.Precio), dentro) + HuecoDos + LadoCuentaTPV
+	}
 	return max(LadoCuentaTPV, ui.AltoParrafo(parrafoPrecioTPV(te.Precio), anchoPrecioTPV(dentro)))
 }
 
@@ -1233,7 +1281,7 @@ func (te *TeselaTPV) CreateRenderer() fyne.WidgetRenderer {
 		aro:    ui.NuevoAro(tema.RadioLG, ui.SinHueco, v),
 		caja:   ui.NuevaCaja(sinColor, sinColor, tema.RadioLG),
 		codigo: ui.Texto(te.Codigo, tema.TextoXS, ui.Normal, sinColor),
-		nombre: parrafoNombreTPV(te.NombreProd),
+		nombre: te.parrafoNombre(),
 		precio: parrafoPrecioTPV(te.Precio),
 		cuenta: ui.NuevaCaja(tema.Color("primary", v), sinColor, tema.RadioSM),
 	}
@@ -1293,14 +1341,28 @@ func (r *teselaTPVRenderer) Layout(t fyne.Size) {
 	r.nombre.Move(fyne.NewPos(pad, y))
 	r.nombre.Resize(fyne.NewSize(dentro, hn))
 	// El precio y la cuenta, pegados abajo (`margin-block-start: auto`).
-	abajo := t.Height - pad - LadoCuentaTPV
-	ui.MoverCaja(r.cuenta, fyne.NewPos(t.Width-pad-LadoCuentaTPV, abajo), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
+	r.colocarAbajo(pad, t.Height-pad, dentro)
+}
+
+func (r *teselaTPVRenderer) colocarAbajo(x, baseAbajo, w float32) {
 	wc := ui.Medir(r.cifra.Text, escalonCuentaTPV, ui.SemiNegrita).Width
-	ui.ColocarTexto(r.cifra, escalonCuentaTPV, t.Width-pad-LadoCuentaTPV+(LadoCuentaTPV-wc)/2, abajo+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
+	if r.te.envuelveAbajo(w) {
+		hp := ui.AltoParrafo(r.precio, w)
+		yPrecio := baseAbajo - (hp + HuecoDos + LadoCuentaTPV)
+		r.precio.Move(fyne.NewPos(x, yPrecio))
+		r.precio.Resize(fyne.NewSize(w, hp))
+		yCuenta := baseAbajo - LadoCuentaTPV
+		ui.MoverCaja(r.cuenta, fyne.NewPos(x, yCuenta), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
+		ui.ColocarTexto(r.cifra, escalonCuentaTPV, x+(LadoCuentaTPV-wc)/2, yCuenta+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
+		return
+	}
+	abajo := baseAbajo - LadoCuentaTPV
+	ui.MoverCaja(r.cuenta, fyne.NewPos(x+w-LadoCuentaTPV, abajo), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
+	ui.ColocarTexto(r.cifra, escalonCuentaTPV, x+w-LadoCuentaTPV+(LadoCuentaTPV-wc)/2, abajo+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
 	// `align-items: center` con el cuadro; si el precio parte en líneas, sube.
-	wp := anchoPrecioTPV(dentro)
+	wp := anchoPrecioTPV(w)
 	hp := ui.AltoParrafo(r.precio, wp)
-	r.precio.Move(fyne.NewPos(pad, t.Height-pad-max(hp, LadoCuentaTPV)+max(LadoCuentaTPV-hp, 0)/2))
+	r.precio.Move(fyne.NewPos(x, baseAbajo-max(hp, LadoCuentaTPV)+max(LadoCuentaTPV-hp, 0)/2))
 	r.precio.Resize(fyne.NewSize(wp, hp))
 }
 
@@ -1324,14 +1386,7 @@ func (r *teselaTPVRenderer) layoutConFoto(t fyne.Size, pad, dentro float32) {
 	hn := ui.AltoParrafo(r.nombre, w)
 	r.nombre.Move(fyne.NewPos(x, y))
 	r.nombre.Resize(fyne.NewSize(w, hn))
-	abajo := y0 + alto - EtiquetaTPVPY - LadoCuentaTPV
-	ui.MoverCaja(r.cuenta, fyne.NewPos(x+w-LadoCuentaTPV, abajo), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
-	wci := ui.Medir(r.cifra.Text, escalonCuentaTPV, ui.SemiNegrita).Width
-	ui.ColocarTexto(r.cifra, escalonCuentaTPV, x+w-LadoCuentaTPV+(LadoCuentaTPV-wci)/2, abajo+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
-	wp := anchoPrecioTPV(w)
-	hp := ui.AltoParrafo(r.precio, wp)
-	r.precio.Move(fyne.NewPos(x, y0+alto-EtiquetaTPVPY-max(hp, LadoCuentaTPV)+max(LadoCuentaTPV-hp, 0)/2))
-	r.precio.Resize(fyne.NewSize(wp, hp))
+	r.colocarAbajo(x, y0+alto-EtiquetaTPVPY, w)
 }
 
 func (r *teselaTPVRenderer) Refresh() {
@@ -1362,6 +1417,110 @@ func (r *teselaTPVRenderer) Refresh() {
 	r.codigo.Refresh()
 	r.precio.Refresh()
 	r.Layout(r.te.Size())
+}
+
+// --- La barra inferior de salto al ticket (`.erp-tpv-mobile-ticket`) ---------------
+
+// BarraTicketTPV es la barra fija que aparece abajo por debajo de 1100 px cuando hay
+// productos en la cesta: enseña «Venta actual · N», el importe total y la flecha hacia
+// abajo para saltar directamente al ticket.
+type BarraTicketTPV struct {
+	ui.Pulsable
+	Rotulo  string
+	Importe string
+}
+
+var _ fyne.Widget = (*BarraTicketTPV)(nil)
+
+// NuevaBarraTicketTPV crea la barra inferior de salto al ticket.
+func NuevaBarraTicketTPV(rotulo, importe string, alPulsar func()) *BarraTicketTPV {
+	b := &BarraTicketTPV{Rotulo: rotulo, Importe: importe}
+	b.Nombre, b.AlPulsar = rotulo+" · "+importe, alPulsar
+	b.ExtendBaseWidget(b)
+	return b
+}
+
+// AccessibilityLabel es el nombre accesible de la barra.
+func (b *BarraTicketTPV) AccessibilityLabel() string { return b.Nombre }
+
+// MedidaBarraTicketTPV es la medida mínima: `min-height: 3.5rem` (`CobrarTPV`).
+func MedidaBarraTicketTPV() fyne.Size { return fyne.NewSize(0, CobrarTPV) }
+
+// MinSize devuelve MedidaBarraTicketTPV.
+func (b *BarraTicketTPV) MinSize() fyne.Size {
+	b.ExtendBaseWidget(b)
+	return MedidaBarraTicketTPV()
+}
+
+// CreateRenderer arma la sombra, el aro de foco, el fondo primario, los textos y el galón.
+func (b *BarraTicketTPV) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &barraTicketTPVRenderer{
+		b:       b,
+		sombra:  ui.NuevaSombra(tema.SombraLG, tema.RadioLG),
+		aro:     ui.NuevoAro(tema.RadioLG, ui.ConHueco, v),
+		caja:    ui.NuevaCaja(tema.Color("primary", v), sinColor, tema.RadioLG),
+		rotulo:  ui.Texto(b.Rotulo, tema.TextoSM, ui.Medio, tema.Color("on-primary", v)),
+		importe: ui.Texto(b.Importe, tema.TextoBase, ui.SemiNegrita, tema.Color("on-primary", v)),
+		icono:   iconos.Trazo(iconos.ChevronAbajo, 18, "on-primary", v),
+	}
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
+	r.objetos = append(r.objetos, r.caja.Objetos()...)
+	r.objetos = append(r.objetos, r.rotulo, r.importe, r.icono.Objeto())
+	r.Refresh()
+	return r
+}
+
+type barraTicketTPVRenderer struct {
+	b       *BarraTicketTPV
+	sombra  *ui.Sombra
+	aro     *ui.Aro
+	caja    *ui.Caja
+	rotulo  *canvas.Text
+	importe *canvas.Text
+	icono   *iconos.Dibujo
+	objetos []fyne.CanvasObject
+}
+
+func (r *barraTicketTPVRenderer) MinSize() fyne.Size           { return MedidaBarraTicketTPV() }
+func (r *barraTicketTPVRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *barraTicketTPVRenderer) Destroy()                     {}
+
+func (r *barraTicketTPVRenderer) Layout(t fyne.Size) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
+	r.aro.Colocar(t)
+	r.caja.Redimensionar(t)
+	pad := float32(tema.Rem)
+	const iconoLado float32 = 18
+	xIcono := max(t.Width-pad-iconoLado, pad)
+	r.icono.Colocar(xIcono, (t.Height-iconoLado)/2, iconoLado)
+	wImp := ui.Medir(r.b.Importe, tema.TextoBase, ui.SemiNegrita).Width
+	wMaxRot := max(xIcono-pad-wImp-2*pad, 0)
+	ui.Truncar(r.rotulo, r.b.Rotulo, tema.TextoSM, ui.Medio, wMaxRot)
+	wRot := ui.Medir(r.rotulo.Text, tema.TextoSM, ui.Medio).Width
+	ui.ColocarTexto(r.rotulo, tema.TextoSM, pad, (t.Height-tema.TextoSM.Linea)/2)
+	// `justify-content: space-between` con 3 hijos: el importe centrado entre rótulo e icono.
+	xImp := (pad + wRot + xIcono - wImp) / 2
+	xImp = min(max(xImp, pad+wRot+pad), max(xIcono-pad-wImp, pad))
+	ui.ColocarTexto(r.importe, tema.TextoBase, xImp, (t.Height-tema.TextoBase.Linea)/2)
+}
+
+func (r *barraTicketTPVRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	fondo := tema.Color("primary", v)
+	if r.b.Encima() {
+		fondo = tema.Color("primary-hover", v)
+	}
+	tinta := tema.Color("on-primary", v)
+	r.caja.Pintar(fondo, sinColor)
+	r.aro.Ver(r.b.Enfocado())
+	r.aro.Pintar(v)
+	r.rotulo.Color, r.importe.Color = tinta, tinta
+	r.rotulo.Refresh()
+	r.importe.Refresh()
+	r.icono.Tenir("on-primary", v)
+	r.Layout(r.b.Size())
 }
 
 // --- Con el servicio --------------------------------------------------------------

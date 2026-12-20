@@ -293,6 +293,30 @@ var (
 	HuecoReaccion   = tema.Espacio(1)
 )
 
+// altoReaccionActual, canalonReaccionActual y altoMasReaccionActual reflejan las dianas
+// táctiles (`pointer-coarse:min-h-9 pointer-coarse:px-2.5` y `min-h-9 min-w-9`) de
+// MessageView.tsx manteniendo intactas las medidas de escritorio.
+func altoReaccionActual() float32 {
+	if ui.EsTactil() {
+		return max(AltoReaccion, tema.Espacio(9))
+	}
+	return AltoReaccion
+}
+
+func canalonReaccionActual() float32 {
+	if ui.EsTactil() {
+		return tema.Espacio(2.5)
+	}
+	return CanalonReaccion
+}
+
+func altoMasReaccionActual() float32 {
+	if ui.EsTactil() {
+		return max(AltoMasReaccion, tema.Espacio(9))
+	}
+	return AltoMasReaccion
+}
+
 // Reaccion es la píldora de un emoji con su conteo. Se anuncia con palabras —«añadir
 // 👍 2» / «quitar la mía»—, que es lo que la web pone en su `aria-label`: `aria-pressed`
 // por sí solo no dice cuál es.
@@ -388,9 +412,9 @@ func NuevaReaccion(t *i18n.Translator, r Reaccion, alPulsar func()) *PildoraReac
 
 // MedidaReaccion es lo que ocupa. Es la única cuenta.
 func MedidaReaccion(r Reaccion) fyne.Size {
-	ancho := 2*CanalonReaccion + 2*tema.Borde + HuecoReaccion + anchoEmojiReaccion(r.Emoji) +
+	ancho := 2*canalonReaccionActual() + 2*tema.Borde + HuecoReaccion + anchoEmojiReaccion(r.Emoji) +
 		ui.Medir(Contador(r.Veces), tema.TextoXS, ui.Medio).Width
-	return fyne.NewSize(ancho, AltoReaccion)
+	return fyne.NewSize(ancho, altoReaccionActual())
 }
 
 // propioDeReaccion es el fichero de una reacción que es un `:nombre:` de la
@@ -479,7 +503,7 @@ func (r *reaccionRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 	y := (t.Height - tema.TextoXS.Linea) / 2
-	x := CanalonReaccion + tema.Borde
+	x := canalonReaccionActual() + tema.Borde
 	ui.ColocarTexto(r.emoji, tema.TextoXS, x, y)
 	if r.img != nil {
 		lado := anchoEmojiPropio(tema.TextoXS) - 2
@@ -547,9 +571,14 @@ func (b *MasReaccion) MouseOut() {
 	}
 }
 
-// MedidaMasReaccion es `px-2`, el «+» y el filete, a `h-6`.
+// MedidaMasReaccion es `px-2`, el «+» y el filete, a `h-6` (36×36 en táctil).
 func MedidaMasReaccion() fyne.Size {
-	return fyne.NewSize(2*CanalonReaccion+2*tema.Borde+ui.Medir("+", tema.TextoSM, ui.SemiNegrita).Width, AltoMasReaccion)
+	alto := altoMasReaccionActual()
+	ancho := 2*canalonReaccionActual() + 2*tema.Borde + ui.Medir("+", tema.TextoSM, ui.SemiNegrita).Width
+	if ui.EsTactil() {
+		ancho = max(ancho, alto)
+	}
+	return fyne.NewSize(ancho, alto)
 }
 
 func (b *MasReaccion) CreateRenderer() fyne.WidgetRenderer {

@@ -94,12 +94,17 @@ type Avatar struct {
 	// en círculo pierde las esquinas, y uno transparente desaparece en tema oscuro.
 	// Sin Foto no cambia nada: las iniciales siguen en su círculo.
 	Logo bool
+	// Cuadrado pinta el avatar como un cuadrado redondeado (squircle, radio 26 %, estilo
+	// Proton Mail) con una sola inicial centrada cuando no hay Foto. Falso: círculo.
+	Cuadrado bool
 }
 
-// Proporciones del modo Logo, las de Avatar.tsx (`rounded-[22%]` y `p-[14%]`).
+// Proporciones del modo Logo y Cuadrado (paridad con Avatar.tsx).
 const (
-	radioLogo  float32 = 0.22
-	margenLogo float32 = 0.14
+	radioLogo     float32 = 0.22
+	radioCuadrado float32 = 0.26
+	margenLogo    float32 = 0.14
+	margenLogoSq  float32 = 0.12
 )
 
 var _ fyne.Widget = (*Avatar)(nil)
@@ -137,6 +142,22 @@ func Iniciales(nombre string) string {
 	primera, _ := utf8.DecodeRuneInString(partes[0])
 	ultima, _ := utf8.DecodeRuneInString(partes[len(partes)-1])
 	return strings.ToUpper(string(primera) + string(ultima))
+}
+
+// InicialSola es el `singleInitial()` de Avatar.tsx: la primera letra o dígito en
+// mayúscula para el avatar cuadrado redondeado de Mail en móvil.
+func InicialSola(nombre string) string {
+	limpio := strings.TrimSpace(nombre)
+	if limpio == "" {
+		return "?"
+	}
+	for _, r := range limpio {
+		if (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r > 127 {
+			return strings.ToUpper(string(r))
+		}
+	}
+	r, _ := utf8.DecodeRuneInString(limpio)
+	return strings.ToUpper(string(r))
 }
 
 // ColorAvatar es el `bgFor()` de Avatar.tsx: el mismo hash que los cursores y las marcas
@@ -323,18 +344,39 @@ func FormaPresencia(p Presencia, s float32) (pos fyne.Position, tam fyne.Size, r
 
 func (r *avatarRenderer) Layout(t fyne.Size) {
 	p := pxAvatar[r.a.Talla]
+	if r.a.Cuadrado && t.Width > 0 && t.Height > 0 {
+		p = min(t.Width, t.Height)
+	}
 	r.circulo.Resize(fyne.NewSize(p, p))
-	r.circulo.CornerRadius = p / 2
+	if r.a.Cuadrado {
+		r.circulo.CornerRadius = radioCuadrado * p
+	} else {
+		r.circulo.CornerRadius = p / 2
+	}
 	r.losa.Resize(fyne.NewSize(p, p))
-	r.losa.CornerRadius = radioLogo * p
+	if r.a.Cuadrado {
+		r.losa.CornerRadius = radioCuadrado * p
+	} else {
+		r.losa.CornerRadius = radioLogo * p
+	}
 	if r.a.Logo {
-		m := redondear(margenLogo * p)
+		frac := margenLogo
+		if r.a.Cuadrado {
+			frac = margenLogoSq
+		}
+		m := redondear(frac * p)
 		r.foto.Move(fyne.NewPos(m, m))
 		r.foto.Resize(fyne.NewSize(p-2*m, p-2*m))
 	} else {
 		r.foto.Move(fyne.NewPos(0, 0))
 		r.foto.Resize(fyne.NewSize(p, p))
 	}
+	escalaIni := float32(0.4)
+	if r.a.Cuadrado {
+		escalaIni = 0.44
+	}
+	r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
+	r.iniciales.TextSize = r.escalon.Tam
 	ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
 	ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
 	// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
@@ -374,7 +416,11 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 func (r *avatarRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.circulo.FillColor = ColorAvatar(r.a.Nombre, v)
-	r.iniciales.Text = Iniciales(r.a.Nombre)
+	if r.a.Cuadrado {
+		r.iniciales.Text = InicialSola(r.a.Nombre)
+	} else {
+		r.iniciales.Text = Iniciales(r.a.Nombre)
+	}
 	r.iniciales.Color = tema.Color("neutral-0", v)
 	r.punto.FillColor = colorPresencia(r.a.Presencia, v)
 	r.aro.FillColor = tema.Color("surface", v)

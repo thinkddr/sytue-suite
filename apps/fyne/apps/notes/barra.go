@@ -37,10 +37,11 @@ const (
 	// AltoBarra es el `min-h-12`. Mínimo: con la ventana estrecha el filtro baja a su
 	// propia fila y la barra crece, igual que en la web.
 	AltoBarra = 12 * 0.25 * tema.Rem
-	// MargenBarra y HuecoBarra son `px-4 py-2` y `gap-2`.
-	MargenBarra  = 4 * 0.25 * tema.Rem
-	RellenoBarra = 2 * 0.25 * tema.Rem
-	HuecoBarra   = 2 * 0.25 * tema.Rem
+	// MargenBarra, MargenBarraAncha, RellenoBarra y HuecoBarra son `px-4 sm:px-6 py-3` y `gap-2`.
+	MargenBarra      = 4 * 0.25 * tema.Rem
+	MargenBarraAncha = 6 * 0.25 * tema.Rem
+	RellenoBarra     = 3 * 0.25 * tema.Rem
+	HuecoBarra       = 2 * 0.25 * tema.Rem
 	// AnchoFiltro es `max-w-52` (13 rem): 182 medidos.
 	AnchoFiltro = 52 * 0.25 * tema.Rem
 	// GlifoBarra es el `size={14}` de los glifos de los desplegables, y GlifoAccion el
@@ -113,6 +114,9 @@ type Barra struct {
 	// AlAbrirFiltro abre o cierra el filtro de texto de una PÁGINA (la lupa de `Acciones`):
 	// lo pone la pantalla, que es quien repinta y da el foco al campo.
 	AlAbrirFiltro func()
+	// AlCerrarFiltro cierra el filtro abierto y limpia la consulta (el botón `close` en
+	// línea junto al campo, como `NotesApp.tsx:3572-3583`).
+	AlCerrarFiltro func()
 
 	// filtro es el campo de filtrar, y es SIEMPRE el mismo: la pantalla se repinta con
 	// cada letra, y un campo nuevo en cada repintado perdía el foco al teclear la
@@ -164,7 +168,7 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 			clave, accion = "crypto.unlock", b.AlDesbloquear
 		}
 		bt := ui.NuevoBoton(t(clave, nil), func() { llamar0(accion) })
-		bt.Variante, bt.Talla = ui.Secundario, ui.TallaSM
+		bt.Variante, bt.Talla = ui.Fantasma, ui.TallaSM
 		bt.Icono, bt.TamIcono = iconos.Candado, GlifoBarra
 		bt.AlEnfocar = func() { b.foco = bt }
 		candado = bt
@@ -178,17 +182,21 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 	// El título es `mr-auto flex min-w-0 items-center gap-2`: el emoji y el nombre juntos,
 	// y todo lo que sobre de la primera fila detrás de él.
 	titulo := container.New(&filaElastica{hueco: HuecoBarra, elastico: len(piezas) - 1}, piezas...)
-	items := sinNil(append(append([]fyne.CanvasObject{titulo, candado}, b.Acciones(v)...), nueva))
+	acciones, grupoFiltro := b.accionesConFiltro()
+	items := sinNil(append(append([]fyne.CanvasObject{titulo, candado}, acciones...), nueva))
 	entera := -1
-	if b.Estrecha && (b.Filtrando || b.Filtro != "") {
-		filtro := b.campoFiltro()
-		items = append(slices.DeleteFunc(items, func(o fyne.CanvasObject) bool { return o == filtro }), filtro)
+	if b.Estrecha && grupoFiltro != nil {
+		items = append(slices.DeleteFunc(items, func(o fyne.CanvasObject) bool { return o == grupoFiltro }), grupoFiltro)
 		entera = len(items) - 1
 	}
 	fondo := canvas.NewRectangle(tema.Color("surface", v))
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v))
+	px := float32(MargenBarraAncha)
+	if b.Estrecha {
+		px = MargenBarra
+	}
 	flex := &barraFlex{
-		entera: entera, px: MargenBarra, py: RellenoBarra, hueco: HuecoBarra,
+		entera: entera, px: px, py: RellenoBarra, hueco: HuecoBarra,
 		minAlto: AltoBarra, auto: true,
 	}
 	return container.New(flex, append([]fyne.CanvasObject{fondo, filete}, items...)...)
@@ -235,12 +243,31 @@ func (b *Barra) menuIcono(d, rotulo string, menu func() *ui.Menu) *ui.BotonIcono
 
 // Acciones agrupa las herramientas del cuaderno: filtro, exportar y «…». En un día
 // o una lista acompaña al título de la página; en las demás vistas, a «Nueva nota».
-func (b *Barra) Acciones(v tema.Variante) []fyne.CanvasObject {
+func (b *Barra) Acciones(_ tema.Variante) []fyne.CanvasObject {
+	out, _ := b.accionesConFiltro()
+	return out
+}
+
+func (b *Barra) accionesConFiltro() ([]fyne.CanvasObject, fyne.CanvasObject) {
 	t := b.tr.T
-	var out []fyne.CanvasObject
+	var (
+		out         []fyne.CanvasObject
+		grupoFiltro fyne.CanvasObject
+	)
 	switch {
 	case b.Filtrando || b.Filtro != "":
-		out = append(out, b.campoFiltro())
+		cerrar := ui.NuevoBotonIcono(iconos.Cerrar, t("common.close", nil), func() {
+			if b.AlCerrarFiltro != nil {
+				b.AlCerrarFiltro()
+				return
+			}
+			b.VaciarFiltro()
+			llamar1(b.AlFiltrar, "")
+		})
+		cerrar.Lado, cerrar.TamIcono = ui.LadoIconoSM, GlifoAccion
+		cerrar.AlEnfocar = func() { b.foco = cerrar }
+		grupoFiltro = container.New(&filaElastica{hueco: tema.Espacio(1), elastico: 1}, cerrar, b.campoFiltro())
+		out = append(out, grupoFiltro)
 	case b.Cuaderno.Crudo.DailyDate == "":
 		lupa := ui.NuevoBotonIcono(iconos.Buscar, t("filter.placeholder", nil), func() { llamar0(b.AlAbrirFiltro) })
 		lupa.Lado, lupa.TamIcono = ui.LadoIconoSM, GlifoAccion
@@ -256,7 +283,7 @@ func (b *Barra) Acciones(v tema.Variante) []fyne.CanvasObject {
 	})
 	mas.Lado, mas.TamIcono = ui.LadoIconoSM, GlifoAccion
 	mas.AlEnfocar = func() { b.foco = mas }
-	return append(out, mas)
+	return append(out, mas), grupoFiltro
 }
 
 // menuMas es el «…» de una página: deshacer y rehacer si los hay, el orden, las etiquetas

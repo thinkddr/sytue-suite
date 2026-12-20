@@ -75,7 +75,6 @@ func TestLaBarraMovilSigueLaFormaYElSueloTactil(t *testing.T) {
 	b.AlMenu = func() {}
 	b.Resize(fyne.NewSize(390, AltoBarraMovil))
 	r := test.WidgetRenderer(b).(*barraMovilRenderer)
-	centroEscritorio := r.boton.Position().X + r.boton.Size().Width/2
 
 	for _, forma := range []string{"marco", "carril", "marco"} {
 		tema.ElegirForma(forma)
@@ -105,7 +104,43 @@ func TestLaBarraMovilSigueLaFormaYElSueloTactil(t *testing.T) {
 	if r.boton.Size() != fyne.NewSize(44, 44) || r.boton.Position().Y < 0 {
 		t.Fatalf("en táctil el botón mide %v en %v; quiero 44×44 sin Y negativa", r.boton.Size(), r.boton.Position())
 	}
-	if centroTactil := r.boton.Position().X + r.boton.Size().Width/2; centroTactil != centroEscritorio {
-		t.Fatalf("el suelo táctil desplazó el eje del glifo de %g a %g", centroEscritorio, centroTactil)
+	if r.boton.Position().X != canalonBarraMovil {
+		t.Fatalf("en táctil el botón empieza en x=%g; BarraMovil.tsx (`px-4`) pide %g", r.boton.Position().X, canalonBarraMovil)
+	}
+}
+
+func TestLaBarraMovilConListaNoMuestraRespaldoYAdmiteTituloPulsable(t *testing.T) {
+	b := NuevaBarraMovil()
+	b.Titulo, b.Respaldo = "Contactos", "Contactos"
+	b.ConLista, b.EnDetalle = true, false
+	b.AlMenu = func() {}
+	b.Resize(fyne.NewSize(390, AltoBarraMovil))
+	r := test.WidgetRenderer(b).(*barraMovilRenderer)
+	if r.titulo.Text != "" {
+		t.Fatalf("con lista y sin barra única se pintó %q; AppShell.tsx no pinta título", r.titulo.Text)
+	}
+
+	pulsado := 0
+	b.ConLista = false
+	b.Titulo = "general"
+	b.RotuloTitulo = "Menú del canal general"
+	b.AlTitulo = func() { pulsado++ }
+	b.Acciones = []fyne.CanvasObject{
+		NuevoBotonBarraMovil(iconos.Buscar, "Buscar", nil),
+		NuevoBotonBarraMovil(iconos.Video, "Llamar", nil),
+	}
+	b.Refresh()
+	if !r.galonTitulo.Objeto().Visible() || !r.botonTitulo.Visible() {
+		t.Fatal("con AlTitulo el título no enseña el galón ni su disparador")
+	}
+	if r.botonTitulo.AccessibilityLabel() != "Menú del canal general" {
+		t.Fatalf("rótulo accesible=%q", r.botonTitulo.AccessibilityLabel())
+	}
+	if b.DisparadorTitulo() != r.botonTitulo {
+		t.Fatal("DisparadorTitulo no devuelve el botón del título")
+	}
+	test.Tap(r.botonTitulo)
+	if pulsado != 1 {
+		t.Fatalf("pulsar el título disparó %d veces; quiero 1", pulsado)
 	}
 }

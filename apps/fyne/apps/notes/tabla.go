@@ -129,7 +129,8 @@ func estiloCeldaDe(t *Tabla, f, c int) estiloCelda {
 
 func aplicarBordeYRellenoCelda(e *estiloCelda, t *Tabla, propio string) {
 	// `border: 1px solid #d4d0c8`: el grueso y el color, que es lo que escribe la barra.
-	for tok := range strings.FieldsSeq(propiedad(propio, "border")) {
+	bordeCSS := propiedad(propio, "border")
+	for tok := range strings.FieldsSeq(bordeCSS) {
 		if strings.HasSuffix(tok, "px") {
 			e.borde = px(tok)
 		} else if col, ok := tokens.ParseColor(tok); ok {
@@ -138,33 +139,75 @@ func aplicarBordeYRellenoCelda(e *estiloCelda, t *Tabla, propio string) {
 	}
 	// Sin borde ni relleno propios (toda tabla guardada: el saneador quita el `style`),
 	// los del tema: la rejilla en `border` y `px-2 py-1`, para que las columnas se lean.
-	// En correos HTML las tablas de maquetación vienen con `border="0"` y/o
-	// `cellpadding="0"`: ahí no se añade la rejilla gris forzada.
-	sinBordeTabla := strings.TrimSpace(attr(t.Atributos, "border")) == "0"
-	sinRellenoTabla := strings.TrimSpace(attr(t.Atributos, "cellpadding")) == "0"
-	if propiedad(propio, "border") == "" && !sinBordeTabla {
+	// En correos HTML las tablas de maquetación vienen con `border="0"`, `cellpadding="0"`
+	// o CSS `border: 0` / `border: none`: ahí no se añade la rejilla gris forzada.
+	estiloTabla := attr(t.Atributos, "style")
+	sinBordeTabla := strings.TrimSpace(attr(t.Atributos, "border")) == "0" || esBordeCero(estiloTabla) || esBordeCero(propio)
+	if bordeCSS == "" && !sinBordeTabla {
 		e.borde, e.bordeToken = tema.Borde, true
 	}
-	if propiedad(propio, "padding") == "" && !sinRellenoTabla {
-		e.relleno = [4]float32{pyCeldaTabla, pxCeldaTabla, pyCeldaTabla, pxCeldaTabla}
-	}
-	// `padding` con uno, dos, tres o cuatro valores, como en CSS.
-	if v := strings.Fields(propiedad(propio, "padding")); len(v) > 0 {
-		r := [4]float32{}
-		for i := range r {
-			switch len(v) {
-			case 1:
-				r[i] = px(v[0])
-			case 2:
-				r[i] = px(v[i%2])
-			case 3:
-				r[i] = px(v[[]int{0, 1, 2, 1}[i]])
-			default:
-				r[i] = px(v[i])
-			}
+	aplicarRellenoCelda(e, propio, strings.TrimSpace(attr(t.Atributos, "cellpadding")))
+}
+
+func aplicarRellenoCelda(e *estiloCelda, propio, cpRaw string) {
+	lados := [4]string{"padding-top", "padding-right", "padding-bottom", "padding-left"}
+	tieneRellenoCSS := propiedad(propio, "padding") != ""
+	for _, lado := range lados {
+		if propiedad(propio, lado) != "" {
+			tieneRellenoCSS = true
 		}
-		e.relleno = r
 	}
+	if !tieneRellenoCSS {
+		switch {
+		case cpRaw == "0":
+		case cpRaw != "":
+			if cp := px(cpRaw); cp > 0 {
+				e.relleno = [4]float32{cp, cp, cp, cp}
+			}
+		default:
+			e.relleno = [4]float32{pyCeldaTabla, pxCeldaTabla, pyCeldaTabla, pxCeldaTabla}
+		}
+		return
+	}
+	// `padding` con uno, dos, tres o cuatro valores, como en CSS, más los lados sueltos.
+	if v := strings.Fields(propiedad(propio, "padding")); len(v) > 0 {
+		e.relleno = expandirRellenoCSS(v)
+	}
+	for i, lado := range lados {
+		if v := propiedad(propio, lado); v != "" {
+			e.relleno[i] = px(v)
+		}
+	}
+}
+
+func expandirRellenoCSS(v []string) [4]float32 {
+	var r [4]float32
+	for i := range r {
+		switch len(v) {
+		case 1:
+			r[i] = px(v[0])
+		case 2:
+			r[i] = px(v[i%2])
+		case 3:
+			r[i] = px(v[[]int{0, 1, 2, 1}[i]])
+		default:
+			r[i] = px(v[i])
+		}
+	}
+	return r
+}
+
+func esBordeCero(estilo string) bool {
+	if b := strings.ToLower(strings.TrimSpace(propiedad(estilo, "border"))); b == "0" || b == "0px" || b == "none" || strings.HasPrefix(b, "0 ") || strings.HasPrefix(b, "0px ") {
+		return true
+	}
+	if bs := strings.ToLower(strings.TrimSpace(propiedad(estilo, "border-style"))); bs == "none" {
+		return true
+	}
+	if bw := strings.ToLower(strings.TrimSpace(propiedad(estilo, "border-width"))); bw == "0" || bw == "0px" {
+		return true
+	}
+	return false
 }
 
 // tramo es un atributo numérico de una celda (`colspan`, `rowspan`): 1 si no lo trae.
@@ -223,6 +266,27 @@ func colocarCeldas(bloques []Bloque) ([]celdaPuesta, int) {
 	return puestas, columnas
 }
 
+// tintaContrasteSobreFondo devuelve una tinta legible por defecto cuando una celda trae
+// un fondo CSS explícito (p. ej. `bgcolor="#ffffff"` de un correo comercial visto en modo
+// oscuro) y ni la celda ni el tramo declararon color propio.
+func tintaContrasteSobreFondo(fondo string) (tinta, enlace string) {
+	if fondo == "" {
+		return "", ""
+	}
+	c, ok := tokens.ParseColor(fondo)
+	if !ok || c.A < 128 {
+		return "", ""
+	}
+	lum := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+	if lum >= 150 {
+		return "#1f2328", ""
+	}
+	if lum <= 90 {
+		return "#ffffff", "#8cc8ff"
+	}
+	return "", ""
+}
+
 // docDeCelda son los bloques de una celda como un documento aparte, con lo que heredan
 // ya puesto: la alineación, el color y la negrita de la cabecera. Son COPIAS —el
 // documento no cambia— y sin su `Celda`, para que el maquetador no vuelva a ver una
@@ -232,6 +296,11 @@ func docDeCelda(bloques []Bloque, p celdaPuesta) *Documento {
 	if p.desde < 0 {
 		return d
 	}
+	tintaBase := p.estilo.tinta
+	tintaEnlace := ""
+	if tintaBase == "" {
+		tintaBase, tintaEnlace = tintaContrasteSobreFondo(p.estilo.fondo)
+	}
 	for _, b := range bloques[p.desde:p.hasta] {
 		b.Celda = Celda{}
 		if b.Alineacion == "" {
@@ -239,29 +308,36 @@ func docDeCelda(bloques []Bloque, p celdaPuesta) *Documento {
 		}
 		b.Tramos = slices.Clone(b.Tramos)
 		for k := range b.Tramos {
-			tr := &b.Tramos[k]
-			if p.estilo.cabecera {
-				tr.Marcas = slices.Concat([]string{"b"}, tr.Marcas)
-			}
-			if tr.Color == "" && tr.Enlace == "" {
-				tr.Color = p.estilo.tinta
-			}
-			if tr.Tamano == "" && p.estilo.tamano != "" {
-				tr.Tamano = p.estilo.tamano
-			}
-			if tr.Fuente == "" && p.estilo.fuente != "" {
-				tr.Fuente = p.estilo.fuente
-			}
-			if p.estilo.negrita {
-				tr.NegritaCSS = true
-			}
-			if p.estilo.cursiva {
-				tr.CursivaCSS = true
-			}
+			heredarEstiloTramo(&b.Tramos[k], p.estilo, tintaBase, tintaEnlace)
 		}
 		d.Bloques = append(d.Bloques, b)
 	}
 	return d
+}
+
+func heredarEstiloTramo(tr *Tramo, e estiloCelda, tintaBase, tintaEnlace string) {
+	if e.cabecera {
+		tr.Marcas = slices.Concat([]string{"b"}, tr.Marcas)
+	}
+	if tr.Color == "" {
+		if tr.Enlace == "" {
+			tr.Color = tintaBase
+		} else if tintaEnlace != "" {
+			tr.Color = tintaEnlace
+		}
+	}
+	if tr.Tamano == "" && e.tamano != "" {
+		tr.Tamano = e.tamano
+	}
+	if tr.Fuente == "" && e.fuente != "" {
+		tr.Fuente = e.fuente
+	}
+	if e.negrita {
+		tr.NegritaCSS = true
+	}
+	if e.cursiva {
+		tr.CursivaCSS = true
+	}
 }
 
 // horizontal es lo que el borde y el relleno de una celda le quitan de ancho.
@@ -272,17 +348,106 @@ func (e estiloCelda) vertical() float32 { return e.relleno[0] + e.relleno[2] }
 
 // anchosDeColumna es lo que pinta la web (`.sytue-prose table`: `w-full` y
 // `table-layout: fixed`): la tabla ocupa todo el ancho de la nota y las columnas se
-// lo reparten a partes iguales, lleven lo que lleven. Antes era `table-layout: auto`
-// —el ancho de lo que lleva, salvo con `width: 100%` en su `style`—, y una tabla sin
-// texto salía como una tira estrecha ajustada a sus celdas vacías (lo vio el dueño,
-// 2026-11-26) mientras la web la pintaba a lo ancho.
-func anchosDeColumna(columnas int, ancho, lineas float32) []float32 {
+// lo reparten a partes iguales, salvo cuando las celdas declaran anchos explícitos
+// (`width="20"` / `width="560"` / `width: 30%`, habitual en boletines con columnas
+// espaciadoras), en cuyo caso se reparte proporcionalmente al ancho pedido.
+func anchosDeColumna(t *Tabla, columnas int, ancho, lineas float32) []float32 {
+	util := max(ancho-float32(columnas+1)*lineas, 0)
 	out := make([]float32, columnas)
-	cada := max(ancho-float32(columnas+1)*lineas, 0) / float32(columnas)
+	if columnas <= 0 {
+		return out
+	}
+	if pedidos, ok := anchosPedidosTabla(t, columnas, util); ok {
+		return pedidos
+	}
+	cada := util / float32(columnas)
 	for j := range out {
 		out[j] = cada
 	}
 	return out
+}
+
+func anchosPedidosTabla(t *Tabla, columnas int, util float32) ([]float32, bool) {
+	if t == nil || columnas <= 1 || util <= 0 {
+		return nil, false
+	}
+	pedidos := make([]float32, columnas)
+	alguno := false
+	for _, fila := range t.Filas {
+		if len(fila.Celdas) != columnas {
+			continue
+		}
+		for c, celda := range fila.Celdas {
+			if pedidos[c] > 0 || tramo(celda, "colspan") > 1 {
+				continue
+			}
+			if w := anchoCeldaPedido(celda.Atributos, util); w > 0 {
+				pedidos[c] = w
+				alguno = true
+			}
+		}
+	}
+	if !alguno {
+		return nil, false
+	}
+	return repartirAnchosPedidos(pedidos, util), true
+}
+
+func repartirAnchosPedidos(pedidos []float32, util float32) []float32 {
+	var suma float32
+	libres := 0
+	for _, w := range pedidos {
+		if w > 0 {
+			suma += w
+		} else {
+			libres++
+		}
+	}
+	out := make([]float32, len(pedidos))
+	if libres == 0 {
+		for i, w := range pedidos {
+			out[i] = util * w / suma
+		}
+		return out
+	}
+	if suma >= util*0.85 {
+		media := suma / float32(len(pedidos)-libres)
+		total := suma + media*float32(libres)
+		for i, w := range pedidos {
+			if w <= 0 {
+				w = media
+			}
+			out[i] = util * w / total
+		}
+		return out
+	}
+	resto := (util - suma) / float32(libres)
+	for i, w := range pedidos {
+		if w > 0 {
+			out[i] = w
+		} else {
+			out[i] = resto
+		}
+	}
+	return out
+}
+
+func anchoCeldaPedido(as []html.Attribute, util float32) float32 {
+	raw := strings.TrimSpace(propiedad(attr(as, "style"), "width"))
+	if raw == "" {
+		raw = strings.TrimSpace(attr(as, "width"))
+	}
+	if raw == "" {
+		return 0
+	}
+	if pct, ok := strings.CutSuffix(raw, "%"); ok {
+		v, err := strconv.ParseFloat(strings.TrimSpace(pct), 32)
+		if err != nil || v <= 0 || v > 100 {
+			return 0
+		}
+		return util * float32(v) / 100
+	}
+	return px(raw)
 }
 
 // tabla maqueta los bloques de UNA tabla desde `y` y devuelve su alto y la caja de cada
@@ -309,7 +474,7 @@ func (m *Maquetado) tabla(bloques []Bloque, indice func(int) int, y, ancho float
 	if numerada(t) {
 		gutter = anchoNumeroFila + max(lineas, tema.Borde)
 	}
-	anchos := anchosDeColumna(columnas, ancho-gutter, lineas)
+	anchos := anchosDeColumna(t, columnas, ancho-gutter, lineas)
 	xs := make([]float32, columnas+1)
 	xs[0] = lineas + gutter
 	for c := range columnas {
@@ -325,7 +490,7 @@ func (m *Maquetado) tabla(bloques []Bloque, indice func(int) int, y, ancho float
 			if (p.filas > 1) != varias {
 				continue
 			}
-			maq[k] = Maquetar(p.doc, max(caja(p)-p.estilo.horizontal(), 1), v)
+			maq[k] = maquetarEn(p.doc, max(caja(p)-p.estilo.horizontal(), 1), m.ventana, v)
 			necesita := maq[k].Alto + p.estilo.vertical()
 			var tiene float32
 			for f := p.fila; f < p.fila+p.filas; f++ {

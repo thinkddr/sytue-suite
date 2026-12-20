@@ -284,16 +284,28 @@ func TestLaRotacionDeDiaposConservaMandosTactilesSinRecortarlos(t *testing.T) {
 				}
 			}
 			if tactil {
-				w.Resize(fyne.NewSize(390, 740))
+				// En tableta (`>= CorteMD`) con una forma elegida la mini-barra sigue visible
+				// y desborda, así que el arrastre horizontal debe alcanzar su último mando.
+				e.SeleccionarSolo("f")
+				w.Resize(fyne.NewSize(768, 740))
 				ultimo := e.miniBarra.Objects[len(e.miniBarra.Objects)-1]
-				if d.AbsolutePositionForObject(ultimo).X+ultimo.Size().Width <= 390 {
-					t.Fatal("a 390 táctil la mini-barra ya cabe entera: no prueba el arrastre")
+				if d.AbsolutePositionForObject(ultimo).X+ultimo.Size().Width <= 768 {
+					t.Fatal("a 768 táctil con forma elegida la mini-barra ya cabe entera: no prueba el arrastre")
 				}
 				e.deslizBarra.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-1000, 0)})
 				e.deslizBarra.DragEnd()
 				fin := d.AbsolutePositionForObject(ultimo).X + ultimo.Size().Width
-				if e.deslizBarra.X() == 0 || fin > 390+0.5 {
+				if e.deslizBarra.X() == 0 || fin > 768+0.5 {
 					t.Fatalf("el dedo no alcanza el final de la mini-barra: X=%g, fin=%g", e.deslizBarra.X(), fin)
+				}
+				// Por debajo de CorteMD la mini-barra se oculta y la tira deja solo «+» (44×44).
+				w.Resize(fyne.NewSize(390, 740))
+				if e.zona.Objects[0].Visible() {
+					t.Fatal("a 390 táctil (< CorteMD) la mini-barra debe ocultarse")
+				}
+				if !e.carril.pie[0].Visible() || e.carril.pie[0].Size().Width < mando || e.carril.pie[0].Size().Height < mando {
+					t.Fatalf("el «+» de la tira móvil debe ser visible con diana táctil: visible=%v tam=%v",
+						e.carril.pie[0].Visible(), e.carril.pie[0].Size())
 				}
 			}
 		})

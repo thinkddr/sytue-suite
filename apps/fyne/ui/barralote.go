@@ -12,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -106,10 +107,55 @@ func (b *BarraDeLote) ConNumero(n int) *BarraDeLote {
 	return b
 }
 
-// textoVisible es lo que se lee en la barra: el número solo en táctil, si lo hay; si
-// no, la frase.
+// enMovil dice si la barra adopta la fila única desplazable de BulkActionBar.tsx
+// (`max-md:flex-nowrap`): en táctil o cuando vive montada en una ventana por debajo de
+// `Estrecho` (768 px). En un panel estrecho de escritorio (Contacts a 279 px en ventana de
+// 1280) sigue envolviendo como `flex-wrap`.
+func (b *BarraDeLote) enMovil() bool {
+	if EsTactil() {
+		return true
+	}
+	c := lienzoDe(b)
+	if c == nil || c.Size().Width <= 0 || c.Size().Width >= Estrecho {
+		return false
+	}
+	return contieneObjeto(c.Content(), b)
+}
+
+func contieneObjeto(raiz, objetivo fyne.CanvasObject) bool {
+	if raiz == nil {
+		return false
+	}
+	if raiz == objetivo {
+		return true
+	}
+	switch v := raiz.(type) {
+	case *fyne.Container:
+		for _, h := range v.Objects {
+			if contieneObjeto(h, objetivo) {
+				return true
+			}
+		}
+	case *Armazon:
+		for _, h := range []fyne.CanvasObject{v.Menu, v.Panel, v.Contenido, v.BarraMovil} {
+			if contieneObjeto(h, objetivo) {
+				return true
+			}
+		}
+	case *container.Scroll:
+		return contieneObjeto(v.Content, objetivo)
+	case *container.ThemeOverride:
+		return contieneObjeto(v.Content, objetivo)
+	case *raizGestos:
+		return contieneObjeto(v.content, objetivo)
+	}
+	return false
+}
+
+// textoVisible es lo que se lee en la barra: el número solo en móvil/táctil, si lo hay;
+// si no, la frase.
 func (b *BarraDeLote) textoVisible() string {
-	if b.Numero > 0 && EsTactil() {
+	if b.Numero > 0 && b.enMovil() {
 		return strconv.Itoa(b.Numero)
 	}
 	return b.Recuento
@@ -118,7 +164,7 @@ func (b *BarraDeLote) textoVisible() string {
 // escalonRecuento es el del número del teléfono (`text-base font-semibold`), o el de la
 // frase (`text-sm font-medium`).
 func (b *BarraDeLote) escalonRecuento() (tema.Escalon, Peso) {
-	if b.Numero > 0 && EsTactil() {
+	if b.Numero > 0 && b.enMovil() {
 		return tema.TextoBase, SemiNegrita
 	}
 	return tema.TextoSM, Medio
@@ -175,7 +221,7 @@ func altoFilaLote(b *BarraDeLote) float32 {
 // líneas de botones se come la lista que hay debajo, que es justo lo que se
 // vino a marcar.
 func MedidaBarraDeLoteEn(b *BarraDeLote, ancho float32) fyne.Size {
-	if EsTactil() {
+	if b.enMovil() {
 		return fyne.NewSize(ancho, 2*rellenoLoteY+altoFilaLote(b)+tema.Borde)
 	}
 	n := len(lineasLote(b, ancho))
@@ -286,34 +332,12 @@ func (b *BarraDeLote) CreateRenderer() fyne.WidgetRenderer {
 	e, p := b.escalonRecuento()
 	r.texto = Texto(b.textoVisible(), e, p, tema.Color("text", v))
 	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.texto}
-	// EN TÁCTIL las ACCIONES van dentro de UNA tira deslizable —la misma pieza de la
-	// barra de selección de Mail (seleccion.go)—: lo que no cabe se recorta y se
-	// alcanza arrastrando, y enfocar un control escondido la desliza hasta él (lo hace
-	// NuevaTiraDeslizable). El recuento y el aspa NO: quedan fijos en los extremos,
-	// como en `BulkActionBar.tsx`. Con la fila entera en la tira, a 320 el aspa —la
-	// salida, lo primero que se busca al marcar sin querer— quedaba fuera de la vista.
-	if EsTactil() {
-		controles := b.controles()
-		dentro := make([]fyne.CanvasObject, 0, len(b.Acciones))
-		for i, c := range controles {
-			c.AlMover = func(delta int, extremo bool) { b.mover(i, delta, extremo) }
-			c.AlEscapar = b.Escapar
-			if c != b.quitar {
-				dentro = append(dentro, c)
-			}
-		}
-		r.tira = NuevaTiraDeslizable(altoFilaLote(b), huecoLote, dentro...)
-		r.tira.AnchoPropio = true
-		r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.texto, r.tira, b.quitar}
-		b.Activar(0)
-		r.Refresh()
-		return r
-	}
 	for i, c := range b.controles() {
 		c.AlMover = func(delta int, extremo bool) { b.mover(i, delta, extremo) }
 		c.AlEscapar = b.Escapar
 		r.objetos = append(r.objetos, c)
 	}
+	r.prepararTira(b.enMovil())
 	b.Activar(0)
 	r.Refresh()
 	return r
@@ -323,17 +347,47 @@ type barraLoteRenderer struct {
 	b             *BarraDeLote
 	fondo, filete *canvas.Rectangle
 	texto         *canvas.Text
-	// tira es la fila deslizable de táctil; nil en escritorio, donde los
-	// controles cuelgan directo de la barra.
-	tira    *TiraDeslizable
-	objetos []fyne.CanvasObject
+	// tira es la fila deslizable de móvil/táctil (`max-md:flex-nowrap` con `MASCARA_SCROLL_X`);
+	// nil hasta que la barra se muestra en móvil, y oculta en escritorio ancho.
+	tira                   *TiraDeslizable
+	enTira                 bool
+	objetos, objetosEnTira []fyne.CanvasObject
+}
+
+func (r *barraLoteRenderer) prepararTira(movil bool) {
+	r.enTira = movil
+	if r.tira != nil && r.tira.Visible() != movil {
+		if movil {
+			r.tira.Show()
+		} else {
+			r.tira.Hide()
+		}
+	}
+	if !movil || r.tira != nil {
+		return
+	}
+	dentro := make([]fyne.CanvasObject, 0, len(r.b.Acciones))
+	for _, a := range r.b.Acciones {
+		dentro = append(dentro, a)
+	}
+	r.tira = NuevaTiraDeslizable(altoFilaLote(r.b), huecoLote, dentro...)
+	r.tira.AnchoPropio = true
+	// `MASCARA_SCROLL_X` sobre el fondo `bg-subtle` de BulkActionBar.tsx.
+	r.tira.Difuminar = "bg-subtle"
+	r.objetosEnTira = []fyne.CanvasObject{r.fondo, r.filete, r.texto, r.tira, r.b.quitar}
 }
 
 func (r *barraLoteRenderer) MinSize() fyne.Size {
 	return MedidaBarraDeLoteEn(r.b, r.b.Size().Width)
 }
-func (r *barraLoteRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *barraLoteRenderer) Destroy()                     {}
+
+func (r *barraLoteRenderer) Objects() []fyne.CanvasObject {
+	if r.enTira {
+		return r.objetosEnTira
+	}
+	return r.objetos
+}
+func (r *barraLoteRenderer) Destroy() {}
 
 // Layout reparte como el `flex`: el recuento a la izquierda, un `flex-1` de por medio y
 // las acciones empujadas a la derecha con el aspa la última.
@@ -354,7 +408,8 @@ func (r *barraLoteRenderer) Layout(t fyne.Size) {
 		o.Resize(m)
 		return m.Width
 	}
-	if r.tira != nil {
+	r.prepararTira(r.b.enMovil())
+	if r.enTira && r.tira != nil {
 		r.colocarTactil(t, canalon, linea, centrar)
 		return
 	}

@@ -48,6 +48,14 @@
     "other": "Izbrano: {count}"
   },
   "batch.toolbar": "Skupinska dejanja",
+  "category.backToPrimary": "Nazaj na Glavno",
+  "category.emptyDescription": "Sporočila v tej kategoriji bodo prikazana tukaj.",
+  "category.emptyTitle": "V kategoriji {category} ni ničesar",
+  "category.group": "Kategorije prejete pošte",
+  "category.newsletters": "Novice",
+  "category.primary": "Glavno",
+  "category.promotions": "Promocije",
+  "category.social": "Družabno",
   "common.add": "Dodaj",
   "common.address": "Naslov",
   "common.back": "Nazaj",
@@ -372,6 +380,7 @@
   "list.answered": "Odgovorjeno",
   "list.attachment": "Priloga",
   "list.clearSearch": "Počisti iskanje",
+  "list.closeSearch": "Zapri iskanje",
   "list.conversationCount": {
     "one": "{count} pogovor",
     "two": "{count} pogovora",
@@ -409,6 +418,7 @@
     "other": "{count} sporočil v niti"
   },
   "list.noPreview": "Ni predogleda",
+  "list.openSearch": "Išči po pošti",
   "list.region": "Pogovori: {folder}",
   "list.resultCount": {
     "one": "{count} rezultat",

@@ -60,6 +60,7 @@ func (a *App) pantallaSubir() fyne.CanvasObject {
 		Arrastrando: a.arrastrando, Cola: s.cola,
 		Preparados: s.preparados, Calidades: a.selCalidadesSubir(),
 		AlEmpezar: a.empezarSubida, AlDescarte: a.descartarSubida,
+		AlReordenar: a.reordenarPreparado, AlQuitarPreparado: a.quitarPreparado,
 		AlElegir:      a.elegirFicheros,
 		AlVisibilidad: func(vis string) { a.sub.visibilidad = vis; a.pintar() },
 		AlCancelar:    a.cancelarEnvio,

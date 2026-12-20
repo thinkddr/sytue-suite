@@ -38,12 +38,13 @@ func pantallaConCarga(t func(string, i18n.Vars) string, loc i18n.Locale, alVolve
 	decorar func(*editor.Contexto),
 ) (fyne.CanvasObject, func(titulo, html string)) {
 	ctx := &editor.Contexto{
-		Tipo:   editor.Documento,
-		Titulo: "",
-		Estado: editor.Listo,
-		Zoom:   100,
-		Regla:  true,
-		T:      t,
+		Tipo:      editor.Documento,
+		Titulo:    "",
+		Estado:    editor.Listo,
+		Zoom:      100,
+		Regla:     true,
+		ModoMovil: true,
+		T:         t,
 	}
 	folio := NuevoFolio(ctx)
 	ctx.Lienzo = folio

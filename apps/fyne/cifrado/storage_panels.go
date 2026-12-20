@@ -40,13 +40,14 @@ type panelDevice interface {
 }
 
 type storagePanel[D panelDevice] struct {
-	start  func(context.Context, string, string)
-	client func(context.Context) (D, error)
-	ready  func() bool
-	show   func()
-	hide   func() bool
-	bind   func(func(context.Context), func(context.Context) (mx.Bootstrap, error))
-	attach func(*ApplicationSession, func(error))
+	start     func(context.Context, string, string)
+	client    func(context.Context) (D, error)
+	ready     func() bool
+	show      func()
+	hide      func() bool
+	notifyKey func()
+	bind      func(func(context.Context), func(context.Context) (mx.Bootstrap, error))
+	attach    func(*ApplicationSession, func(error))
 }
 
 type storagePanels[D panelDevice] struct {
@@ -100,7 +101,7 @@ func NewStoragePanels(cfg StoragePanelsConfig) (*StoragePanels, error) {
 
 func nativeStoragePanel(panel *Panel) storagePanel[*mx.Client] {
 	return storagePanel[*mx.Client]{
-		start: panel.Iniciar, client: panel.Cliente, ready: panel.Verificado, show: panel.AbrirPanel, hide: panel.Ocultar, attach: panel.BindWorkers,
+		start: panel.Iniciar, client: panel.Cliente, ready: panel.Verificado, show: panel.AbrirPanel, hide: panel.Ocultar, notifyKey: panel.NotificarClave, attach: panel.BindWorkers,
 		bind: func(ready func(context.Context), bootstrap func(context.Context) (mx.Bootstrap, error)) {
 			panel.AlLista, panel.Bootstrap = ready, bootstrap
 		},
@@ -128,6 +129,10 @@ func (p *StoragePanels) Start(ctx context.Context) error { return p.core.start(c
 func (p *StoragePanels) Retry() { p.core.retry() }
 
 func (p *StoragePanels) Show() { p.core.show() }
+
+// NotifyKey reintenta el desbloqueo en paneles a la espera cuando llega la clave
+// de desbloqueo de Sytue ID por la sesión compartida.
+func (p *StoragePanels) NotifyKey() { p.core.notifyKey() }
 
 // Invalidate suppresses queued callbacks and cancels work, retaining both SDKs
 // and their native secrets for the host's drained teardown or later recovery.
@@ -412,6 +417,18 @@ func (p *storagePanels[D]) show() {
 		p.legacy.show()
 	} else if p.targetStarted {
 		p.isolated.show()
+	}
+}
+
+func (p *storagePanels[D]) notifyKey() {
+	if !p.current() || p.metadata.Phase == "" {
+		return
+	}
+	if p.hasLegacy && p.legacy.notifyKey != nil {
+		p.legacy.notifyKey()
+	}
+	if p.targetStarted && p.isolated.notifyKey != nil {
+		p.isolated.notifyKey()
 	}
 }
 

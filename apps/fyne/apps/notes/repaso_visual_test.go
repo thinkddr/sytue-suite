@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
@@ -99,21 +100,26 @@ func TestUnaTareaSinTextoEsSuRenglonTambienEnLaTarjeta(t *testing.T) {
 //
 // VISTO EN ROJO con `HuecoSinPliegue = 7 * 0.25 * tema.Rem`: 28 frente a 24.
 func TestLosTitulosDeUnNivelDelArbolCaenEnLaMismaVertical(t *testing.T) {
-	con := NuevaFilaNotaArbol("Con hijas")
-	con.Pliegue = botonPliegue("Plegar", false, nil, nil)
-	sin := NuevaFilaNotaArbol("Sin hijas")
-	var xs [2]float32
-	for i, f := range []*FilaNotaArbol{con, sin} {
-		f.Resize(fyne.NewSize(300, AltoFilaArbol()))
-		r, ok := test.WidgetRenderer(f).(*filaArbolRenderer)
-		if !ok {
-			t.Fatal("la fila del árbol ya no tiene su renderer")
+	for _, tactil := range []bool{false, true} {
+		quitar := ui.TactilDePrueba(tactil)
+		con := NuevaFilaNotaArbol("Con hijas")
+		con.Pliegue = botonPliegue("Plegar", false, nil, nil)
+		sin := NuevaFilaNotaArbol("Sin hijas")
+		var xs [2]float32
+		for i, f := range []*FilaNotaArbol{con, sin} {
+			f.Resize(fyne.NewSize(300, AltoFilaArbol()))
+			r, ok := test.WidgetRenderer(f).(*filaArbolRenderer)
+			if !ok {
+				quitar()
+				t.Fatal("la fila del árbol ya no tiene su renderer")
+			}
+			r.Layout(f.Size())
+			xs[i] = r.botonX
 		}
-		r.Layout(f.Size())
-		xs[i] = r.botonX
-	}
-	if xs[0] != xs[1] {
-		t.Errorf("el título de la fila con hijas empieza en x=%v y el de la que no, en x=%v", xs[0], xs[1])
+		quitar()
+		if xs[0] != xs[1] {
+			t.Errorf("táctil=%v: el título de la fila con hijas empieza en x=%v y el de la que no, en x=%v", tactil, xs[0], xs[1])
+		}
 	}
 	web := webref.Read(t, "apps/frontend/apps/notes/src/components/NoteTree.tsx")
 	if hueco := `class="inline-block w-6 shrink-0 pointer-coarse:w-[max(44px,2.75rem)]"`; !strings.Contains(web, hueco) {

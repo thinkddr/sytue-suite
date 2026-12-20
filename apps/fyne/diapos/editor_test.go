@@ -338,11 +338,11 @@ func TestLaReferenciaSeVeComoLaWeb(t *testing.T) {
 	guarda(t, "ref-movil.png", w.Canvas().Capture())
 }
 
-// TestEnUnTelefonoElCarrilEsUnaTiraArriba: con la ventana por debajo de 640 (`max-sm:`)
-// el carril pasa a ser una tira horizontal encima de la zona —la miniatura con su
-// `p-2` y el `border-b`: 72 + 16 + 1 = 89 de alto en 16:9—, con el pie a la derecha, y
-// la mini-barra deja de centrarse: su primer control empieza en el `px-1` (4) y el
-// resto se desliza. Al volver a una ventana ancha, el carril vuelve a la columna.
+// TestEnUnTelefonoElCarrilEsUnaTiraArriba: con la ventana por debajo de `CorteMD` (768 px,
+// `max-md:` en `SlidesCanvas.tsx`) el carril pasa a ser una tira horizontal inferior —la
+// miniatura con su `p-2` y el `border-t`: 72 + 16 + 1 = 89 de alto en 16:9—, solo queda
+// visible el botón «+» en su pie y la mini-barra superior se oculta. Al volver a una
+// ventana ancha, el carril vuelve a la columna de 160 px y la mini-barra reaparece.
 //
 // VISTO EN ROJO (2026-09-23, en el frontal): sin `enTira`, a 360 el carril seguía en
 // columna de 160 y a la diapositiva le quedaban 120 px de ancho.
@@ -361,14 +361,36 @@ func TestEnUnTelefonoElCarrilEsUnaTiraArriba(t *testing.T) {
 	if !e.carril.tira || e.carril.desliz.Direction != container.ScrollHorizontalOnly {
 		t.Error("las miniaturas de la tira se deslizan de lado")
 	}
-	if x := e.miniBarra.Objects[0].Position().X; x != 4 {
-		t.Errorf("el primer control de la mini-barra está en x=%v y, si no cabe, va en el px-1 (4)", x)
+	if e.zona.Objects[0].Visible() {
+		t.Error("por debajo de CorteMD la mini-barra debe ocultarse como en SlidesCanvas.tsx")
+	}
+	if !e.carril.pie[0].Visible() {
+		t.Error("en la tira móvil debe quedar visible el botón «+»")
+	}
+	for i, b := range e.carril.pie[1:] {
+		if b.Visible() {
+			t.Errorf("en la tira móvil el botón %d del pie debería ocultarse (`hidden md:contents`)", i+1)
+		}
 	}
 	guarda(t, "telefono.png", w.Canvas().Capture())
+
+	w.Resize(fyne.NewSize(700, 900))
+	if !e.carril.tira || e.zona.Objects[0].Visible() {
+		t.Errorf("a 700×900 (< CorteMD) debe seguir en tira con mini-barra oculta (tira=%v, mini=%v)",
+			e.carril.tira, e.zona.Objects[0].Visible())
+	}
 
 	w.Resize(fyne.NewSize(1280, 800))
 	if e.carril.tira || e.carril.Size().Width != AnchoCarrilDiapos {
 		t.Errorf("de vuelta en escritorio el carril mide %v y es la columna de 160", e.carril.Size())
+	}
+	if !e.zona.Objects[0].Visible() {
+		t.Error("de vuelta en escritorio la mini-barra debe mostrarse")
+	}
+	for i, b := range e.carril.pie {
+		if !b.Visible() {
+			t.Errorf("de vuelta en escritorio el botón %d del pie debería mostrarse", i)
+		}
 	}
 }
 

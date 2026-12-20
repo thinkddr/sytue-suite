@@ -570,7 +570,7 @@ func TestDosLineasCentradasEnsenanMediaCadaUna(t *testing.T) {
 // Con `SYTUE_CAPTURA=/ruta/hoja.png` deja además el PNG, que es lo que se mira al lado
 // de la captura de la web.
 func TestElLienzoEnteroSePinta(t *testing.T) {
-	const w, h float32 = 560, 300
+	const w, h float32 = 800, 300
 	c := NuevoLienzo(NuevoLibro())
 	for f, fila := range [][2]string{
 		{"Enero", "1200"},
@@ -669,7 +669,7 @@ func BenchmarkRejilla(b *testing.B) {
 // Visto en rojo quitando el rectángulo `campo` del renderer: el centro del campo
 // pintaba el azul del aro en vez de la superficie.
 func TestElAroDeLaBarraEsUnRebordeYNoUnBloque(t *testing.T) {
-	const w, h float32 = 560, 60
+	const w, h float32 = 800, 60
 	c := NuevoLienzo(NuevoLibro())
 	c.Libro.Escribir(0, 0, "=SUM(B1:B4)")
 	c.Rejilla.Seleccionar(0, 0, false)
@@ -679,9 +679,9 @@ func TestElAroDeLaBarraEsUnRebordeYNoUnBloque(t *testing.T) {
 	img := pinta(t, w, h, c)
 	guarda(t, img)
 
-	// El campo empieza tras el rótulo y la «fx» y acaba antes del ▾ que despliega la
-	// barra; se mira bien adentro, donde no hay letra que valga.
-	dentroX := w - MargenBarra - editor.LadoBotonCinta - HuecoBarra - 12
+	// El campo empieza tras el rótulo y la «fx» y acaba antes de ✕, ✓ y el ▾ que despliega
+	// la barra; se mira bien adentro, donde no hay letra que valga.
+	dentroX := w - MargenBarra - 3*editor.LadoBotonCinta - 3*HuecoBarra - 12
 	medio := (AltoBarra - tema.Borde) / 2
 	if got, quiero := px(img, dentroX, medio), tema.Color("surface", tema.Claro); !cerca(got, quiero) {
 		t.Errorf("el centro del campo enfocado pinta %v y la superficie es %v:"+
@@ -736,7 +736,7 @@ func TestElDesplegableSeEnciendeBajoElPuntero(t *testing.T) {
 		t.Fatal("la celda con una lista no tiene su «▾»")
 	}
 	// Un punto del fondo del botón, lejos de la flecha y de su `border-l`.
-	muestra := func() color.NRGBA { return px(pinta(t, 560, 300, c), pos.X+tam.Width-3, AltoBarra+pos.Y+3) }
+	muestra := func() color.NRGBA { return px(pinta(t, 560, 300, c), pos.X+tam.Width-3, c.Barra.AltoEn(560)+pos.Y+3) }
 	fuera := muestra()
 	r.MouseMoved(&desktop.MouseEvent{Position: pos.AddXY(tam.Width/2, tam.Height/2)})
 	encima := muestra()

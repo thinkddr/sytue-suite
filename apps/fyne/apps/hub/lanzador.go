@@ -281,11 +281,11 @@ type lanzadorRenderer struct {
 	// de Refresh al cambiar el tema; Marco y Carril llevan tarjetas distintas.
 	marco bool
 
-	atajosConexiones fyne.CanvasObject
-	fondo            *ui.FondoSuite
-	cabecera         *cabecera
-	rotulo           *ui.Versal
-	teselas          []*TeselaApp
+	conexiones []*tarjetaConexion
+	fondo      *ui.FondoSuite
+	cabecera   *cabecera
+	rotulo     *ui.Versal
+	teselas    []*TeselaApp
 	// rotuloCon y conectadas son la rejilla de aplicaciones conectadas; sin ninguna,
 	// la sección no existe.
 	rotuloCon  *ui.Versal
@@ -364,27 +364,22 @@ func (r *lanzadorRenderer) rehacer() {
 	r.fondo.PonerVariante(v)
 	r.cabecera = nuevaCabecera(v, i18n.FormatWeekdayDayMonth(t.Locale(), l.Ahora), l.titulo(), "")
 	r.cabecera.preparar(v, ancho)
-	r.atajosConexiones = nil
+	r.conexiones = nil
 	r.pasos = nil
 	if len(l.Pasos) > 0 {
 		r.pasos = NuevaTarjetaPasos(t, l.Pasos, l.Ancho())
 		r.pasos.AlOcultar = l.AlOcultarPasos
 		r.pasos.AlAbrir = l.AlAbrirPaso
 	}
-	var conexiones []ui.Bloque
-	tarjeta := func(titulo, descripcion string, hacer func()) {
-		c := ui.NuevaTarjetaEleccion(titulo, descripcion, hacer).A(ancho)
-		c.Densa = true
-		conexiones = append(conexiones, ui.Bloque{Obj: c, Margen: tema.Espacio(2), Alto: func(a float32) float32 { c.Ancho = a; return ui.AltoTarjetaEleccion(c, a) }})
-	}
 	if l.PuedeConectarAlmacen {
-		tarjeta(t.T("storage.connectTitle", nil), t.T("storage.connectDescription", nil), l.AlConectarAlmacen)
+		r.conexiones = append(r.conexiones, nuevaTarjetaConexion(
+			t.T("storage.connectTitle", nil), t.T("storage.connectDescription", nil), l.AlConectarAlmacen,
+		))
 	}
 	if l.PuedeConectarApps {
-		tarjeta(t.T("apps.connect", nil), "", l.AlConectarApps)
-	}
-	if len(conexiones) > 0 {
-		r.atajosConexiones = ui.PilaBloques(conexiones...)
+		r.conexiones = append(r.conexiones, nuevaTarjetaConexion(
+			t.T("apps.connect", nil), "", l.AlConectarApps,
+		))
 	}
 	r.rotulo = ui.NuevoVersal(t.T("launcher.apps", nil), tema.TextoXS, ui.SemiNegrita,
 		tema.Color("text-muted", v))
@@ -434,8 +429,8 @@ func (r *lanzadorRenderer) rehacer() {
 	if r.pasos != nil {
 		r.objetos = append(r.objetos, r.pasos)
 	}
-	if r.atajosConexiones != nil {
-		r.objetos = append(r.objetos, r.atajosConexiones)
+	for _, c := range r.conexiones {
+		r.objetos = append(r.objetos, c)
 	}
 	r.objetos = append(r.objetos, r.rotulo.Objetos()...)
 	for _, x := range r.teselas {
@@ -545,6 +540,14 @@ func (r *lanzadorRenderer) teselasDe() []*TeselaApp {
 		tesela.Inerte = apagada
 		if apagada {
 			tesela.RotuloDeshabilitada = t.T("launcher.disabled", nil)
+			tesela.RotuloAyuda = t.T("launcher.orgOnlyHelp", nil)
+			tesela.NombreAyuda = t.T("launcher.orgOnlyHelpAria", i18n.Vars{"name": p.Nombre})
+			ayudaURL := AyudaSoloOrganizaciones(p.Marca.Clave(), t.Locale())
+			tesela.AlAyuda = func() {
+				if l.AlAbrirURL != nil {
+					l.AlAbrirURL(ayudaURL)
+				}
+			}
 		}
 		out = append(out, tesela)
 	}
@@ -901,10 +904,7 @@ func (r *lanzadorRenderer) alto(ventana float32) float32 {
 		return r.altoMarco(ventana, ancho)
 	}
 	y := MargenY
-	y += r.cabecera.alto(ancho) + MargenSeccion + r.altoPasos(ventana, ancho)
-	if r.atajosConexiones != nil {
-		y += ui.AltoA(r.atajosConexiones, ancho) + MargenSeccion
-	}
+	y += r.cabecera.alto(ancho) + MargenSeccion + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
 	y += tema.TextoXS.Linea + MargenRotulo + r.altoRejilla(ventana, ancho) + MargenSeccion
 	if len(r.conectadas) > 0 {
 		y += tema.TextoXS.Linea + MargenRotulo + r.altoConectadas(ventana, ancho) + MargenSeccion
@@ -978,17 +978,13 @@ func (r *lanzadorRenderer) altoRejilla(ventana, ancho float32) float32 {
 }
 
 func (r *lanzadorRenderer) altoFila(desde, cols int, anchoCol, ventana float32) float32 {
-	if tema.EsMarco() {
-		// Una línea de descripción, todas iguales; en el teléfono, hasta dos.
-		var alto float32
-		for i := desde; i < len(r.teselas) && i < desde+cols; i++ {
-			alto = max(alto, AltoTeselaCompactaCon(LineasCompacta(r.teselas[i].Descripcion, anchoCol, ventana < ui.CorteSM)))
-		}
-		return max(alto, AltoTeselaCompacta)
-	}
+	telefono := ventana < ui.CorteSM
 	var alto float32
 	for i := desde; i < len(r.teselas) && i < desde+cols; i++ {
-		alto = max(alto, AltoTesela(LineasDe(r.teselas[i].Descripcion, anchoCol)))
+		alto = max(alto, r.teselas[i].AltoEn(anchoCol, telefono))
+	}
+	if tema.EsMarco() {
+		return max(alto, AltoTeselaCompacta)
 	}
 	return alto
 }
@@ -1117,12 +1113,7 @@ func (r *lanzadorRenderer) Layout(t fyne.Size) {
 		return
 	}
 	y := r.colocarPasos(x, r.cabecera.colocar(x)+MargenSeccion, t.Width, ancho)
-	if r.atajosConexiones != nil {
-		h := ui.AltoA(r.atajosConexiones, ancho)
-		r.atajosConexiones.Move(fyne.NewPos(x, y))
-		r.atajosConexiones.Resize(fyne.NewSize(ancho, h))
-		y += h + MargenSeccion
-	}
+	y = r.colocarConexiones(x, y, ancho)
 	r.rotulo.Colocar(x, y)
 	y += tema.TextoXS.Linea + MargenRotulo
 	y = r.colocarRejilla(x, y, t.Width, ancho) + MargenSeccion
@@ -1208,14 +1199,31 @@ func (r *lanzadorRenderer) pocas() bool {
 	return r.l.dosColumnas() && len(r.teselas) <= PocasApps
 }
 
+// altoConexiones es lo que ocupan las tarjetas de conexión debajo de «Primeros pasos»,
+// cada una con su `mb-4` (`MargenPasos`, Launcher.tsx:564).
+func (r *lanzadorRenderer) altoConexiones(ancho float32) float32 {
+	var alto float32
+	for _, c := range r.conexiones {
+		alto += c.AltoPara(ancho) + MargenPasos
+	}
+	return alto
+}
+
+func (r *lanzadorRenderer) colocarConexiones(x, y, ancho float32) float32 {
+	for _, c := range r.conexiones {
+		h := c.AltoPara(ancho)
+		c.Move(fyne.NewPos(x, y))
+		c.Resize(fyne.NewSize(ancho, h))
+		y += h + MargenPasos
+	}
+	return y
+}
+
 // altoCabeceraMarco es el saludo con sus píldoras, del borde de la página al cuerpo.
 func (r *lanzadorRenderer) altoCabeceraMarco(ancho float32) float32 {
 	alto := MargenYMarco + r.cabecera.alto(ancho)
 	if r.tiraPildoras != nil {
 		alto += MargenPildoras + r.altoPildoras
-	}
-	if r.atajosConexiones != nil {
-		alto += MargenPildoras + ui.AltoA(r.atajosConexiones, ancho)
 	}
 	return alto + MargenCabeceraMarco
 }
@@ -1228,13 +1236,6 @@ func (r *lanzadorRenderer) colocarCabeceraMarco(x, ancho float32) float32 {
 		r.tiraPildoras.Move(fyne.NewPos(x, y))
 		r.tiraPildoras.Resize(fyne.NewSize(ancho, r.altoPildoras))
 		y += r.altoPildoras
-	}
-	if r.atajosConexiones != nil {
-		y += MargenPildoras
-		h := ui.AltoA(r.atajosConexiones, ancho)
-		r.atajosConexiones.Move(fyne.NewPos(x, y))
-		r.atajosConexiones.Resize(fyne.NewSize(ancho, h))
-		y += h
 	}
 	return y + MargenCabeceraMarco
 }
@@ -1260,7 +1261,7 @@ func (r *lanzadorRenderer) altoPrincipalMarco(ventana, ancho float32) float32 {
 // entre las dos filas, bajando «Reciente». Aquí «Reciente» se queda a 16 de las apps:
 // hacen falta más de ocho eventos en el día para que se note.
 func (r *lanzadorRenderer) altoMarco(ventana, ancho float32) float32 {
-	y := r.altoCabeceraMarco(ancho) + r.altoPasos(ventana, ancho)
+	y := r.altoCabeceraMarco(ancho) + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
 	hoy := r.hoy.alto(r.altoCuerpoHoy())
 	rec := func(a float32) float32 { return r.recientes.alto(r.altoCuerpoReciente(a)) }
 	principal, lado := columnasMarco(ancho)
@@ -1280,6 +1281,7 @@ func (r *lanzadorRenderer) altoMarco(ventana, ancho float32) float32 {
 // «Reciente» bajo las apps si son pocas—, y en una columna por debajo.
 func (r *lanzadorRenderer) colocarMarco(x, ventana, ancho float32) float32 {
 	y := r.colocarPasos(x, r.colocarCabeceraMarco(x, ancho), ventana, ancho)
+	y = r.colocarConexiones(x, y, ancho)
 	interior := r.altoCuerpoHoy()
 	hoy := func(hx, hy, hw float32) float32 {
 		r.hoy.colocar(hx, hy, hw, interior)
@@ -1453,4 +1455,166 @@ func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 		iy += h
 	}
 	return y + r.recientes.alto(interior)
+}
+
+// ---- La tarjeta de almacenamiento externo (`<Card class="mb-4">` en Launcher.tsx:564-582) ----
+
+const (
+	rellenoTarjetaConexion float32 = 4 * 0.25 * tema.Rem // `p-4`
+	huecoTarjetaConexion   float32 = 3 * 0.25 * tema.Rem // `gap-3`
+	descTarjetaConexion    float32 = 1 * 0.25 * tema.Rem // `mt-1`
+	iconoTarjetaConexion   float32 = 24                  // `<Icon name="link" size={24} />`
+	galonTarjetaConexion   float32 = 16                  // `<Icon name="chevronRight" size={16} />`
+)
+
+// tarjetaConexion es la tarjeta de conexión de almacenamiento externo bajo «Primeros pasos»:
+// `Card` con `p-4 gap-3`, `iconos.Enlace` de 24 a la izquierda, título (`text-sm font-semibold`),
+// descripción opcional (`mt-1 text-sm text-text-muted`) y `iconos.ChevronDerecha` de 16.
+type tarjetaConexion struct {
+	ui.Pulsable
+
+	Titulo      string
+	Descripcion string
+	Ancho       float32
+}
+
+var _ fyne.Widget = (*tarjetaConexion)(nil)
+
+func nuevaTarjetaConexion(titulo, descripcion string, alPulsar func()) *tarjetaConexion {
+	c := &tarjetaConexion{Titulo: titulo, Descripcion: descripcion}
+	c.Nombre, c.AlPulsar = titulo, alPulsar
+	if descripcion != "" {
+		c.Nombre = titulo + " — " + descripcion
+	}
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (c *tarjetaConexion) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleLink }
+
+func (c *tarjetaConexion) fondoToken() string {
+	if c.Encima() || c.Enfocado() {
+		return "bg-subtle"
+	}
+	return "surface"
+}
+
+func (c *tarjetaConexion) anchoTexto(ancho float32) float32 {
+	return max(ancho-2*tema.Borde-2*rellenoTarjetaConexion-iconoTarjetaConexion-galonTarjetaConexion-2*huecoTarjetaConexion, 0)
+}
+
+func (c *tarjetaConexion) AltoPara(ancho float32) float32 {
+	c.Ancho = ancho
+	w := c.anchoTexto(ancho)
+	var hTexto float32
+	if w > 0 {
+		hTexto = float32(max(len(ui.Repartir(c.Titulo, tema.TextoSM, ui.SemiNegrita, w)), 1)) * tema.TextoSM.Linea
+		if c.Descripcion != "" {
+			hTexto += descTarjetaConexion + float32(max(len(ui.Repartir(c.Descripcion, tema.TextoSM, ui.Normal, w)), 1))*tema.TextoSM.Linea
+		}
+	} else {
+		hTexto = tema.TextoSM.Linea
+		if c.Descripcion != "" {
+			hTexto += descTarjetaConexion + tema.TextoSM.Linea
+		}
+	}
+	return 2*tema.Borde + 2*rellenoTarjetaConexion + max(iconoTarjetaConexion, hTexto)
+}
+
+func (c *tarjetaConexion) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := RadioTarjeta()
+	fondo := c.fondoToken()
+	r := &tarjetaConexionRenderer{
+		c:      c,
+		v:      v,
+		sombra: ui.NuevaSombra(tema.SombraSM, radio).SinInterior(),
+		aro:    ui.NuevoAro(radio, ui.SinHueco, v),
+		caja:   ui.NuevaCaja(tema.Color(fondo, v), ui.BordeSobre("border-subtle", fondo, v), radio).ConTrazo(),
+		icono:  iconos.Trazo(iconos.Enlace, iconoTarjetaConexion, "text-muted", v),
+		titulo: ui.NuevoParrafo(c.Titulo, tema.TextoSM, ui.SemiNegrita, "text", v),
+		galon:  iconos.Trazo(iconos.ChevronDerecha, galonTarjetaConexion, "text-muted", v),
+	}
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
+	r.objetos = append(r.objetos, r.caja.Objetos()...)
+	r.objetos = append(r.objetos, r.icono.Objeto(), r.titulo)
+	if c.Descripcion != "" {
+		r.desc = ui.NuevoParrafo(c.Descripcion, tema.TextoSM, ui.Normal, "text-muted", v)
+		r.objetos = append(r.objetos, r.desc)
+	}
+	r.objetos = append(r.objetos, r.galon.Objeto())
+	r.Refresh()
+	return r
+}
+
+type tarjetaConexionRenderer struct {
+	c       *tarjetaConexion
+	v       tema.Variante
+	sombra  *ui.Sombra
+	aro     *ui.Aro
+	caja    *ui.Caja
+	icono   *iconos.Dibujo
+	titulo  *ui.Parrafo
+	desc    *ui.Parrafo
+	galon   *iconos.Dibujo
+	objetos []fyne.CanvasObject
+}
+
+func (r *tarjetaConexionRenderer) MinSize() fyne.Size {
+	return fyne.NewSize(0, r.c.AltoPara(r.c.Ancho))
+}
+func (r *tarjetaConexionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *tarjetaConexionRenderer) Destroy()                     {}
+
+func (r *tarjetaConexionRenderer) Layout(t fyne.Size) {
+	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
+	r.aro.Colocar(t)
+	r.caja.Redimensionar(t)
+	if t.Width <= 0 {
+		return
+	}
+	r.c.Ancho = t.Width
+	x := tema.Borde + rellenoTarjetaConexion
+	r.icono.Colocar(x, (t.Height-iconoTarjetaConexion)/2, iconoTarjetaConexion)
+	x += iconoTarjetaConexion + huecoTarjetaConexion
+	xGalon := max(t.Width-tema.Borde-rellenoTarjetaConexion-galonTarjetaConexion, x)
+	r.galon.Colocar(xGalon, (t.Height-galonTarjetaConexion)/2, galonTarjetaConexion)
+
+	w := r.c.anchoTexto(t.Width)
+	ht := ui.AltoParrafo(r.titulo, w)
+	hTotal := ht
+	var hd float32
+	if r.desc != nil {
+		hd = ui.AltoParrafo(r.desc, w)
+		hTotal += descTarjetaConexion + hd
+	}
+	y := (t.Height - hTotal) / 2
+	r.titulo.Move(fyne.NewPos(x, y))
+	r.titulo.Resize(fyne.NewSize(w, ht))
+	if r.desc != nil {
+		r.desc.Move(fyne.NewPos(x, y+ht+descTarjetaConexion))
+		r.desc.Resize(fyne.NewSize(w, hd))
+	}
+}
+
+func (r *tarjetaConexionRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.v = v
+	radio := RadioTarjeta()
+	fondo := r.c.fondoToken()
+	r.sombra.CambiarRadio(radio)
+	r.aro.CambiarRadio(radio)
+	r.caja.CambiarRadio(radio)
+	r.caja.Pintar(tema.Color(fondo, v), ui.BordeSobre("border-subtle", fondo, v))
+	r.aro.Pintar(v)
+	r.aro.Ver(r.c.Enfocado())
+	r.icono.Tenir("text-muted", v)
+	r.galon.Tenir("text-muted", v)
+	r.titulo.Tinta = tema.Color("text", v)
+	r.titulo.Refresh()
+	if r.desc != nil {
+		r.desc.Tinta = tema.Color("text-muted", v)
+		r.desc.Refresh()
+	}
+	r.Layout(r.c.Size())
 }

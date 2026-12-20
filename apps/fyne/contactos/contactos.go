@@ -88,6 +88,9 @@ type Pantalla struct {
 	// contactos de la libreta entera (el filtro puede esconder alguno).
 	Marcados map[string]bool
 	Lote     []api.Contact
+	// Seleccionando es el modo de selección del teléfono (`< 768`): enseña las casillas
+	// aunque todavía no haya ningún contacto marcado y ofrece «Cancelar».
+	Seleccionando bool
 	// Destacados son los UID ya limpios (`api.CleanUID`) de los favoritos.
 	Destacados map[string]bool
 	// Busqueda es lo escrito en el buscador de la lista.
@@ -155,10 +158,12 @@ type Pantalla struct {
 	// AlAbrirEnlace abre un `mailto:` o un `tel:` con el sistema.
 	AlAbrirEnlace func(destino string)
 	// AlEtiquetar pone o quita una etiqueta a un contacto.
-	AlEtiquetar     func(g api.ContactGroup, c api.Contact)
-	AlDestacar      func(api.Contact)
-	AlMarcar        func(id string)
-	AlMarcarTodo    func()
+	AlEtiquetar  func(g api.ContactGroup, c api.Contact)
+	AlDestacar   func(api.Contact)
+	AlMarcar     func(id string)
+	AlMarcarTodo func()
+	// AlSeleccionar entra en el modo de selección del teléfono desde el menú «⋯».
+	AlSeleccionar   func()
 	AlReintentar    func()
 	AlLimpiarFiltro func()
 	// AlReintentarLibretas y AlReintentarEtiquetas son los «Reintentar» del menú.

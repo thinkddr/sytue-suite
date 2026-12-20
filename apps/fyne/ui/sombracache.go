@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"image"
 	"math"
+	"runtime"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -46,12 +47,27 @@ import (
 // plantilla no sale constante donde tiene que estirarse, se pinta entera.
 
 // presupuestoSombras son los bytes que la caché puede retener: unas doscientas sombras
-// de tarjeta o una docena de diálogos de escritorio. Las que siguen en pantalla las
+// de tarjeta o una docena de diálogos de escritorio. En móvil (iOS/Android) se acota a
+// 8 MiB para rebajar la huella de memoria bajo Jetsam. Las que siguen en pantalla las
 // retiene además su `Sombra`, así que esto acota solo lo que se guarda para la próxima.
-const presupuestoSombras = 32 << 20
+const (
+	presupuestoSombras      = 32 << 20
+	presupuestoSombrasMovil = 8 << 20
+)
+
+func presupuestoSombrasInicial() int {
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		return presupuestoSombrasMovil
+	}
+	return presupuestoSombras
+}
 
 // sombras es la caché del proceso.
-var sombras = nuevaCacheSombras(presupuestoSombras)
+var sombras = nuevaCacheSombras(presupuestoSombrasInicial())
+
+// VaciarCacheSombras suelta todas las imágenes de sombra en caché (al pasar al segundo
+// plano en iOS, antes de que el sistema suspenda o mate por memoria).
+func VaciarCacheSombras() { sombras.vaciar() }
 
 // cacheSombras es un LRU de imágenes de sombra con presupuesto de bytes. Es segura entre
 // gorutinas: Ajustar corre en el hilo de la interfaz, pero no solo ahí.

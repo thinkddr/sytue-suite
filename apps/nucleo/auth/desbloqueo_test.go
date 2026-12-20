@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -169,5 +170,132 @@ func TestUnLoginSinClaveNoBorraLaDeLaSesion(t *testing.T) {
 	}
 	if clave, _ := s.Desbloqueo(); clave != nil {
 		t.Fatal("la clave pasó a otra persona")
+	}
+}
+
+// Sincronizar y Compartida conservan la clave de desbloqueo de la misma persona cuando
+// otra escritura o renovación llega sin ella, la sustituyen si llega una clave nueva
+// válida y la borran al cambiar de cuenta, de organización o al salir.
+func TestSincronizarYCompartidaConservanDesbloqueoDeLaMismaCuenta(t *testing.T) {
+	aparte(t)
+	claveA := bytes.Repeat([]byte{5}, recoverywrap.UnlockKeyLen)
+	claveB := bytes.Repeat([]byte{6}, recoverywrap.UnlockKeyLen)
+	dA := &Desbloqueo{Clave: claveA}
+	dB := &Desbloqueo{Clave: claveB}
+
+	s := NewSession(Tokens{
+		Access: "a1", Refresh: "r1", Subject: "ada", Issuer: "https://id.test",
+		Cliente: ClientID, Organizacion: "acme", Desbloqueo: dA,
+	}, nil, nil)
+
+	// Sincronizar de la misma cuenta sin Desbloqueo conserva la clave en memoria.
+	s.Sincronizar(Tokens{
+		Refresh: "r2", Subject: "ada", Issuer: "https://id.test",
+		Cliente: ClientID, Organizacion: "acme",
+	})
+	if clave, _ := s.Desbloqueo(); !bytes.Equal(clave, claveA) {
+		t.Fatal("Sincronizar de la misma cuenta sin clave borró el desbloqueo")
+	}
+
+	// Sincronizar con una clave nueva válida la adopta.
+	s.Sincronizar(Tokens{
+		Refresh: "r3", Subject: "ada", Issuer: "https://id.test",
+		Cliente: ClientID, Organizacion: "acme", Desbloqueo: dB,
+	})
+	if clave, _ := s.Desbloqueo(); !bytes.Equal(clave, claveB) {
+		t.Fatal("Sincronizar no adoptó la nueva clave de desbloqueo")
+	}
+
+	// Otra cuenta o cierre sí limpian la clave inmediatamente.
+	s.Sincronizar(Tokens{
+		Refresh: "r4", Subject: "beto", Issuer: "https://id.test",
+		Cliente: ClientID, Organizacion: "acme",
+	})
+	if clave, _ := s.Desbloqueo(); clave != nil {
+		t.Fatal("Sincronizar de otra cuenta conservó el desbloqueo anterior")
+	}
+
+	// Compartida conserva actuales.Desbloqueo si el almacén la perdió para la misma cuenta
+	// y la vuelve a persistir al renovar.
+	var persistido Tokens
+	renovar := Compartida(
+		func(_ context.Context, actuales Tokens) (Tokens, error) {
+			return Tokens{Access: "a-new", Refresh: "r-new", Expiry: time.Now().Add(time.Hour)}, nil
+		},
+		func() (Tokens, error) {
+			return Tokens{Refresh: "r2", Subject: "ada", Issuer: "https://id.test", Cliente: ClientID, Organizacion: "acme"}, nil
+		},
+		func(tok Tokens) error {
+			persistido = tok
+			return nil
+		},
+	)
+	nuevos, err := renovar(t.Context(), Tokens{
+		Refresh: "r1", Subject: "ada", Issuer: "https://id.test", Cliente: ClientID, Organizacion: "acme", Desbloqueo: dA,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nuevos.Desbloqueo == nil || !bytes.Equal(nuevos.Desbloqueo.Clave, claveA) || persistido.Desbloqueo == nil || !bytes.Equal(persistido.Desbloqueo.Clave, claveA) {
+		t.Fatal("Compartida no conservó ni repersistió el desbloqueo de la misma cuenta")
+	}
+
+	// Compartida nunca arrastra actuales.Desbloqueo a otra cuenta ni a otro emisor.
+	renovarOtra := Compartida(
+		func(_ context.Context, _ Tokens) (Tokens, error) {
+			return Tokens{Access: "a-beto", Refresh: "r-beto", Expiry: time.Now().Add(time.Hour)}, nil
+		},
+		func() (Tokens, error) {
+			return Tokens{Refresh: "r-beto-0", Subject: "beto", Issuer: "https://id.test", Cliente: ClientID}, nil
+		},
+		nil,
+	)
+	deBeto, err := renovarOtra(t.Context(), Tokens{Refresh: "r1", Subject: "ada", Issuer: "https://id.test", Desbloqueo: dA})
+	if err != nil || deBeto.Desbloqueo != nil {
+		t.Fatalf("Compartida filtró el desbloqueo a otra cuenta: %+v %v", deBeto.Desbloqueo, err)
+	}
+}
+
+// Con el llavero temporalmente bloqueado (p. ej. dispositivo bloqueado en Apple,
+// OSStatus -25308), Compartida no rota el refresh en Sytue ID ni borra la sesión ni su
+// clave de desbloqueo en memoria.
+func TestCompartidaConLlaveroBloqueadoNoRotaNiBorraSesion(t *testing.T) {
+	aparte(t)
+	clave := bytes.Repeat([]byte{4}, recoverywrap.UnlockKeyLen)
+	llamadasIDP, guardados := 0, 0
+	s := NewSession(
+		Tokens{
+			Access: "a-viejo", Refresh: "r1", Subject: "ada", Issuer: "https://id.test",
+			Expiry: time.Now().Add(-time.Minute), Desbloqueo: &Desbloqueo{Clave: clave},
+		},
+		Compartida(
+			func(context.Context, Tokens) (Tokens, error) {
+				llamadasIDP++
+				return Tokens{Access: "a-nuevo", Refresh: "r2", Expiry: time.Now().Add(time.Hour)}, nil
+			},
+			func() (Tokens, error) {
+				return Tokens{}, errors.Join(ErrLlaveroBloqueado, errors.New("OSStatus -25308"))
+			},
+			func(Tokens) error {
+				guardados++
+				return nil
+			},
+		),
+		func(Tokens) error {
+			guardados++
+			return nil
+		},
+	)
+	if tok, err := s.AccessToken(t.Context()); tok != "" || !errors.Is(err, ErrLlaveroBloqueado) {
+		t.Fatalf("AccessToken con llavero bloqueado = %q, %v; quiero ErrLlaveroBloqueado", tok, err)
+	}
+	if llamadasIDP != 0 || guardados != 0 {
+		t.Fatalf("rotó o guardó con el llavero bloqueado: idp=%d guardados=%d", llamadasIDP, guardados)
+	}
+	if s.Subject() != "ada" {
+		t.Fatalf("borró la sesión en memoria al bloquearse el llavero: subject=%q", s.Subject())
+	}
+	if got, _ := s.Desbloqueo(); !bytes.Equal(got, clave) {
+		t.Fatal("borró la clave de desbloqueo en memoria al bloquearse el llavero")
 	}
 }

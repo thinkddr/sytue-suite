@@ -314,17 +314,19 @@ func nuevaPantalla(parent context.Context, work *colaNotas.LocalWork, tr *i18n.T
 // Objeto arma el armazón. La TOPBAR no está: existe solo en la web y en nativo la
 // sustituye el cromo de la ventana (CONVENTIONS.md §13.6, excepción 1).
 func (p *Pantalla) Objeto() fyne.CanvasObject {
-	p.raiz = container.New(&raiz{p: p, corte: corteDe(p.anchoVentana())}, p.armazon(p.variante()), p.portal.c, p.avisos)
+	p.raiz = container.New(&raiz{p: p, corte: corteDe(p.anchoVentana()), baja: p.sinPistaCaptura()}, p.armazon(p.variante()), p.portal.c, p.avisos)
 	return p.raiz
 }
 
 // raiz apila el armazón y los avisos, y vigila los CORTES de la ventana: la barra y el
 // árbol se arman distinto por debajo de `sm` y de `md`, y redimensionar la ventana no
-// repinta nada por sí solo. Al cruzar un corte, se repinta.
+// repinta nada por sí solo. Al cruzar un corte (o el alto de la pista de captura), se
+// repinta.
 type raiz struct {
 	p     *Pantalla
 	corte int
 	ancho float32
+	baja  bool
 }
 
 func (r *raiz) MinSize(objs []fyne.CanvasObject) fyne.Size {
@@ -333,8 +335,9 @@ func (r *raiz) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (r *raiz) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	layout.NewStackLayout().Layout(objs, t)
-	if c := corteDe(t.Width); c != r.corte || t.Width != r.ancho {
-		r.corte, r.ancho = c, t.Width
+	baja := t.Height > 0 && t.Height <= altoSinPistaCaptura
+	if c := corteDe(t.Width); c != r.corte || t.Width != r.ancho || baja != r.baja {
+		r.corte, r.ancho, r.baja = c, t.Width, baja
 		// `fyne.Do` desde la rutina de la interfaz ENCOLA: el repintado va después de
 		// este Layout y no cambia los hijos que se están colocando ahora mismo. (El
 		// driver de pruebas lo ejecuta en el acto, en la misma rutina.)
@@ -421,11 +424,11 @@ func (p *Pantalla) barraMovil(conPanel, detalle bool) *ui.BarraMovil {
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
-	b.Titulo = p.activo.Titulo
-	// En un día, el título ya lo escribe la página: aquí, ninguno, y la barra única dice
-	// el nombre de marca del producto («Notepads»), como la web.
-	if p.activo.Crudo.DailyDate != "" {
-		b.Titulo = ""
+	// El título va solo en la vista de un cuaderno que no es un día ni una página en lista
+	// (`NotesApp.tsx:2770`): en Buscar, Tareas, Fijadas, Archivo, Papelera o Compartidas no
+	// debe arrastrarse el del cuaderno anterior.
+	if p.vista == VistaCuaderno && p.activo.ID != "" && p.activo.Crudo.DailyDate == "" && !enPagina(p.activo) {
+		b.Titulo = p.activo.Titulo
 	}
 	return b
 }
@@ -564,6 +567,17 @@ func (p *Pantalla) anchoVentana() float32 {
 	return 1280
 }
 
+// altoVentana es el alto útil del área interactiva, o 800 sin ventana medida.
+func (p *Pantalla) altoVentana() float32 {
+	if p.win != nil {
+		_, tam := p.win.Canvas().InteractiveArea()
+		if tam.Height > 0 {
+			return tam.Height
+		}
+	}
+	return 800
+}
+
 func (p *Pantalla) variante() tema.Variante {
 	return tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 }
@@ -696,8 +710,9 @@ func (p *Pantalla) sincronizar() {
 	p.barra.Bloqueado, p.barra.SinRed = p.bloqueado, !p.hayRed()
 	p.barra.Deshacer, p.barra.Rehacer = p.hist.SiguienteDeshacer(), p.hist.SiguienteRehacer()
 	p.barra.Estrecha = p.anchoVentana() < ui.CorteSM
-	// Por debajo de 768 el título del cuaderno ya va en la barra de la app (barraMovil).
-	p.barra.RepiteLaBarra = p.anchoVentana() < ui.Estrecho && p.activo.Titulo != ""
+	// En la web `useBarraUnica()` es falso (`NotesApp.tsx:3556,3764-3771`): la franja del
+	// cuaderno conserva su título y su emoji también por debajo de `ui.Estrecho`.
+	p.barra.RepiteLaBarra = false
 	// «Compartir con personas» del cuaderno: solo su dueño, con red y con directorio.
 	p.barra.AlCompartir = nil
 	if p.Directorio != nil && p.svc != nil && p.hayRed() && p.esMio(p.activo.Crudo.OwnerSub) {
@@ -1119,6 +1134,14 @@ func (p *Pantalla) enganchar() {
 		if b.Filtrando && p.win != nil {
 			p.win.Canvas().Focus(b.campoFiltro())
 		}
+	}
+	b.AlCerrarFiltro = func() {
+		if p.relojFiltro != nil {
+			p.relojFiltro.Stop()
+		}
+		p.filtro = ""
+		b.VaciarFiltro()
+		p.Repintar()
 	}
 	b.AlExportar = func(formato string, ver bool) {
 		{

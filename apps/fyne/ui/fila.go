@@ -569,12 +569,28 @@ var (
 // LadoMasFila es el `h-8 w-8` del botón «⋯», que llena la columna `w-8` de acciones.
 const LadoMasFila = ColAcciones
 
+// ladoMasFila es el objetivo del botón «⋯»: 32 px con puntero y 44 px con el dedo
+// (`pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]` en FileBrowser.tsx).
+func ladoMasFila() float32 { return SueloTactil(LadoMasFila) }
+
+// medidaCasillaDrive es el blanco de la casilla de una fila o cabecera de Drive:
+// `h-4 w-4` con puntero y `pointer-coarse:h-6 pointer-coarse:w-6` (24×24) en táctil.
+func medidaCasillaDrive() fyne.Size {
+	m := MedidaEleccion("")
+	if EsTactil() {
+		lado := tema.Espacio(6)
+		return fyne.NewSize(max(m.Width, lado), max(m.Height, lado))
+	}
+	return m
+}
+
 // cajaMas es dónde cae el «⋯» en una fila de ese tamaño: pegado a la derecha, dentro
 // del `px-3`, y centrado en el alto sin el filete.
 func cajaMas(t fyne.Size) (fyne.Position, fyne.Size) {
+	lado := ladoMasFila()
 	contenido := t.Height - tema.Borde
-	return fyne.NewPos(t.Width-MargenFila-LadoMasFila, (contenido-LadoMasFila)/2),
-		fyne.NewSize(LadoMasFila, LadoMasFila)
+	return fyne.NewPos(t.Width-MargenFila-lado, (contenido-lado)/2),
+		fyne.NewSize(lado, lado)
 }
 
 // enMas dice si un punto de la fila cae sobre el «⋯».
@@ -783,7 +799,7 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 
 	x := MargenFila
 	if r.casilla != nil {
-		m := MedidaEleccion("")
+		m := medidaCasillaDrive()
 		r.casilla.Resize(m)
 		r.casilla.Move(fyne.NewPos(x, centro(m.Height)))
 		x += m.Width + HuecoFila
@@ -792,8 +808,8 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 	x += TeselaDrive + HuecoFila
 
 	derecha := t.Width - MargenFila
-	// El menú de acciones (`w-8`) ocupa sitio SIEMPRE, aunque el icono solo aparezca
-	// al pasar por encima: es `opacity-0`, no `hidden`.
+	// El menú de acciones (`w-8`, 44 px en táctil) ocupa sitio SIEMPRE, aunque el icono
+	// solo aparezca al pasar por encima: es `opacity-0`, no `hidden`.
 	o, m := cajaMas(t)
 	r.zonaMas.Move(o)
 	r.zonaMas.Resize(m)
@@ -802,7 +818,7 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 	if f.GlifoMas != nil {
 		f.GlifoMas.Colocar(o.X+(m.Width-iconos.TallaSM)/2, o.Y+(m.Height-iconos.TallaSM)/2, iconos.TallaSM)
 	}
-	derecha -= ColAcciones + HuecoFila
+	derecha -= m.Width + HuecoFila
 	if f.hayMD() {
 		ColocarTexto(r.fecha, tema.TextoBase, derecha-ColFecha, centro(tema.TextoBase.Linea))
 		r.fecha.Show()
@@ -1100,7 +1116,7 @@ func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
 	y := (t.Height - tema.TextoXS.Linea) / 2
 	x := MargenFila
 	if r.casilla != nil {
-		m := MedidaEleccion("")
+		m := medidaCasillaDrive()
 		r.casilla.Resize(m)
 		r.casilla.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
 		x += m.Width + HuecoFila
@@ -1120,7 +1136,7 @@ func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
 	// Las columnas que no caben (`hidden md:block`, `hidden sm:block`) se esconden: sin
 	// colocar, sus letras se amontonaban en la esquina de arriba a la izquierda, un
 	// borrón encima de la casilla a 360 (visto en una ventana real el 2026-09-27).
-	derecha := t.Width - MargenFila - ColAcciones - HuecoFila
+	derecha := t.Width - MargenFila - ladoMasFila() - HuecoFila
 	conFecha, conTamano := c.Ventana == 0 || c.Ventana >= CorteMD, c.Ventana == 0 || c.Ventana >= CorteSM
 	r.fecha.Ver(conFecha)
 	r.tamano.Ver(conTamano)

@@ -145,13 +145,13 @@ func TestLaListaNoDuplicaLasNotasEnElLateral(t *testing.T) {
 	}
 }
 
-// TestLaBarraMide49: `min-h-12` (48 con el rem de 16) más el filete de abajo. Los botones
-// que van dentro son de talla `sm` y de icono `sm` (24).
+// TestLaBarraMide49: `min-h-12` (48) con `py-3` (12+32+12 = 56) más el filete de abajo
+// (57). Los botones que van dentro son de talla `sm` (32) y de icono `sm` (24).
 func TestLaBarraMide49(t *testing.T) {
 	b := notes.NuevaBarra(traductor(t))
 	b.Cuaderno = notes.Cuaderno{ID: "n1", Titulo: "test"}
 	o := b.Objeto(tema.Claro)
-	casi(t, "la barra del cuaderno", o.MinSize().Height, 49)
+	casi(t, "la barra del cuaderno", o.MinSize().Height, 57)
 	casi(t, "el filtro", notes.AnchoFiltro, 208)
 }
 

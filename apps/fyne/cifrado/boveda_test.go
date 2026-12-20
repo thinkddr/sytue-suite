@@ -18,6 +18,7 @@ import (
 	fynetest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -1091,5 +1092,68 @@ func antesDeVaciar(antes func(context.Context, api.PQVaultExpect) error) func(co
 			return err
 		}
 		return vaciar(ctx)
+	}
+}
+
+// Si otra app o sección entrega la clave de desbloqueo en la sesión compartida,
+// NotificarClave abre la bóveda automáticamente sin intervención; con la misma clave
+// incorrecta ya probada no entra en bucle, pero con una clave nueva sí reintenta.
+func TestPuertaBovedaNotificarClaveDesbloqueaDesdeOtraApp(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.clave = nil
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaEntrar {
+		t.Fatalf("sin clave debía quedar en BovedaEntrar: %v", got)
+	}
+	// Sin clave todavía: NotificarClave no hace nada.
+	b.puerta.NotificarClave()
+	select {
+	case <-b.ui:
+		t.Fatal("NotificarClave abrió sin clave disponible")
+	case <-time.After(30 * time.Millisecond):
+	}
+	// Llega la clave desde otra app: abre sola.
+	b.clave = claveBoveda(1)
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("NotificarClave no abrió la bóveda al llegar la clave: %v", got)
+	}
+
+	// En BovedaNoAbre: repetir con la misma clave errónea no reintenta; con la buena sí.
+	b2 := nuevoBancoBoveda(t)
+	b2.sembrar(claveBoveda(9))
+	b2.puerta.Iniciar(t.Context())
+	if got := b2.esperar(); got != BovedaNoAbre {
+		t.Fatalf("con clave distinta debía quedar en BovedaNoAbre: %v", got)
+	}
+	b2.puerta.NotificarClave()
+	select {
+	case <-b2.ui:
+		t.Fatal("NotificarClave entró en bucle con la misma clave errónea")
+	case <-time.After(30 * time.Millisecond):
+	}
+	b2.clave = claveBoveda(9)
+	b2.puerta.NotificarClave()
+	if got := b2.esperar(); got != BovedaLista || len(b2.listas) != 1 {
+		t.Fatalf("NotificarClave con la clave nueva no abrió la bóveda: %v", got)
+	}
+}
+
+// Si dos secciones piden entrar a la vez y la segunda recibe sesion.ErrYaEntrando, no
+// enseña un fallo rojo: queda esperando y NotificarClave la abre al terminar el primero.
+func TestPuertaBovedaErrYaEntrandoNoPintaFalloYDesbloqueaAlLlegarClave(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.puerta.cfg.SoloConBoton = false
+	b.clave = nil
+	b.entrar = func(context.Context) error { return sesion.ErrYaEntrando }
+	b.puerta.Iniciar(t.Context())
+	b.esperar() // primera apertura: sin clave -> dispara VolverAEntrar sola
+	if got := b.esperar(); got != BovedaEntrar {
+		t.Fatalf("con ErrYaEntrando debía esperar en BovedaEntrar, no pintar fallo: %v", got)
+	}
+	b.clave = claveBoveda(1)
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("al llegar la clave del otro login no desbloqueó: %v", got)
 	}
 }

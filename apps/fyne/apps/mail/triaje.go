@@ -66,6 +66,7 @@ func (b *Buzon) ponerAcciones() {
 	a := b.P.Acciones
 	*a = Acciones{Etiquetas: a.Etiquetas}
 	defer b.ponerLote()
+	defer b.ponerGestos()
 	b.P.Bandeja.ConVaciar = b.consultaVacia() && b.botonVaciarVisible()
 	b.P.Bandeja.ConLeerTodo = b.consultaVacia() && b.leerTodoVisible()
 	b.P.Bandeja.Rol = b.rolDeLaVista()
@@ -116,6 +117,37 @@ func (b *Buzon) ponerAcciones() {
 		}
 	}
 	b.ponerPosponer(a)
+}
+
+// ponerGestos resuelve los gestos de deslizar fila (`gestoDerecha`/`gestoIzquierda` de
+// MailApp.tsx) a partir de las preferencias de lectura y de las acciones disponibles en
+// la vista actual.
+func (b *Buzon) ponerGestos() {
+	if b.P.Bandeja.SoloLectura {
+		b.P.Bandeja.GestoDerecha, b.P.Bandeja.GestoIzquierda = nil, nil
+		return
+	}
+	a := b.P.Acciones
+	resolver := func(accion string) *GestoFila {
+		switch accion {
+		case "archive":
+			if a.Archivar != nil {
+				return &GestoFila{Accion: "archive", Hacer: a.Archivar}
+			}
+		case "trash":
+			if a.Papelera != nil {
+				return &GestoFila{Accion: "trash", Hacer: a.Papelera}
+			}
+		case "read":
+			if a.Leido != nil {
+				return &GestoFila{Accion: "read", Hacer: a.Leido}
+			}
+		}
+		return nil
+	}
+	lect := b.lectura()
+	b.P.Bandeja.GestoDerecha = resolver(lect.SwipeRight)
+	b.P.Bandeja.GestoIzquierda = resolver(lect.SwipeLeft)
 }
 
 // rolDeLaVista es el rol de la carpeta a la vista, propia o de una cuenta externa;
@@ -695,7 +727,8 @@ func (b *Buzon) compartirEnRooms(m Mensaje) {
 		org = b.Org()
 	}
 	ruta := api.RutaCompartir(api.Compartir{Origen: "mail", ID: m.ID, Texto: TextoParaRooms(
-		cmp.Or(m.Asunto, b.P.T.T("common.noSubject", nil)), api.AppURL(apex, "mail", org, "/messages/"+url.PathEscape(m.ID)))})
+		cmp.Or(m.Asunto, b.P.T.T("common.noSubject", nil)), api.AppURL(apex, "mail", org, "/messages/"+url.PathEscape(m.ID)),
+	)})
 	if api.AbrirEn(b.Abridor, apex, "rooms", org, ruta) != nil {
 		b.avisar(ui.AvisoPeligro, "reader.roomsFailed", nil)
 	}

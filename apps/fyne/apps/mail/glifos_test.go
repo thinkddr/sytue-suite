@@ -37,11 +37,11 @@ func TestLosGlifosSonLosDeLaWeb(t *testing.T) {
 		}
 	}
 	// Los doce del triaje, los diez de la barra del redactor que el común no tiene, los
-	// siete de la tabla, el embudo de «Opciones de búsqueda» y la campana tachada de
-	// «Silenciar conversación». Los catorce que repetían un nombre del común ya no
-	// cuentan.
-	if len(glifosPropios) != 31 {
-		t.Errorf("hay %d glifos propios y eran 31: si se porta uno más, dilo aquí", len(glifosPropios))
+	// siete de la tabla, el embudo de «Opciones de búsqueda», la campana tachada de
+	// «Silenciar conversación» y los cinco de la vista móvil estilo Proton (redactar,
+	// menú corto, bandeja principal, promociones y boletines).
+	if len(glifosPropios) != 36 {
+		t.Errorf("hay %d glifos propios y eran 36: si se porta uno más, dilo aquí", len(glifosPropios))
 	}
 }
 

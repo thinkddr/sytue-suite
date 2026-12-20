@@ -5,7 +5,6 @@ package mail
 
 import (
 	"image"
-	"image/color"
 	"slices"
 	"time"
 
@@ -20,31 +19,32 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// La columna de la lista (`MessageList.tsx`), medida en producción a 1280×800:
+// La columna de la lista (`MessageList.tsx`), con raíz 16:
 //
-//	panel      280 de ancho (`md:w-80`) con su filete a la derecha → 279 de interior
-//	cabecera   42 (`min-h-12`), título `sytue-h4` (15,75/22,75) y el conteo a la
-//	           derecha en `text-xs`; su `border-b` va DENTRO de los 42
-//	búsqueda   `px-4 py-2.5` y un campo de 184 × 31,5 → la franja mide 50
-//	lista      empieza en y = 148 (56 + 42 + 50) y cada fila mide 83
-//
-// El campo de búsqueda mide 184 y NO el ancho del panel: es el tamaño intrínseco de
-// un `<input>` (el `size` por defecto), porque el `flex-1` de la web va en el
-// envoltorio y no llega al control. Se copia como está: la referencia es lo que la
-// web PINTA, no lo que parecía que iba a pintar.
+//	panel      320 de ancho (`md:w-80`) con su filete a la derecha → 319 de interior
+//	cabecera   48 (`min-h-12`), sin borde inferior (`border-b-0!`), `py-2.5` en escritorio
+//	           y `py-2` por debajo de 768 px (`max-md:py-2`)
+//	búsqueda   `px-4 py-1.5` sin borde inferior y campo de 36 (44 en táctil) → 48 / 56
+//	filtros    `px-4 py-1.5 border-b` con píldoras de 28 (44 en táctil) → 41 / 57
+//	lista      separadores cronológicos pegajosos y filas de 83
 const (
 	// MargenBusqueda es el `px-4` de la franja de búsqueda y RellenoBusqueda su
-	// `py-2.5`.
+	// `py-1.5` (6 px).
 	MargenBusqueda  float32 = 4 * 0.25 * tema.Rem
-	RellenoBusqueda float32 = 2.5 * 0.25 * tema.Rem
+	RellenoBusqueda float32 = 1.5 * 0.25 * tema.Rem
 	// AnchoBusqueda es el ancho MEDIDO del campo (184).
 	AnchoBusqueda float32 = 184
 )
 
-// AltoBusqueda es lo que ocupa la franja con su filete: 50, medido.
-var AltoBusqueda = 2*RellenoBusqueda + ui.AltoCampo(ui.CampoMD) + tema.Borde
+// AltoBusqueda es lo que ocupa la franja de búsqueda en escritorio (sin borde): 48 px.
+var AltoBusqueda = 2*RellenoBusqueda + ui.AltoCampo(ui.CampoMD)
 
-// AltoCabeceraLista es el `min-h-12` de SectionHeader: 42, medido.
+// altoFranjaBusqueda calcula el alto vivo de la franja de búsqueda (crece en táctil).
+func altoFranjaBusqueda() float32 {
+	return 2*RellenoBusqueda + max(ui.AltoCampo(ui.CampoMD), ui.MedidaBoton("", ui.TallaSM, 1).Height)
+}
+
+// AltoCabeceraLista es el `min-h-12` de SectionHeader: 48 px.
 var AltoCabeceraLista float32 = ui.MinCabeceraApp
 
 // FilasEsqueleto son las ocho filas de carga que pinta la web.
@@ -81,9 +81,23 @@ type Bandeja struct {
 	// Consulta es lo escrito en el campo de búsqueda.
 	Consulta string
 	// Filtro es el filtro rápido puesto (la lista ya llega filtrada) y AlFiltrar su
-	// cambio.
-	Filtro    FiltroRapido
-	AlFiltrar func(FiltroRapido)
+	// cambio. ConteosFiltro lleva los recuentos de la lista sin filtrar (`filterCounts`).
+	Filtro        FiltroRapido
+	ConteosFiltro *ConteosFiltro
+	AlFiltrar     func(FiltroRapido)
+	// ModoMovil activa el diseño estilo Proton Mail (<768): sin cabecera repetida,
+	// píldoras de categorías, búsqueda plegable bajo demanda y filas limpias de dos líneas.
+	ModoMovil bool
+	// BusquedaMovilAbierta despliega el campo de búsqueda arriba en móvil (lupa del muelle).
+	BusquedaMovilAbierta bool
+	// Categoria es la pestaña móvil activa en la bandeja de entrada (vacía = Principal).
+	Categoria CategoriaBandeja
+	// CategoriaNoLeidos cuenta los no leídos por categoría para el punto indicador.
+	CategoriaNoLeidos map[CategoriaBandeja]int
+	// TotalNoLeidos es el recuento total de no leídos de la carpeta para la píldora móvil.
+	TotalNoLeidos         int
+	AlCategoria           func(CategoriaBandeja)
+	AlCerrarBusquedaMovil func()
 	// Logo es el logo del remitente de una dirección si ya ha llegado (Buzon.LogoDe);
 	// nil, o un Logo nil, deja las iniciales.
 	Logo func(correo string) image.Image
@@ -101,10 +115,12 @@ type Bandeja struct {
 	// SoloLectura esconde las casillas y el triaje: un buzón compartido o sin red no
 	// tiene acciones que confirmar en el servidor.
 	SoloLectura bool
-	// Acciones son las del triaje de cada fila (las monta el Buzón según la vista), y
-	// Etiquetas el registro con el que se pintan sus chips.
-	Acciones  *Acciones
-	Etiquetas []Etiqueta
+	// Acciones son las del triaje de cada fila (las monta el Buzón según la vista),
+	// GestoDerecha/GestoIzquierda las de deslizar una fila en móvil, y Etiquetas el
+	// registro con el que se pintan sus chips.
+	Acciones                     *Acciones
+	GestoDerecha, GestoIzquierda *GestoFila
+	Etiquetas                    []Etiqueta
 	// Lote son las acciones de la barra de selección.
 	Lote *Lote
 	// ConVaciar pone «Vaciar carpeta» en la cabecera (Papelera y Spam con algo dentro),
@@ -146,7 +162,7 @@ var _ fyne.Widget = (*Bandeja)(nil)
 
 // NuevaBandeja crea la columna con su traductor.
 func NuevaBandeja(t *i18n.Translator, l i18n.Locale) *Bandeja {
-	b := &Bandeja{T: t, Locale: l, Ahora: time.Now, Marcadas: map[string]bool{}, Lote: &Lote{}}
+	b := &Bandeja{T: t, Locale: l, Ahora: time.Now, Marcadas: map[string]bool{}, Lote: &Lote{}, Categoria: CategoriaPrincipal}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -167,8 +183,55 @@ func (b *Bandeja) nombre() string {
 	return b.T.T("list.fallbackName", nil)
 }
 
+func (b *Bandeja) categoriaActiva() CategoriaBandeja {
+	if b.Categoria == "" {
+		return CategoriaPrincipal
+	}
+	return b.Categoria
+}
+
+func (b *Bandeja) enBandejaEntrada() bool {
+	return !b.Buscando && b.Rol == "inbox"
+}
+
+func (b *Bandeja) noLeidosMovil() int {
+	n := 0
+	for _, c := range b.Conversaciones {
+		if c.SinLeer {
+			n++
+		}
+	}
+	return max(b.TotalNoLeidos, n)
+}
+
+// AbrirBusquedaMovil despliega el campo de búsqueda superior en móvil y lo enfoca.
+func (b *Bandeja) AbrirBusquedaMovil() {
+	b.BusquedaMovilAbierta = true
+	b.Refresh()
+	b.EnfocarBusqueda()
+}
+
+// CerrarBusquedaMovil repliega el campo de búsqueda móvil y limpia la consulta activa.
+func (b *Bandeja) CerrarBusquedaMovil() {
+	b.BusquedaMovilAbierta = false
+	if b.r != nil {
+		b.r.busqueda.PonerTexto("")
+	}
+	if b.Consulta != "" && b.AlBuscar != nil {
+		b.AlBuscar("")
+	}
+	if b.AlCerrarBusquedaMovil != nil {
+		b.AlCerrarBusquedaMovil()
+	}
+	b.Refresh()
+}
+
 // EnfocarBusqueda es el atajo «/»: el cursor al campo de búsqueda.
 func (b *Bandeja) EnfocarBusqueda() {
+	if b.ModoMovil && !b.BusquedaMovilAbierta {
+		b.BusquedaMovilAbierta = true
+		b.Refresh()
+	}
 	if b.r == nil {
 		return
 	}
@@ -177,11 +240,21 @@ func (b *Bandeja) EnfocarBusqueda() {
 	}
 }
 
+// ahora devuelve la hora de referencia de la bandeja.
+func (b *Bandeja) ahora() time.Time {
+	if b.Ahora != nil {
+		return b.Ahora()
+	}
+	return time.Now()
+}
+
 // VerFila trae a la vista la fila i: bajar con j más allá de lo visible no puede ser
 // navegar a ciegas.
 func (b *Bandeja) VerFila(i int) {
 	if b.r != nil && i >= 0 && i < len(b.Conversaciones) {
-		b.r.lista.ScrollTo(i)
+		if idx := b.r.celdaDeConv(i); idx >= 0 {
+			b.r.lista.ScrollTo(idx)
+		}
 	}
 }
 
@@ -238,17 +311,214 @@ func (b *Bandeja) conteo() string {
 	return b.T.T("list.conversationCount", i18n.Vars{"count": n})
 }
 
+// cabeceraLista es el `SectionHeader` de `MessageList.tsx` (`class="border-b-0! max-md:py-2"`):
+// fondo `surface`, SIN borde inferior, `px-4`, `py-2.5` en escritorio y `py-2` por debajo
+// de 768 px (`ui.Estrecho`), título `sytue-h4` y acciones envueltas con `flex-wrap`.
+type cabeceraLista struct {
+	widget.BaseWidget
+	Titulo   string
+	Acciones []fyne.CanvasObject
+	Ancho    float32
+}
+
+var _ fyne.Widget = (*cabeceraLista)(nil)
+
+func nuevaCabeceraLista(titulo string, acciones ...fyne.CanvasObject) *cabeceraLista {
+	c := &cabeceraLista{Titulo: titulo, Acciones: acciones}
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (c *cabeceraLista) AccessibilityLabel() string             { return c.Titulo }
+func (c *cabeceraLista) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
+
+const (
+	cabListaPX     float32 = 4 * 0.25 * tema.Rem   // px-4
+	cabListaPYEscr float32 = 2.5 * 0.25 * tema.Rem // py-2.5
+	cabListaPYMov  float32 = 2 * 0.25 * tema.Rem   // max-md:py-2
+	cabListaHueco  float32 = 3 * 0.25 * tema.Rem   // gap-x-3
+	cabListaGapAcc float32 = 2 * 0.25 * tema.Rem   // gap-2 / gap-y-2
+)
+
+func (c *cabeceraLista) py(ancho float32) float32 {
+	if ventana(c, ancho) < ui.Estrecho {
+		return cabListaPYMov
+	}
+	return cabListaPYEscr
+}
+
+type repartoCabLista struct {
+	envuelve       bool
+	visibles       []fyne.CanvasObject
+	linea1, linea2 float32
+	anchoAcc       float32
+	lineasAcc      [][]int
+	altosAcc       []float32
+}
+
+func (c *cabeceraLista) repartir(ancho float32) repartoCabLista {
+	r := repartoCabLista{linea1: ui.EscalonTitulo(4).Linea}
+	for _, a := range c.Acciones {
+		if a.Visible() {
+			r.visibles = append(r.visibles, a)
+		}
+	}
+	anchos := make([]float32, len(r.visibles))
+	for i, a := range r.visibles {
+		m := a.MinSize()
+		anchos[i] = m.Width
+		if i > 0 {
+			r.anchoAcc += cabListaGapAcc
+		}
+		r.anchoAcc += m.Width
+		r.linea2 = max(r.linea2, m.Height)
+	}
+	natural := ui.Medir(c.Titulo, ui.EscalonTitulo(4), ui.PesoTitulo(4)).Width
+	util := max(ancho-2*cabListaPX, 0)
+	r.envuelve = len(r.visibles) > 0 && ancho > 0 && natural+cabListaHueco+r.anchoAcc > util
+	if !r.envuelve {
+		r.linea1, r.linea2 = max(r.linea1, r.linea2), 0
+		return r
+	}
+	r.lineasAcc = ui.RepartirEnLineas(anchos, util, func(int) float32 { return cabListaGapAcc })
+	r.altosAcc = make([]float32, len(r.lineasAcc))
+	r.linea2 = 0
+	for n, l := range r.lineasAcc {
+		var h float32
+		for _, idx := range l {
+			h = max(h, r.visibles[idx].MinSize().Height)
+		}
+		r.altosAcc[n] = h
+		if n > 0 {
+			r.linea2 += cabListaGapAcc
+		}
+		r.linea2 += h
+	}
+	return r
+}
+
+// MedidaCabeceraLista es la medida declarada (sin borde inferior).
+func MedidaCabeceraLista(c *cabeceraLista) fyne.Size {
+	ancho := c.Ancho
+	if ancho == 0 {
+		ancho = c.Size().Width
+	}
+	rep := c.repartir(ancho)
+	contenido := rep.linea1
+	if rep.envuelve {
+		contenido += cabListaGapAcc + rep.linea2
+	}
+	return fyne.NewSize(0, max(AltoCabeceraLista, contenido+2*c.py(ancho)))
+}
+
+func (c *cabeceraLista) MinSize() fyne.Size { return MedidaCabeceraLista(c) }
+
+func (c *cabeceraLista) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &cabeceraListaRenderer{
+		c:      c,
+		fondo:  canvas.NewRectangle(tema.Color("surface", v)),
+		titulo: ui.Texto(c.Titulo, ui.EscalonTitulo(4), ui.PesoTitulo(4), tema.Color("text", v)),
+	}
+	r.objetos = append([]fyne.CanvasObject{r.fondo, r.titulo}, c.Acciones...)
+	r.Refresh()
+	return r
+}
+
+type cabeceraListaRenderer struct {
+	c       *cabeceraLista
+	fondo   *canvas.Rectangle
+	titulo  *canvas.Text
+	objetos []fyne.CanvasObject
+}
+
+func (r *cabeceraListaRenderer) MinSize() fyne.Size           { return MedidaCabeceraLista(r.c) }
+func (r *cabeceraListaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *cabeceraListaRenderer) Destroy()                     {}
+
+func (r *cabeceraListaRenderer) Layout(t fyne.Size) {
+	c := r.c
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
+	ancho := t.Width
+	if ancho <= 0 {
+		ancho = c.Ancho
+	}
+	rep := c.repartir(ancho)
+	util := max(t.Width-2*cabListaPX, 0)
+	py := c.py(ancho)
+
+	contenido := rep.linea1
+	if rep.envuelve {
+		contenido += cabListaGapAcc + rep.linea2
+	}
+	y := max((t.Height-contenido)/2, py)
+
+	cabeTitulo := util
+	if !rep.envuelve && len(rep.visibles) > 0 {
+		cabeTitulo = max(util-cabListaHueco-rep.anchoAcc, 0)
+	}
+	ui.Truncar(r.titulo, c.Titulo, ui.EscalonTitulo(4), ui.PesoTitulo(4), cabeTitulo)
+	ui.ColocarTexto(r.titulo, ui.EscalonTitulo(4), cabListaPX, y+(rep.linea1-ui.EscalonTitulo(4).Linea)/2)
+
+	if !rep.envuelve {
+		x := t.Width - cabListaPX - rep.anchoAcc
+		for i, a := range rep.visibles {
+			if i > 0 {
+				x += cabListaGapAcc
+			}
+			m := a.MinSize()
+			a.Move(fyne.NewPos(x, y+(rep.linea1-m.Height)/2))
+			a.Resize(m)
+			x += m.Width
+		}
+		return
+	}
+	ya := y + rep.linea1 + cabListaGapAcc
+	for n, l := range rep.lineasAcc {
+		x := cabListaPX
+		h := rep.altosAcc[n]
+		for j, idx := range l {
+			if j > 0 {
+				x += cabListaGapAcc
+			}
+			a := rep.visibles[idx]
+			m := a.MinSize()
+			a.Move(fyne.NewPos(x, ya+(h-m.Height)/2))
+			a.Resize(m)
+			x += m.Width
+		}
+		ya += h + cabListaGapAcc
+	}
+}
+
+func (r *cabeceraListaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.fondo.FillColor = tema.Color("surface", v)
+	r.titulo.Text = r.c.Titulo
+	r.titulo.Color = tema.Color("text", v)
+	r.fondo.Refresh()
+	r.titulo.Refresh()
+	for _, a := range r.c.Acciones {
+		a.Refresh()
+	}
+	if t := r.c.Size(); t.Width > 0 {
+		r.Layout(t)
+	}
+}
+
 // CreateRenderer compone cabecera, búsqueda y cuerpo.
 func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &bandejaRenderer{
-		b:             b,
-		fondo:         canvas.NewRectangle(tema.Color("surface", v)),
-		filete:        canvas.NewRectangle(tema.Color("border", v)),
-		lineaBusqueda: canvas.NewRectangle(tema.Color("border", v)),
-		lineaFiltros:  canvas.NewRectangle(tema.Color("border", v)),
-		conteo:        ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-subtle"),
+		b:            b,
+		fondo:        canvas.NewRectangle(tema.Color("surface", v)),
+		filete:       canvas.NewRectangle(tema.Color("border", v)),
+		lineaFiltros: canvas.NewRectangle(tema.Color("border-subtle", v)),
+		conteo:       ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-subtle"),
+		grupoFijo:    nuevaCabeceraGrupoFecha(""),
 	}
+	r.grupoFijo.Hide()
 	r.vaciar = nuevoBotonVaciar(b.T.T("purge.emptyFolder", nil), func() {
 		if b.AlVaciar != nil {
 			b.AlVaciar()
@@ -259,7 +529,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 			b.AlLeerTodo()
 		}
 	})
-	r.cabecera = ui.NuevaCabeceraApp(b.encabezado(), r.conteo)
+	r.cabecera = nuevaCabeceraLista(b.encabezado(), r.conteo)
 	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
 	r.busqueda.Ancho = AnchoBusqueda
 	r.busqueda.AlCambiar(func(s string) {
@@ -280,22 +550,42 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	// «Limpiar» para no cambiar de sitio cuando este aparece al escribir.
 	r.opciones = botonIconoCabecera(b.T.T("list.searchOptions", nil), FiltroD, "", false, nil)
 	r.opciones.AlPulsar = func() { b.abrirOpcionesBusqueda(r.opciones) }
+	r.cerrarBusqueda = ui.NuevoBotonIcono(iconos.ChevronIzquierda, b.T.T("list.closeSearch", nil), b.CerrarBusquedaMovil)
+	r.cerrarBusqueda.TamIcono = 18
+	r.cerrarBusqueda.Lado = ui.AltoCampo(ui.CampoMD)
+	r.cerrarBusqueda.Hide()
 	r.seleccion = nuevaBarraSeleccion(b.T, b.Lote)
 	r.filtros = b.botonesFiltro()
 	filtrosObjs := make([]fyne.CanvasObject, len(r.filtros))
 	for i, f := range r.filtros {
 		filtrosObjs[i] = f
 	}
-	r.tiraFiltros = ui.NuevaTiraDeslizable(ui.SueloTactil(ui.MedidaBoton("", ui.TallaXS, 0).Height), huecoFiltros, filtrosObjs...)
+	r.tiraFiltros = ui.NuevaTiraDeslizable(ui.SueloTactil(altoBotonFiltro), huecoFiltros, filtrosObjs...)
+	r.tiraFiltros.AnchoPropio = true
+	r.tiraFiltros.Difuminar = "surface"
+	for _, f := range r.filtros {
+		bf := f
+		bf.AlEnfocar = func() { r.tiraFiltros.Mostrar(bf) }
+	}
 
-	// Cada celda es una fila de conversación y, escondido, el pie de «Cargar más», que
-	// solo se ve en la celda de después de la última cuando quedan páginas (pielista.go).
-	var lista *widget.List
-	lista = widget.NewList(
-		b.celdas,
+	r.chipsCat = b.botonesCategoriaMovil()
+	catObjs := make([]fyne.CanvasObject, len(r.chipsCat))
+	for i, ch := range r.chipsCat {
+		catObjs[i] = ch
+	}
+	r.tiraCategorias = ui.NuevaTiraDeslizable(AltoChipCategoria, huecoChipsCategoria, catObjs...)
+	r.tiraCategorias.AnchoPropio = true
+	r.tiraCategorias.Difuminar = "surface"
+	r.tiraCategorias.Hide()
+
+	// Cada celda recicla una fila de conversación, un separador cronológico o el pie de
+	// «Cargar más» (`celdaBandeja` en grupos.go).
+	var lista *listaBandeja
+	lista = nuevaListaBandeja(
+		r.celdas,
 		func() fyne.CanvasObject {
 			f := NuevaFilaConversacion()
-			// La rueda vertical sobre la tira de triaje sigue siendo de la lista.
+			// La rueda y el arrastre vertical sobre la fila siguen siendo de la lista.
 			f.AlDesplazarV = func(e *fyne.ScrollEvent) { lista.ScrollToOffset(lista.GetScrollOffset() - e.Scrolled.DY) }
 			t := b.T
 			pie := nuevoPieLista(t.T("list.loadingMoreShort", nil), t.T("list.loadingMore", nil), t.T("common.loadMore", nil), func() {
@@ -303,65 +593,85 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 					b.AlFinal()
 				}
 			})
-			pie.Hide()
-			return container.NewStack(f, pie)
+			return nuevaCeldaBandeja(f, nuevaCabeceraGrupoFecha(""), pie)
 		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			f, pie := celdaDe(o)
-			if f == nil || i < 0 || i >= b.celdas() {
+			celda, ok := o.(*celdaBandeja)
+			if !ok || i < 0 || i >= len(r.elementos) {
 				return
 			}
-			if b.HayMas && !b.CargandoMas && b.AlFinal != nil && i >= len(b.Conversaciones)-casiAlFinal {
-				fyne.Do(b.AlFinal)
+			el := r.elementos[i]
+			switch {
+			case el.esGrupo:
+				celda.grupo.Texto = b.T.T(rotuloGrupoFecha[el.grupo], nil)
+				celda.grupo.Refresh()
+				celda.ponerModo(celdaGrupo)
+			case el.esPie:
+				celda.pie.Poner(b.CargandoMas)
+				celda.ponerModo(celdaPie)
+			default:
+				if b.HayMas && !b.CargandoMas && b.AlFinal != nil && el.indice >= len(b.Conversaciones)-casiAlFinal {
+					fyne.Do(b.AlFinal)
+				}
+				if el.indice >= 0 && el.indice < len(b.Conversaciones) {
+					b.rellenar(celda.fila, el.indice, b.Conversaciones[el.indice])
+				}
+				celda.ponerModo(celdaFila)
 			}
-			if i == len(b.Conversaciones) {
-				f.Hide()
-				pie.Poner(b.CargandoMas)
-				pie.Show()
-				return
-			}
-			pie.Hide()
-			f.Show()
-			b.rellenar(f, i, b.Conversaciones[i])
 		},
+		r.actualizarGrupoFijo,
 	)
 	r.lista = lista
 	// Una fila vacía al final en el teléfono: «Redactar» flotante tapaba la última.
-	r.reserva = ui.ReservarEnLista(lista)
-	r.cuerpo = ui.EnvolverLista(lista)
+	r.reserva = ui.ReservarEnLista(&lista.List)
+	r.cuerpo = container.NewThemeOverride(lista, temaSinRellenoLista{})
 
 	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil))
 	r.vacio = ui.NuevoVacio("", "")
 	b.r = r
 	r.objetos = []fyne.CanvasObject{
-		r.fondo, r.cabecera, r.busqueda, r.opciones, r.limpiar, r.lineaBusqueda, r.lineaFiltros, r.tiraFiltros,
+		r.fondo, r.cabecera, r.cerrarBusqueda, r.busqueda, r.opciones, r.limpiar,
+		r.lineaFiltros, r.tiraFiltros, r.tiraCategorias,
 	}
-	r.objetos = append(r.objetos, r.seleccion, r.cuerpo, r.esqueleto, r.vacio, r.filete)
+	r.objetos = append(r.objetos, r.seleccion, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
 	r.Refresh()
 	return r
 }
 
-// celdas es el largo de la lista: las conversaciones y, si quedan páginas, el pie.
-func (b *Bandeja) celdas() int {
-	n := len(b.Conversaciones)
-	if b.HayMas && n > 0 {
-		n++
+func (b *Bandeja) botonesCategoriaMovil() []*chipCategoria {
+	elegirCat := func(cat CategoriaBandeja) func() {
+		return func() {
+			if b.AlCategoria != nil {
+				b.AlCategoria(cat)
+			} else {
+				b.Categoria = cat
+				b.Refresh()
+			}
+			if (b.Filtro == FiltroDestacadas || b.Filtro == FiltroConAdjuntos) && b.AlFiltrar != nil {
+				b.AlFiltrar(FiltroTodas)
+			}
+		}
 	}
-	return n
-}
-
-// celdaDe saca de una celda reciclada su fila y su pie.
-func celdaDe(o fyne.CanvasObject) (*FilaConversacion, *pieLista) {
-	c, ok := o.(*fyne.Container)
-	if !ok || len(c.Objects) != 2 {
-		return nil, nil
+	elegirFiltro := func(f FiltroRapido) func() {
+		return func() {
+			if b.AlFiltrar == nil {
+				return
+			}
+			if b.Filtro == f {
+				b.AlFiltrar(FiltroTodas)
+				return
+			}
+			b.AlFiltrar(f)
+		}
 	}
-	f, _ := c.Objects[0].(*FilaConversacion)
-	pie, _ := c.Objects[1].(*pieLista)
-	if f == nil || pie == nil {
-		return nil, nil
+	return []*chipCategoria{
+		nuevoChipCategoriaGlifo(b.T.T("category.primary", nil), BandejaEntradaD, elegirCat(CategoriaPrincipal)),
+		nuevoChipCategoriaIcono(b.T.T("category.social", nil), iconos.Usuarios, elegirCat(CategoriaSocial)),
+		nuevoChipCategoriaGlifo(b.T.T("category.promotions", nil), MegafonoD, elegirCat(CategoriaPromociones)),
+		nuevoChipCategoriaGlifo(b.T.T("category.newsletters", nil), BoletinD, elegirCat(CategoriaBoletines)),
+		nuevoChipCategoriaGlifo(b.T.T("filter.starred", nil), EstrellaD, elegirFiltro(FiltroDestacadas)),
+		nuevoChipCategoriaGlifo(b.T.T("filter.attachments", nil), ClipD, elegirFiltro(FiltroConAdjuntos)),
 	}
-	return f, pie
 }
 
 // rellenar es el `UpdateItem`: pone en la fila reciclada todo lo que depende del
@@ -371,6 +681,7 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	if asunto == "" {
 		asunto = b.T.T("common.noSubject", nil)
 	}
+	f.Movil = b.ModoMovil
 	f.ConCasilla = !b.SoloLectura
 	f.Abierta = c.HiloID == b.AbiertaID
 	f.Marcada = b.Marcadas[c.HiloID]
@@ -379,8 +690,12 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	f.RespondidaTexto = b.T.T("list.answered", nil)
 	f.T = b.T
 	f.Acciones = nil
+	f.GestoDerecha, f.GestoIzquierda = nil, nil
 	if !b.SoloLectura {
 		f.Acciones = b.Acciones
+		if !f.SeleccionActiva {
+			f.GestoDerecha, f.GestoIzquierda = b.GestoDerecha, b.GestoIzquierda
+		}
 	}
 	f.Chips = EtiquetasDe(c, b.Etiquetas)
 	// Lo buscado se marca en los resultados; fuera de una búsqueda, lo que haya a medio
@@ -408,10 +723,11 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	// La fecha de la fila es la de orden: lo vuelto de «Pospuestos» enseña cuándo
 	// volvió (con el reloj, como la etiqueta «Pospuesto» de Gmail), que es por lo que
 	// está arriba; si no, la de llegada.
-	fecha := FechaCorta(b.Locale, c.Ultimo.FechaDeOrden(), b.Ahora())
+	ahora := b.ahora()
+	fecha := FechaCorta(b.Locale, c.Ultimo.FechaDeOrden(), ahora)
 	vuelve, pospuesta := b.Vuelven[c.HiloID]
 	if pospuesta {
-		fecha = FechaCorta(b.Locale, vuelve.In(time.Local), b.Ahora())
+		fecha = FechaCorta(b.Locale, vuelve.In(time.Local), ahora)
 	}
 	f.Pospuesta = pospuesta
 	f.Vuelta = !pospuesta && !c.Ultimo.Vuelto.IsZero()
@@ -423,26 +739,35 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 }
 
 type bandejaRenderer struct {
-	b                                          *Bandeja
-	fondo, filete, lineaBusqueda, lineaFiltros *canvas.Rectangle
-	filtros                                    []*ui.Boton
-	tiraFiltros                                *ui.TiraDeslizable
-	cabecera                                   *ui.CabeceraApp
-	conteo                                     *ui.Rotulo
-	busqueda                                   *ui.Entrada
-	opciones                                   *ui.Boton
-	limpiar                                    *ui.Boton
-	vaciar, leerTodo                           *botonGlifo
-	seleccion                                  *BarraSeleccion
-	lista                                      *widget.List
-	reserva                                    *ui.ReservaEnLista
-	cuerpo                                     fyne.CanvasObject
-	esqueleto                                  *ui.FilasEsqueleto
-	vacio                                      *ui.Vacio
-	marcaVacio                                 marcaVacio // con qué se pintó `vacio`
-	objetos                                    []fyne.CanvasObject
-	// altos son las filas a las que se ha dado un alto propio (las que llevan chips),
-	// para devolverlas a los 83 cuando dejan de llevarlos.
+	b                           *Bandeja
+	fondo, filete, lineaFiltros *canvas.Rectangle
+	filtros                     []*botonFiltro
+	tiraFiltros                 *ui.TiraDeslizable
+	chipsCat                    []*chipCategoria
+	tiraCategorias              *ui.TiraDeslizable
+	cabecera                    *cabeceraLista
+	conteo                      *ui.Rotulo
+	cerrarBusqueda              *ui.BotonIcono
+	busqueda                    *ui.Entrada
+	opciones                    *ui.Boton
+	limpiar                     *ui.Boton
+	vaciar, leerTodo            *botonGlifo
+	seleccion                   *BarraSeleccion
+	lista                       *listaBandeja
+	reserva                     *ui.ReservaEnLista
+	cuerpo                      fyne.CanvasObject
+	grupoFijo                   *cabeceraGrupoFecha
+	esqueleto                   *ui.FilasEsqueleto
+	vacio                       *ui.Vacio
+	marcaVacio                  marcaVacio // con qué se pintó `vacio`
+	objetos                     []fyne.CanvasObject
+	// elementos es la lista aplanada de separadores cronológicos, conversaciones y pie.
+	elementos  []elementoLista
+	gruposY    []grupoAncla
+	yLista     float32
+	anchoLista float32
+	// altos son las celdas a las que se ha dado un alto propio (grupos, filas con chips y
+	// filas móviles), para devolverlas a 83 cuando dejan de tenerlo.
 	altos map[int]float32
 	// marcadas es CuantasMarcadas() del último Refresh: lo leen las filas al rellenarse.
 	marcadas int
@@ -450,19 +775,61 @@ type bandejaRenderer struct {
 	// lista no ha cambiado desde entonces: ajustarlos recorre TODAS las conversaciones,
 	// y Layout llega con cada fotograma que recoloca la bandeja, no solo al cambiar.
 	anchoAltos float32
+	modoAltos  bool
 	altosAlDia bool
 }
 
+func (r *bandejaRenderer) celdas() int { return len(r.elementos) }
+
+func (r *bandejaRenderer) celdaDeConv(convIdx int) int {
+	for i, el := range r.elementos {
+		if !el.esGrupo && !el.esPie && el.indice == convIdx {
+			return i
+		}
+	}
+	return -1
+}
+
+// reconstruirElementos aplana las conversaciones con sus separadores cronológicos
+// (`!pospuestos && conversations.length > 1` de MessageList.tsx) y el pie de carga.
+// En el diseño móvil estilo Proton Mail los separadores cronológicos se omiten.
+func (r *bandejaRenderer) reconstruirElementos() {
+	b := r.b
+	n := len(b.Conversaciones)
+	r.elementos = r.elementos[:0]
+	agrupar := !b.ModoMovil && len(b.Vuelven) == 0 && n > 1
+	ahora := b.ahora()
+	var ultimo GrupoDeFecha
+	for i, c := range b.Conversaciones {
+		if agrupar {
+			g := GrupoDeFechaDe(c.Ultimo.FechaDeOrden(), ahora)
+			if i == 0 || g != ultimo {
+				r.elementos = append(r.elementos, elementoLista{esGrupo: true, grupo: g})
+				ultimo = g
+			}
+		}
+		r.elementos = append(r.elementos, elementoLista{indice: i})
+	}
+	if b.HayMas && n > 0 {
+		r.elementos = append(r.elementos, elementoLista{esPie: true})
+	}
+}
+
 func (r *bandejaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ui.AnchoPanelBase, AltoCabeceraLista+AltoBusqueda+AltoFiltros)
+	return fyne.NewSize(ui.AnchoPanelBase, AltoCabeceraLista+altoFranjaBusqueda()+altoFranjaFiltros())
 }
 
 func (r *bandejaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *bandejaRenderer) Destroy()                     {}
 
 func (r *bandejaRenderer) Layout(t fyne.Size) {
+	b := r.b
 	r.fondo.Resize(t)
-	// El `border-e` del envoltorio: el panel mide 280 y la sección de dentro, 279.
+	if b.ModoMovil {
+		r.layoutMovil(t)
+		return
+	}
+	// El `border-e` del envoltorio: el panel mide 320 y la sección de dentro, 319.
 	r.filete.Move(fyne.NewPos(t.Width-tema.Borde, 0))
 	r.filete.Resize(fyne.NewSize(tema.Borde, t.Height))
 	dentro := t.Width - tema.Borde
@@ -475,37 +842,117 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	r.cabecera.Resize(fyne.NewSize(dentro, altoCab))
 	y := altoCab
 
-	// Los botones van con `gap-2` detrás del campo, centrados en la franja
-	// (`items-center`). El campo mide sus 184 mientras quepa; si no, encoge, como el
-	// envoltorio `min-w-0` del Input de la web.
+	// Franja de búsqueda sin borde (`px-4 py-1.5`), altura dinámica en táctil.
 	hueco := tema.Espacio(2)
 	mo, ml := r.opciones.MinSize(), r.limpiar.MinSize()
 	botones := hueco + mo.Width
 	if r.limpiar.Visible() {
 		botones += hueco + ml.Width
 	}
+	altoBusq := altoFranjaBusqueda()
+	altoCampo := ui.AltoCampo(ui.CampoMD)
 	// En el teléfono, a todo lo que queda (`ui.AnchoBuscador`): con los 184 de escritorio
 	// el campo se quedaba a media fila.
 	ancho := ui.AnchoBuscador(r.busqueda, AnchoBusqueda, dentro-2*MargenBusqueda-botones)
-	r.busqueda.Move(fyne.NewPos(MargenBusqueda, y+RellenoBusqueda))
-	r.busqueda.Resize(fyne.NewSize(ancho, ui.AltoCampo(ui.CampoMD)))
+	r.busqueda.Move(fyne.NewPos(MargenBusqueda, y+(altoBusq-altoCampo)/2))
+	r.busqueda.Resize(fyne.NewSize(ancho, altoCampo))
 	x := MargenBusqueda + ancho + hueco
-	r.opciones.Move(fyne.NewPos(x, y+(AltoBusqueda-tema.Borde-mo.Height)/2))
+	r.opciones.Move(fyne.NewPos(x, y+(altoBusq-mo.Height)/2))
 	r.opciones.Resize(mo)
-	r.limpiar.Move(fyne.NewPos(x+mo.Width+hueco, y+(AltoBusqueda-tema.Borde-ml.Height)/2))
+	r.limpiar.Move(fyne.NewPos(x+mo.Width+hueco, y+(altoBusq-ml.Height)/2))
 	r.limpiar.Resize(ml)
-	r.lineaBusqueda.Move(fyne.NewPos(0, y+AltoBusqueda-tema.Borde))
-	r.lineaBusqueda.Resize(fyne.NewSize(dentro, tema.Borde))
-	y += AltoBusqueda
+	y += altoBusq
 	y = r.ponerFiltros(y, dentro)
 	if r.seleccion.Visible() {
+		altoSel := AltoBarraSeleccionActual()
 		r.seleccion.Move(fyne.NewPos(0, y))
-		r.seleccion.Resize(fyne.NewSize(dentro, AltoBarraSeleccion))
-		y += AltoBarraSeleccion
+		r.seleccion.Resize(fyne.NewSize(dentro, altoSel))
+		y += altoSel
 	}
 
 	alto := max(t.Height-y, 0)
+	r.yLista, r.anchoLista = y, dentro
 	r.reserva.Ajustar(0) // antes de los altos: les devuelve el suyo
+	r.ajustarAltos(dentro)
+	for _, o := range []fyne.CanvasObject{r.cuerpo, r.esqueleto} {
+		o.Move(fyne.NewPos(0, y))
+		o.Resize(fyne.NewSize(dentro, alto))
+	}
+	r.actualizarGrupoFijo()
+	centrarVacio(r.vacio, fyne.NewPos(0, y), fyne.NewSize(dentro, alto))
+}
+
+// actualizarGrupoFijo mantiene pegado arriba el separador cronológico del tramo en curso
+// cuando la lista se ha desplazado más allá del primero (`.sytue-mail-date-group`).
+func (r *bandejaRenderer) actualizarGrupoFijo() {
+	if r.b.ModoMovil || r.b.Estado != Listo || len(r.gruposY) == 0 || r.anchoLista <= 0 {
+		r.grupoFijo.Hide()
+		return
+	}
+	off := r.lista.GetScrollOffset()
+	if off <= 0.5 {
+		r.grupoFijo.Hide()
+		return
+	}
+	activo := r.gruposY[0].grupo
+	for _, g := range r.gruposY {
+		if g.y <= off+0.5 {
+			activo = g.grupo
+		} else {
+			break
+		}
+	}
+	texto := r.b.T.T(rotuloGrupoFecha[activo], nil)
+	r.grupoFijo.Texto = texto
+	r.grupoFijo.Move(fyne.NewPos(0, r.yLista))
+	r.grupoFijo.Resize(fyne.NewSize(r.anchoLista, AltoGrupoFecha))
+	r.grupoFijo.Show()
+	r.grupoFijo.Refresh()
+}
+
+func (r *bandejaRenderer) layoutMovil(t fyne.Size) {
+	b := r.b
+	dentro := t.Width
+	y := float32(0)
+	mostrarBusqueda := b.BusquedaMovilAbierta || b.Consulta != ""
+	if mostrarBusqueda {
+		hueco := tema.Espacio(2)
+		altoBusq := altoFranjaBusqueda()
+		altoCampo := ui.AltoCampo(ui.CampoMD)
+		mc := r.cerrarBusqueda.MinSize()
+		mo, ml := r.opciones.MinSize(), r.limpiar.MinSize()
+		x := MargenBusqueda
+		r.cerrarBusqueda.Move(fyne.NewPos(x, y+(altoBusq-mc.Height)/2))
+		r.cerrarBusqueda.Resize(mc)
+		x += mc.Width + hueco
+		der := hueco + mo.Width
+		if r.limpiar.Visible() {
+			der += hueco + ml.Width
+		}
+		anchoCampo := max(dentro-x-MargenBusqueda-der, 0)
+		r.busqueda.Move(fyne.NewPos(x, y+(altoBusq-altoCampo)/2))
+		r.busqueda.Resize(fyne.NewSize(anchoCampo, altoCampo))
+		ox := x + anchoCampo + hueco
+		r.opciones.Move(fyne.NewPos(ox, y+(altoBusq-mo.Height)/2))
+		r.opciones.Resize(mo)
+		r.limpiar.Move(fyne.NewPos(ox+mo.Width+hueco, y+(altoBusq-ml.Height)/2))
+		r.limpiar.Resize(ml)
+		y += altoBusq
+	} else if !b.Buscando {
+		r.tiraCategorias.Move(fyne.NewPos(MargenBusqueda, y+4))
+		r.tiraCategorias.Resize(fyne.NewSize(max(dentro-MargenBusqueda, 0), AltoChipCategoria))
+		y += 4 + AltoChipCategoria + 10
+	}
+	if r.seleccion.Visible() {
+		altoSel := AltoBarraSeleccionActual()
+		r.seleccion.Move(fyne.NewPos(0, y))
+		r.seleccion.Resize(fyne.NewSize(dentro, altoSel))
+		y += altoSel
+	}
+	alto := max(t.Height-y, 0)
+	r.yLista, r.anchoLista = y, dentro
+	r.grupoFijo.Hide()
+	r.reserva.Ajustar(0)
 	r.ajustarAltos(dentro)
 	for _, o := range []fyne.CanvasObject{r.cuerpo, r.esqueleto} {
 		o.Move(fyne.NewPos(0, y))
@@ -514,16 +961,28 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	centrarVacio(r.vacio, fyne.NewPos(0, y), fyne.NewSize(dentro, alto))
 }
 
-func (r *bandejaRenderer) Refresh() {
+func (r *bandejaRenderer) pintarCategoriasMovil() {
 	b := r.b
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.FillColor = tema.Color("surface", v)
-	r.filete.FillColor = tema.Color("border", v)
-	// Sin raya intermedia bajo la búsqueda: una sola división bajo los filtros rápidos.
-	r.lineaBusqueda.FillColor = color.NRGBA{}
-	r.lineaFiltros.FillColor = tema.Color("border-subtle", v)
-	r.pintarFiltros()
+	enEntrada := b.enBandejaEntrada()
+	extraActivo := b.Filtro == FiltroDestacadas || b.Filtro == FiltroConAdjuntos
+	catActiva := b.categoriaActiva()
+	for i, cat := range CategoriasBandeja {
+		ch := r.chipsCat[i]
+		verlo(ch, enEntrada)
+		ch.Activo = enEntrada && !extraActivo && catActiva == cat
+		ch.ConPunto = enEntrada && cat != CategoriaPrincipal && b.CategoriaNoLeidos[cat] > 0
+		ch.Refresh()
+	}
+	r.chipsCat[4].Show()
+	r.chipsCat[4].Activo = b.Filtro == FiltroDestacadas
+	r.chipsCat[4].Refresh()
+	r.chipsCat[5].Show()
+	r.chipsCat[5].Activo = b.Filtro == FiltroConAdjuntos
+	r.chipsCat[5].Refresh()
+}
 
+func (r *bandejaRenderer) actualizarCabecera() {
+	b := r.b
 	r.cabecera.Titulo = b.encabezado()
 	// El conteo solo se pinta con datos: durante la carga no hay nada que contar, y
 	// «0 conversaciones» mientras carga es información falsa.
@@ -543,9 +1002,36 @@ func (r *bandejaRenderer) Refresh() {
 		acciones = append(acciones, r.vaciar)
 	}
 	r.ponerAccionesCabecera(acciones)
-	verlo(r.limpiar, b.Consulta != "")
+}
+
+func (r *bandejaRenderer) sincronizarVisibilidad() {
+	b := r.b
+	mostrarBusquedaMovil := b.BusquedaMovilAbierta || b.Consulta != ""
+	verlo(r.filete, !b.ModoMovil)
+	verlo(r.cabecera, !b.ModoMovil)
+	verlo(r.tiraFiltros, !b.ModoMovil)
+	verlo(r.lineaFiltros, !b.ModoMovil)
+	verlo(r.cerrarBusqueda, b.ModoMovil && mostrarBusquedaMovil)
+	verlo(r.busqueda, !b.ModoMovil || mostrarBusquedaMovil)
+	verlo(r.opciones, !b.ModoMovil || mostrarBusquedaMovil)
+	verlo(r.limpiar, b.Consulta != "" && (!b.ModoMovil || mostrarBusquedaMovil))
+	verlo(r.tiraCategorias, b.ModoMovil && !b.Buscando && !mostrarBusquedaMovil)
+}
+
+func (r *bandejaRenderer) Refresh() {
+	b := r.b
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.fondo.FillColor = tema.Color("surface", v)
+	r.filete.FillColor = tema.Color("border", v)
+	r.lineaFiltros.FillColor = tema.Color("border-subtle", v)
+	r.pintarFiltros()
+	r.pintarCategoriasMovil()
+	r.actualizarCabecera()
+	r.sincronizarVisibilidad()
+
 	marcadas := b.CuantasMarcadas()
 	r.marcadas, r.altosAlDia = marcadas, false
+	r.reconstruirElementos()
 	r.seleccion.Cuantas, r.seleccion.Todas = marcadas, marcadas > 0 && marcadas == len(b.Conversaciones)
 	verlo(r.seleccion, !b.SoloLectura && marcadas > 0 && b.Estado == Listo)
 
@@ -564,49 +1050,60 @@ func (r *bandejaRenderer) Refresh() {
 	r.Layout(b.Size())
 }
 
-// ponerAccionesCabecera cambia los botones de la cabecera. Cambiar `Acciones` a secas no
-// basta: CabeceraApp arma la lista de lo que pinta al crear su renderer, así que un botón
-// que llegaba después se colocaba (el conteo le hacía sitio) pero no se pintaba ni
-// recibía el clic. Le pasaba a «Vaciar carpeta» al entrar en la Papelera: el hueco
-// estaba y el botón no. Con otras acciones, la cabecera se rehace.
+// ponerAccionesCabecera cambia los botones de la cabecera. Con otras acciones, la cabecera
+// se rehace para que su renderer pinte exactamente los controles actuales.
 func (r *bandejaRenderer) ponerAccionesCabecera(acciones []fyne.CanvasObject) {
 	if slices.Equal(acciones, r.cabecera.Acciones) {
 		return
 	}
-	nueva := ui.NuevaCabeceraApp(r.cabecera.Titulo, acciones...)
+	nueva := nuevaCabeceraLista(r.cabecera.Titulo, acciones...)
 	cambiar(r.objetos, r.cabecera, nueva)
 	r.cabecera = nueva
 }
 
-// ajustarAltos le da a cada fila con etiquetas el alto que le piden sus chips, que es
-// lo único de la fila que no mide siempre 83. `widget.List` aplica a todas el
-// mínimo de la plantilla, así que la excepción se declara fila a fila.
+// ajustarAltos le da a cada celda su alto propio (separadores cronológicos, filas con
+// etiquetas y filas móviles de 72 dp) y anota la posición Y de cada grupo para la
+// cabecera pegajosa.
 func (r *bandejaRenderer) ajustarAltos(ancho float32) {
 	b := r.b
-	if ancho <= 0 || (r.altosAlDia && ancho == r.anchoAltos) {
+	if ancho <= 0 || (r.altosAlDia && ancho == r.anchoAltos && r.modoAltos == b.ModoMovil) {
 		return
 	}
-	r.anchoAltos, r.altosAlDia = ancho, true
+	r.anchoAltos, r.modoAltos, r.altosAlDia = ancho, b.ModoMovil, true
 	if r.altos == nil {
 		r.altos = map[int]float32{}
 	}
+	base := AltoFilaConversacion()
 	vistas := map[int]bool{}
-	for i, c := range b.Conversaciones {
-		chips := EtiquetasDe(c, b.Etiquetas)
-		if len(chips) == 0 {
-			continue
+	r.gruposY = r.gruposY[:0]
+	var yAcum float32
+	for idx, el := range r.elementos {
+		alto := base
+		switch {
+		case el.esGrupo:
+			r.gruposY = append(r.gruposY, grupoAncla{y: yAcum, grupo: el.grupo})
+			alto = AltoGrupoFecha
+		case !el.esPie && el.indice >= 0 && el.indice < len(b.Conversaciones):
+			chips := EtiquetasDe(b.Conversaciones[el.indice], b.Etiquetas)
+			if b.ModoMovil {
+				alto = AltoFilaMovilCon(chips, ancho)
+			} else if len(chips) > 0 {
+				alto = AltoFilaCon(chips, AnchoTextoFila(ancho))
+			}
 		}
-		alto := AltoFilaCon(chips, AnchoTextoFila(ancho))
-		vistas[i] = true
-		if r.altos[i] != alto {
-			r.altos[i] = alto
-			r.lista.SetItemHeight(i, alto)
+		if alto != base {
+			vistas[idx] = true
+			if r.altos[idx] != alto {
+				r.altos[idx] = alto
+				r.lista.SetItemHeight(idx, alto)
+			}
 		}
+		yAcum += alto
 	}
-	for i := range r.altos {
-		if !vistas[i] {
-			delete(r.altos, i)
-			r.lista.SetItemHeight(i, AltoFilaConversacion())
+	for idx := range r.altos {
+		if !vistas[idx] {
+			delete(r.altos, idx)
+			r.lista.SetItemHeight(idx, base)
 		}
 	}
 }
@@ -658,6 +1155,15 @@ func (r *bandejaRenderer) ponerVacio() {
 			titulo = t.T("list.emptySearchTitle", i18n.Vars{"query": b.Consulta})
 			desc = t.T("list.emptySearchDescription", nil)
 			marca = conIlustracion(iconos.VacioBusqueda)
+			break
+		}
+		if b.ModoMovil && b.enBandejaEntrada() && b.categoriaActiva() != CategoriaPrincipal && b.AlCategoria != nil {
+			catNombre := t.T(claveCategoria[b.categoriaActiva()], nil)
+			titulo = t.T("category.emptyTitle", i18n.Vars{"category": catNombre})
+			desc = t.T("category.emptyDescription", nil)
+			marca = conIlustracion(iconos.TodoHecho)
+			accion = ui.NuevoBoton(t.T("category.backToPrimary", nil), func() { b.AlCategoria(CategoriaPrincipal) }).
+				Con(ui.Secundario, ui.TallaSM)
 			break
 		}
 		titulo = t.T("list.emptyTitle", i18n.Vars{"folder": b.nombre()})

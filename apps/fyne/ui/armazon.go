@@ -790,10 +790,10 @@ func (r *armazonRenderer) Layout(t fyne.Size) {
 	arriba := a.colocarBarraMovil(t, estrecha)
 	alto := max(t.Height-arriba-separa, 0)
 
-	// Con la barra única el armazón empieza arriba del todo y su barra ES la de la suite:
-	// el cajón y el velo arrancan DEBAJO de ella, como `BAJO_LA_TOPBAR` de AppShell.tsx.
+	// Con la barra única o cabecera limpia el armazón empieza arriba del todo y su barra ES
+	// la de la suite: el cajón y el velo arrancan DEBAJO de ella (`BAJO_LA_TOPBAR`).
 	desde := float32(0)
-	if b, es := a.barraMovil().(*BarraMovil); es && b.enSuite {
+	if b, es := a.barraMovil().(*BarraMovil); es && (b.enSuite || b.ReservaDer > 0) {
 		desde = arriba
 	}
 	x := r.colocarNavegacion(t, separa, estrecha, esCajon, desde)
@@ -864,6 +864,13 @@ func (a *Armazon) prepararBarraMovil(b *BarraMovil, estrecha bool) {
 	b.listaVisible = a.Panel != nil && !estrecha
 	b.CajonAbierto = a.CajonAbierto
 	b.enSuite, b.reservaSuite, b.tituloRespaldo = false, 0, ""
+	if a.suite == nil {
+		a.suite = barraSuiteDe(lienzoDe(a))
+	}
+	b.ReservaDer = 0
+	if a.suite != nil && a.suite.cabeceraMovilLimpia && estrecha {
+		b.ReservaDer = anchoCuentaMovilLimpia()
+	}
 	b.Refresh()
 }
 

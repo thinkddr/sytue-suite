@@ -14,11 +14,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// TestElDocumentoVaEnLaBarraDeLaApp: con un PDF abierto, en escritorio la cinta dice el
-// nombre del documento delante de las pestañas (no salía en ninguna parte) y en el
-// teléfono la salida, el nombre y el panel van en la barra de la app, que es la de la
-// suite: una barra y la fila de las pestañas, en vez de dos barras más esa fila.
-func TestElDocumentoVaEnLaBarraDeLaApp(t *testing.T) {
+// TestLaCintaLlevaSalidaYCajonComoLaWeb: con un PDF abierto no hay BarraMovil extra ni
+// título del fichero en la cinta; la salida `<` va siempre en la fila de pestañas y el
+// botón `☰` del panel lateral solo por debajo de Estrecho (1024 px), como en PdfApp.tsx
+// y Barra.tsx.
+func TestLaCintaLlevaSalidaYCajonComoLaWeb(t *testing.T) {
 	p, w := documentoDeRecorrido(t)
 	tr, err := i18n.New("es", i18n.Common())
 	if err != nil {
@@ -29,6 +29,31 @@ func TestElDocumentoVaEnLaBarraDeLaApp(t *testing.T) {
 	w.SetContent(barra.Montar(p.Objeto()))
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
 
+	contar := func(raiz fyne.CanvasObject, rotulo string) int {
+		n := 0
+		var ver func(fyne.CanvasObject)
+		ver = func(o fyne.CanvasObject) {
+			if o == nil || !o.Visible() {
+				return
+			}
+			if b, ok := o.(*ui.BotonIcono); ok && b.Rotulo == rotulo {
+				n++
+			}
+			switch x := o.(type) {
+			case *fyne.Container:
+				for _, c := range x.Objects {
+					ver(c)
+				}
+			case fyne.Widget:
+				for _, c := range test.WidgetRenderer(x).Objects() {
+					ver(c)
+				}
+			}
+		}
+		ver(raiz)
+		return n
+	}
+
 	w.Resize(fyne.NewSize(1280, 800))
 	fyne.DoAndWait(func() {})
 	var titulo *ui.Rotulo
@@ -37,52 +62,39 @@ func TestElDocumentoVaEnLaBarraDeLaApp(t *testing.T) {
 			titulo = r
 		}
 	})
-	if titulo == nil || !titulo.Visible() || titulo.Size().Width <= 0 {
-		t.Fatal("en escritorio la cinta no dice el nombre del documento")
+	if titulo != nil {
+		t.Error("en escritorio la cinta no debe pintar el nombre del documento")
 	}
-	if p.movil.Visible() {
-		t.Error("en escritorio no hay barra de la app")
+	if got := contar(p.marco, p.t("pdf.back")); got != 1 {
+		t.Errorf("a 1280 la cinta tiene %d botones de salida; quiero 1", got)
+	}
+	if got := contar(p.marco, p.t("pdf.panel.title")); got != 0 {
+		t.Errorf("a 1280 el botón del cajón debe estar oculto (lg:hidden), veo %d", got)
 	}
 
 	defer ui.TactilDePrueba(true)()
 	w.Resize(fyne.NewSize(390, 844))
 	fyne.DoAndWait(func() {})
 	fyne.DoAndWait(func() {})
-	if y, alto := donde(p.movil).Y, p.movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
-		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
+	if y := donde(p.marco).Y; y != ui.AltoBarraSuite() {
+		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra de la suite (%v), sin BarraMovil extra", y, ui.AltoBarraSuite())
 	}
-	if p.movil.Titulo != "a.pdf" || !p.movil.EnDetalle || len(p.movil.Acciones) != 1 {
-		t.Errorf("la barra de la app dice %q (volver %v) con %d acciones", p.movil.Titulo, p.movil.EnDetalle, len(p.movil.Acciones))
+	if got := contar(p.marco, p.t("pdf.back")); got != 1 {
+		t.Errorf("a 390 la cinta tiene %d botones de salida; quiero 1", got)
 	}
-	if !p.barra.EnBarraApp {
-		t.Fatal("a 390 la cinta no sabe que la salida va en la barra de la app")
+	if got := contar(p.marco, p.t("pdf.panel.title")); got != 1 {
+		t.Errorf("a 390 la cinta tiene %d botones del cajón; quiero 1", got)
 	}
-	if y := donde(p.marco).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
-		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
+	// Al abrir el panel en estrecho, sube como superposición a pantalla completa.
+	p.PanelAbierto = true
+	p.Recomponer()
+	fyne.DoAndWait(func() {})
+	top := w.Canvas().Overlays().Top()
+	if top == nil {
+		t.Fatal("a 390 el panel abierto no monta su superposición en el lienzo")
 	}
-	var salidas int
-	var ver func(fyne.CanvasObject)
-	ver = func(o fyne.CanvasObject) {
-		if o == nil || !o.Visible() {
-			return
-		}
-		if b, ok := o.(*ui.BotonIcono); ok && b.Rotulo == p.t("pdf.back") {
-			salidas++
-		}
-		switch x := o.(type) {
-		case *fyne.Container:
-			for _, c := range x.Objects {
-				ver(c)
-			}
-		case fyne.Widget:
-			for _, c := range test.WidgetRenderer(x).Objects() {
-				ver(c)
-			}
-		}
-	}
-	ver(p.marco)
-	if salidas != 0 {
-		t.Errorf("a 390 la cinta sigue con su propia salida (%d)", salidas)
+	if pos := donde(top); pos.Y != 0 {
+		t.Errorf("la superposición del panel empieza en y=%v; quiero 0 (toda la pantalla)", pos.Y)
 	}
 }
 

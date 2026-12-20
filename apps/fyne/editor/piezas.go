@@ -52,6 +52,15 @@ type BotonCinta struct {
 	Icono iconos.Ed
 	// Activo es `aria-pressed`: negrita encendida, alineación actual, panel abierto.
 	Activo bool
+	// TintaReposo sustituye el token de reposo (`text-muted`) cuando el botón lleva acento
+	// propio (p. ej. `primary-text` en «Presentar» de la cabecera móvil o «✓» en Calcus).
+	TintaReposo string
+	// Acento pinta el botón como los mandos `A` y `+` del dock móvil: `primary-text` en
+	// reposo y `primary` con tinta `on-primary` cuando está activo.
+	Acento bool
+	// LadoMin fija un suelo mínimo explícito en píxeles de CSS (p. ej. 44 en el cromo móvil
+	// por debajo de `md`, tanto con ratón como con el dedo).
+	LadoMin float32
 	// Glifo sustituye al icono del catálogo `Ed` cuando el dibujo es de una app: la barra
 	// de formato de Sytue Mail usa `BOTON_DE_BARRA` con SUS glifos a 16 (`LadoGlifo`).
 	Glifo     *iconos.Dibujo
@@ -68,10 +77,18 @@ func NuevoBotonCinta(i iconos.Ed, rotulo string, alPulsar func()) *BotonCinta {
 	return b
 }
 
+func (b *BotonCinta) medida() fyne.Size {
+	m := MedidaBotonCinta()
+	if b.LadoMin > m.Width {
+		return fyne.NewSize(b.LadoMin, b.LadoMin)
+	}
+	return m
+}
+
 // MinSize es la medida declarada.
 func (b *BotonCinta) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
-	return MedidaBotonCinta()
+	return b.medida()
 }
 
 // CreateRenderer compone el aro de foco, la caja y el glifo.
@@ -83,6 +100,7 @@ func (b *BotonCinta) CreateRenderer() fyne.WidgetRenderer {
 		aro:   ui.NuevoAro(tema.RadioSM, ui.SinHueco, v).Abierto(),
 		caja:  ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioSM),
 		glifo: b.Glifo,
+		icono: b.Icono,
 		lado:  IconoBotonCinta,
 	}
 	if r.glifo == nil {
@@ -93,19 +111,36 @@ func (b *BotonCinta) CreateRenderer() fyne.WidgetRenderer {
 	r.glifo.TenirCon(trazo)
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.glifo.Objeto())
+	r.Refresh()
 	return r
 }
 
 // colores son las tres reglas de `BOTON_DE_BARRA`: reposo sin fondo y tinta apagada,
 // `hover:bg-bg-subtle hover:text-text`, `aria-pressed:bg-selected aria-pressed:text-text`
-// y `disabled:opacity-40`.
+// y `disabled:opacity-40`. Con `Acento` aplica el par `primary-text` / `primary` + `on-primary`.
 func (b *BotonCinta) colores(v tema.Variante) (fondo, trazo color.NRGBA) {
-	fondo, trazo = color.NRGBA{}, tema.Color("text-muted", v)
+	tinta := b.TintaReposo
+	if tinta == "" {
+		if b.Acento {
+			tinta = "primary-text"
+		} else {
+			tinta = "text-muted"
+		}
+	}
+	fondo, trazo = color.NRGBA{}, tema.Color(tinta, v)
 	switch {
 	case b.Activo:
-		fondo, trazo = tema.Color("selected", v), tema.Color("text", v)
+		if b.Acento {
+			fondo, trazo = tema.Color("primary", v), tema.Color("on-primary", v)
+		} else {
+			fondo, trazo = tema.Color("selected", v), tema.Color("text", v)
+		}
 	case b.Encima():
-		fondo, trazo = tema.Color("bg-subtle", v), tema.Color("text", v)
+		if b.Acento {
+			fondo = tema.Color("bg-subtle", v)
+		} else {
+			fondo, trazo = tema.Color("bg-subtle", v), tema.Color("text", v)
+		}
 	}
 	if b.Inerte {
 		fondo, trazo = atenuar40(fondo), atenuar40(trazo)
@@ -125,11 +160,12 @@ type botonCintaRenderer struct {
 	aro     *ui.Aro
 	caja    *ui.Caja
 	glifo   *iconos.Dibujo
+	icono   iconos.Ed
 	lado    float32
 	objetos []fyne.CanvasObject
 }
 
-func (r *botonCintaRenderer) MinSize() fyne.Size           { return MedidaBotonCinta() }
+func (r *botonCintaRenderer) MinSize() fyne.Size           { return r.b.medida() }
 func (r *botonCintaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *botonCintaRenderer) Destroy()                     {}
 
@@ -142,6 +178,13 @@ func (r *botonCintaRenderer) Layout(t fyne.Size) {
 func (r *botonCintaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo, trazo := r.b.colores(v)
+	if r.b.Glifo == nil && r.icono != r.b.Icono {
+		r.icono = r.b.Icono
+		r.glifo = iconos.TrazoEdConTinta(r.b.Icono, r.lado, trazo)
+		r.objetos[len(r.objetos)-1] = r.glifo.Objeto()
+		t := r.b.Size()
+		r.glifo.Colocar((t.Width-r.lado)/2, (t.Height-r.lado)/2, r.lado)
+	}
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.glifo.TenirCon(trazo)
 	r.aro.Pintar(v)

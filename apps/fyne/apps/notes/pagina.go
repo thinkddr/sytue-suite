@@ -106,8 +106,11 @@ func enVozBaja(b *ui.BotonIcono) *ui.BotonIcono {
 // enVozBajaTodos aplica enVozBaja a los botones de icono de una fila de acciones.
 func enVozBajaTodos(objs []fyne.CanvasObject) []fyne.CanvasObject {
 	for _, o := range objs {
-		if b, es := o.(*ui.BotonIcono); es {
-			enVozBaja(b)
+		switch x := o.(type) {
+		case *ui.BotonIcono:
+			enVozBaja(x)
+		case *fyne.Container:
+			enVozBajaTodos(x.Objects)
 		}
 	}
 	return objs
@@ -227,7 +230,8 @@ func (p *Pantalla) cabeceraPagina(titulo string, derecha fyne.CanvasObject, inte
 	if p.anchoVentana() < ui.CorteSM {
 		return ui.PilaBloques(
 			ui.Bloque{Obj: ui.AlAnchoFluido(interior, p.tituloPagina(titulo, v)), Margen: tema.Espacio(1)},
-			ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, derecha)})
+			ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, derecha)},
+		)
 	}
 	// `min-w-0` del título: parte en líneas en lo que deja lo de la derecha.
 	resto := max(interior-derecha.MinSize().Width-tema.Espacio(3), 1)
@@ -258,7 +262,7 @@ func anchoApp() float32 {
 }
 
 // columnaPagina es `.notes-col .notes-page`: la columna de lectura centrada, con su
-// `px-4 sm:px-6`, `pt-8` y `pb-10`.
+// `px-4 sm:px-6`, `pt-8 max-sm:pt-5` y `pb-10`.
 type columnaPagina struct{}
 
 func (columnaPagina) margenX(ancho float32) float32 {
@@ -268,16 +272,34 @@ func (columnaPagina) margenX(ancho float32) float32 {
 	return tema.Espacio(4)
 }
 
+func (columnaPagina) margenArriba(objs []fyne.CanvasObject) float32 {
+	ancho := anchoApp()
+	for _, o := range objs {
+		if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
+			if _, tam := c.InteractiveArea(); tam.Width > 0 {
+				ancho = tam.Width
+			} else if c.Size().Width > 0 {
+				ancho = c.Size().Width
+			}
+			break
+		}
+	}
+	if ancho < ui.CorteSM {
+		return tema.Espacio(5) // `max-sm:pt-5` (20px)
+	}
+	return tema.Espacio(8) // `pt-8` (32px)
+}
+
 func (c columnaPagina) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	m := objs[0].MinSize()
-	return fyne.NewSize(m.Width+2*tema.Espacio(4), m.Height+tema.Espacio(8)+tema.Espacio(10))
+	return fyne.NewSize(m.Width+2*tema.Espacio(4), m.Height+c.margenArriba(objs)+tema.Espacio(10))
 }
 
 func (c columnaPagina) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	ancho := min(t.Width, AnchoLectura+2*tema.Espacio(6))
-	mx := c.margenX(t.Width)
-	objs[0].Move(fyne.NewPos((t.Width-ancho)/2+mx, tema.Espacio(8)))
-	objs[0].Resize(fyne.NewSize(max(ancho-2*mx, 1), max(t.Height-tema.Espacio(8), 0)))
+	mx, arr := c.margenX(t.Width), c.margenArriba(objs)
+	objs[0].Move(fyne.NewPos((t.Width-ancho)/2+mx, arr))
+	objs[0].Resize(fyne.NewSize(max(ancho-2*mx, 1), max(t.Height-arr, 0)))
 }
 
 // paginaDe arma una página de Notepads: el título grande, lo que lleve a su derecha (el

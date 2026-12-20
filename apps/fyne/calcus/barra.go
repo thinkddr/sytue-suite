@@ -106,6 +106,7 @@ func NuevaBarra(r *Rejilla) *Barra {
 	b.boton = editor.NuevoBotonCinta(iconos.EdChevronAbajo, "", func() { b.Desplegar(!b.desplegada) })
 	b.cancelar = editor.NuevoBotonCinta(iconos.EdCerrar, "", func() { b.Cancelar() })
 	b.confirmar = editor.NuevoBotonCinta(iconos.EdTic, "", func() { b.Confirmar() })
+	b.confirmar.TintaReposo = "primary-text"
 	b.cancelar.Hide()
 	b.confirmar.Hide()
 	// La rueda corre el texto: el tinte va con él. Lo que se corre mientras la barra se
@@ -163,12 +164,27 @@ func (b *Barra) Desplegar(v bool) {
 	}
 }
 
-// Alto es el `h-8` de la barra, o lo que mide desplegada.
-func (b *Barra) Alto() float32 {
+// AltoEn es la altura de la barra a ese ancho: desplegada, 44+borde en móvil/táctil
+// (`max-md:min-h-[max(44px,2.75rem)] pointer-coarse:min-h-[max(44px,2.75rem)]`), o `h-8`.
+func (b *Barra) AltoEn(ancho float32) float32 {
 	if b.desplegada {
 		return AltoBarraDesplegada
 	}
+	if ui.EsTactil() || (ancho > 0 && ancho < ui.CorteMD) {
+		return max(AltoBarra, editor.LadoBotonMovil+tema.Borde)
+	}
 	return AltoBarra
+}
+
+// Alto es el `h-8` de la barra, 44+borde en móvil/táctil, o lo que mide desplegada.
+func (b *Barra) Alto() float32 {
+	ancho := b.Size().Width
+	if app := fyne.CurrentApp(); app != nil {
+		if c := app.Driver().CanvasForObject(b); c != nil && c.Size().Width > 0 {
+			ancho = c.Size().Width
+		}
+	}
+	return b.AltoEn(ancho)
 }
 
 func (b *Barra) t(clave string) string {
@@ -362,6 +378,7 @@ func (b *Barra) CreateRenderer() fyne.WidgetRenderer {
 	r.recorte = nuevoRecorte(nil)
 	r.recomponer()
 	b.rend = r
+	r.Refresh()
 	return r
 }
 
@@ -450,14 +467,15 @@ func (r *barraRenderer) Layout(t fyne.Size) {
 	ui.ColocarTexto(r.fx, tema.TextoXS, x, yRotulo)
 	x += anchoFx + HuecoBarra
 
-	// El ▾, `BOTON_DE_BARRA`, al final de la fila; en pantallas táctiles durante la
-	// edición aparecen ✕ (cancelar) y ✓ (confirmar) justo delante.
+	// El ▾, `BOTON_DE_BARRA` (28 px con ratón, 44 px con el dedo), al final de la fila;
+	// durante la edición en la barra aparecen ✕ (cancelar) y ✓ (confirmar) justo delante,
+	// como en `SheetCanvas.tsx`.
 	lado := r.b.boton.MinSize().Width
 	der := t.Width - MargenBarra - lado
 	r.b.boton.Move(fyne.NewPos(der, centro(lado)))
 	r.b.boton.Resize(fyne.NewSize(lado, lado))
 
-	mostrarAcc := ui.EsTactil() && r.b.enfocado && !r.b.R.SoloLectura && !r.b.ed.Disabled()
+	mostrarAcc := r.b.enfocado && !r.b.R.SoloLectura && !r.b.ed.Disabled()
 	if mostrarAcc {
 		r.b.cancelar.Rotulo = r.b.t("action.cancel")
 		r.b.confirmar.Rotulo = r.b.t("mobile.confirm")
@@ -578,7 +596,7 @@ func (r *barraRenderer) Refresh() {
 		r.b.boton.Icono, r.b.boton.Rotulo = iconos.EdChevronAbajo, r.b.t("sheet.formulaBar.expand")
 	}
 	if r.ultimoAncho > 0 {
-		r.Layout(fyne.NewSize(r.ultimoAncho, r.b.Alto()))
+		r.Layout(fyne.NewSize(r.ultimoAncho, r.b.AltoEn(r.ultimoAncho)))
 	}
 	for _, o := range r.objetos {
 		o.Refresh()

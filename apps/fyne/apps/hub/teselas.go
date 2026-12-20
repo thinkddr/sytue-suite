@@ -6,6 +6,7 @@ package hub
 import (
 	"encoding/base64"
 	"image/color"
+	"net/url"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -15,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -88,14 +90,13 @@ func LineasCompacta(descripcion string, ancho float32, telefono bool) int {
 // colocarTextoCompacta pone el nombre y la descripción de una tesela compacta de `t`:
 // centrados en su alto y, si la tesela tiene alto para dos líneas, la descripción en
 // las que pida (hasta dos, con «…» en la segunda).
-func colocarTextoCompacta(nombre *canvas.Text, desc []*canvas.Text, n, d string, x, cabe, cabeNombre float32, t fyne.Size) float32 {
+func colocarTextoCompacta(nombre *canvas.Text, desc []*canvas.Text, n, d string, x, cabe, cabeNombre float32, t fyne.Size) {
 	lineas := ui.Repartir(d, EscalonDescripcion, ui.Normal, cabe)
 	cuantas := 1
 	if t.Height >= AltoTeselaCompactaCon(LineasDescripcion)-0.5 {
 		cuantas = max(min(len(lineas), LineasDescripcion), 1)
 	}
 	y := (t.Height - tema.TextoRaiz.Linea - float32(cuantas)*EscalonDescripcion.Linea) / 2
-	arriba := y
 	ui.Truncar(nombre, n, tema.TextoRaiz, ui.SemiNegrita, cabeNombre)
 	ui.ColocarTexto(nombre, tema.TextoRaiz, x, y)
 	y += tema.TextoRaiz.Linea
@@ -116,7 +117,6 @@ func colocarTextoCompacta(nombre *canvas.Text, desc []*canvas.Text, n, d string,
 		ui.ColocarTexto(o, EscalonDescripcion, x, y)
 		y += EscalonDescripcion.Linea
 	}
-	return arriba
 }
 
 // radioTesela es el `rounded-card` de la tesela: un token de forma.
@@ -139,14 +139,52 @@ type TeselaApp struct {
 	Descripcion string
 	// Rotulo es el `aria-label`/`title`: «{name} — {description}».
 	Rotulo string
-	// Deshabilitada es el `disabled` de la web: una cuenta personal no tiene SyERP.
-	// Se pinta al 40 % y no responde.
+	// Deshabilitada es el `disabled` de la web: una cuenta personal no tiene los productos
+	// solo de organizaciones (SyERP, Sytue Web, SyBases). Solo se apaga la marca; el texto
+	// conserva su contraste AA (`TeselaProducto.tsx:145-170`).
 	Deshabilitada bool
-	// RotuloDeshabilitada es «Desactivado», la insignia de la esquina.
+	// RotuloDeshabilitada es «Desactivado», la insignia con borde junto al nombre.
 	RotuloDeshabilitada string
+	// RotuloAyuda es «Más información» (`launcher.orgOnlyHelp`), NombreAyuda su nombre
+	// accesible (`launcher.orgOnlyHelpAria`) y AlAyuda adónde lleva.
+	RotuloAyuda string
+	NombreAyuda string
+	AlAyuda     func()
 	// Vecina es la tesela a la que lleva una flecha, Inicio o Fin, o nil. La pone el
 	// lanzador, que es quien conoce la rejilla (`navegarProducto` en `Launcher.tsx`).
 	Vecina Vecina
+}
+
+// AyudaSoloOrganizaciones es `ayudaSoloOrganizaciones` de `lib/teselas.ts`: lleva a la
+// ficha pública del producto en el sitio de la suite, en el idioma actual (`pages` → `web`).
+func AyudaSoloOrganizaciones(clave string, locale i18n.Locale) string {
+	seg := clave
+	if seg == "pages" {
+		seg = "web"
+	}
+	idioma := ""
+	if locale != "" && locale != i18n.Default {
+		idioma = "/" + string(locale)
+	}
+	return "https://www." + api.ApexProd + idioma + "/product/" + url.PathEscape(seg)
+}
+
+// Medidas de la insignia con borde y el bloque de texto de una tesela deshabilitada
+// (`TeselaProducto.tsx:150-169`).
+const (
+	insigniaDeshabPX float32 = 1.5 * 0.25 * tema.Rem // `px-1.5`
+	insigniaDeshabPY float32 = 0.5 * 0.25 * tema.Rem // `py-0.5`
+	huecoDeshab      float32 = 0.5 * 0.25 * tema.Rem // `gap-0.5`
+)
+
+func medidaInsigniaDeshab(texto string) fyne.Size {
+	w := ui.Medir(texto, tema.TextoXS, ui.Medio).Width + 2*insigniaDeshabPX + 2*tema.Borde
+	h := tema.TextoXS.Linea + 2*insigniaDeshabPY + 2*tema.Borde
+	return fyne.NewSize(w, h)
+}
+
+func sangriaAyudaDeshab() float32 {
+	return max((ui.SueloTactil(tema.TextoSM.Linea)-tema.TextoSM.Linea)/2, 0)
 }
 
 // Vecina da la tesela a la que lleva una flecha, Inicio o Fin desde `desde`, o nil. La
@@ -214,7 +252,40 @@ func LineasDe(descripcion string, ancho float32) int {
 	return min(len(ui.Repartir(descripcion, EscalonDescripcion, ui.Normal, cabe)), LineasDescripcion)
 }
 
-// CreateRenderer construye la tesela. Solo primitivas y piezas de `iconos`.
+// AltoEn es lo que ocupa la tesela a un ancho de columna dado (en Marco o en Carril).
+// Las deshabilitadas no truncan el motivo y reservan el enlace «Más información» (44 px
+// en táctil), como `TeselaProducto.tsx:150-169`.
+func (t *TeselaApp) AltoEn(ancho float32, telefono bool) float32 {
+	if !t.Deshabilitada {
+		if tema.EsMarco() {
+			return AltoTeselaCompactaCon(LineasCompacta(t.Descripcion, ancho, telefono))
+		}
+		return AltoTesela(LineasDe(t.Descripcion, ancho))
+	}
+	cabe := max(ancho-2*tema.Borde-2*MargenTesela, 0)
+	if tema.EsMarco() {
+		cabe = anchoTextoCompacta(ancho)
+	}
+	hCabeza := tema.TextoRaiz.Linea
+	if t.RotuloDeshabilitada != "" {
+		hCabeza = max(hCabeza, medidaInsigniaDeshab(t.RotuloDeshabilitada).Height)
+	}
+	nMotivo := 1
+	if cabe > 0 {
+		nMotivo = max(len(ui.Repartir(t.Descripcion, EscalonDescripcion, ui.Normal, cabe)), 1)
+	}
+	bloque := hCabeza + huecoDeshab + float32(nMotivo)*EscalonDescripcion.Linea
+	if t.RotuloAyuda != "" {
+		bloque += huecoDeshab + ui.SueloTactil(tema.TextoSM.Linea)
+	}
+	if tema.EsMarco() {
+		return max(AltoTeselaCompacta, 2*tema.Borde+2*TeselaCompactaPY+bloque)
+	}
+	return 2*tema.Borde + 2*MargenTesela + iconos.MarcaLG + HuecoTesela + bloque
+}
+
+// CreateRenderer construye la tesela. Solo primitivas y piezas de `iconos` (y el enlace
+// «Más información» en las deshabilitadas).
 func (t *TeselaApp) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &teselaRenderer{
@@ -226,45 +297,51 @@ func (t *TeselaApp) CreateRenderer() fyne.WidgetRenderer {
 		marca:  iconos.Marca(t.Producto.Marca, iconos.MarcaLG, v),
 		nombre: ui.Texto(t.Producto.NombreCorto(), tema.TextoRaiz, ui.SemiNegrita, t.tintaNombre(v)),
 	}
-	r.marca.Apagar(t.Deshabilitada) // `opacity-40 grayscale`
-	for range LineasDescripcion {
-		r.desc = append(r.desc, ui.Texto("", EscalonDescripcion, ui.Normal, t.tinta(v, "text-muted")))
-	}
+	r.marca.Apagar(t.Deshabilitada) // `opacity-50 grayscale` solo en la marca
 	// La sombra, la primera: va detrás del relleno, como en `ui.Tarjeta`.
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.marca.Objeto(), r.nombre)
-	for _, d := range r.desc {
-		r.objetos = append(r.objetos, d)
+	if t.Deshabilitada {
+		r.motivo = ui.NuevoParrafo(t.Descripcion, EscalonDescripcion, ui.Normal, "text-muted", v)
+		r.objetos = append(r.objetos, r.motivo)
+		if t.RotuloDeshabilitada != "" {
+			// `text-text-muted bg-bg-subtle border-border shrink-0 rounded border px-1.5 py-0.5 text-xs font-medium`
+			r.cajaInsignia = ui.NuevaCaja(tema.Color("bg-subtle", v), ui.BordeSobre("border", "bg-subtle", v), tema.RadioSM).ConTrazo()
+			r.textoInsignia = ui.Texto(t.RotuloDeshabilitada, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
+			r.objetos = append(r.objetos, r.cajaInsignia.Objetos()...)
+			r.objetos = append(r.objetos, r.textoInsignia)
+		}
+		if t.RotuloAyuda != "" {
+			r.ayuda = ui.NuevoEnlace(t.RotuloAyuda, tema.TextoSM, ui.Medio, "primary-text", t.AlAyuda)
+			if t.NombreAyuda != "" {
+				r.ayuda.Nombre = t.NombreAyuda
+			}
+			r.ayuda.Sangria = sangriaAyudaDeshab()
+			r.objetos = append(r.objetos, r.ayuda)
+		}
+	} else {
+		for range LineasDescripcion {
+			d := ui.Texto("", EscalonDescripcion, ui.Normal, t.tinta(v, "text-muted"))
+			r.desc = append(r.desc, d)
+			r.objetos = append(r.objetos, d)
+		}
 	}
-	if t.Deshabilitada && t.RotuloDeshabilitada != "" {
-		// ponytail: la web NO usa aquí `Badge` sino un span suelto de
-		// `text-[10px] tracking-wider` CON borde; `ui.Insignia` es Badge.tsx (10,5 px,
-		// píldora o `rounded-sm`, sin borde) y no lo clava. No se ha podido medir: la
-		// captura de producción es de una cuenta de organización y esta insignia solo
-		// sale en una personal, donde SyERP viene apagado. Se cierra midiendo una.
-		r.insignia = ui.NuevaInsignia(t.RotuloDeshabilitada, ui.InsigniaNeutra)
-		r.objetos = append(r.objetos, r.insignia)
-	}
+	r.Refresh()
 	return r
 }
 
-// tinta aplana el 40 % de `opacity-40` contra la superficie, igual que hace
-// `ui.Boton` con su `disabled:opacity-50`: en la web la opacidad se aplica UNA vez
-// sobre el grupo, y bajando el alfa capa a capa el interior de la caja sale mal.
+// tinta devuelve el color del token a plena opacidad: en una tesela deshabilitada lo que
+// se apaga es SOLO la marca, nunca el texto ni la tarjeta (`TeselaProducto.tsx:145-149`).
 func (t *TeselaApp) tinta(v tema.Variante, token string) color.NRGBA {
-	c := tema.Color(token, v)
-	if !t.Deshabilitada {
-		return c
-	}
-	return tokens.Aplanar(c, 0.4, tema.Color("surface", v))
+	return tema.Color(token, v)
 }
 
 func (t *TeselaApp) tintaNombre(v tema.Variante) color.NRGBA {
 	if t.Deshabilitada {
-		return t.tinta(v, "text-muted")
+		return tema.Color("text-muted", v)
 	}
-	return t.tinta(v, "text")
+	return tema.Color("text", v)
 }
 
 // Cada acceso es una tarjeta de recurso (`.hub-product-card`): la superficie blanca,
@@ -275,46 +352,44 @@ func (t *TeselaApp) fondo(v tema.Variante) color.NRGBA {
 	return tema.Color("surface", v)
 }
 
-// relleno es el fondo con la opacidad de la tesela apagada.
+// relleno es siempre la superficie a plena opacidad (sin aplanar al 40 % las deshabilitadas).
 func (t *TeselaApp) relleno(v tema.Variante) color.NRGBA {
-	c := t.fondo(v)
-	if t.Deshabilitada {
-		return tokens.Aplanar(c, 0.4, tema.Color("surface", v))
-	}
-	return c
+	return t.fondo(v)
 }
 
 func (t *TeselaApp) borde(v tema.Variante) color.NRGBA {
 	// `border-border-subtle` y, con el puntero encima, `hover:border-border-strong`: la
 	// regla de `.hub-product-card` ya no fija el borde y el hover vuelve a aplicarse
-	// (la tarjeta apagada no lo lleva).
+	// (la tarjeta apagada no lo lleva, pero conserva su borde íntegro).
 	nombre := "border-subtle"
 	if t.Encima() && !t.Deshabilitada {
 		nombre = "border-strong"
 	}
-	c := tokens.SobreConAlfa(tokens.Crudo(nombre, v), t.fondo(v))
-	if t.Deshabilitada {
-		return tokens.Aplanar(c, 0.4, tema.Color("surface", v))
-	}
-	return c
+	return tokens.SobreConAlfa(tokens.Crudo(nombre, v), t.fondo(v))
 }
 
 type teselaRenderer struct {
-	t        *TeselaApp
-	v        tema.Variante
-	sombra   *ui.Sombra
-	caja     *ui.Caja
-	aro      *ui.Aro
-	marca    *iconos.Dibujo
-	nombre   *canvas.Text
-	desc     []*canvas.Text
-	insignia *ui.Insignia
-	objetos  []fyne.CanvasObject
+	t             *TeselaApp
+	v             tema.Variante
+	sombra        *ui.Sombra
+	caja          *ui.Caja
+	aro           *ui.Aro
+	marca         *iconos.Dibujo
+	nombre        *canvas.Text
+	desc          []*canvas.Text
+	motivo        *ui.Parrafo
+	cajaInsignia  *ui.Caja
+	textoInsignia *canvas.Text
+	ayuda         *ui.Enlace
+	objetos       []fyne.CanvasObject
 }
 
 // MinSize es la medida declarada. La rejilla la estira al ancho de columna y al alto
 // de la fila (`h-full`), así que el mínimo solo manda cuando no hay rejilla.
 func (r *teselaRenderer) MinSize() fyne.Size {
+	if r.t.Deshabilitada {
+		return fyne.NewSize(0, r.t.AltoEn(r.t.Size().Width, false))
+	}
 	if tema.EsMarco() {
 		return fyne.NewSize(0, AltoTeselaCompacta)
 	}
@@ -323,6 +398,63 @@ func (r *teselaRenderer) MinSize() fyne.Size {
 
 func (r *teselaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *teselaRenderer) Destroy()                     {}
+
+// colocarInsignia pone el rótulo «Desactivado» en su caja con borde a la derecha de la
+// cabecera y devuelve cuánto ancho resta al nombre.
+func (r *teselaRenderer) colocarInsignia(xDer, yCabeza, hCabeza float32) float32 {
+	if r.cajaInsignia == nil || r.textoInsignia == nil {
+		return 0
+	}
+	m := medidaInsigniaDeshab(r.t.RotuloDeshabilitada)
+	ix := max(xDer-m.Width, 0)
+	iy := yCabeza + (hCabeza-m.Height)/2
+	ui.MoverCaja(r.cajaInsignia, fyne.NewPos(ix, iy), m)
+	ui.ColocarTexto(r.textoInsignia, tema.TextoXS, ix+tema.Borde+insigniaDeshabPX, iy+tema.Borde+insigniaDeshabPY)
+	return m.Width + 0.25*tema.Rem
+}
+
+// colocarBloqueDeshabilitada coloca cabecera (nombre + insignia), motivo completo y enlace
+// «Más información» (con suelo táctil de 44 px) en el bloque [x, x+cabe] empezando en y.
+func (r *teselaRenderer) colocarBloqueDeshabilitada(x, y, cabe float32) {
+	hCabeza := tema.TextoRaiz.Linea
+	if r.cajaInsignia != nil {
+		hCabeza = max(hCabeza, medidaInsigniaDeshab(r.t.RotuloDeshabilitada).Height)
+	}
+	reservado := r.colocarInsignia(x+cabe, y, hCabeza)
+	ui.Truncar(r.nombre, r.t.Producto.NombreCorto(), tema.TextoRaiz, ui.SemiNegrita, max(cabe-reservado, 0))
+	ui.ColocarTexto(r.nombre, tema.TextoRaiz, x, y+(hCabeza-tema.TextoRaiz.Linea)/2)
+	y += hCabeza + huecoDeshab
+
+	if r.motivo != nil {
+		hm := ui.AltoParrafo(r.motivo, cabe)
+		r.motivo.Move(fyne.NewPos(x, y))
+		r.motivo.Resize(fyne.NewSize(cabe, hm))
+		y += hm
+	}
+	if r.ayuda != nil {
+		y += huecoDeshab
+		r.ayuda.Sangria = sangriaAyudaDeshab()
+		ma := ui.MedidaEnlace(r.ayuda)
+		r.ayuda.Move(fyne.NewPos(x, y))
+		r.ayuda.Resize(fyne.NewSize(min(ma.Width, cabe), ma.Height))
+	}
+}
+
+func (r *teselaRenderer) altoBloqueDeshabilitada(cabe float32) float32 {
+	hCabeza := tema.TextoRaiz.Linea
+	if r.cajaInsignia != nil {
+		hCabeza = max(hCabeza, medidaInsigniaDeshab(r.t.RotuloDeshabilitada).Height)
+	}
+	hm := EscalonDescripcion.Linea
+	if r.motivo != nil && cabe > 0 {
+		hm = ui.AltoParrafo(r.motivo, cabe)
+	}
+	alto := hCabeza + huecoDeshab + hm
+	if r.ayuda != nil {
+		alto += huecoDeshab + ui.SueloTactil(tema.TextoSM.Linea)
+	}
+	return alto
+}
 
 // colocarCompacta es la tesela de Marco: la marca a la izquierda y, centrados en su
 // alto (`items-center`), el nombre y la descripción, en una línea o, en el teléfono, en
@@ -334,17 +466,12 @@ func (r *teselaRenderer) colocarCompacta(t fyne.Size) {
 	r.marca.Colocar(x-crece, (t.Height-iconos.MarcaLG)/2-crece, iconos.MarcaLG*EscalaMarcaCompacta)
 	x += iconos.MarcaLG + HuecoTesela
 	cabe := max(t.Width-x-TeselaCompactaPX-tema.Borde, 0)
-
-	cabeNombre := cabe
-	if r.insignia != nil {
-		cabeNombre -= r.insignia.MinSize().Width + 0.25*tema.Rem
+	if r.t.Deshabilitada {
+		y := (t.Height - r.altoBloqueDeshabilitada(cabe)) / 2
+		r.colocarBloqueDeshabilitada(x, y, cabe)
+		return
 	}
-	y := colocarTextoCompacta(r.nombre, r.desc, r.t.Producto.NombreCorto(), r.t.Descripcion, x, cabe, cabeNombre, t)
-	if r.insignia != nil {
-		m := r.insignia.MinSize()
-		r.insignia.Resize(m)
-		r.insignia.Move(fyne.NewPos(x+cabe-m.Width, y+(tema.TextoRaiz.Linea-m.Height)/2))
-	}
+	colocarTextoCompacta(r.nombre, r.desc, r.t.Producto.NombreCorto(), r.t.Descripcion, x, cabe, cabe, t)
 }
 
 // Layout coloca marca, nombre, insignia y descripción, de arriba abajo
@@ -353,26 +480,24 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
 	r.caja.Redimensionar(t)
+	if t.Width <= 0 {
+		return
+	}
 	if tema.EsMarco() {
 		r.colocarCompacta(t)
 		return
 	}
 	x := tema.Borde + MargenTesela
 	y := tema.Borde + MargenTesela
-	cabe := t.Width - 2*x
+	cabe := max(t.Width-2*x, 0)
 	r.marca.Colocar(x, y, iconos.MarcaLG)
 	y += iconos.MarcaLG + HuecoTesela
-
-	cabeNombre := cabe
-	if r.insignia != nil {
-		m := r.insignia.MinSize()
-		// `justify-between gap-1`: la insignia a la derecha y el nombre con lo que
-		// quede.
-		r.insignia.Resize(m)
-		r.insignia.Move(fyne.NewPos(t.Width-x-m.Width, y+(tema.TextoRaiz.Linea-m.Height)/2))
-		cabeNombre -= m.Width + 0.25*tema.Rem
+	if r.t.Deshabilitada {
+		r.colocarBloqueDeshabilitada(x, y, cabe)
+		return
 	}
-	ui.Truncar(r.nombre, r.t.Producto.NombreCorto(), tema.TextoRaiz, ui.SemiNegrita, cabeNombre)
+
+	ui.Truncar(r.nombre, r.t.Producto.NombreCorto(), tema.TextoRaiz, ui.SemiNegrita, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoRaiz, x, y)
 	y += tema.TextoRaiz.Linea
 
@@ -405,6 +530,7 @@ func (r *teselaRenderer) Refresh() {
 	r.caja.Pintar(r.t.relleno(v), r.t.borde(v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.t.Enfocado())
+	r.marca.Apagar(r.t.Deshabilitada)
 	r.marca.Tenir("product-tile-ring", v)
 	r.nombre.Color = r.t.tintaNombre(v)
 	r.nombre.Refresh()
@@ -412,6 +538,20 @@ func (r *teselaRenderer) Refresh() {
 		d.Color = r.t.tinta(v, "text-muted")
 		d.Refresh()
 	}
+	if r.motivo != nil {
+		r.motivo.Tinta = tema.Color("text-muted", v)
+		r.motivo.Refresh()
+	}
+	if r.cajaInsignia != nil && r.textoInsignia != nil {
+		r.cajaInsignia.Pintar(tema.Color("bg-subtle", v), ui.BordeSobre("border", "bg-subtle", v))
+		r.textoInsignia.Color = tema.Color("text-muted", v)
+		r.textoInsignia.Refresh()
+	}
+	if r.ayuda != nil {
+		r.ayuda.Sangria = sangriaAyudaDeshab()
+		r.ayuda.Refresh()
+	}
+	r.Layout(r.t.Size())
 }
 
 // juntar pega las líneas que sobran del `line-clamp` en una sola, para que el

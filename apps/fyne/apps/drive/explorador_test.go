@@ -41,7 +41,7 @@ func TestLaCabeceraYaNoCrea(t *testing.T) {
 	e := NuevoExplorador(traductor(t))
 	e.Ventana = 1280
 	cab := e.cabecera(tema.Claro)
-	cab.Resize(fyne.NewSize(1280-tema.AnchoLateral, AltoCabeceraVista))
+	cab.Resize(fyne.NewSize(1280-tema.AnchoLateral, AltoCabeceraVista()))
 	lay, _ := cab.(*fyne.Container).Layout.(*CabeceraVista)
 	if len(lay.Acciones) != 1 || lay.Acciones[0] != e.buscador {
 		t.Fatalf("la cabecera lleva %d acciones y es solo el buscador", len(lay.Acciones))
@@ -295,7 +295,7 @@ func TestPorDebajoDe768LaCabeceraVaEnDosFilas(t *testing.T) {
 	e.Ventana = 1280
 	cab = e.cabecera(tema.Claro)
 	cab.Resize(fyne.NewSize(1280-tema.AnchoLateral, cab.MinSize().Height))
-	casi(t, "el alto de la cabecera en ancho", cab.MinSize().Height, AltoCabeceraVista)
+	casi(t, "el alto de la cabecera en ancho", cab.MinSize().Height, AltoCabeceraVista())
 }
 
 // Con margen de área segura en un teléfono compacto quedan 272–256 px útiles de hoja;
@@ -329,5 +329,24 @@ func TestLaRotacionDelBuscadorDeDriveConCarrilYAreaSeguraConservaLaConsulta(t *t
 		if pos.X < 0 || pos.Y < 0 || pos.X+tam.Width > cab.Size().Width || pos.Y+tam.Height > cab.Size().Height {
 			t.Fatalf("el conmutador queda fuera de la cabecera: %v/%v en %v", pos, tam, cab.Size())
 		}
+		if pos.Y+tam.Height > buscador.Position().Y+0.5 {
+			t.Fatalf("la fila de arriba (%v+%v) choca con el buscador (%v)", pos.Y, tam.Height, buscador.Position().Y)
+		}
 	}
+}
+
+func TestLaRejillaUsaPx4PorDebajoDeSM(t *testing.T) {
+	e := NuevoExplorador(traductor(t))
+	e.Fase, e.Rejilla = Exito, true
+	e.Elementos = []Elemento{{ID: "f1", Nombre: "acta.pdf", Tamano: 10}}
+
+	e.Ventana = 390
+	rMovil := e.rejilla(tema.Claro).(*fyne.Container)
+	rMovil.Resize(fyne.NewSize(390, 500))
+	casi(t, "canalón rejilla < 640 (`px-4`)", rMovil.Objects[1].Position().X, 16)
+
+	e.Ventana = 1280
+	rAncho := e.rejilla(tema.Claro).(*fyne.Container)
+	rAncho.Resize(fyne.NewSize(1020, 500))
+	casi(t, "canalón rejilla >= 640 (`sm:px-6`)", rAncho.Objects[1].Position().X, 24)
 }

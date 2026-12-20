@@ -209,6 +209,7 @@ func main() {
 		}
 		actual := e.Sujeto + "\x00" + s.Sesion.Organizacion()
 		if actual == identidad {
+			secure.NotificarClave()
 			p.Refrescar()
 			return
 		}

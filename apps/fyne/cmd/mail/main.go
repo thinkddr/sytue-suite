@@ -35,6 +35,7 @@ func main() {
 		return
 	}
 	// La app de siempre, con el ID de su `FyneApp.toml` (`eu.sytue.mail`): la de Contacts
-	// suelta (`app.NewWithID`) es de su propio binario.
-	conjunto.Ejecutar(conjunto.Config{App: app.New(), Principal: mail.Seccion, Secciones: secciones})
+	// suelta (`app.NewWithID`) es de su propio binario. Con SelectorSuperior el cambio
+	// Mail ↔ Contacts vive en la marca de la barra superior, sin carril ni pestañas.
+	conjunto.Ejecutar(conjunto.Config{App: app.New(), Principal: mail.Seccion, Secciones: secciones, SelectorSuperior: true})
 }

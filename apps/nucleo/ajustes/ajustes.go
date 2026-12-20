@@ -140,27 +140,62 @@ func Carpeta() (string, error) {
 // abre con el tema claro y el idioma del sistema. Un fichero existente sin tema
 // conserva la elección del sistema, que se serializa omitiendo ese campo.
 func Leer() Estado {
-	dir, err := Carpeta()
-	if err != nil {
+	e, ok := LeerSiLegible()
+	if !ok {
 		return estadoPlataforma(Estado{Tema: "claro"})
 	}
-	e := Estado{Ajustes: leerAjustes(dir)}
+	return e
+}
+
+// LeerSiLegible lee lo compartido e informa si la carpeta y sus ficheros se pudieron leer.
+// Devuelve false si el sistema deniega el acceso (en iOS con el teléfono bloqueado, los
+// ficheros del App Group llevan NSFileProtectionComplete y devuelven EPERM) o si un
+// fichero existente no se pudo leer: quien vigila no debe confundir eso con un reinicio
+// a valores por defecto ni lanzar un cambio de sesión ni un cerrojo de fichero.
+func LeerSiLegible() (Estado, bool) {
+	dir, err := Carpeta()
+	if err != nil {
+		return Estado{}, false
+	}
+	a, ok := leerAjustesSiLegible(dir)
+	if !ok {
+		return Estado{}, false
+	}
+	e := Estado{Ajustes: a}
 	if crudo, err := os.ReadFile(filepath.Join(dir, ficheroSesion)); err == nil {
 		e.Sesion = string(crudo)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return Estado{}, false
 	}
 	if epoca, err := leerEpoca(dir); err == nil {
 		e.Epoca, e.EpocaConfirmada = epoca.epoca, epoca.confirmada
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return Estado{}, false
 	}
-	return estadoPlataforma(e)
+	return estadoPlataforma(e), true
 }
 
 func leerAjustes(dir string) Ajustes {
-	var a Ajustes
-	crudo, err := os.ReadFile(filepath.Join(dir, ficheroAjustes))
-	if err != nil || json.Unmarshal(crudo, &a) != nil {
+	a, ok := leerAjustesSiLegible(dir)
+	if !ok {
 		return Ajustes{Tema: "claro"}
 	}
 	return a
+}
+
+func leerAjustesSiLegible(dir string) (Ajustes, bool) {
+	var a Ajustes
+	crudo, err := os.ReadFile(filepath.Join(dir, ficheroAjustes))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Ajustes{Tema: "claro"}, true
+		}
+		return Ajustes{}, false
+	}
+	if json.Unmarshal(crudo, &a) != nil {
+		return Ajustes{}, false
+	}
+	return a, true
 }
 
 // Cambiar aplica `cambio` a lo guardado y lo escribe, TODO bajo el cerrojo entre
@@ -222,7 +257,7 @@ func Vigilar(ctx context.Context, cada time.Duration, desde Estado, cambio func(
 		case <-ctx.Done():
 			return
 		case <-reloj.C:
-			if ahora := Leer(); ahora != anterior {
+			if ahora, ok := LeerSiLegible(); ok && ahora != anterior {
 				anterior = ahora
 				cambio(ahora)
 			}

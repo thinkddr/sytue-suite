@@ -282,7 +282,7 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 	boton := NuevoBotonTitulo(titulo, tinta, t("tasks.openNotebook", nil), func() { p.abrirTarea(x) }).ConLetra(tema.TextoBase, ui.Normal)
 	boton.Tachada = n.Terminada()
 	piezas := []fyne.CanvasObject{celdaFila(casilla), boton}
-	if n.Traslados > 0 && !n.Terminada() {
+	if n.Traslados > 0 && !n.Terminada() && p.anchoVentana() >= ui.CorteSM {
 		piezas = append(piezas, lineaTok(t("task.carried", i18n.Vars{"count": n.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v))
 	}
 	if p.atrasada(x) {

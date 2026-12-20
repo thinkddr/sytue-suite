@@ -40,7 +40,7 @@ func TestLaVistaPreviaNoHeredaLosSecretosDeProduccion(t *testing.T) {
 			t.Fatalf("UpsertEnvVar(%s, %s): %v", key, scope, err)
 		}
 	}
-	poner("STRIPE_KEY", domain.ScopeAll, true, "test_val_live")   // secreto de producción «para todo»
+	poner("STRIPE_KEY", domain.ScopeAll, true, "test_val_live")         // secreto de producción «para todo»
 	poner("SMTP_PASSWORD", domain.ScopeProduction, true, "prod")  // secreto solo de producción
 	poner("PUBLIC_URL", domain.ScopeAll, false, "https://x")      // configuración, no secreto
 	poner("MODO", domain.ScopeAll, false, "compartido")           // configuración con valor propio abajo

@@ -200,9 +200,17 @@ func (p *Pantalla) contenido() fyne.CanvasObject {
 	return p.objetoLista(v)
 }
 
-// anchoContenido es el ancho que le queda a una pantalla dentro de su `p-6`.
+// margenPagina es el relleno lateral y vertical de una pantalla: `p-4 md:p-6` de la web.
+func (p *Pantalla) margenPagina() float32 {
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteMD {
+		return tema.Espacio(4)
+	}
+	return tema.Espacio(6)
+}
+
+// anchoContenido es el ancho que le queda a una pantalla dentro de su margen (`p-4 md:p-6`).
 func (p *Pantalla) anchoContenido() float32 {
-	ancho := ui.AnchoHoja(p.tam.Width, ui.AnchoMenu(false), 0) - 2*tema.Espacio(6)
+	ancho := ui.AnchoHoja(p.tam.Width, ui.AnchoMenu(false), 0) - 2*p.margenPagina()
 	return max(ancho, 0)
 }
 
@@ -219,7 +227,7 @@ func (p *Pantalla) marco() fyne.CanvasObject {
 		Actualizar: p.cargarLista,
 	})
 	arm := ui.NuevoArmazon(refresco)
-	arm.Titulo = p.t("nav.title")
+	// Sin título en la barra móvil: la barra de la suite ya muestra la marca, como Marco.tsx.
 	tinta := "sidebar-fg-muted"
 	if p.enLista {
 		tinta = "sidebar-fg"

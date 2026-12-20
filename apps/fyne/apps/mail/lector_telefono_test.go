@@ -46,20 +46,32 @@ func TestElLectorDelTelefonoLlevaElCanalonDeLaLista(t *testing.T) {
 		if y := r.titulo[0].Position().Y; y < c.relleno || y > c.relleno+ui.EscalonTitulo(3).Linea {
 			t.Errorf("a %v el asunto empieza en y = %v y su `py` son %v", c.ancho, y, c.relleno)
 		}
-		if x := r.barra.Position().X; x != c.margen {
-			t.Errorf("a %v la barra empieza en x = %v y su canalón son %v", c.ancho, x, c.margen)
-		}
-		if fin := r.barra.Position().X + r.barra.Size().Width; fin > r.x.Size().Width-c.margen+0.01 {
-			t.Errorf("a %v la barra acaba en x = %v, fuera del canalón de %v", c.ancho, fin, c.margen)
+		if c.ancho >= ui.Estrecho {
+			if !r.barra.Visible() {
+				t.Errorf("a %v la barra superior debería verse", c.ancho)
+			}
+			if x := r.barra.Position().X; x != c.margen {
+				t.Errorf("a %v la barra empieza en x = %v y su canalón son %v", c.ancho, x, c.margen)
+			}
+			if fin := r.barra.Position().X + r.barra.Size().Width; fin > r.x.Size().Width-c.margen+0.01 {
+				t.Errorf("a %v la barra acaba en x = %v, fuera del canalón de %v", c.ancho, fin, c.margen)
+			}
+		} else {
+			if r.barra.Visible() {
+				t.Errorf("a %v la barra superior debe ocultarse (`max-md:hidden`)", c.ancho)
+			}
+			if r.dock == nil || !r.dock.Visible() {
+				t.Errorf("a %v debe verse el muelle inferior de pulgar (`md:hidden`)", c.ancho)
+			}
 		}
 	}
-	// El hilo: 16 en el teléfono; lo demás, lo de siempre.
-	for ventana, quiero := range map[float32]float32{390: 16, 639: 16, 640: 24, 1279: 24, 1280: 32, 1536: 40} {
+	// El hilo: de borde a borde (`px-0 py-3`) en móvil (<640); lo demás, como estaba.
+	for ventana, quiero := range map[float32]float32{390: 0, 639: 0, 640: 24, 1279: 24, 1280: 32, 1536: 40} {
 		if got := margenHilo(ventana); got != quiero {
 			t.Errorf("margenHilo(%v) = %v y son %v", ventana, got, quiero)
 		}
 	}
-	if cuerpoHilo(390) != 16 || cuerpoHilo(1280) != CuerpoLector {
+	if cuerpoHilo(390) != 12 || cuerpoHilo(1280) != CuerpoLector {
 		t.Errorf("el `py` del hilo es %v en el teléfono y %v en escritorio", cuerpoHilo(390), cuerpoHilo(1280))
 	}
 }
@@ -83,8 +95,11 @@ func TestLaCuentaDeMensajesBajaBajoElAsuntoEnElTelefono(t *testing.T) {
 	if y, fin := r.cuenta.Position().Y, ultima.Position().Y+ui.EscalonTitulo(3).Linea; y < fin {
 		t.Errorf("en el teléfono la cuenta va en y = %v, encima del asunto (que acaba en %v)", y, fin)
 	}
-	if fin := r.cuenta.Position().Y + tema.TextoSM.Linea; r.barra.Position().Y < fin+AireAcciones-0.01 {
-		t.Errorf("la barra empieza en y = %v y la cuenta acaba en %v: falta su `mt-4`", r.barra.Position().Y, fin)
+	if r.barra.Visible() {
+		t.Error("en el teléfono la barra superior tiene que estar oculta (`max-md:hidden`)")
+	}
+	if fin := r.cuenta.Position().Y + tema.TextoSM.Linea; r.banda.Size().Height < fin+RellenoDelLector(390) {
+		t.Errorf("la banda acaba en %v y la cuenta en %v: falta el relleno inferior", r.banda.Size().Height, fin)
 	}
 	// El asunto dispone de todo menos las flechas.
 	cabe := r.x.Size().Width - 2*margen - r.nav.MinSize().Width - HuecoAcciones

@@ -41,3 +41,24 @@ func IdentificarVentana(ventana uintptr, id string) {
 		identificarVentana(ventana, id)
 	}
 }
+
+// AlternarMaximizarVentana maximiza la ventana nativa `ventana` o la devuelve a su tamaño
+// anterior si ya está maximizada. Es lo que dispara pulsar dos veces sobre la zona libre
+// de la barra superior de la ventana en el escritorio. Cero no hace nada; tampoco actúa
+// en ventanas de tamaño fijo o a pantalla completa, ni en el móvil.
+//
+// Lo que llega en cada sistema:
+//
+//   - macOS: `[NSWindow zoom:nil]` en el hilo principal, solo si la ventana es
+//     redimensionable y no está a pantalla completa.
+//   - Windows: `IsZoomed` y `ShowWindow(SW_MAXIMIZE / SW_RESTORE)` si la ventana lleva
+//     `WS_MAXIMIZEBOX`.
+//   - Linux con X11: consulta `_NET_WM_STATE` y envía al gestor un `ClientMessage`
+//     `_NET_WM_STATE_ADD` o `_NET_WM_STATE_REMOVE` sobre `_NET_WM_STATE_MAXIMIZED_VERT` y
+//     `_NET_WM_STATE_MAXIMIZED_HORZ` (sin actuar en `_NET_WM_STATE_FULLSCREEN` ni en
+//     ventanas con tamaño mínimo igual al máximo).
+func AlternarMaximizarVentana(ventana uintptr) {
+	if ventana != 0 {
+		alternarMaximizarVentana(ventana)
+	}
+}

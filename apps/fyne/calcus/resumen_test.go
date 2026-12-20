@@ -132,7 +132,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	sinPreferencias(t)
 	c := lienzoTraducido(t)
 	w := test.NewTempWindow(t, c)
-	w.Resize(fyne.NewSize(560, 300))
+	w.Resize(fyne.NewSize(800, 300))
 	largo := "=SUM(A1:A2)+" + strings.Repeat("A3*2+", 30) + "1"
 	c.Libro.Escribir(1, 0, largo)
 	c.Rejilla.Seleccionar(1, 0, false)

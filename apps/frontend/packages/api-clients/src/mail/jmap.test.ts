@@ -292,6 +292,28 @@ test('parseMessageBody: quoted-printable + charset declarado', () => {
   expect(parseMessageBody(raw).text).toBe('mañana verás');
 });
 
+test('parseMessageBody: boletín con espacios tras boundary, comillas simples y saltos QP con espacio', () => {
+  const raw = [
+    "Content-Type: multipart/alternative; boundary='promo-1'",
+    '',
+    '--promo-1   ',
+    "Content-Type: text/plain; charset='utf-8'",
+    '',
+    'Versión texto',
+    '--promo-1  ',
+    "Content-Type: text/html; charset='utf-8'",
+    'Content-Transfer-Encoding: quoted-printable',
+    '',
+    '<table width=3D"600"><tr><td>Oferta=  ',
+    ' -50%</td></tr></table>',
+    '--promo-1--',
+    '',
+  ].join('\r\n');
+  const b = parseMessageBody(new TextEncoder().encode(raw));
+  expect(b.text).toBe('Versión texto');
+  expect(b.html).toBe('<table width="600"><tr><td>Oferta -50%</td></tr></table>');
+});
+
 /**
  * Renombrar y borrar carpetas (Mailbox/set). Lo que se guarda aquí es el MOTIVO
  * del rechazo: el servidor no falla con un 500, contesta 200 con la carpeta en

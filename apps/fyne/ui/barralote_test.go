@@ -461,3 +461,34 @@ func TestEnTactilElRecuentoEsElNumero(t *testing.T) {
 		tactilDePrueba = antes
 	}
 }
+
+// TestLaBarraDeLoteEnVentanaEstrechaSeDeslizaYDifumina: también con puntero, si la
+// ventana baja de 768 px (`max-md:flex-nowrap` en BulkActionBar.tsx), la barra pasa a una
+// fila desplazable con el difuminado `bg-subtle` (`MASCARA_SCROLL_X`) y solo el número.
+func TestLaBarraDeLoteEnVentanaEstrechaSeDeslizaYDifumina(t *testing.T) {
+	defer TactilDePrueba(false)()
+	b := NuevaBarraDeLote("3 archivos seleccionados", "Acciones", "Quitar la selección",
+		[]*Boton{
+			NuevoBoton("Mover", nil).Con(Secundario, TallaSM),
+			NuevoBoton("Descargar", nil).Con(Secundario, TallaSM),
+			NuevoBoton("Etiquetar", nil).Con(Secundario, TallaSM),
+			NuevoBoton("Papelera", nil).Con(Peligro, TallaSM),
+		}, nil).ConNumero(3)
+	w := test.NewTempWindow(t, container.NewVBox(b))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 600))
+	b.Refresh()
+	r := test.WidgetRenderer(b).(*barraLoteRenderer)
+	if !r.enTira || r.tira == nil {
+		t.Fatal("en una ventana de 390 la barra no ha montado la tira deslizable")
+	}
+	if r.tira.Difuminar != "bg-subtle" {
+		t.Errorf("la tira difumina con %q; BulkActionBar.tsx pide bg-subtle", r.tira.Difuminar)
+	}
+	if r.texto.Text != "3" {
+		t.Errorf("en una ventana de 390 el recuento dice %q; quiero \"3\"", r.texto.Text)
+	}
+	if got := MedidaBarraDeLoteEn(b, 390).Height; got != AltoBarraLote {
+		t.Errorf("en 390 con puntero mide %v; quiero una fila (%v)", got, AltoBarraLote)
+	}
+}

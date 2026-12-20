@@ -46,6 +46,14 @@
     "other": "{count} markerade"
   },
   "batch.toolbar": "Massåtgärder",
+  "category.backToPrimary": "Tillbaka till Primär",
+  "category.emptyDescription": "Meddelanden i den här kategorin visas här.",
+  "category.emptyTitle": "Inget i {category}",
+  "category.group": "Inkorgskategorier",
+  "category.newsletters": "Nyhetsbrev",
+  "category.primary": "Primär",
+  "category.promotions": "Kampanjer",
+  "category.social": "Socialt",
   "common.add": "Lägg till",
   "common.address": "Adress",
   "common.back": "Tillbaka",
@@ -364,6 +372,7 @@
   "list.answered": "Besvarat",
   "list.attachment": "Bilaga",
   "list.clearSearch": "Rensa sökningen",
+  "list.closeSearch": "Stäng sökning",
   "list.conversationCount": {
     "one": "{count} konversation",
     "other": "{count} konversationer"
@@ -397,6 +406,7 @@
     "other": "{count} meddelanden i tråden"
   },
   "list.noPreview": "Ingen förhandsvisning",
+  "list.openSearch": "Sök i e-post",
   "list.region": "Konversationer i {folder}",
   "list.resultCount": {
     "one": "{count} resultat",

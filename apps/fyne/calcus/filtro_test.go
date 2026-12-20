@@ -114,8 +114,8 @@ func TestElDesplegableDelAutofiltroFiltra(t *testing.T) {
 	}
 	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el desplegable abierto
 	// Cuelga a `mt-0.5` del «▾», no al `mt-1` de los demás emergentes.
-	if abajo := lz.anclaFiltro.Position().Y + lz.anclaFiltro.Size().Height + ui.SeparacionEmergente; abajo != AltoBarra+pos.Y+tam.Height+SeparacionValores {
-		t.Errorf("el desplegable cuelga a %v y tiene que ir a %v", abajo, AltoBarra+pos.Y+tam.Height+SeparacionValores)
+	if abajo := lz.anclaFiltro.Position().Y + lz.anclaFiltro.Size().Height + ui.SeparacionEmergente; abajo != lz.Barra.Alto()+pos.Y+tam.Height+SeparacionValores {
+		t.Errorf("el desplegable cuelga a %v y tiene que ir a %v", abajo, lz.Barra.Alto()+pos.Y+tam.Height+SeparacionValores)
 	}
 	// Y arranca en el borde izquierdo de la columna, no pegado al «▾» por la derecha.
 	if x := lz.anclaFiltro.Position().X; x != r.vista().x(0) {

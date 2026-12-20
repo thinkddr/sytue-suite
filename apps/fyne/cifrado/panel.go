@@ -23,6 +23,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -282,6 +283,27 @@ func (c *Panel) irSoloAEntrar() {
 	}
 	c.entroSolo = true
 	c.iniciarSesion()
+}
+
+// NotificarClave reintenta el desbloqueo automático cuando otra app o sección entrega
+// la clave de desbloqueo de Sytue ID en la sesión compartida.
+func (c *Panel) NotificarClave() {
+	if c.busy || c.ctx == nil || c.ctx.Err() != nil || c.diag.Paso != PasoIniciarSesion {
+		return
+	}
+	client, err := c.Cliente(c.ctx)
+	if err != nil {
+		return
+	}
+	m := c.material()
+	valido := m.valido()
+	m.Borrar()
+	if !valido {
+		return
+	}
+	c.busy = true
+	c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	c.revisar(c.ctx, c.generation, client, false)
 }
 
 // listo: verificado y sin nada pendiente de la custodia. Una clave por envolver
@@ -633,7 +655,9 @@ func (c *Panel) iniciarSesion() {
 			}
 			if err != nil {
 				c.busy = false
-				c.fallo()
+				if !errors.Is(err, sesion.ErrYaEntrando) {
+					c.fallo()
+				}
 				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 				return
 			}

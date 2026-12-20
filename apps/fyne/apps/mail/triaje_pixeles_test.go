@@ -137,21 +137,19 @@ func TestUnaFilaConEtiquetasCrece(t *testing.T) {
 	}
 }
 
-// TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil: por debajo de 768 px de ventana,
-// «Responder a todos» es su glifo con `px-3` y su borde de secundario y «Etiquetar»,
-// glifo y galón; en escritorio llevan el rótulo. Y por debajo de `sm:` (640), el
-// teléfono, «Etiquetar» pierde también el galón (`max-sm:hidden`) y el triaje su hueco:
-// así los siete botones caben en una fila en vez de dejar «Mover a» solo en otra.
+// TestLaCabeceraDelLectorOcultaBarraEnMovilYEnseñaMuelle: por debajo de 768 px de ventana
+// (`max-md:hidden`), la barra de acciones superior se oculta y el triaje + responder pasan
+// al muelle inferior de pulgar (`sytue-mail-mobile-dock`, 61 px base); desde 768 px la
+// barra superior conserva sus rótulos y su hueco `gap-1`.
 func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 	for _, c := range []struct {
 		ancho          float32
-		todos, etiq    float32
-		conRotulo      bool
+		conBarra       bool
 		descripcionCas string
 	}{
-		{360, 42, 40, false, "teléfono"},
-		{700, 42, 64, false, "tableta"},
-		{1280, 0, 0, true, "escritorio"},
+		{360, false, "teléfono"},
+		{700, false, "tableta estrecha"},
+		{1280, true, "escritorio"},
 	} {
 		x := NuevoLector(traductor(t), "es")
 		x.Ahora = reloj()
@@ -167,6 +165,22 @@ func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 		x.Refresh()
 		w.Canvas().Capture()
 		r := test.WidgetRenderer(x).(*lectorRenderer)
+		if !c.conBarra {
+			if r.barra.Visible() {
+				t.Errorf("%s: la barra superior sigue visible por debajo de 768 px", c.descripcionCas)
+			}
+			if r.dock == nil || !r.dock.Visible() {
+				t.Errorf("%s: falta el muelle inferior de pulgar", c.descripcionCas)
+			}
+			if r.dockFondo.Size().Height != AltoDockMovil {
+				t.Errorf("%s: el muelle mide %v y la base es %v", c.descripcionCas, r.dockFondo.Size().Height, AltoDockMovil)
+			}
+			w.Close()
+			continue
+		}
+		if !r.barra.Visible() || (r.dock != nil && r.dock.Visible()) {
+			t.Errorf("%s: en escritorio debe verse la barra superior y no el muelle", c.descripcionCas)
+		}
 		todos := r.barra.Objects[1].(*ui.Boton)
 		grupo := r.barra.Objects[len(r.barra.Objects)-1].(*fyne.Container)
 		var etiq *ui.Boton
@@ -178,18 +192,10 @@ func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 		if etiq == nil {
 			t.Fatalf("%s: no hay botón «Etiquetar»", c.descripcionCas)
 		}
-		if c.conRotulo {
-			if todos.Texto == "" || etiq.Texto == "" {
-				t.Errorf("%s: los rótulos se han quedado en `sr-only`", c.descripcionCas)
-			}
-		} else if todos.MinSize().Width != c.todos || etiq.MinSize().Width != c.etiq {
-			t.Errorf("%s: «Responder a todos» mide %v (web %v) y «Etiquetar» %v (web %v)",
-				c.descripcionCas, todos.MinSize().Width, c.todos, etiq.MinSize().Width, c.etiq)
+		if todos.Texto == "" || etiq.Texto == "" {
+			t.Errorf("%s: los rótulos se han quedado en `sr-only`", c.descripcionCas)
 		}
-		// El triaje: sin hueco en el teléfono (`gap-0 sm:gap-1`).
-		if hueco, quiero := grupo.Layout.(ui.Flujo).Hueco, float32(0); c.ancho < ui.CorteSM && hueco != quiero {
-			t.Errorf("%s: el triaje lleva %v de hueco y en el teléfono va sin él", c.descripcionCas, hueco)
-		} else if c.ancho >= ui.CorteSM && hueco != HuecoTriajeLector {
+		if hueco := grupo.Layout.(ui.Flujo).Hueco; hueco != HuecoTriajeLector {
 			t.Errorf("%s: el triaje lleva %v de hueco y su `gap-1` son %v", c.descripcionCas, hueco, HuecoTriajeLector)
 		}
 		w.Close()
@@ -224,13 +230,15 @@ func TestLasCapturasDelTriajeSeGuardan(t *testing.T) {
 		guardar(t, filepath.Join(dir, "lector-"+c.nombre+".png"), w.Canvas().Capture())
 
 		r := test.WidgetRenderer(b.P.Lector).(*lectorRenderer)
-		grupo := r.barra.Objects[len(r.barra.Objects)-1].(*fyne.Container)
-		for _, o := range grupo.Objects {
-			if bt, ok := o.(*ui.Boton); ok && bt.Icono == iconos.Puntos {
-				bt.Tapped(nil) // «Más acciones»
+		if r.barra.Visible() {
+			grupo := r.barra.Objects[len(r.barra.Objects)-1].(*fyne.Container)
+			for _, o := range grupo.Objects {
+				if bt, ok := o.(*ui.Boton); ok && bt.Icono == iconos.Puntos {
+					bt.Tapped(nil) // «Más acciones»
+				}
 			}
+			guardar(t, filepath.Join(dir, "lector-menu-"+c.nombre+".png"), w.Canvas().Capture())
 		}
-		guardar(t, filepath.Join(dir, "lector-menu-"+c.nombre+".png"), w.Canvas().Capture())
 		w.Close()
 	}
 	b, w := bandejaConTriaje(t, []Etiqueta{{ID: "e1", Nombre: "Obra", Color: "teal"}})
@@ -261,10 +269,10 @@ func TestLoQueNoCabeSeDesplazaYNoSeEsconde(t *testing.T) {
 	b.Acciones.NoSpam = nada
 	b.Refresh()
 	f := primeraFila(t, b)
-	// 250 px fija una columna donde seis acciones24 + cinco gaps2 desbordan. Era 300
-	// mientras la fecha tuvo columna propia; desde que va en la línea del remitente,
-	// la columna de texto llega al margen y a 300 la tira ya cabía.
-	f.Resize(fyne.NewSize(250, f.Size().Height))
+	// 220 px fija una columna donde seis acciones24 + cinco gaps2 (154 px) desbordan. Era
+	// 250 mientras la casilla ocupaba columna propia delante del avatar; ahora la casilla
+	// va sobre el avatar (`AvatarSM`, paridad con MessageList.tsx) y a 250 ya cabía (168).
+	f.Resize(fyne.NewSize(220, f.Size().Height))
 	r := test.WidgetRenderer(f).(*filaRenderer)
 	f.MouseIn(nil)
 	if visibles(r.triaje) != 6 {

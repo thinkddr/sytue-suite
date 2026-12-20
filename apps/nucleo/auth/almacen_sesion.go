@@ -145,6 +145,7 @@ func (a *AlmacenSesion) Guardar(t Tokens) (err error) {
 		errMarca = a.marcarMigracion()
 	} else {
 		t.Issuer, t.Cliente = a.emisor, a.cliente
+		t = a.conservarDesbloqueoGuardado(rutaCierre, t)
 	}
 	err = guardarCuenta(a.cuenta, t)
 	if t.Refresh != "" && err == nil {
@@ -218,6 +219,26 @@ func (a *AlmacenSesion) Migrar(ctx context.Context, permitirSinEmisor bool) erro
 		return err
 	}
 	return guardar(Tokens{})
+}
+
+// conservarDesbloqueoGuardado lee la sesión vigente del almacén local sin tocar marcas de
+// acceso, para que un login o renovación de la misma cuenta sin clave de desbloqueo no
+// borre la clave ya guardada por otra app de la suite en la misma sesión.
+func (a *AlmacenSesion) conservarDesbloqueoGuardado(rutaCierre string, t Tokens) Tokens {
+	if t.Desbloqueo.valida() || t.Subject == "" {
+		return t
+	}
+	if _, err := os.Stat(rutaCierre); err == nil {
+		return t
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return t
+	}
+	prev, err := cargarCuenta(a.cuenta)
+	if err == nil && prev.Refresh != "" && prev.Subject == t.Subject &&
+		prev.Issuer == a.emisor && prev.Cliente == a.cliente && prev.Desbloqueo.valida() {
+		t.Desbloqueo = prev.Desbloqueo
+	}
+	return t
 }
 
 func (a *AlmacenSesion) prepararAccesoTrabajo(t Tokens) error {

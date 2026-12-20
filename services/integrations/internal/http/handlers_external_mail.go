@@ -629,13 +629,21 @@ func (h *Handlers) ExternalMailMessage(w http.ResponseWriter, r *http.Request) {
 		failExternalMail(w, r, err)
 		return
 	}
+	serveExternalMailMessage(w, r, client)
+}
+
+// serveExternalMailMessage devuelve el mensaje completo (texto, HTML y adjuntos) de una
+// cuenta externa. Los lectores de Web (iframe sandbox sin scripts y CSP sin cargas
+// remotas) y Fyne (SanearHTMLLectura) aíslan/sanean el HTML y bloquean imágenes remotas
+// por defecto; el listado (`ExternalMailMessages`) sigue sin HTML.
+func serveExternalMailMessage(w http.ResponseWriter, r *http.Request, client mailbox.Client) {
 	message, err := client.Message(r.Context(), r.URL.Query().Get("folder"), r.URL.Query().Get("id"))
 	if err != nil {
 		failExternalMail(w, r, err)
 		return
 	}
-	message.HTML = "" // Readers use verified plain text; do not duplicate untrusted HTML in the API response.
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	httpx.JSON(w, r, http.StatusOK, message)
 }
 

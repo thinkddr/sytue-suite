@@ -86,6 +86,32 @@ func TestLaActividadMideLoQueMideLaWeb(t *testing.T) {
 	}
 }
 
+func TestLaActividadCuentaVariasFilasDeFiltrosEnSuAlto(t *testing.T) {
+	ayer := time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC)
+	a := NuevaActividad(traductor(t), time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC))
+	a.Estado = Listo
+	for _, origen := range []string{"drive", "mail", "docs", "sheets", "calendar", "notes"} {
+		a.Items = append(a.Items, hits(1, origen, ayer)...)
+	}
+	w := test.NewTempWindow(t, a)
+	w.SetPadded(false)
+	r := test.WidgetRenderer(a).(*actividadRenderer)
+	alto360 := r.alto(360)
+	w.Resize(fyne.NewSize(360, alto360))
+	a.Resize(fyne.NewSize(360, alto360))
+	if len(r.filtros) < 6 {
+		t.Fatalf("solo hay %d filtros", len(r.filtros))
+	}
+	primera, ultima := r.filtros[0], r.filtros[len(r.filtros)-1]
+	if ultima.Position().Y <= primera.Position().Y {
+		t.Fatalf("con %d filtros a 360 px las píldoras no envolvieron en varias filas", len(r.filtros))
+	}
+	ultimaFila := r.grupos[len(r.grupos)-1].filas[len(r.grupos[len(r.grupos)-1].filas)-1]
+	if fin := ultimaFila.Position().Y + ultimaFila.Size().Height + MargenY; !cerca(fin, alto360) {
+		t.Errorf("la última fila acaba en %v (con margen %v) pero alto(360) declaró %v", ultimaFila.Position().Y+ultimaFila.Size().Height, fin, alto360)
+	}
+}
+
 // TestLaActividadEnSusSeisEstados: los seis se pintan, y ninguno se pinta como otro.
 func TestLaActividadEnSusSeisEstados(t *testing.T) {
 	visto := map[string]string{}

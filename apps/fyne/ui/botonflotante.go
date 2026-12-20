@@ -171,6 +171,26 @@ func detalleALaVista(o fyne.CanvasObject) bool {
 	return a != nil && a.enDetalle()
 }
 
+// cajonTapaFlotante dice si el cajón móvil abierto o en arrastre alcanza la posición X
+// del botón flotante (p. ej. a 320 px, donde el cajón de 260 px solapa los primeros 12 px
+// del botón en x=248). En la web el cajón (`z-50`) va encima del botón (`z-20`); aquí la
+// capa flotante va sobre el armazón, así que cuando el cajón lo pisa se oculta el botón
+// mientras en pantallas más anchas (390 px) sigue visible atenuado bajo el velo.
+func cajonTapaFlotante(o fyne.CanvasObject, xFlotante float32) bool {
+	c := lienzoDe(o)
+	if c == nil {
+		return false
+	}
+	a := cajonDe(c)
+	if a == nil {
+		a = armazonEn(c.Content())
+	}
+	if a == nil || a.Menu == nil || (!a.CajonAbierto && !a.arrastrandoCajon && !a.cerrandoCajon) {
+		return false
+	}
+	return a.Menu.Position().X+a.Menu.Size().Width > xFlotante
+}
+
 // CapaFlotante es el `fixed right-4 bottom-4` del botón flotante: lo pega a la esquina de
 // abajo a la derecha de lo que cubre, en TODOS los anchos (era `md:hidden`, y en ancho lo
 // escondía).
@@ -187,12 +207,13 @@ var _ fyne.Layout = CapaFlotante{}
 // MinSize no pide nada: la capa va encima de la pantalla y no la empuja.
 func (CapaFlotante) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
 
-// Layout coloca el botón en la esquina, o lo esconde en el detalle.
+// Layout coloca el botón en la esquina, o lo esconde en el detalle o bajo el cajón.
 func (CapaFlotante) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	for _, o := range objs {
-		esconder(o, detalleALaVista(o))
 		m, margen := o.MinSize(), MargenFlotanteEn(t.Width)
-		o.Move(fyne.NewPos(t.Width-margen-m.Width, t.Height-margen-m.Height))
+		pos := fyne.NewPos(t.Width-margen-m.Width, t.Height-margen-m.Height)
+		esconder(o, detalleALaVista(o) || cajonTapaFlotante(o, pos.X))
+		o.Move(pos)
 		o.Resize(m)
 	}
 }

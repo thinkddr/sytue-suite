@@ -11,3 +11,5 @@ import "image/color"
 func colorearBarraTitulo(uintptr, color.NRGBA, bool) {}
 
 func identificarVentana(uintptr, string) {}
+
+func alternarMaximizarVentana(uintptr) {}

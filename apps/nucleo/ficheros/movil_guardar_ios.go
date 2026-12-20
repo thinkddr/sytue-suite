@@ -6,16 +6,22 @@
 package ficheros
 
 /*
-#cgo CFLAGS: -x objective-c
+#cgo CFLAGS: -x objective-c -fobjc-arc
 #cgo LDFLAGS: -framework UIKit -framework Foundation
 #import <UIKit/UIKit.h>
 #include <stdlib.h>
 
 static UIViewController *sytue_guardar_raiz(void) {
-	UIViewController *root = nil;
-	for (UIWindow *w in [UIApplication sharedApplication].windows) {
-		if (w.isKeyWindow) { root = w.rootViewController; break; }
+	UIWindow *keyWindow = nil;
+	for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+		if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+		for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+			if (w.isKeyWindow) { keyWindow = w; break; }
+			if (!keyWindow) keyWindow = w;
+		}
+		if (keyWindow.isKeyWindow) break;
 	}
+	UIViewController *root = keyWindow.rootViewController;
 	while (root.presentedViewController && !root.presentedViewController.isBeingDismissed) {
 		root = root.presentedViewController;
 	}
@@ -30,6 +36,7 @@ static NSMutableDictionary<NSString *, NSURL *> *sytue_destinos = nil;
 static NSMutableSet *sytue_delegados = nil;
 
 static void sytue_poner_estado(NSString *ruta, int e, NSURL *destino) {
+	if (!ruta) return;
 	@synchronized ([NSFileManager class]) {
 		if (!sytue_estados) {
 			sytue_estados = [NSMutableDictionary dictionary];
@@ -64,36 +71,46 @@ static void sytue_poner_estado(NSString *ruta, int e, NSURL *destino) {
 // El selector de EXPORTAR de «Archivos» con la copia de trabajo: la persona elige
 // carpeta (en el iPhone, iCloud Drive o la nube que tenga) y el sistema la copia ahí.
 static void sytue_exportar_ios(const char *ruta) {
-	NSString *r = [NSString stringWithUTF8String:ruta];
-	sytue_poner_estado(r, 0, nil);
-	dispatch_async(dispatch_get_main_queue(), ^{
-		UIViewController *root = sytue_guardar_raiz();
-		if (!root) { sytue_poner_estado(r, -1, nil); return; }
-		NSURL *url = [NSURL fileURLWithPath:r];
-		UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES];
-		SytueExportarDelegate *d = [[SytueExportarDelegate alloc] init];
-		d.ruta = r;
-		if (!sytue_delegados) sytue_delegados = [NSMutableSet set];
-		[sytue_delegados addObject:d];
-		p.delegate = d;
-		[root presentViewController:p animated:YES completion:nil];
-	});
+	if (!ruta) return;
+	@autoreleasepool {
+		NSString *r = [NSString stringWithUTF8String:ruta];
+		if (!r) return;
+		sytue_poner_estado(r, 0, nil);
+		dispatch_async(dispatch_get_main_queue(), ^{
+			UIViewController *root = sytue_guardar_raiz();
+			if (!root) { sytue_poner_estado(r, -1, nil); return; }
+			NSURL *url = [NSURL fileURLWithPath:r];
+			UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES];
+			SytueExportarDelegate *d = [[SytueExportarDelegate alloc] init];
+			d.ruta = r;
+			if (!sytue_delegados) sytue_delegados = [NSMutableSet set];
+			[sytue_delegados addObject:d];
+			p.delegate = d;
+			[root presentViewController:p animated:YES completion:nil];
+		});
+	}
 }
 
 // -2 sin exportar todavía, 0 el selector abierto, 1 elegido, -1 cancelado.
 static int sytue_exportado_ios(const char *ruta) {
-	NSString *r = [NSString stringWithUTF8String:ruta];
-	@synchronized ([NSFileManager class]) {
-		NSNumber *e = sytue_estados[r];
-		return e ? e.intValue : -2;
+	if (!ruta) return -2;
+	@autoreleasepool {
+		NSString *r = [NSString stringWithUTF8String:ruta];
+		if (!r) return -2;
+		@synchronized ([NSFileManager class]) {
+			NSNumber *e = sytue_estados[r];
+			return e ? e.intValue : -2;
+		}
 	}
 }
 
 // Vuelve a escribir la copia de trabajo en el destino elegido, coordinado con «Archivos»
 // (y con el proveedor de la nube, si lo es). 1 hecho, 0 ahora no, -1 ese destino no vale.
 static int sytue_reexportar_ios(const char *ruta) {
+	if (!ruta) return -1;
 	@autoreleasepool {
 		NSString *r = [NSString stringWithUTF8String:ruta];
+		if (!r) return -1;
 		NSURL *destino = nil;
 		@synchronized ([NSFileManager class]) {
 			destino = sytue_destinos[r];

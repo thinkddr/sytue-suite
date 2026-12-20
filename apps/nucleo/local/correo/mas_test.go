@@ -343,6 +343,31 @@ func TestBajaDeListas(t *testing.T) {
 		t.Fatalf("correo de baja: %+v", rs)
 	}
 
+	// ImagenRemota pide formatos rasterizados decodificables (sin AVIF), envía User-Agent y rechaza SVG.
+	var gotAccept, gotUA string
+	imgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAccept = r.Header.Get("Accept")
+		gotUA = r.Header.Get("User-Agent")
+		if r.URL.Path == "/logo.svg" {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/gif")
+		_, _ = w.Write([]byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"))
+	}))
+	defer imgSrv.Close()
+	b.red.Web = imgSrv.Client()
+	if datos, err := b.ImagenRemota(ctx, imgSrv.URL+"/banner.gif"); err != nil || len(datos) == 0 {
+		t.Fatalf("ImagenRemota GIF: %v", err)
+	}
+	if strings.Contains(gotAccept, "image/*") || !strings.Contains(gotAccept, "image/webp") || gotUA == "" {
+		t.Fatalf("cabeceras ImagenRemota inesperadas: Accept=%q User-Agent=%q", gotAccept, gotUA)
+	}
+	if _, err := b.ImagenRemota(ctx, imgSrv.URL+"/logo.svg"); err == nil {
+		t.Fatal("ImagenRemota aceptó image/svg+xml")
+	}
+
 	// Sin cliente inyectado, lo que pide un correo no sale (R-RED): el permiso puntual del
 	// portero es quien lo deja ir, y solo a direcciones públicas (red.Publica).
 	b.red.Web = nil

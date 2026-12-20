@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -499,5 +501,53 @@ func TestPrivateApplicationCleanupHoldsTheDeviceCloseBarrier(t *testing.T) {
 	unblock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Con sesion.ErrYaEntrando el panel no avisa de error, y al llegar la clave de
+// desbloqueo por la sesión compartida, NotificarClave reintenta la revisión.
+func TestPanelNotificarClaveYErrYaEntrando(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	client := &mx.Client{}
+	_ = client.Close()
+	c.client = client
+	defer func() { c.client = nil; c.Cerrar() }()
+
+	var avisos atomic.Int32
+	c.Avisar = func(string) { avisos.Add(1) }
+	c.IniciarSesion = func(context.Context, string) error { return sesion.ErrYaEntrando }
+	c.diag = Diagnostico{Paso: PasoIniciarSesion}
+	c.AbrirPanel()
+	c.iniciarSesion()
+	esperarLibre(t, c)
+	if got := avisos.Load(); got != 0 {
+		t.Fatalf("ErrYaEntrando no debía pintar aviso de fallo: %d", got)
+	}
+
+	// Sin clave válida, NotificarClave no dispara ninguna revisión.
+	c.Desbloqueo = func() Material { return Material{} }
+	arranco := false
+	fyne.DoAndWait(func() {
+		c.NotificarClave()
+		arranco = c.busy
+	})
+	if arranco {
+		t.Fatal("NotificarClave inició revisión sin clave de desbloqueo")
+	}
+
+	// Al llegar la clave válida en PasoIniciarSesion, dispara la revisión (que con el
+	// cliente cerrado de prueba avisa de fallo al terminar, confirmando que corrió).
+	c.Desbloqueo = func() Material { return Material{Clave: claveBoveda(5)} }
+	fyne.DoAndWait(func() {
+		c.NotificarClave()
+		arranco = c.busy
+	})
+	if !arranco {
+		t.Fatal("NotificarClave no arrancó la revisión al llegar la clave")
+	}
+	esperarLibre(t, c)
+	if got := avisos.Load(); got != 1 {
+		t.Fatalf("la revisión disparada por NotificarClave no se completó: avisos=%d", got)
 	}
 }

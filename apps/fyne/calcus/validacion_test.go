@@ -90,7 +90,7 @@ func TestLaValidacionEstrictaRechazaYLaOtraMarca(t *testing.T) {
 	}
 	img := pinta(t, 560, 300, c)
 	guarda(t, img)
-	if got := px(img, AnchoCabecera+AnchoCelda+AnchoCelda/2, AltoBarra+AltoCelda+0.5); !cerca(got, Peligro) {
+	if got := px(img, AnchoCabecera+AnchoCelda+AnchoCelda/2, c.Barra.AltoEn(560)+AltoCelda+0.5); !cerca(got, Peligro) {
 		t.Errorf("el contorno de B1 pinta %v y es `DANGER` (%v)", got, Peligro)
 	}
 }

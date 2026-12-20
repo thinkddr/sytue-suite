@@ -195,6 +195,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevaBarraDeLote":               "barra de selección múltiple sobre una lista; sale en Drive y Mail",
 	"NuevaBarraMovil":                "barra inferior del teléfono, a ancho de ventana; la cubre armazon_tactil_test.go",
 	"NuevaBarraSuite":                "necesita el traductor y la sesión de la suite",
+	"NuevaBarraVentana":              "envoltorio invisible que alterna el maximizado al doble clic; no tiene aspecto propio",
 	"NuevaCabeceraApp":               "cabecera de una app, a ancho de ventana; sale en las capturas de cada app",
 	"NuevaCaja":                      "primitiva de relleno y borde: la usan todos los widgets del muestrario",
 	"NuevaFilaLateral":               "fila del lateral, sobre su tinta; el muestrario de aros (aros.go) la enseña",

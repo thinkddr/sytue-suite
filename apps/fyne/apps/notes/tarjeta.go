@@ -199,7 +199,7 @@ const (
 // Las filas (`.notes-stream-note` de app.css): `px-2 py-1` sin borde y otro `py-1` en su
 // cabecera, que son los 8 px de `RellenoFilaY`; la cabecera en
 // `gap-2`, el glifo en su columna de `w-5` y el cuerpo con el `pl-7` que lo alinea con el
-// título. La hoja de un árbol (`.notes-sheet`) es `px-6 py-6 sm:px-10`, también sin borde.
+// título. La hoja de un árbol (`.notes-sheet`) es `px-4 py-6 sm:px-10 sm:py-8`, también sin borde.
 const (
 	RellenoFilaX      = 2 * 0.25 * tema.Rem
 	RellenoFilaY      = 2 * 0.25 * tema.Rem
@@ -208,21 +208,40 @@ const (
 	SangriaCuerpoFila = 7 * 0.25 * tema.Rem
 	VinetaFila        = 1.5 * 0.25 * tema.Rem
 	SangriaSublista   = 1.75 * tema.Rem
-	RellenoHojaX      = 10 * 0.25 * tema.Rem
-	RellenoHojaXMovil = 6 * 0.25 * tema.Rem
-	RellenoHojaY      = 6 * 0.25 * tema.Rem
+	RellenoHojaX      = 10 * 0.25 * tema.Rem // `sm:px-10` (40 px)
+	RellenoHojaXMovil = 4 * 0.25 * tema.Rem  // `px-4` (16 px)
+	RellenoHojaY      = 8 * 0.25 * tema.Rem  // `sm:py-8` (32 px)
+	RellenoHojaYMovil = 6 * 0.25 * tema.Rem  // `py-6` (24 px)
 )
 
 // hoja es la nota de un árbol, que llena su panel: una página, no una tarjeta.
 func (t *Tarjeta) hoja() bool { return t.Llenar && !t.Diario }
 
-// margenY es el relleno vertical: el `py-2` de la fila, el `py-6` de la hoja o el `p-3`
-// de la tarjeta, este dentro de su borde.
+// anchoVentana es el ancho útil de la ventana de esta tarjeta (o el de la app).
+func (t *Tarjeta) anchoVentana() float32 {
+	if app := fyne.CurrentApp(); app != nil && app.Driver() != nil {
+		if c := app.Driver().CanvasForObject(t); c != nil {
+			if _, tam := c.InteractiveArea(); tam.Width > 0 {
+				return tam.Width
+			}
+			if s := c.Size(); s.Width > 0 {
+				return s.Width
+			}
+		}
+	}
+	return anchoApp()
+}
+
+// margenY es el relleno vertical: el `py-2` de la fila, el `py-6 sm:py-8` de la hoja o el
+// `p-3` de la tarjeta, este dentro de su borde.
 func (t *Tarjeta) margenY() float32 {
 	switch {
 	case t.Diario:
 		return RellenoFilaY
 	case t.hoja():
+		if t.anchoVentana() < ui.CorteSM {
+			return RellenoHojaYMovil
+		}
 		return RellenoHojaY
 	}
 	return RellenoTarjeta + tema.Borde
@@ -250,7 +269,7 @@ func (t *Tarjeta) sangriaNivel() float32 {
 func (t *Tarjeta) geometria() (mx, hueco, sangria float32) {
 	switch {
 	case t.hoja():
-		if ventana([]fyne.CanvasObject{t}).Width < ui.CorteSM {
+		if t.anchoVentana() < ui.CorteSM {
 			return RellenoHojaXMovil, HuecoTarjeta, 0
 		}
 		return RellenoHojaX, HuecoTarjeta, 0
@@ -568,8 +587,8 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 	case t.enLinea():
 		titulo = t.cuerpoContenido(v)
 	}
-	if t.nota.Traslados > 0 && !t.nota.Terminada() {
-		// `notes-carry`: cuántas veces ha pasado de un día al siguiente.
+	if t.nota.Traslados > 0 && !t.nota.Terminada() && t.anchoVentana() >= ui.CorteSM {
+		// `notes-carry` (`max-sm:hidden`): cuántas veces ha pasado de un día al siguiente.
 		der = append(der, pieza{lineaTok(t.tr.T("task.carried", i18n.Vars{"count": t.nota.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v), bajaGlifoTarjeta})
 	}
 	if t.nota.Fijada {
@@ -628,7 +647,15 @@ func nuevoHuecoMas() *huecoMas {
 
 // quiereMas dice si el «…» se tiene que ver ya, antes de que exista (ver verMas).
 func (t *Tarjeta) quiereMas() bool {
-	return t.encima || t.sobreRaya || t.enfocado || fyne.CurrentApp().Driver().Device().IsMobile()
+	if t.encima || t.sobreRaya || t.enfocado {
+		return true
+	}
+	if ui.EsTactil() {
+		// En una fila de libreta/diario (`.notes-stream-note`) el «…» solo aparece en la
+		// línea elegida o enfocada (`app.css`); en tarjetas y hojas, siempre.
+		return !t.Diario || t.Seleccionada || t.Editor != nil
+	}
+	return false
 }
 
 // ponerMas crea el «…» en el sitio que le guardaba su hueco, la primera vez que la tarjeta
@@ -860,14 +887,19 @@ func (b *botonMas) FocusLost() {
 }
 
 // verMas dice si el «…» se ve: con la tarjeta encima o enfocada, con el puntero o el
-// foco en el propio botón, y SIEMPRE en táctil (`pointer-coarse:opacity-100`), donde no
-// hay `hover` que valga.
+// foco en el propio botón, y en táctil siempre en tarjetas/hojas o cuando la fila está
+// elegida/enfocada (`.notes-stream-note:not(:focus-within, .notes-stream-note--selected)`).
 func (t *Tarjeta) verMas() bool {
 	if t.mas == nil {
 		return false
 	}
-	return t.encima || t.sobreRaya || t.enfocado || t.mas.dentro || t.mas.enfoque ||
-		fyne.CurrentApp().Driver().Device().IsMobile()
+	if t.encima || t.sobreRaya || t.enfocado || t.mas.dentro || t.mas.enfoque {
+		return true
+	}
+	if ui.EsTactil() {
+		return !t.Diario || t.Seleccionada || t.Editor != nil
+	}
+	return false
 }
 
 // cuerpo es lo que va debajo del título, según el tipo de nota y el estado del cifrado:
@@ -1279,7 +1311,12 @@ func veloLibreta(alfa float64, v tema.Variante) color.NRGBA {
 	return tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), alfa), tema.Color(ui.FondoHoja(), v))
 }
 
-const GlifoAsa = 14
+const (
+	GlifoAsa = 14
+	// AnchoAsaTactil es el `width: 1.5rem` (24 px) del asa de una fila en táctil
+	// (`.notes-stream-note > header > button.cursor-grab`, app.css), con 44 px de alto.
+	AnchoAsaTactil = 1.5 * tema.Rem
+)
 
 func ladoAsa() float32 {
 	return ui.SueloTactil(ui.LadoIconoSM)
@@ -1369,6 +1406,9 @@ func nuevaAsa(t *Tarjeta) *asaArrastre {
 		Rotulo:   t.tr.T("history.move", nil) + ": " + t.nota.Rotulo(t.tr),
 		Variante: ui.Fantasma, Talla: ui.TallaSM,
 		Icono: iconos.Arrastrar, TamIcono: GlifoAsa, SoloIcono: true, Atenuado: true,
+	}
+	if t.Diario && ui.EsTactil() {
+		a.Ancho = AnchoAsaTactil
 	}
 	a.AlPulsar = func() { llamar1(t.AlMenu, fyne.CanvasObject(a)) }
 	a.ExtendBaseWidget(a)

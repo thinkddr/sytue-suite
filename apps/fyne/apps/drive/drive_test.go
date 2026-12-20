@@ -79,9 +79,9 @@ func casi(t *testing.T, que string, tengo, quiero float32) {
 // ---- Las medidas declaradas, contra las clases CSS actuales ----
 
 func TestLasMedidasDelCromoSonLasDeProduccion(t *testing.T) {
-	casi(t, "el alto de la cabecera de vista", AltoCabeceraVista, 53)
-	casi(t, "la línea de la cabecera (la de un control)", AltoLineaCabecera, 32)
-	casi(t, "el alto de un control del cromo `h-8`", AltoControlCromo, 32)
+	casi(t, "el alto de la cabecera de vista", AltoCabeceraVista(), 53)
+	casi(t, "la línea de la cabecera (la de un control)", AltoLineaCabecera(), 32)
+	casi(t, "el alto de un control del cromo `h-8`", AltoControlCromo(), 32)
 	casi(t, "el canalón `sm:px-6`", CanalonCabecera(1280), 24)
 	casi(t, "el canalón `px-4` por debajo de sm", CanalonCabecera(390), 16)
 	casi(t, "el ancho del buscador `sm:w-56`", AnchoBuscador, 224)
@@ -89,6 +89,15 @@ func TestLasMedidasDelCromoSonLasDeProduccion(t *testing.T) {
 	m := NuevoConmutadorVista("Vista", "Lista", "Cuadrícula", false, nil).MinSize()
 	casi(t, "el ancho del conmutador de vista (dos `w-7`, `gap-0.5` y `p-0.5`)", m.Width, 62)
 	casi(t, "el alto del conmutador de vista", m.Height, 32)
+
+	// En táctil el suelo de control sube a 44 px (`pointer-coarse:min-h-[44px]`), sin chocar
+	// las dos filas de la cabecera en rejilla.
+	restaurar := ui.TactilDePrueba(true)
+	casi(t, "control del cromo en táctil", AltoControlCromo(), 44)
+	casi(t, "línea de cabecera en táctil", AltoLineaCabecera(), 44)
+	casi(t, "cabecera de una fila en táctil", AltoCabeceraVista(), 65)
+	casi(t, "cabecera en rejilla en táctil", AltoCabeceraRejilla(), 117)
+	restaurar()
 
 	// La fila y la cabecera de columnas las declara el catálogo; aquí se comprueba
 	// que esta app usa ESAS y no unas propias.
@@ -105,7 +114,7 @@ func TestLaCabeceraColocaSusControlesDondeProduccion(t *testing.T) {
 	cab := e.cabecera(tema.Claro)
 	// El ancho de la zona de contenido: 1280 menos el carril de 260.
 	const ancho = 1280 - tema.AnchoLateral
-	cab.Resize(fyne.NewSize(ancho, AltoCabeceraVista))
+	cab.Resize(fyne.NewSize(ancho, AltoCabeceraVista()))
 
 	c, ok := cab.(*fyne.Container)
 	if !ok {
@@ -135,8 +144,8 @@ func TestLaCabeceraColocaSusControlesDondeProduccion(t *testing.T) {
 
 	// El conmutador no lleva borde: si volviera a llevarlo, estiraría la línea y TODO
 	// bajaría un píxel respecto de la web.
-	if conmutador.Size().Height != AltoControlCromo {
-		t.Errorf("el conmutador mide %v de alto; la línea es de %v", conmutador.Size().Height, AltoControlCromo)
+	if conmutador.Size().Height != AltoControlCromo() {
+		t.Errorf("el conmutador mide %v de alto; la línea es de %v", conmutador.Size().Height, AltoControlCromo())
 	}
 }
 

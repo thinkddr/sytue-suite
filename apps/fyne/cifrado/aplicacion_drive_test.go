@@ -23,11 +23,12 @@ import (
 )
 
 type puertaFalsa struct {
-	objeto   fyne.CanvasObject
-	lista    func(context.Context, *pqvault.Vault)
-	vida     context.Context
-	vaciando bool
-	cerrada  bool
+	objeto         fyne.CanvasObject
+	lista          func(context.Context, *pqvault.Vault)
+	vida           context.Context
+	vaciando       bool
+	cerrada        bool
+	notificaciones int
 }
 
 func (p *puertaFalsa) Objeto() fyne.CanvasObject   { return p.objeto }
@@ -35,7 +36,8 @@ func (p *puertaFalsa) Iniciar(ctx context.Context) { p.vida = ctx }
 func (p *puertaFalsa) IniciarVaciando(ctx context.Context) {
 	p.vida, p.vaciando = ctx, true
 }
-func (p *puertaFalsa) Cerrar() { p.cerrada = true }
+func (p *puertaFalsa) NotificarClave() { p.notificaciones++ }
+func (p *puertaFalsa) Cerrar()         { p.cerrada = true }
 
 type repoBovedaFalso struct {
 	inicializar error
@@ -364,5 +366,54 @@ func TestSesionBovedaDeCuentaNoLlevaElTokenDeOtraCuenta(t *testing.T) {
 	bob.Subject = "bob"
 	if _, err := (sesionBovedaDeCuenta{session: session, owner: bob}).AccessToken(t.Context()); !errors.Is(err, auth.ErrAuthorizationChanged) {
 		t.Fatal("la sesión de alice dio su token a la bóveda de bob", err)
+	}
+}
+
+// Al recibir un cambio de sesión de la misma cuenta, anfitrionDrive notifica la clave
+// a la puerta en espera y reabre automáticamente si el testigo de los recursos ya
+// montados dejó de ser vigente (p. ej. tras desbloquear/reidentificar desde otra app).
+func TestAnfitrionDriveNotificaClaveYReabreTrasRotarTestigo(t *testing.T) {
+	b := nuevoBancoAnfitrionDrive(t)
+	b.host.adoptar()
+	if len(b.puertas) != 1 {
+		t.Fatalf("esperaba 1 puerta, tuvo %d", len(b.puertas))
+	}
+	// Mientras espera la clave de la misma cuenta, adoptar avisa a la puerta.
+	b.host.adoptar()
+	if b.puertas[0].notificaciones != 1 {
+		t.Fatalf("adoptar no notificó la clave a la puerta en espera: %d", b.puertas[0].notificaciones)
+	}
+
+	// Una vez montada, cerrar la bóveda subyacente (simulando un testigo rotado de la
+	// misma cuenta) hace que adoptar reabra limpiamente en vez de dejar la app colgada.
+	vault1 := b.banco.abrirBoveda(t)
+	b.puertas[0].lista(b.banco.ctx, vault1)
+	b.esperar()
+	if b.montajes != 1 {
+		t.Fatalf("no se montó la vista inicial: %d", b.montajes)
+	}
+	// Con los recursos vigentes, adoptar no reabre nada.
+	b.host.adoptar()
+	if len(b.puertas) != 1 {
+		t.Fatalf("adoptar reabrió con recursos vigentes: %d", len(b.puertas))
+	}
+
+	vault1.Close()
+	b.host.adoptar()
+	if len(b.puertas) != 2 || b.detaches != 1 {
+		t.Fatalf("adoptar no reabrió tras invalidarse los recursos: puertas=%d detaches=%d", len(b.puertas), b.detaches)
+	}
+	vault2 := b.banco.abrirBoveda(t)
+	b.puertas[1].lista(b.banco.ctx, vault2)
+	b.esperar()
+	if b.montajes != 2 {
+		t.Fatalf("no se remontó tras reabrir: %d", b.montajes)
+	}
+
+	// También reintentar reabre si los recursos montados dejaron de ser vigentes.
+	vault2.Close()
+	b.host.reintentar()
+	if len(b.puertas) != 3 {
+		t.Fatalf("reintentar no reabrió con recursos caducados: puertas=%d", len(b.puertas))
 	}
 }

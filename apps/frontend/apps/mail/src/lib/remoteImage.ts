@@ -24,7 +24,7 @@ import { isIP } from 'node:net';
 
 /** Formatos rasterizados que el navegador solo decodifica como píxeles (sin SVG). */
 export const IMAGEN_REMOTA_SEGURA =
-  /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+  /^image\/(jpeg|jpg|pjpeg|png|x-png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 /** Tope por imagen remota (10 MiB). */
 export const TOPE_BYTES_IMAGEN_REMOTA = 10 * 1024 * 1024;
@@ -35,6 +35,7 @@ const USER_AGENT_PROXY = 'Mozilla/5.0 (compatible; SytueMail/1.0)';
 
 function normalizarTipoImagen(tipo: string): string {
   if (tipo === 'image/jpg' || tipo === 'image/pjpeg') return 'image/jpeg';
+  if (tipo === 'image/x-png') return 'image/png';
   return tipo;
 }
 
@@ -373,13 +374,54 @@ function normalizarUrlEnHtml(raw: string): string {
     .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&')
     .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
     .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'");
-  // Muchos boletines aún escriben `http://cdn...`; el proxy exige HTTPS, así que
-  // promovemos a `https://` para que el proxy pueda servirla con seguridad.
+  // Muchos boletines escriben `http://cdn...` o `//cdn...`; el proxy exige HTTPS,
+  // así que promovemos ambas formas a `https://` para servirlas con seguridad.
+  if (decodificada.startsWith('//')) return `https:${decodificada}`;
   return decodificada.replace(/^http:\/\//i, 'https://');
 }
 
 /**
- * Reescribe las URL `https://…` (y `http://…` promovidas a HTTPS) de imágenes
+ * Reescribe un valor `srcset` siguiendo la gramática HTML (§4.8.4.2.1): a diferencia
+ * de `split(',')`, no parte las URL de CDN que llevan comas en la ruta (Cloudinary,
+ * Imgix, Akamai, Zalando: `w_600,q_auto,f_auto`).
+ */
+function reescribirSrcset(valor: string, proxyUrlDe: (urlRemota: string) => string): string {
+  const candidatas: string[] = [];
+  let i = 0;
+  const n = valor.length;
+  while (i < n) {
+    while (i < n && /[\s,]/.test(valor[i]!)) i++;
+    if (i >= n) break;
+    const inicioUrl = i;
+    while (i < n && !/\s/.test(valor[i]!)) i++;
+    let urlBruta = valor.slice(inicioUrl, i);
+    let descriptor = '';
+    if (urlBruta.endsWith(',')) {
+      urlBruta = urlBruta.replace(/,+$/, '');
+    } else {
+      while (i < n && /\s/.test(valor[i]!)) i++;
+      const inicioDesc = i;
+      let parens = 0;
+      while (i < n) {
+        const ch = valor[i]!;
+        if (ch === '(') parens++;
+        else if (ch === ')' && parens > 0) parens--;
+        else if (ch === ',' && parens === 0) break;
+        i++;
+      }
+      descriptor = valor.slice(inicioDesc, i).trim();
+      if (i < n && valor[i] === ',') i++;
+    }
+    const urlFinal = /^(?:https?:)?\/\//i.test(urlBruta)
+      ? proxyUrlDe(normalizarUrlEnHtml(urlBruta))
+      : urlBruta;
+    candidatas.push(descriptor ? `${urlFinal} ${descriptor}` : urlFinal);
+  }
+  return candidatas.join(', ');
+}
+
+/**
+ * Reescribe las URL `https://…` (y `http://…` o `//…` promovidas a HTTPS) de imágenes
  * remotas del cuerpo HTML (`src`, `background`, `poster`, `srcset` y `url(…)`
  * en estilos) para que pasen por el proxy del BFF cuando la persona pulsa
  * «Mostrar imágenes».
@@ -390,33 +432,21 @@ export function reescribirImagenesRemotas(
 ): string {
   const conAtributos = html
     .replace(
-      /(\s(?:src|background|poster)\s*=\s*)(["'])\s*(https?:\/\/[^"'>]+?)\s*\2/gi,
+      /((?:^|[\s"'])(?:src|background|poster)\s*=\s*)(["'])\s*((?:https?:)?\/\/[^"'>]+?)\s*\2/gi,
       (_m, prefijo: string, comilla: string, url: string) =>
         `${prefijo}${comilla}${proxyUrlDe(normalizarUrlEnHtml(url))}${comilla}`,
     )
     .replace(
-      /(\s(?:src|background|poster)\s*=\s*)(https?:\/\/[^\s"'<>`]+)/gi,
+      /((?:^|[\s"'])(?:src|background|poster)\s*=\s*)((?:https?:)?\/\/[^\s"'<>`]+)/gi,
       (_m, prefijo: string, url: string) => `${prefijo}"${proxyUrlDe(normalizarUrlEnHtml(url))}"`,
     );
   const conSrcset = conAtributos.replace(
-    /(\ssrcset\s*=\s*)(["'])([^"']+)\2/gi,
-    (_m, prefijo: string, comilla: string, valor: string) => {
-      const reescrito = valor
-        .split(',')
-        .map((entrada) => {
-          const limpio = entrada.trim();
-          if (!/^https?:\/\//i.test(limpio)) return entrada;
-          const partes = limpio.split(/\s+/);
-          const url = normalizarUrlEnHtml(partes[0]!);
-          const resto = partes.slice(1).join(' ');
-          return resto ? `${proxyUrlDe(url)} ${resto}` : proxyUrlDe(url);
-        })
-        .join(', ');
-      return `${prefijo}${comilla}${reescrito}${comilla}`;
-    },
+    /((?:^|[\s"'])srcset\s*=\s*)(["'])([^"']+)\2/gi,
+    (_m, prefijo: string, comilla: string, valor: string) =>
+      `${prefijo}${comilla}${reescribirSrcset(valor, proxyUrlDe)}${comilla}`,
   );
   return conSrcset.replace(
-    /url\(\s*(["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*(https?:\/\/[^"')]+?)\s*(?:\1)?\s*\)/gi,
+    /url\(\s*(["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*((?:https?:)?\/\/[^"')]+?)\s*(?:\1)?\s*\)/gi,
     (_m, comilla: string | undefined, url: string) => {
       // Quita una posible entidad de comilla de cierre si vino pegada al final.
       const limpia = url.replace(/(?:&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)+$/i, '');

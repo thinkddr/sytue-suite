@@ -168,6 +168,10 @@ func TestElCanalTactilSoloSeMueveDesdeSuAsaYCancelaSinGuardar(t *testing.T) {
 	if !ok {
 		t.Fatal("el control de movimiento no es el asa compartida")
 	}
+	o.Resize(fyne.NewSize(232, 44))
+	if asa.Position().X != 0 || o.Objects[0].Position().X <= asa.Position().X {
+		t.Fatalf("el asa de canal va a la izquierda (ChannelRow.tsx): asa=%v fila=%v", asa.Position(), o.Objects[0].Position())
+	}
 	k := dianaDe(t, l, "k1")
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(k.o).AddXY(40, 10)
 	antes := len(s.llamadas)

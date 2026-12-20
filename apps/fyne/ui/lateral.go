@@ -314,6 +314,35 @@ type lateralRenderer struct {
 	fondo, filetePie *canvas.Rectangle
 	objetos          []fyne.CanvasObject
 	desplaza         *container.Scroll
+	pieDesplaza      *container.Scroll
+}
+
+func (r *lateralRenderer) pie(desborda bool) fyne.CanvasObject {
+	o := r.l.Pie
+	if o == nil {
+		return nil
+	}
+	if !desborda {
+		if r.pieDesplaza != nil {
+			r.pieDesplaza.Content = nil
+		}
+		return o
+	}
+	if s, ya := o.(*container.Scroll); ya {
+		alCanalDeLaBarra(s)
+		RevelarFocoEnScroll(s, s.Content)
+		return s
+	}
+	if r.pieDesplaza == nil {
+		r.pieDesplaza = container.NewVScroll(o)
+	} else if dentroDelCanal(r.pieDesplaza.Content) != o {
+		r.pieDesplaza.Content = o
+		r.pieDesplaza.Offset = fyne.Position{}
+		r.pieDesplaza.Refresh()
+	}
+	alCanalDeLaBarra(r.pieDesplaza)
+	RevelarFocoEnScroll(r.pieDesplaza, r.pieDesplaza.Content)
+	return r.pieDesplaza
 }
 
 func (r *lateralRenderer) cuerpo() fyne.CanvasObject {
@@ -419,21 +448,34 @@ func (r *lateralRenderer) Layout(t fyne.Size) {
 		y += h + 2*cabeceraPY
 	}
 	abajo := t.Height
+	var pieObj fyne.CanvasObject
 	if r.l.Pie != nil {
 		if r.filetePie == nil {
 			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 			r.filetePie = canvas.NewRectangle(colorFileteLateral(v))
 		}
 		h := r.l.Pie.MinSize().Height
-		abajo -= h + 2*rellenoMenu
+		exterior := h + 2*rellenoMenu + tema.Borde
+		// `max-h-[60%] overflow-y-auto` de Sidebar.tsx: en una ventana baja (landscape
+		// móvil) el pie no puede comerse el carril ni quedar cortado por abajo.
+		topePie := t.Height * 0.6
+		desbordaPie := t.Height > 0 && exterior > topePie
+		altoPie := h
+		anchoPie := ancho
+		if desbordaPie {
+			altoPie = max(topePie-2*rellenoMenu-tema.Borde, 0)
+			anchoPie = ancho + canalonMenu
+		}
+		pieObj = r.pie(desbordaPie)
+		abajo -= altoPie + 2*rellenoMenu
 		xFilete, anchoFilete := float32(0), t.Width
 		if tema.EsMarco() {
 			xFilete, anchoFilete = canalonMenu, ancho
 		}
 		r.filetePie.Move(fyne.NewPos(xFilete, abajo-tema.Borde))
 		r.filetePie.Resize(fyne.NewSize(anchoFilete, tema.Borde))
-		r.l.Pie.Move(fyne.NewPos(canalonMenu, abajo+rellenoMenu))
-		r.l.Pie.Resize(fyne.NewSize(ancho, h))
+		pieObj.Move(fyne.NewPos(canalonMenu, abajo+rellenoMenu))
+		pieObj.Resize(fyne.NewSize(anchoPie, altoPie))
 		abajo -= tema.Borde
 	}
 	if cuerpo := r.cuerpo(); cuerpo != nil {
@@ -449,8 +491,8 @@ func (r *lateralRenderer) Layout(t fyne.Size) {
 	}
 	// El orden de Tab sigue cabecera, destinos y cuenta, aunque el pie se mida
 	// antes para reservarle su sitio fuera del desplazamiento.
-	if r.l.Pie != nil {
-		r.objetos = append(r.objetos, r.l.Pie, r.filetePie)
+	if pieObj != nil {
+		r.objetos = append(r.objetos, pieObj, r.filetePie)
 	}
 }
 
@@ -486,6 +528,9 @@ type SeccionLateral struct {
 
 	// Titulo es el rótulo en versalitas. Vacío, no hay encabezado.
 	Titulo string
+	// Delantero va a la IZQUIERDA del título en el encabezado (p. ej. el asa de arrastre
+	// `grip` de CategorySection.tsx en móvil). nil: nada.
+	Delantero fyne.CanvasObject
 	// Acciones son los botones del encabezado, a la derecha del rótulo: la rueda de
 	// «gestionar carpetas», el «＋» de una categoría nueva. Van con AccionLateral.
 	Acciones []fyne.CanvasObject
@@ -556,7 +601,11 @@ var _ fyne.Widget = (*SeccionLateral)(nil)
 // hijosDeCajon son los controles de la sección: el rótulo plegable, las acciones y las
 // filas.
 func (s *SeccionLateral) hijosDeCajon() []fyne.CanvasObject {
-	out := append([]fyne.CanvasObject{}, s.Acciones...)
+	out := make([]fyne.CanvasObject, 0, len(s.Acciones)+len(s.Filas)+2)
+	if s.Delantero != nil {
+		out = append(out, s.Delantero)
+	}
+	out = append(out, s.Acciones...)
 	if s.plegador != nil {
 		out = append(out, s.plegador)
 	}
@@ -636,6 +685,9 @@ func AltoEncabezadoSeccion(s *SeccionLateral) float32 {
 	if len(s.Acciones) > 0 {
 		h = max(h, LadoAccionLateral)
 	}
+	if s.Delantero != nil {
+		h = max(h, s.Delantero.MinSize().Height)
+	}
 	return tema.Espacio(1) + h + tema.Espacio(1.5)
 }
 
@@ -665,6 +717,9 @@ func (s *SeccionLateral) CreateRenderer() fyne.WidgetRenderer {
 	diana.StrokeColor, diana.StrokeWidth, diana.CornerRadius = tema.Color("sidebar-indicator", v), 2, tema.RadioMD
 	r := &seccionRenderer{s: s, diana: diana, objetos: []fyne.CanvasObject{diana}}
 	if s.Titulo != "" && !s.Plegado {
+		if s.Delantero != nil {
+			r.objetos = append(r.objetos, s.Delantero)
+		}
 		if s.AlPlegar != nil {
 			r.plegador = nuevoPlegador(s)
 			r.plegador.alCambio = s.Refresh
@@ -705,6 +760,13 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 	if y > 0 {
 		// pt-1 pr-1 pb-1.5 pl-2.5: el rótulo cae bajo el icono de las filas.
 		linea := y - tema.Espacio(1) - tema.Espacio(1.5)
+		inicio := RellenoNav()
+		if s.Delantero != nil {
+			m := s.Delantero.MinSize()
+			s.Delantero.Move(fyne.NewPos(0, tema.Espacio(1)+(linea-m.Height)/2))
+			s.Delantero.Resize(m)
+			inicio = m.Width + tema.Espacio(1)
+		}
 		x := t.Width - tema.Espacio(1)
 		for _, v := range slices.Backward(s.Acciones) {
 			m := v.MinSize()
@@ -724,15 +786,19 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			// Y `items-center`: la caja de 14 que deja el margen negativo se centra en
 			// la línea, que con acciones mide 24.
 			alto := max(m.Height, LadoIconoSM)
-			r.plegador.Move(fyne.NewPos(RellenoNav()-tema.Espacio(1), tema.Espacio(1)+(linea-alto)/2))
-			r.plegador.Resize(fyne.NewSize(min(m.Width, t.Width), alto))
+			px := max(inicio-tema.Espacio(1), 0)
+			if s.Delantero != nil {
+				px = inicio
+			}
+			r.plegador.Move(fyne.NewPos(px, tema.Espacio(1)+(linea-alto)/2))
+			r.plegador.Resize(fyne.NewSize(min(m.Width, max(x-px, 0)), alto))
 		case r.rotulo != nil:
 			// `flex items-center`: con acciones la línea mide 24 y el rótulo va en su
 			// centro, no arriba. Salía 5 px alto en las secciones con rueda o «+».
-			r.rotulo.Colocar(RellenoNav(), tema.Espacio(1)+(linea-tema.TextoXS.Linea)/2)
+			r.rotulo.Colocar(inicio, tema.Espacio(1)+(linea-tema.TextoXS.Linea)/2)
 			// `min-w-0 truncate`, con el `gap-2` hasta las acciones: en el cajón del
 			// teléfono «CUENTAS DE CORREO EXTERNAS» llegaba al borde y se salía.
-			cabe := x - RellenoNav()
+			cabe := x - inicio
 			if len(s.Acciones) > 0 {
 				cabe += tema.Espacio(0.5) - tema.Espacio(2)
 			}

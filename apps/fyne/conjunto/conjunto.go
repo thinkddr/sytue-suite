@@ -216,4 +216,8 @@ type Config struct {
 	// Secciones son las demás, en el orden del carril. Ninguna se monta hasta que se
 	// visita o le llega un enlace.
 	Secciones []Seccion
+	// SelectorSuperior pone el cambio entre secciones en un único icono selector en la
+	// barra superior (`BarraSuite`), sin carril a la izquierda ni barra de pestañas abajo,
+	// para dejar todo el área de la ventana al contenido (Sytue Mail con Contacts).
+	SelectorSuperior bool
 }

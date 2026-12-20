@@ -278,6 +278,7 @@ type estadoVer struct {
 	// su espera tras un cambio de tamaño y el medidor del ritmo de descarga.
 	calidad, enUso int
 	cambiando      bool
+	repetir        bool
 	ultimoAuto     time.Time
 	esperaAuto     *time.Timer
 	medida         *fuenteMedida
@@ -603,7 +604,8 @@ func (a *App) pintar() {
 	case RutaModeracion:
 		o, activa = a.pantallaModeracion(), SecModeracion
 	}
-	if a.ruta == RutaInicio && a.dentro() {
+	conFab := (a.ruta == RutaInicio || a.ruta == RutaExplorar) && a.dentro()
+	if conFab {
 		o = ui.ConReservaFlotante(o) // que el «+» flotante no tape lo último
 	}
 	a.scroll.Content = container.New(&a.movil.hueco, o)
@@ -618,10 +620,10 @@ func (a *App) pintar() {
 	arm.Menu = Lateral(a.v, activa, a.irSeccion)
 	// Sin título: la barra única dice el nombre de marca del producto, como la web.
 	a.raiz.Objects = []fyne.CanvasObject{arm}
-	if a.ruta == RutaInicio && a.dentro() {
-		// «Subir» es el «+» flotante (`BotonFlotante` de Marco.tsx, `fab` en Inicio), abajo
-		// a la derecha y en todos los anchos: la acción de crear de Cast, como «Redactar»
-		// en Mail. La cabecera de Inicio ya no lo repite. En Sytue Office importa (irSubir).
+	if conFab {
+		// «Subir» es el «+» flotante (`BotonFlotante` de Marco.tsx, `fab` en Inicio y
+		// Explorar), abajo a la derecha y en todos los anchos: la acción de crear de
+		// Cast, como «Redactar» en Mail. En Sytue Office importa (irSubir).
 		fab := ui.NuevoBotonFlotante(a.v.Traduce("nav.upload"), a.irSubir)
 		capa := container.New(ui.CapaFlotante{}, fab)
 		// Con el cajón abierto no se ve: el velo del cajón tapa la página, y el botón

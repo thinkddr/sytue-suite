@@ -209,6 +209,71 @@ def crear():
     print(json.dumps({"status": "own_keychain_created", "jobDir": str(raiz), "defaultPreserved": True, "foreignSearchListPreserved": True}))
 
 
+def _entorno_cli(base, clave_firma):
+    entorno_cli = dict(base)
+    # normalizar_clave_firma devuelve siempre PEM sin cifrar; una variable
+    # CERTIFICATE_PRIVATE_KEY_PASSWORD heredada del entorno de Codemagic
+    # (incluso vacía) hace fallar a app-store-connect fetch-signing-files.
+    entorno_cli.pop("CERTIFICATE_PRIVATE_KEY_PASSWORD", None)
+    requeridas_asc = {
+        "APP_STORE_CONNECT_ISSUER_ID",
+        "APP_STORE_CONNECT_KEY_IDENTIFIER",
+        "APP_STORE_CONNECT_PRIVATE_KEY",
+    }
+    # En codemagic-cli-tools, TypedCliArgument.from_environment_variable_default
+    # comprueba `key in os.environ` y falla si una variable opcional llega vacía.
+    for clave in list(entorno_cli):
+        if clave.startswith("APP_STORE_CONNECT_") and clave not in requeridas_asc and entorno_cli[clave] == "":
+            entorno_cli.pop(clave, None)
+    entorno_cli["CERTIFICATE_PRIVATE_KEY"] = clave_firma
+    return entorno_cli
+
+
+def _motivo_fallo_cli(salida):
+    """Clasifica el fallo de app-store-connect en un código fijo sin volcar salida ni secretos."""
+    partes = []
+    for flujo in (salida.stderr, salida.stdout):
+        if isinstance(flujo, bytes):
+            partes.append(flujo.decode("utf-8", errors="replace"))
+        elif isinstance(flujo, str):
+            partes.append(flujo)
+    texto = re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(partes))
+    if any(marca in texto for marca in (
+        "Not a valid certificate private key",
+        "Invalid private key passphrase",
+        "Invalid private key PEM content",
+        "without certificate private key",
+        'environment variable "CERTIFICATE_PRIVATE_KEY"',
+        "argument --certificate-key",
+        "argument --certificate-key-password",
+    )):
+        return "consulta_clave_certificado_invalida"
+    if "Did not find Signing certificate" in texto:
+        return "consulta_certificado_no_coincide_con_clave"
+    if re.search(r"Did not find [^\n]*Profiles? for Bundle ID", texto):
+        return "consulta_perfil_no_encontrado"
+    if "Did not find Bundle ID" in texto:
+        return "consulta_bundle_id_no_encontrado"
+    if any(marca in texto for marca in ("returned 403", "FORBIDDEN_ERROR", "FORBIDDEN")):
+        return "consulta_api_apple_sin_permiso_403"
+    if any(marca in texto for marca in ("returned 401", "NOT_AUTHORIZED", "Invalid App Store Connect API key")):
+        return "consulta_api_apple_no_autorizada_401"
+    if (re.search(r"returned 5\d\d", texto) or
+            any(marca in texto for marca in ("Timed out", "ConnectionError", "SSLError"))):
+        return "consulta_api_apple_red_o_servidor"
+    if any(marca in texto for marca in (
+        "OpenSSL executable is not present",
+        "Unable to export certificate",
+        "Cannot create encrypted PKCS12",
+    )):
+        return "consulta_exportacion_p12_fallo"
+    if salida.returncode == 9 or "failed unexpectedly" in texto:
+        return "consulta_cli_excepcion_interna"
+    if salida.returncode == 2 or "error: argument" in texto:
+        return "consulta_argumentos_cli_invalidos"
+    return "consulta_de_material_existente_fallo"
+
+
 def ejecutar_cli(argumentos):
     ruta, estado, _, llavero = cargar()
     validar_llavero(estado, llavero)
@@ -230,7 +295,7 @@ def ejecutar_cli(argumentos):
     perfiles.mkdir(mode=0o700, exist_ok=True)
     propietario(perfiles, directorio=True, privado=True)
     from apple_clave import normalizar_clave_firma
-    entorno_cli = dict(os.environ, CERTIFICATE_PRIVATE_KEY=normalizar_clave_firma(os.environ.get("CERTIFICATE_PRIVATE_KEY", "")))
+    entorno_cli = _entorno_cli(os.environ, normalizar_clave_firma(os.environ.get("CERTIFICATE_PRIVATE_KEY", "")))
     # La CLI existente exporta el material sólo como P12 cifrado; la clave
     # privada permanece en el contrato @env de la herramienta ya fijada.
     programa = ruta.parent / "cm/bin/app-store-connect"
@@ -240,7 +305,8 @@ def ejecutar_cli(argumentos):
                                 env=entorno_cli, capture_output=True, timeout=240, check=False)
     except (OSError, subprocess.TimeoutExpired):
         raise ErrorLlavero("consulta_de_material_no_disponible") from None
-    exigir(salida.returncode == 0, "consulta_de_material_existente_fallo")
+    if salida.returncode != 0:
+        raise ErrorLlavero(_motivo_fallo_cli(salida))
 
 
 def importar(directorio, herramientas):

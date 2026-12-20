@@ -28,14 +28,47 @@ import (
 
 var _ desktop.Hoverable = (*zonaEdicion)(nil)
 
-// Medidas del asa: botón de 20 × 24 dentro del carril izquierdo de 32 px (`PXZonaEdAsa`),
-// con el glifo `drag` de 14 centrado dentro, separado 4 px del borde/aro y 8 px del texto.
+// Medidas del asa: botón de 20 × 24 dentro del carril izquierdo de 32 px (`PXZonaEdAsa`)
+// en escritorio y 28 × 44 (`left-0.5 w-7 h-11`) dentro del carril de 36 px (`pl-9`) en
+// táctil, con el glifo `drag` de 14 centrado dentro.
 const (
-	xAsaBloque     float32 = 4
-	anchoAsaBloque float32 = 20
-	altoAsaBloque  float32 = 24
-	ladoAsaBloque  float32 = 14
+	xAsaBloque           float32 = 4
+	anchoAsaBloque       float32 = 20
+	altoAsaBloque        float32 = 24
+	xAsaBloqueTactil     float32 = 2  // `left-0.5`
+	anchoAsaBloqueTactil float32 = 28 // `w-7`
+	altoAsaBloqueTactil  float32 = 44 // `h-11`
+	ladoAsaBloque        float32 = 14
 )
+
+func medidaAsaBloque() (x, ancho, alto float32) {
+	if ui.EsTactil() {
+		return xAsaBloqueTactil, anchoAsaBloqueTactil, altoAsaBloqueTactil
+	}
+	return xAsaBloque, anchoAsaBloque, altoAsaBloque
+}
+
+// bloqueAsaVisible es el bloque cuya asa se pinta: el arrastrado, el bloque actual en
+// táctil (donde no hay hover) o el bloque bajo el puntero en escritorio.
+func (z *zonaEdicion) bloqueAsaVisible() int {
+	if z.e == nil || z.e.SinAsa || len(z.e.doc.Bloques) == 0 {
+		return -1
+	}
+	if z.llevando >= 0 && z.llevando < len(z.e.doc.Bloques) {
+		i, _ := z.e.doc.unidad(z.llevando)
+		return i
+	}
+	if ui.EsTactil() {
+		b := min(max(z.e.cur.B, 0), len(z.e.doc.Bloques)-1)
+		i, _ := z.e.doc.unidad(b)
+		return i
+	}
+	if z.encima >= 0 && z.encima < len(z.e.doc.Bloques) {
+		i, _ := z.e.doc.unidad(z.encima)
+		return i
+	}
+	return -1
+}
 
 // MouseIn y MouseMoved apuntan qué bloque está debajo del ratón, para su asa.
 func (z *zonaEdicion) MouseIn(ev *desktop.MouseEvent) { z.MouseMoved(ev) }
@@ -110,24 +143,29 @@ func (z *zonaEdicion) bloqueEnAltura(pos fyne.Position) int {
 }
 
 // cajaAsa es dónde va el asa del bloque `b` (normalizado al principio de su unidad), en
-// el sistema de la zona: dentro del carril izquierdo [4, 24], alineada con su primera
-// línea o, para bloques sin líneas como `<hr>`, con su caja de bloque.
+// el sistema de la zona: dentro del carril izquierdo, alineada con su primera línea o,
+// para bloques sin líneas como `<hr>`, con su caja de bloque.
 func (z *zonaEdicion) cajaAsa(b int) (fyne.Position, bool) {
 	if z.e == nil || b < 0 || b >= len(z.e.doc.Bloques) {
 		return fyne.Position{}, false
+	}
+	xAsa, _, altoAsa := medidaAsaBloque()
+	minY := float32(PYZonaEd)
+	if ui.EsTactil() {
+		minY = 0
 	}
 	i, _ := z.e.doc.unidad(b)
 	m := z.maquetado()
 	for _, l := range m.Lineas {
 		if l.Bloque == i {
-			y := max(PYZonaEd+l.Y+(l.Alto-altoAsaBloque)/2, PYZonaEd)
-			return fyne.NewPos(xAsaBloque, y), true
+			y := max(PYZonaEd+l.Y+(l.Alto-altoAsa)/2, minY)
+			return fyne.NewPos(xAsa, y), true
 		}
 	}
 	if i < len(m.Bloques) {
 		mb := m.Bloques[i]
-		y := max(PYZonaEd+mb.Y+(mb.Alto-altoAsaBloque)/2, PYZonaEd)
-		return fyne.NewPos(xAsaBloque, y), true
+		y := max(PYZonaEd+mb.Y+(mb.Alto-altoAsa)/2, minY)
+		return fyne.NewPos(xAsa, y), true
 	}
 	return fyne.Position{}, false
 }
@@ -137,17 +175,17 @@ func (z *zonaEdicion) puntoEnCajaAsa(b int, pos fyne.Position) bool {
 	if !ok {
 		return false
 	}
-	return pos.X >= 0 && pos.X <= z.pxIzq()-2 && pos.Y >= p.Y-2 && pos.Y <= p.Y+altoAsaBloque+2
+	_, _, altoAsa := medidaAsaBloque()
+	return pos.X >= 0 && pos.X <= z.pxIzq()-2 && pos.Y >= p.Y-2 && pos.Y <= p.Y+altoAsa+2
 }
 
 // asaEn devuelve el bloque cuya asa está bajo `pos`, si el punto cae en el carril del asa.
 func (z *zonaEdicion) asaEn(pos fyne.Position) (int, bool) {
-	if ui.EsTactil() || (z.e != nil && z.e.SinAsa) || pos.X < 0 || pos.X > z.pxIzq()-2 {
+	if (z.e != nil && z.e.SinAsa) || pos.X < 0 || pos.X > z.pxIzq()-2 {
 		return -1, false
 	}
-	if z.encima >= 0 && z.puntoEnCajaAsa(z.encima, pos) {
-		i, _ := z.e.doc.unidad(z.encima)
-		return i, true
+	if b := z.bloqueAsaVisible(); b >= 0 && z.puntoEnCajaAsa(b, pos) {
+		return b, true
 	}
 	if b := z.bloqueEnAltura(pos); b >= 0 && z.puntoEnCajaAsa(b, pos) {
 		return b, true
@@ -155,23 +193,26 @@ func (z *zonaEdicion) asaEn(pos fyne.Position) (int, bool) {
 	return -1, false
 }
 
-// asa pinta el botón del asa del bloque bajo el ratón (fondo suave al pasar encima + glifo).
+// asa pinta el botón del asa del bloque activo/bajo el ratón (fondo suave al pasar encima
+// o al arrastrar + glifo). En táctil queda visible en el bloque del cursor a 28 × 44.
 func (z *zonaEdicion) asa(v tema.Variante) []fyne.CanvasObject {
-	if z.encima < 0 || z.encima >= len(z.e.doc.Bloques) || ui.EsTactil() || z.e.SinAsa {
+	b := z.bloqueAsaVisible()
+	if b < 0 {
 		return nil
 	}
-	p, ok := z.cajaAsa(z.encima)
+	p, ok := z.cajaAsa(b)
 	if !ok {
 		return nil
 	}
+	_, anchoAsa, altoAsa := medidaAsaBloque()
 	var out []fyne.CanvasObject
 	tinta := "text-subtle"
 	if z.sobreAsa || z.llevando >= 0 {
 		tinta = "text"
-		out = append(out, rect(tema.Color("bg-subtle", v), p.X, p.Y, anchoAsaBloque, altoAsaBloque, tema.RadioSM))
+		out = append(out, rect(tema.Color("bg-subtle", v), p.X, p.Y, anchoAsa, altoAsa, tema.RadioSM))
 	}
 	d := iconos.TrazoDeRuta(AsaD, ladoAsaBloque, tema.Color(tinta, v))
-	d.Colocar(p.X+(anchoAsaBloque-ladoAsaBloque)/2, p.Y+(altoAsaBloque-ladoAsaBloque)/2, ladoAsaBloque)
+	d.Colocar(p.X+(anchoAsa-ladoAsaBloque)/2, p.Y+(altoAsa-ladoAsaBloque)/2, ladoAsaBloque)
 	return append(out, d.Objeto())
 }
 
@@ -193,9 +234,10 @@ func (z *zonaEdicion) abrirMenuAsa(b int) {
 	if !ok {
 		return
 	}
+	_, _, altoAsa := medidaAsaBloque()
 	z.e.cur = Pos{b, inicioEditable(z.e.doc.Bloques[b])}
 	z.e.ancla = z.e.cur
-	z.e.menuDeBloque(z.anclaEn(fyne.NewPos(p.X, p.Y+altoAsaBloque)))
+	z.e.menuDeBloque(z.anclaEn(fyne.NewPos(p.X, p.Y+altoAsa)))
 }
 
 // opcionesDeBloque son las acciones sobre el bloque del cursor.

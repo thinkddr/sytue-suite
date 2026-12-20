@@ -492,6 +492,7 @@ type Dialogo struct {
 	arrastre           float32
 	arrastrando, ajeno bool
 	inicioArrastre     time.Time
+	volverAnim         *fyne.Animation
 	// teclado es lo que el teclado del teléfono tapa ahora desde abajo de la pantalla
 	// (lo pone seguirTeclado): la hoja se apoya ENCIMA de él, como en la web, donde el
 	// contenedor mide el viewport visual.
@@ -826,6 +827,10 @@ func (d *Dialogo) Mostrar(c fyne.Canvas) {
 // No anima: la web tampoco. `sytue-modal-in` solo tiene entrada y el componente se
 // desmonta.
 func (d *Dialogo) Cerrar() {
+	if d.volverAnim != nil {
+		d.volverAnim.Stop()
+		d.volverAnim = nil
+	}
 	if d.capa == nil {
 		return
 	}
@@ -951,6 +956,10 @@ func (d *Dialogo) Dragged(ev *fyne.DragEvent) {
 			d.ajeno = true
 			return
 		}
+		if d.volverAnim != nil {
+			d.volverAnim.Stop()
+			d.volverAnim = nil
+		}
 		d.arrastrando = true
 		d.inicioArrastre = time.Now()
 		if c := lienzoDe(d); c != nil {
@@ -963,16 +972,37 @@ func (d *Dialogo) Dragged(ev *fyne.DragEvent) {
 }
 
 // DragEnd suelta la hoja: más de `CierreArrastre`, o un tirón rápido, pide el cierre
-// (`onClose`, que puede preguntar antes); menos, vuelve a su sitio.
+// (`onClose`, que puede preguntar antes); menos, vuelve a su sitio en 150 ms
+// (`transform 150ms var(--ease-standard)` de Modal.tsx).
 func (d *Dialogo) DragEnd() {
 	cerrar := d.arrastrando && cierraArrastre(d.arrastre, time.Since(d.inicioArrastre))
-	d.arrastre, d.arrastrando, d.ajeno = 0, false, false
-	if d.capa != nil {
-		d.capa.Refresh()
+	desde := d.arrastre
+	d.arrastrando, d.ajeno = false, false
+	if d.volverAnim != nil {
+		d.volverAnim.Stop()
+		d.volverAnim = nil
 	}
-	if cerrar {
-		d.Descartar()
+	if cerrar || desde <= 0 || d.capa == nil || MenosMovimiento() {
+		d.arrastre = 0
+		if d.capa != nil {
+			d.capa.Refresh()
+		}
+		if cerrar {
+			d.Descartar()
+		}
+		return
 	}
+	capa := d.capa
+	a := fyne.NewAnimation(DuracionFundido, func(p float32) {
+		if d.capa != capa || d.arrastrando {
+			return
+		}
+		d.arrastre = desde * (1 - p)
+		capa.Refresh()
+	})
+	a.Curve = CurvaEstandar
+	d.volverAnim = a
+	a.Start()
 }
 
 // CreateRenderer construye la geometría. Solo primitivas y widgets de este paquete.

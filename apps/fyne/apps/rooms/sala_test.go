@@ -828,10 +828,10 @@ func TestLaCabeceraEstrechaSubeALaBarra(t *testing.T) {
 		t.Fatalf("a 360 la banda del canal: estrecha %v, visible %v, hamburguesa propia %v; quiero escondida y sin ☰",
 			cab.Estrecha, cab.Visible(), cab.menu != nil)
 	}
-	if barra.Titulo != "#equipo" || len(barra.Acciones) != 4 || barra.AlMenu == nil {
-		t.Fatalf("la barra de la app dice %q con %d acciones (con ☰: %v); quiero «#equipo» y 4", barra.Titulo, len(barra.Acciones), barra.AlMenu != nil)
+	if barra.Titulo != "equipo" || barra.AlTitulo == nil || len(barra.Acciones) != 3 || barra.AlMenu == nil {
+		t.Fatalf("la barra de la app dice %q (AlTitulo=%v) con %d acciones (con ☰: %v); quiero «equipo» clicable y 3", barra.Titulo, barra.AlTitulo != nil, len(barra.Acciones), barra.AlMenu != nil)
 	}
-	rotulos := make([]string, 0, 4)
+	rotulos := make([]string, 0, 3)
 	for _, a := range barra.Acciones {
 		b, es := a.(*ui.BotonIcono)
 		if !es {
@@ -842,10 +842,12 @@ func TestLaCabeceraEstrechaSubeALaBarra(t *testing.T) {
 	t1 := sa.P.T
 	quiero := []string{
 		t1.T("channel.summarize", nil), t1.T("channel.search", nil), t1.T("call.call", nil),
-		t1.T("channel.menuAria", i18n.Vars{"name": "equipo"}),
 	}
 	if strings.Join(rotulos, "|") != strings.Join(quiero, "|") {
 		t.Errorf("la barra lleva %q; quiero %q", rotulos, quiero)
+	}
+	if barra.RotuloTitulo != t1.T("channel.menuAria", i18n.Vars{"name": "equipo"}) {
+		t.Errorf("el título clicable anuncia %q; quiero %q", barra.RotuloTitulo, t1.T("channel.menuAria", i18n.Vars{"name": "equipo"}))
 	}
 	if arriba := sa.P.Canal.Historial.Position().Y; arriba != 0 {
 		t.Errorf("sin la banda, el historial empieza en y=%v; quiero 0", arriba)

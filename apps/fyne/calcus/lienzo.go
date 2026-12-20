@@ -267,7 +267,7 @@ func (r *lienzoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *lienzoRenderer) Destroy()                     {}
 
 func (r *lienzoRenderer) Layout(t fyne.Size) {
-	alto := r.c.Barra.Alto()
+	alto := r.c.Barra.AltoEn(t.Width)
 	r.c.Barra.Move(fyne.NewPos(0, 0))
 	r.c.Barra.Resize(fyne.NewSize(t.Width, alto))
 	altoPest := AltoPestanas
@@ -319,7 +319,7 @@ func (r *lienzoRenderer) Refresh() {
 	// La barra de fórmulas se ha desplegado o recogido: la rejilla y la barra de hojas
 	// se recolocan bajo su alto nuevo. Solo entonces, que recolocar en cada repintado
 	// sobraría.
-	if t := r.c.Size(); t.Height > 0 && r.c.Barra.Size().Height != r.c.Barra.Alto() {
+	if t := r.c.Size(); t.Height > 0 && r.c.Barra.Size().Height != r.c.Barra.AltoEn(t.Width) {
 		r.Layout(t)
 	}
 	r.colocarSugerencias()

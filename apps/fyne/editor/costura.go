@@ -277,8 +277,14 @@ type Formato struct {
 	Titulo                      string
 	PuedeDeshacer, PuedeRehacer bool
 	// Fuente es la familia bajo el cursor tal cual está escrita («Georgia»); vacía es la
-	// del folio. Tamano es su peldaño de `fontSize` («1»…«7»), o vacío si no es ninguno.
+	// del folio. Tamano es su peldaño de `fontSize` («1»…«7») en Docus o puntos en Calcus.
 	Fuente, Tamano string
+	// ColorTexto y ColorFondo son los hex (`#rrggbb`) de la celda o selección.
+	ColorTexto, ColorFondo string
+	// AlineacionVertical (`top`, `middle`, `bottom`) y AjustarTexto son el ajuste de celda
+	// de Calcus para la hoja de formato móvil.
+	AlineacionVertical string
+	AjustarTexto       bool
 	// EnTabla enciende la sección de tabla del panel de ajustes.
 	EnTabla bool
 	// Imagen es `imageSelected`: hay una imagen seleccionada, y la cinta enseña sus
@@ -474,6 +480,12 @@ type Contexto struct {
 	ModoLectura bool
 	// AlModoMovil avisa al lienzo (p. ej. Docus Folio) al cambiar ModoMovil o ModoLectura.
 	AlModoMovil func(reflujo, lectura bool)
+	// AbrirFormatoMovil abre la hoja inferior de formato móvil (la usa el botón de formato
+	// numérico del dock de Calcus y la cabecera móvil). Lo pone el [Marco].
+	AbrirFormatoMovil func()
+	// Presentar y EliminarDiapo las pone Diapos para la cabecera y la hoja «Más» móviles.
+	Presentar     func()
+	EliminarDiapo func()
 	// IA dice si hay Sytue AI detrás (`ctx.aiEnabled`): sin ella, «Asistente» no se ofrece
 	// en la cinta.
 	IA bool

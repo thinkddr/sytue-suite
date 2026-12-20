@@ -37,16 +37,17 @@ type claveMenuFija struct {
 	recursos, recEnCajon, recCargando, recFallo, conImport bool
 	vista                                                  Vista
 	invitaciones                                           int
+	proximo                                                claveProximoEvento
 }
 
 func (p *Pantalla) claveMenu() claveMenu {
 	k := claveMenu{
 		fija: claveMenuFija{
 			v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), locale: p.locale(),
-			cursor: p.Cursor, hoy: inicioDelDia(time.Now(), p.zona()), zona: p.zona(),
+			cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(),
 			sinConexion: p.SinConexion, compacta: p.compacta(), vinculados: p.AlServiciosVinculados != nil,
 			ajustes: p.AlAbrirAjustes != nil, enAjustes: p.EnAjustes, recursos: p.PuedeGestionarRecursos,
-			conImport: p.Importar != nil,
+			conImport: p.Importar != nil, proximo: p.claveProximoEvento(),
 		},
 		calendarios: slices.Clone(p.Calendarios), compartidos: slices.Clone(p.Compartidos),
 	}
@@ -122,7 +123,11 @@ func (p *Pantalla) lateral() *ui.Lateral {
 	}
 	mini.AlDesplazar = p.AlDesplazarMes
 
-	bloques := []fyne.CanvasObject{mini, p.seccionMisCalendarios()}
+	bloques := []fyne.CanvasObject{mini}
+	if proximo := p.proximoEventoHoy(); proximo != nil {
+		bloques = append(bloques, container.New(ui.Margen{Abj: margenProximoEvento}, proximo))
+	}
+	bloques = append(bloques, p.seccionMisCalendarios())
 	for _, g := range p.Cuentas {
 		if s := p.seccionCuenta(g); s != nil {
 			bloques = append(bloques, s)

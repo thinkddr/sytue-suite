@@ -473,15 +473,38 @@ var (
 	reScript   = regexp.MustCompile(`(?is)<script.*?</script>`)
 )
 
-// MargenReflujo es el margen horizontal cómodo en modo «Vista móvil» (reflujo).
-const MargenReflujo float32 = 18
+// Medidas del folio en «Vista móvil» (reflujo), de `editor.css`
+// (`.sytue-page[data-mobile-reflow]`): `padding: 20px 18px 88px; border-radius: 10px`.
+const (
+	MargenReflujoArriba float32 = 20
+	MargenReflujo       float32 = 18
+	MargenReflujoAbajo  float32 = 88
+	RadioReflujo        float32 = 10
+	AireReflujo         float32 = 10
+)
 
-// AireReflujo es el aire vertical alrededor del papel en vista móvil.
-const AireReflujo float32 = 10
+// anchoVentana devuelve el ancho de la ventana si el folio está montado, o su propio
+// ancho cuando se prueba suelto.
+func (f *Folio) anchoVentana() float32 {
+	if app := fyne.CurrentApp(); app != nil {
+		if c := app.Driver().CanvasForObject(f); c != nil && c.Size().Width > 0 {
+			return c.Size().Width
+		}
+	}
+	return f.Size().Width
+}
 
-// enReflujo dice si el folio se maqueta fluido al ancho de la vista móvil.
+// enReflujo dice si el folio se maqueta fluido al ancho de la vista móvil (<768 px,
+// paridad con `useIsNarrow()` en `PageCanvas.tsx`).
 func (f *Folio) enReflujo() bool {
-	return f.modoMovil && f.caja == nil && f.anchoReflujo > 0
+	w := f.anchoVentana()
+	return f.modoMovil && f.caja == nil && f.anchoReflujo > 0 && w > 0 && w < ui.CorteMD
+}
+
+// enLectura dice si el modo lectura móvil bloquea la edición (<768 px, o sin ventana en pruebas).
+func (f *Folio) enLectura() bool {
+	w := f.anchoVentana()
+	return f.modoLectura && (w == 0 || w < ui.CorteMD)
 }
 
 // ModoMovil indica si el modo reflujo móvil está activo.
@@ -493,8 +516,10 @@ func (f *Folio) PonerModoMovil(activo bool) {
 		return
 	}
 	f.modoMovil = activo
-	if activo && f.anchoReflujo == 0 && f.Size().Width > 0 {
+	if activo && f.anchoReflujo == 0 && f.Size().Width > 0 && f.anchoVentana() < ui.CorteMD {
 		f.anchoReflujo = max(f.Size().Width-2*AireReflujo, 180)
+	} else if !activo {
+		f.anchoReflujo = 0
 	}
 	if f.ctx != nil {
 		f.ctx.ModoMovil = activo
@@ -535,7 +560,7 @@ func (f *Folio) conRegla() bool { return f.ctx != nil && f.ctx.Regla && !f.enRef
 
 // editable dice si se puede escribir: el documento se entiende y el permiso lo deja.
 func (f *Folio) editable() bool {
-	return f.doc != nil && f.doc.Editable() && (f.ctx == nil || !f.ctx.SoloLectura) && f.previa == nil && !f.rellenando && !f.modoLectura
+	return f.doc != nil && f.doc.Editable() && (f.ctx == nil || !f.ctx.SoloLectura) && f.previa == nil && !f.rellenando && !f.enLectura()
 }
 
 // altoPapel es el folio continuo: el contenido con sus dos márgenes, y un A4 como mínimo.
@@ -544,7 +569,7 @@ func (f *Folio) altoPapel() float32 {
 		return f.caja.Alto
 	}
 	if f.enReflujo() {
-		return max(f.alto+2*MargenReflujo+32, 240)
+		return max(f.alto+MargenReflujoArriba+MargenReflujoAbajo, 240)
 	}
 	_, alto := f.pagina.medidas()
 	m := f.pagina.margenes()
@@ -812,13 +837,18 @@ func (r *folioRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	r.f.envoltorio.Move(fyne.NewPos(0, 0))
 	r.f.envoltorio.Resize(t)
-	if r.f.modoMovil && t.Width > 0 {
+	estrecho := r.f.anchoVentana() < ui.CorteMD
+	if r.f.modoMovil && t.Width > 0 && estrecho {
 		nuevo := max(t.Width-2*AireReflujo, 180)
 		if nuevo != r.f.anchoReflujo {
 			r.f.anchoReflujo = nuevo
 			r.f.remaquetar()
 		}
 	} else {
+		if r.f.anchoReflujo != 0 {
+			r.f.anchoReflujo = 0
+			r.f.remaquetar()
+		}
 		r.f.ajusteInicial(t.Width)
 	}
 	if seguirCursor {
@@ -853,7 +883,7 @@ func (p *pagina) origen() (x, y float32) {
 	}
 	if f.enReflujo() {
 		izq := max((p.Size().Width-f.anchoReflujo)/2, 0)
-		return izq + MargenReflujo, AireReflujo + MargenReflujo
+		return izq + MargenReflujo, AireReflujo + MargenReflujoArriba
 	}
 	ancho, _ := f.pagina.medidas()
 	izq := max((p.Size().Width-ancho*z)/2, 0)
@@ -890,18 +920,21 @@ func (p *pagina) CreateRenderer() fyne.WidgetRenderer {
 	r := &paginaRenderer{
 		p:      p,
 		sombra: ui.NuevaSombraCon(editor.CapasSombraPagina, 0).EnTramos(),
+		borde:  canvas.NewRectangle(color.NRGBA{}),
 		papel:  canvas.NewRectangle(PapelBlanco),
 		regla:  regla,
 		caret:  canvas.NewRectangle(color.NRGBA{}),
 	}
 	p.f.pr = r
 	r.actualizarObjetos()
+	r.Refresh()
 	return r
 }
 
 type paginaRenderer struct {
 	p          *pagina
 	sombra     *ui.Sombra
+	borde      *canvas.Rectangle
 	papel      *canvas.Rectangle
 	regla      *Regla
 	caret      *canvas.Rectangle
@@ -926,7 +959,7 @@ func (r *paginaRenderer) actualizarObjetos() {
 		r.objetos = append(r.objetos, r.caret)
 		return
 	}
-	r.objetos = append(r.objetos, r.sombra.Objeto(), r.papel)
+	r.objetos = append(r.objetos, r.sombra.Objeto(), r.borde, r.papel)
 	if r.p.f.conRegla() {
 		r.objetos = append(r.objetos, r.regla)
 	}
@@ -1020,9 +1053,23 @@ func (r *paginaRenderer) Layout(t fyne.Size) {
 	pos := fyne.NewPos(izq, arr)
 	r.ultimaPos = pos
 	tam := fyne.NewSize(anchoPag*z, f.altoPapel()*z)
-	r.sombra.Ajustar(pos, tam, v)
-	r.papel.Move(pos)
-	r.papel.Resize(tam)
+	if f.enReflujo() {
+		r.sombra.Objeto().Hide()
+		r.borde.CornerRadius = RadioReflujo
+		r.borde.Move(pos)
+		r.borde.Resize(tam)
+		r.borde.Show()
+		r.papel.CornerRadius = RadioReflujo - tema.Borde
+		r.papel.Move(fyne.NewPos(pos.X+tema.Borde, pos.Y+tema.Borde))
+		r.papel.Resize(fyne.NewSize(max(tam.Width-2*tema.Borde, 0), max(tam.Height-2*tema.Borde, 0)))
+	} else {
+		r.borde.Hide()
+		r.sombra.Objeto().Show()
+		r.sombra.Ajustar(pos, tam, v)
+		r.papel.CornerRadius = 0
+		r.papel.Move(pos)
+		r.papel.Resize(tam)
+	}
 	yMin, yMax := r.ventanaVisible(pos, z)
 	r.dyn = pintarVentana(f, pos, v, yMin, yMax)
 	r.actualizarObjetos()
@@ -1058,6 +1105,9 @@ func (r *paginaRenderer) colocarCaret(v tema.Variante) {
 }
 
 func (r *paginaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.borde.FillColor = tema.Color("border", v)
+	r.borde.Refresh()
 	r.papel.FillColor = PapelBlanco
 	if c := r.p.f.pagina.Papel; c.A > 0 {
 		r.papel.FillColor = c
@@ -1090,8 +1140,8 @@ func pintarVentana(f *Folio, papel fyne.Position, v tema.Variante, yMinPapel, yM
 		ox, oy = f.pag.origen()
 		n = 0 // una caja no tiene páginas: ni cortes ni número
 	} else if f.enReflujo() {
-		ox, oy = papel.X+MargenReflujo, papel.Y+MargenReflujo
-		yMin, yMax = yMinPapel-MargenReflujo, yMaxPapel-MargenReflujo
+		ox, oy = papel.X+MargenReflujo, papel.Y+MargenReflujoArriba
+		yMin, yMax = yMinPapel-MargenReflujoArriba, yMaxPapel-MargenReflujoArriba
 		anchoPag = f.anchoReflujo
 		n = 0 // el reflujo móvil es flujo continuo sin cortes de página A4
 	}

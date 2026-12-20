@@ -48,6 +48,14 @@
     "other": "Zaznaczono: {count}"
   },
   "batch.toolbar": "Działania zbiorcze",
+  "category.backToPrimary": "Wróć do Głównych",
+  "category.emptyDescription": "Wiadomości z tej kategorii pojawią się tutaj.",
+  "category.emptyTitle": "Brak wiadomości w kategorii {category}",
+  "category.group": "Kategorie Odebranych",
+  "category.newsletters": "Newslettery",
+  "category.primary": "Główne",
+  "category.promotions": "Oferty",
+  "category.social": "Społeczności",
   "common.add": "Dodaj",
   "common.address": "Adres",
   "common.back": "Wstecz",
@@ -372,6 +380,7 @@
   "list.answered": "Odpowiedziano",
   "list.attachment": "Załącznik",
   "list.clearSearch": "Wyczyść wyszukiwanie",
+  "list.closeSearch": "Zamknij wyszukiwanie",
   "list.conversationCount": {
     "one": "{count} konwersacja",
     "few": "{count} konwersacje",
@@ -409,6 +418,7 @@
     "other": "{count} wiadomości w wątku"
   },
   "list.noPreview": "Brak podglądu",
+  "list.openSearch": "Szukaj w poczcie",
   "list.region": "Konwersacje: {folder}",
   "list.resultCount": {
     "one": "{count} wynik",

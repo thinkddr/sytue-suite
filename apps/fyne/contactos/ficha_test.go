@@ -250,14 +250,16 @@ func TestElNombreLargoOcupaDosRenglonesEnElTelefono(t *testing.T) {
 }
 
 // TestElValorDelDlEmpiezaDondeLaWeb: ContactDetail.tsx usa px-6 (24) + columna
-// de 8rem (128) + gap-4 (16) = 168 px; bajo sm: px-4 + 6.5rem + gap-4 = 136.
+// de 8rem (128) + gap-4 (16) = 168 px; bajo sm: px-4 (16) + 6.5rem (104) + gap-3 (12) = 132.
 func TestElValorDelDlEmpiezaDondeLaWeb(t *testing.T) {
 	for _, c := range []struct {
 		ventana float32
 		quiero  float32
-	}{{0, 168}, {1280, 168}, {600, 136}} {
+	}{{0, 168}, {1280, 168}, {600, 132}} {
 		dt, dd := ui.NuevoRotulo("Correo", tema.TextoSM, ui.Medio, "text-muted"), ui.NuevoRotulo("x", tema.TextoBase, ui.Normal, "text")
-		fila := container.New(&filaCampo{rotulo: ColumnaRotulo(c.ventana), relleno: RellenoHCampo(c.ventana)}, dt, dd)
+		fila := container.New(&filaCampo{
+			rotulo: ColumnaRotulo(c.ventana), relleno: RellenoHCampo(c.ventana), hueco: HuecoCampoEn(c.ventana),
+		}, dt, dd)
 		fila.Resize(fyne.NewSize(672, 50))
 		if x := dd.Position().X; x != c.quiero {
 			t.Errorf("con ventana %v el valor empieza en %v y la web en %v", c.ventana, x, c.quiero)

@@ -102,6 +102,7 @@ func (h *Historial) filaDe(m Mensaje, agrupada bool, comun rasgosFila, ahora tim
 	h.cablear(f)
 	f.Cifrado = comun.cifrado
 	f.Resaltada = clave.rasgos.resaltada
+	f.tocado = m.ID != "" && m.ID == h.tocadoID
 	if editando {
 		f.Editando, f.AlGuardarEdicion, f.AlCancelarEdicion = true, h.AlGuardarEdicion, h.AlCancelarEdicion
 		f.borradorEdicion = h.borrador
@@ -118,6 +119,7 @@ func (h *Historial) cablear(f *FilaMensaje) {
 	f.AlReaccionar, f.AlCambiarAlto = h.AlReaccionar, h.recolocar
 	f.AlAbrirHilo, f.Menu, f.AlEmojis, f.AlAcusar = h.AlAbrirHilo, h.Menu, h.AlEmojis, h.AlAcusar
 	f.AlVotar, f.AdjuntosDe, f.EnlacesDe = h.AlVotar, h.AdjuntosDe, h.EnlacesDe
+	f.AlTocar = func() { h.alternarTocado(f.Mensaje.ID) }
 }
 
 // RehacerFilas hace que el siguiente pintado rehaga las filas de los mensajes que

@@ -187,12 +187,16 @@ func (r *capaAmpliadaRenderer) Layout(t fyne.Size) {
 	if r.c.visor == nil {
 		return
 	}
+	altoBarra := altoBarraVisor
+	if r.c.a.visor != nil {
+		altoBarra = r.c.a.visor.altoBarra()
+	}
 	if r.c.a.enEsquina() {
 		// En la esquina del sistema no se toca nada de la app (los mandos son los del
 		// sistema): solo el vídeo, y la barra de mandos fuera, por debajo del borde.
 		r.c.barra.Hide()
 		r.c.visor.Move(fyne.NewPos(0, 0))
-		r.c.visor.Resize(fyne.NewSize(t.Width, t.Height+altoBarraVisor))
+		r.c.visor.Resize(fyne.NewSize(t.Width, t.Height+altoBarra))
 		return
 	}
 	r.c.barra.Show()
@@ -204,8 +208,8 @@ func (r *capaAmpliadaRenderer) Layout(t fyne.Size) {
 	}
 	r.c.visor.Move(pos)
 	r.c.visor.Resize(tam)
-	r.c.barra.Move(fyne.NewPos(0, pos.Y+tam.Height-altoBarraVisor))
-	r.c.barra.Resize(fyne.NewSize(t.Width, t.Height-(pos.Y+tam.Height-altoBarraVisor)))
+	r.c.barra.Move(fyne.NewPos(0, pos.Y+tam.Height-altoBarra))
+	r.c.barra.Resize(fyne.NewSize(t.Width, t.Height-(pos.Y+tam.Height-altoBarra)))
 }
 
 func (a *App) alternarAmpliado() {

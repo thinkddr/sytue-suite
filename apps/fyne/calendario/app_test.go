@@ -316,13 +316,13 @@ func TestLaAgendaSePintaDondeDicenSusClases(t *testing.T) {
 	img := pintar(t, p)
 	guardar(t, img, "calendario-agenda")
 
-	y := altoCab + 2*espacio2 + 36 + 1 + espacio2p5 + AltoFilaAgenda()/2
-	x := float32(tema.AnchoLateral) + espacio3 + AnchoColumnaDia + espacio3 + 1 + espacio2 + LadoPunto/2
+	y := altoCab + 2*espacio2p5 + 36 + 1 + espacio2p5 + AltoFilaAgenda()/2
+	x := float32(tema.AnchoLateral) + espacio3 + AnchoColumnaDia + espacio3 + 1 + espacio2 + AnchoBarraAgenda/2
 	if got := px(img, int(x), int(y)); !mismoColor(got, AcentoPorDefecto) {
-		t.Errorf("el punto de la primera fila (%v,%v) pinta %v y el evento es %v", x, y, got, AcentoPorDefecto)
+		t.Errorf("la barra de la primera fila (%v,%v) pinta %v y el evento es %v", x, y, got, AcentoPorDefecto)
 	}
 	// Y el filete del `divide-y` entre el primer día (dos eventos) y el segundo.
-	yFilete := altoCab + 2*espacio2 + 36 + 1 + MedidaGrupoAgenda(2, false)
+	yFilete := altoCab + 2*espacio2p5 + 36 + 1 + MedidaGrupoAgenda(2, false)
 	// El filete ocupa [170,5 · 171,5): Fyne cuantiza cada borde al píxel más cercano y
 	// pinta el 171.
 	if got, quiero := px(img, int(tema.AnchoLateral)+300, int(yFilete+0.5)), tema.Color("border", tema.Claro); !mismoColor(got, quiero) {

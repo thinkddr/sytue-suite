@@ -43,6 +43,16 @@ func (appDeOne) Metadata() fyne.AppMetadata {
 	return fyne.AppMetadata{Name: "Sytue One", Custom: map[string]string{"esquema": "sytue-one"}}
 }
 
+// appDeConjunto es la app de pruebas con el `FyneApp.toml` de otro conjunto (Sytue Mail).
+type appDeConjunto struct {
+	fyne.App
+	nombre, esquema string
+}
+
+func (a appDeConjunto) Metadata() fyne.AppMetadata {
+	return fyne.AppMetadata{Name: a.nombre, Custom: map[string]string{"esquema": a.esquema}}
+}
+
 // falsa es una sección de pruebas: apunta lo que le pasa en un diario compartido, pone
 // sus receptores en su ventana como una de verdad y lleva un campo con estado.
 type falsa struct {
@@ -117,6 +127,11 @@ func (f *falsa) montar(c *Contexto) (*Montada, error) {
 // la ventana del driver de pruebas, a 1280×800.
 func armarDePrueba(t *testing.T, principal *falsa, secciones ...*falsa) *anfitrion {
 	t.Helper()
+	return armarDePruebaCon(t, false, principal, secciones...)
+}
+
+func armarDePruebaCon(t *testing.T, selectorSuperior bool, principal *falsa, secciones ...*falsa) *anfitrion {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
@@ -124,11 +139,15 @@ func armarDePrueba(t *testing.T, principal *falsa, secciones ...*falsa) *anfitri
 	keyring.MockInit()
 	app := test.NewTempApp(t)
 	app.Settings().SetTheme(tema.Sytue{})
-	a := appDeOne{app}
+	var a fyne.App = appDeOne{app}
+	if principal.producto != "one" {
+		marca, _ := iconos.ProductoDe(principal.producto)
+		a = appDeConjunto{App: app, nombre: marca.Nombre(), esquema: "sytue-" + principal.producto}
+	}
 	previa := tema.AppElegida()
 	h := nuevoAnfitrion(a)
 	s := sesion.Abrir(a, "sytue.invalid")
-	cfg := Config{App: a, Principal: principal.seccion()}
+	cfg := Config{App: a, Principal: principal.seccion(), SelectorSuperior: selectorSuperior}
 	for _, f := range secciones {
 		cfg.Secciones = append(cfg.Secciones, f.seccion())
 	}
@@ -587,6 +606,148 @@ func TestElCarrilEnMarco(t *testing.T) {
 		t.Fatalf("la hoja va en %v con %v, no del borde del carril a %v del de la derecha", c.Position(), c.Size(), separa)
 	}
 	guardar(t, h, "carril-marco-papel-1280.png")
+}
+
+// TestSelectorSuperiorMailYContacts: con Config.SelectorSuperior (Sytue Mail con
+// Contacts), no hay carril a la izquierda ni barra de pestañas abajo en ningún ancho; el
+// contenido ocupa toda la ventana bajo la barra, los destinos se llaman «Mail» y
+// «Contacts» (no «Inicio»), el selector compacto en la barra cambia entre secciones en
+// escritorio (1280×800) y en teléfono (390×844 táctil), y ⌘1/⌘2 y el menú «Secciones»
+// de macOS siguen funcionando.
+func TestSelectorSuperiorMailYContacts(t *testing.T) {
+	antes := conMenu
+	conMenu = true
+	t.Cleanup(func() { conMenu = antes })
+
+	var diario []string
+	mail, contacts := nuevaFalsa("mail", &diario), nuevaFalsa("contacts", &diario)
+	h := armarDePruebaCon(t, true, mail, contacts)
+
+	if h.nav.carril != nil || h.nav.pestanas != nil || h.nav.conHoja() || !h.nav.enBarra {
+		t.Fatalf("SelectorSuperior debe ir sin carril ni pestañas: carril=%v pestañas=%v hoja=%v enBarra=%v",
+			h.nav.carril != nil, h.nav.pestanas != nil, h.nav.conHoja(), h.nav.enBarra)
+	}
+	if len(h.nav.destinos) != 2 ||
+		h.nav.destinos[0].nombre != iconos.Mail.NombreCorto() ||
+		h.nav.destinos[0].rotulo != iconos.Mail.Nombre() ||
+		h.nav.destinos[1].nombre != iconos.Contacts.NombreCorto() ||
+		h.nav.destinos[1].rotulo != iconos.Contacts.Nombre() {
+		t.Fatalf("destinos = %+v; quiero Mail y Contacts", h.nav.destinos)
+	}
+
+	altoEscritorio := h.barra.MinSize().Height
+	if c := montado(h); c.Position() != fyne.NewPos(0, altoEscritorio) ||
+		c.Size() != fyne.NewSize(anchoInicial, altoInicial-altoEscritorio) {
+		t.Fatalf("a 1280×800 el contenido ocupa %v en %v; quiero %dx%v bajo la barra (%v)",
+			c.Size(), c.Position(), anchoInicial, altoInicial-altoEscritorio, altoEscritorio)
+	}
+
+	ancla := h.barra.DisparadorMarca()
+	if ancla == nil || !ancla.Visible() {
+		t.Fatal("a 1280 falta el disparador de la marca en la barra")
+	}
+	if acc, ok := ancla.(fyne.Accessible); !ok || acc.AccessibilityLabel() != h.t.T("shell.sections.open", nil) {
+		t.Fatalf("rótulo accesible del selector: %v", ancla)
+	}
+	boton, ok := ancla.(fyne.Tappable)
+	if !ok {
+		t.Fatalf("DisparadorMarca (%T) no es pulsable", ancla)
+	}
+
+	// Pulsar abre el menú; volver a pulsar lo cierra.
+	test.Tap(boton)
+	if h.w.Canvas().Overlays().Top() == nil {
+		t.Fatal("a 1280 pulsar la marca no abre el selector de secciones")
+	}
+	test.Tap(boton)
+	if h.w.Canvas().Overlays().Top() != nil {
+		t.Fatal("a 1280 volver a pulsar la marca no cierra el selector")
+	}
+
+	// En escritorio: abrir, comprobar Mail y Contacts, cambiar a Contacts y volver a Mail.
+	test.Tap(boton)
+	h.w.Canvas().Capture()
+	items := buscar[*ui.ElementoMenu](h.w.Canvas().Overlays().Top())
+	if len(items) != 2 || items[0].Texto != "Mail" || items[1].Texto != "Contacts" ||
+		!items[0].Marcada || !items[0].Actual || items[1].Marcada || items[1].Actual ||
+		items[0].Glifo == nil || items[1].Glifo == nil {
+		t.Fatalf("menú en escritorio: %d elementos", len(items))
+	}
+	test.Tap(items[1])
+	if h.frente != h.por["contacts"] || h.barra.Producto() != iconos.Contacts || h.w.Canvas().Overlays().Top() != nil {
+		t.Fatalf("a 1280 al elegir Contacts: frente=%s producto=%v capa=%v",
+			h.frente.sec.Producto, h.barra.Producto(), h.w.Canvas().Overlays().Top())
+	}
+	test.Tap(boton)
+	h.w.Canvas().Capture()
+	items = buscar[*ui.ElementoMenu](h.w.Canvas().Overlays().Top())
+	if len(items) != 2 || items[0].Marcada || !items[1].Marcada || !items[1].Actual {
+		t.Fatal("tras cambiar a Contacts el menú no marca Contacts")
+	}
+	test.Tap(items[0])
+	if h.frente != h.por["mail"] || h.barra.Producto() != iconos.Mail || h.w.Canvas().Overlays().Top() != nil {
+		t.Fatalf("a 1280 al volver a Mail: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+
+	// Atajos ⌘1/⌘2 y menú «Secciones» en macOS.
+	atajoEn(t, h.w.Canvas(), atajoDe(1))
+	if h.frente != h.por["contacts"] || h.barra.Producto() != iconos.Contacts {
+		t.Fatalf("⌘2 no lleva a Contacts: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+	menu := h.w.MainMenu()
+	if menu == nil || len(menu.Items) == 0 {
+		t.Fatal("sin menú en macOS")
+	}
+	secciones := menu.Items[len(menu.Items)-1]
+	if secciones.Label != h.t.T("shell.sections", nil) || len(secciones.Items) != 2 ||
+		secciones.Items[0].Label != "Mail" || secciones.Items[1].Label != "Contacts" ||
+		secciones.Items[0].Checked || !secciones.Items[1].Checked ||
+		secciones.Items[0].Shortcut == nil || secciones.Items[1].Shortcut == nil {
+		t.Fatalf("menú «Secciones» en macOS: %q con %d filas", secciones.Label, len(secciones.Items))
+	}
+	atajoEn(t, h.w.Canvas(), atajoDe(0))
+	if h.frente != h.por["mail"] || h.barra.Producto() != iconos.Mail {
+		t.Fatalf("⌘1 no devuelve a Mail: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+
+	// Teléfono (390×844 táctil): sin barra inferior; todo el alto bajo la barra superior.
+	defer ui.TactilDePrueba(true)()
+	h.w.Resize(fyne.NewSize(390, 844))
+	h.w.Canvas().Capture()
+	altoMovil := h.barra.MinSize().Height
+	if c := montado(h); c.Position() != fyne.NewPos(0, altoMovil) ||
+		c.Size() != fyne.NewSize(390, 844-altoMovil) {
+		t.Fatalf("a 390×844 el contenido ocupa %v en %v; quiero todo el alto bajo la barra (%v)",
+			c.Size(), c.Position(), altoMovil)
+	}
+	if !ancla.Visible() || ancla.Size().Width < 44 || ancla.Size().Height < 44 {
+		t.Fatalf("a 390 el disparador mide %v (visible=%v)", ancla.Size(), ancla.Visible())
+	}
+	test.Tap(boton)
+	h.w.Canvas().Capture()
+	items = buscar[*ui.ElementoMenu](h.w.Canvas().Overlays().Top())
+	if len(items) != 2 || items[0].Texto != "Mail" || items[1].Texto != "Contacts" || !items[0].Marcada {
+		t.Fatalf("menú en teléfono: %d elementos", len(items))
+	}
+	for _, it := range items {
+		if it.Size().Height < 44 {
+			t.Fatalf("opción %q en teléfono mide %v de alto: menos que el suelo táctil", it.Texto, it.Size().Height)
+		}
+	}
+	test.Tap(items[1])
+	if h.frente != h.por["contacts"] || h.barra.Producto() != iconos.Contacts || h.w.Canvas().Overlays().Top() != nil {
+		t.Fatalf("a 390 al elegir Contacts: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+	test.Tap(boton)
+	h.w.Canvas().Capture()
+	items = buscar[*ui.ElementoMenu](h.w.Canvas().Overlays().Top())
+	if len(items) != 2 || !items[1].Marcada {
+		t.Fatal("a 390 tras cambiar a Contacts no se marca Contacts")
+	}
+	test.Tap(items[0])
+	if h.frente != h.por["mail"] || h.barra.Producto() != iconos.Mail || h.w.Canvas().Overlays().Top() != nil {
+		t.Fatalf("a 390 al volver a Mail: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
 }
 
 // guardar deja la captura de la ventana en SYTUE_CAPTURAS, si lo hay.

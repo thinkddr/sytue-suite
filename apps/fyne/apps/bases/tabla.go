@@ -578,7 +578,9 @@ func (p *Pantalla) accionesDeTabla() []fyne.CanvasObject {
 	puedeEditar, esquema := puedeEscribir(b.rol()), puedeEsquema(b.Datos.Role)
 	var acciones, peligro []fyne.CanvasObject
 	if esquema {
-		acciones = append(acciones, ui.NuevoElementoMenu(p.t("table.rename"), iconos.Lapiz, p.renombrarTabla))
+		acciones = append(acciones,
+			ui.NuevoElementoMenu(p.t("field.add"), iconos.Mas, p.dialogoCampo),
+			ui.NuevoElementoMenu(p.t("table.rename"), iconos.Lapiz, p.renombrarTabla))
 	}
 	if puedeEditar {
 		acciones = append(acciones, ui.NuevoElementoMenu(p.t("view.add"), iconos.Mas, p.dialogoVista))
@@ -621,8 +623,9 @@ func (p *Pantalla) accionesDeTabla() []fyne.CanvasObject {
 // y lo que se puede hacer con la tabla, y debajo la rejilla (o lo que pinte la vista).
 //
 // La barra es UNA línea: el selector de vista a la izquierda, que se lleva lo que sobra,
-// y a la derecha «Añadir campo» y el menú «⋯» con lo demás (renombrar, exportar, las
-// vistas, borrar). Antes eran tres filas de botones y enlaces sueltos.
+// y a la derecha el botón primario «Añadir registro» (salvo en vistas de formulario) y
+// el menú «⋯» con el resto («Añadir campo», renombrar, exportar, las vistas, borrar),
+// como BaseApp.tsx.
 func (p *Pantalla) objetoTabla(v tema.Variante) fyne.CanvasObject {
 	b := p.abierta
 	puedeEditar := puedeEscribir(b.rol())
@@ -646,15 +649,15 @@ func (p *Pantalla) objetoTabla(v tema.Variante) fyne.CanvasObject {
 		}
 		p.elegirVista(vistas[i-1].ID)
 	})
-	campo := botonSM(p.t("field.add"), ui.Secundario, p.dialogoCampo).ConIcono(iconos.Mas, 14)
+	anadir := botonSM(p.t("grid.addRecord"), ui.Primario, p.nuevoRegistro).ConIcono(iconos.Mas, 14)
 	// `h-8`: el selector, a la altura de los botones de la barra, y con la letra del de
 	// «Ordenar por» de debajo: en `CampoSM` iba en `text-xs` y los dos desplegables de la
 	// barra tenían tallas distintas (auditoría del 2026-11-24).
 	selector.Rotulo, selector.Elegida = p.t("view.list"), elegida
-	selector.Alto = ui.MedidaBotonDe(campo).Height
+	selector.Alto = ui.MedidaBotonDe(anadir).Height
 	barra := []fyne.CanvasObject{container.New(tope{Max: 18 * tema.Rem}, selector)}
-	if puedeEsquema(b.Datos.Role) {
-		barra = append(barra, campo)
+	if puedeEditar && (vista == nil || vista.Kind != api.BasesForm) {
+		barra = append(barra, anadir)
 	}
 
 	if len(p.accionesDeTabla()) > 0 {

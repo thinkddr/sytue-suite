@@ -27,18 +27,18 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Contratos CSS actuales con raíz16: fila = 2×py-2 +22+18+gap-0.5+24+border-b;
-// panel20rem menos1 de borde; SectionHeader min-h-12; búsqueda Input36+py-2.5+1.
-// Texto x=260+border-l-2+px-3+16+gap-1+8+gap-1+40+gap-3=358.
-// Lateral260 menos32 de px-4 y1 de borde; fila py-2+22=38.
+// Contratos CSS actuales con raíz 16: fila = 2×py-2 + 22 + 18 + gap-0.5 + 24 + border-b;
+// panel 20rem menos 1 de borde; SectionHeader min-h-12 sin borde; búsqueda Input 36 + py-1.5.
+// Texto x = 260 + border-l-2 + px-3 + 6 (punto) + gap-1.5 (6) + 32 (AvatarSM) + gap-3 (12) = 330.
+// Lateral 260 menos 32 de px-4 y 1 de borde; fila py-2 + 22 = 38.
 // Los literales vienen de las clases web, sin consultar los medidores nativos.
 const (
 	filaMedida       = 83  // li de conversación
 	panelMedido      = 319 // la `section` de dentro del panel de 320
-	cabeceraMedida   = 48  // SectionHeader (`min-h-12`)
-	busquedaMedida   = 57  // la franja del buscador, con su filete
-	xTextoMedido     = 358 // dónde empieza el remitente, contando desde x = 260
-	yLista           = 161 // dónde empieza la lista, dentro de la ventana
+	cabeceraMedida   = 48  // SectionHeader (`min-h-12`, sin borde inferior)
+	busquedaMedida   = 48  // la franja del buscador (`py-1.5` + Input 36, sin borde)
+	xTextoMedido     = 330 // dónde empieza el remitente, contando desde x = 260
+	yLista           = 152 // dónde empieza la lista bajo cabecera y búsqueda, dentro de la ventana
 	filaLateral      = 38  // una carpeta del menú
 	anchoUtilLateral = 228 // lo que le queda a una fila dentro del carril de 260, que ya no lleva filete
 )
@@ -102,9 +102,9 @@ func TestLaFilaMideLoQueLaWeb(t *testing.T) {
 	}
 	// Y el bloque de texto es el que manda, no el avatar: si algún día el avatar
 	// creciera, la fila tiene que seguir midiendo lo que mide su texto.
-	if AltoTextoFila <= ui.MedidaAvatar(ui.AvatarMD).Height {
-		t.Errorf("el bloque de texto (%v) ya no es más alto que el avatar (%v): el 75,75 sale de otro sitio",
-			AltoTextoFila, ui.MedidaAvatar(ui.AvatarMD).Height)
+	if AltoTextoFila <= ui.MedidaAvatar(ui.AvatarSM).Height {
+		t.Errorf("el bloque de texto (%v) ya no es más alto que el avatar (%v): el 83 sale de otro sitio",
+			AltoTextoFila, ui.MedidaAvatar(ui.AvatarSM).Height)
 	}
 }
 
@@ -139,13 +139,13 @@ func TestLaFilaPintaDondeLaWeb(t *testing.T) {
 		t.Errorf("la fila pintada mide %v de ancho y la sección de la web %v", got, panelMedido)
 	}
 	r := test.WidgetRenderer(f).(*filaRenderer)
-	// Casilla de 16 + gap de 4 + punto de 8 + gap de 4: avatar en 46, texto en 98.
-	// El control conserva su tamaño; solo se estrechan los huecos entre objetos.
-	if got := r.avatar.Position().X; got != 46 {
-		t.Errorf("el avatar empieza en %v y las clases de la web dan 46", got)
+	// Punto de 6 + gap-1.5 de 6 + avatar sm de 32 (con la casilla superpuesta):
+	// avatar en 26, texto en 70.
+	if got := r.avatar.Position().X; got != 26 {
+		t.Errorf("el avatar empieza en %v y las clases de la web dan 26", got)
 	}
-	if got := r.nombre.Position().X; got != 98 {
-		t.Errorf("el remitente empieza en %v y las clases de la web dan 98", got)
+	if got := r.nombre.Position().X; got != 70 {
+		t.Errorf("el remitente empieza en %v y las clases de la web dan 70", got)
 	}
 }
 

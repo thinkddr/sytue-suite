@@ -48,6 +48,14 @@
     "other": "Vybráno: {count}"
   },
   "batch.toolbar": "Hromadné akce",
+  "category.backToPrimary": "Zpět do Hlavní",
+  "category.emptyDescription": "Zprávy patřící do této kategorie se zobrazí zde.",
+  "category.emptyTitle": "V kategorii {category} nic není",
+  "category.group": "Kategorie doručené pošty",
+  "category.newsletters": "Newslettery",
+  "category.primary": "Hlavní",
+  "category.promotions": "Propagační",
+  "category.social": "Sociální",
   "common.add": "Přidat",
   "common.address": "Adresa",
   "common.back": "Zpět",
@@ -372,6 +380,7 @@
   "list.answered": "Odpovězeno",
   "list.attachment": "Příloha",
   "list.clearSearch": "Vymazat hledání",
+  "list.closeSearch": "Zavřít hledání",
   "list.conversationCount": {
     "one": "{count} konverzace",
     "few": "{count} konverzace",
@@ -409,6 +418,7 @@
     "other": "{count} zpráv ve vlákně"
   },
   "list.noPreview": "Bez náhledu",
+  "list.openSearch": "Hledat v poště",
   "list.region": "Konverzace: {folder}",
   "list.resultCount": {
     "one": "{count} výsledek",

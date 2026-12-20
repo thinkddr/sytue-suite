@@ -128,7 +128,7 @@ func TestLaReglaDeFormulaSeEvaluaEnElMotor(t *testing.T) {
 	}
 	// Y se pinta: el relleno condicional es el fondo de la celda.
 	img := pinta(t, 560, 300, c)
-	if got := px(img, AnchoCabecera+AnchoCelda/2, AltoBarra+2*AltoCelda+4); !cerca(got, color.NRGBA{R: 0xE9, G: 0xD5, B: 0xFF, A: 0xff}) {
+	if got := px(img, AnchoCabecera+AnchoCelda/2, c.Barra.AltoEn(560)+2*AltoCelda+4); !cerca(got, color.NRGBA{R: 0xE9, G: 0xD5, B: 0xFF, A: 0xff}) {
 		t.Errorf("A2 pinta %v con el relleno condicional", got)
 	}
 	// Cambiar A2 lo recalcula.

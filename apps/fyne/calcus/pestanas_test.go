@@ -5,6 +5,7 @@ package calcus
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,9 +89,9 @@ func TestLaBarraDeHojasPintaDondeLaWeb(t *testing.T) {
 	c := lienzoTraducido(t)
 	p := c.Pestanas
 	p.Move(fyne.NewPos(0, 0)) // suelta, no en el pie del lienzo
-	p.Resize(fyne.NewSize(560, AltoPestanas))
+	p.Resize(fyne.NewSize(800, AltoPestanas))
 	p.Refresh()
-	img := pinta(t, 560, AltoPestanas, p)
+	img := pinta(t, 800, AltoPestanas, p)
 	guarda(t, img)
 	v := tema.Claro
 
@@ -98,22 +99,23 @@ func TestLaBarraDeHojasPintaDondeLaWeb(t *testing.T) {
 		t.Errorf("el `border-t` pinta %v y el token es %v", got, tema.Color("border", v))
 	}
 	activa := MedidaPestanaHoja("Hoja 1", true)
+	asa := MedidaAsaPestana().Width
 	// El acento de producto ocupa los 2 px superiores de la pestaña activa elevada en `surface`.
 	yInd := tema.Borde + GrosorIndicador/2
-	if got := px(img, MargenPestanas+activa.Width/2, yInd); !cerca(got, tema.Color("product-sheets", v)) {
+	if got := px(img, MargenPestanas+asa+activa.Width/2, yInd); !cerca(got, tema.Color("product-sheets", v)) {
 		t.Errorf("el acento superior de la activa pinta %v y `product-sheets` es %v", got, tema.Color("product-sheets", v))
 	}
-	if got := px(img, MargenPestanas+activa.Width/2, AltoPestanas-2); !cerca(got, tema.Color("surface", v)) {
+	if got := px(img, MargenPestanas+asa+activa.Width/2, AltoPestanas-2); !cerca(got, tema.Color("surface", v)) {
 		t.Errorf("el cuerpo de la pestaña activa pinta %v y `surface` es %v", got, tema.Color("surface", v))
 	}
-	otra := MargenPestanas + activa.Width + AnchoChevronPestana + HuecoPestanas + MedidaPestanaHoja("Ventas", false).Width/2
+	otra := MargenPestanas + asa + activa.Width + AnchoChevronPestana + HuecoPestanas + asa + MedidaPestanaHoja("Ventas", false).Width/2
 	if got := px(img, otra, yInd); !cerca(got, tema.Color("bg-subtle", v)) {
 		t.Errorf("la pestaña que no está activa lleva acento o fondo distinto a bg-subtle: %v", got)
 	}
 
 	// Los botones: el de la hoja de atajos, el último, acaba a `px-2` del borde; cada uno
 	// mide 28 px (`h-7 w-7`) y los separa `gap-1` (4 px).
-	teclado := 560 - MargenPestanas - editor.LadoBotonCinta
+	teclado := 800 - MargenPestanas - editor.LadoBotonCinta
 	if pos := p.teclado.Position(); pos.X != teclado {
 		t.Errorf("el botón de la hoja de atajos cae en x=%v y en la web en %v", pos.X, teclado)
 	}
@@ -375,5 +377,46 @@ func TestLaTiraDeHojasSeDesplazaConElDedoSinReordenar(t *testing.T) {
 	tira.DragEnd()
 	if tira.desX != 50 {
 		t.Fatalf("arrastrar sobre la tira en táctil dejó desX=%g, quiero 50", tira.desX)
+	}
+}
+
+// TestLaBarraDeHojasMovilOcultaAccionesYReordenaConElAsa verifica la paridad con
+// `SheetCanvas.tsx`: por debajo de `CorteMD` (768 px, aunque no sea táctil) se ocultan
+// duplicar, eliminar y atajos manteniendo `+`, y con más de una hoja cada pestaña lleva
+// su asa `grip` para reordenar incluso en táctil y con teclado.
+func TestLaBarraDeHojasMovilOcultaAccionesYReordenaConElAsa(t *testing.T) {
+	defer ui.TactilDePrueba(false)()
+	una := NuevoLienzo(NuevoLibroCon([]string{"Hoja 1"}, 0))
+	una.Resize(fyne.NewSize(500, 300))
+	pinta(t, 500, 300, una)
+	if !una.Pestanas.mas.Visible() || una.Pestanas.copiar.Visible() || una.Pestanas.borrar.Visible() || una.Pestanas.teclado.Visible() {
+		t.Fatalf("bajo CorteMD solo `+` debe seguir visible (mas=%v copiar=%v borrar=%v teclado=%v)",
+			una.Pestanas.mas.Visible(), una.Pestanas.copiar.Visible(), una.Pestanas.borrar.Visible(), una.Pestanas.teclado.Visible())
+	}
+	if len(una.Pestanas.tira.asas) != 0 {
+		t.Fatalf("con una sola hoja no debe haber asas de reordenado (hay %d)", len(una.Pestanas.tira.asas))
+	}
+
+	defer ui.TactilDePrueba(true)()
+	c := NuevoLienzo(NuevoLibroCon([]string{"Uno", "Dos", "Tres"}, 0))
+	c.Resize(fyne.NewSize(390, 740))
+	pinta(t, 390, 740, c)
+	tira := c.Pestanas.tira
+	if len(tira.asas) != 3 {
+		t.Fatalf("con 3 hojas deben pintarse 3 asas, hay %d", len(tira.asas))
+	}
+	if w := tira.asas[0].Size().Width; w < ui.SueloTactilBarra {
+		t.Fatalf("el asa táctil mide %v de ancho, mínimo %v", w, ui.SueloTactilBarra)
+	}
+	asa, destino := tira.asas[0], tira.pestanas[2]
+	x := destino.Position().X + destino.Size().Width/2 - asa.Position().X
+	asa.Dragged(&fyne.DragEvent{Position: fyne.NewPos(x, 10), Dragged: fyne.NewDelta(10, 0)})
+	asa.DragEnd()
+	if got := c.Libro.Hojas(); !slices.Equal(got, []string{"Dos", "Tres", "Uno"}) {
+		t.Fatalf("arrastrar el asa en táctil dejó el orden %v, quiero [Dos Tres Uno]", got)
+	}
+	tira.asas[0].TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+	if got := c.Libro.Hojas(); !slices.Equal(got, []string{"Tres", "Dos", "Uno"}) {
+		t.Fatalf("flecha derecha sobre el asa dejó el orden %v, quiero [Tres Dos Uno]", got)
 	}
 }

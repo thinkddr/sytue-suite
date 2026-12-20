@@ -185,10 +185,16 @@ func (a *App) prepararVisor(errPlay error) {
 		a.verDirecto()
 		return
 	}
-	// El menú de ajustes (calidad si hay más de una, y velocidad), e imagen dentro de
-	// imagen (solo bajo demanda, como en la web).
-	x.AlCalidad = a.menuCalidad
+	// Velocidad/repetir siempre bajo demanda; el engranaje de calidad solo si hay más de
+	// una (Player.tsx); e imagen dentro de imagen bajo demanda.
+	x.AlVelocidad = a.menuVelocidad
+	x.Velocidad = 1
 	x.ConCalidad = len(a.ver.play.Calidades()) > 1
+	if x.ConCalidad {
+		x.AlCalidad = a.menuCalidad
+	} else {
+		x.AlCalidad = nil
+	}
 	switch {
 	case !a.Movil:
 		x.AlPiP = a.alternarPiP

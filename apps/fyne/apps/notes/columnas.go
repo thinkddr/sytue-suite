@@ -44,11 +44,18 @@ var (
 	huecoColumnas  = tema.Espacio(4)
 	margenColumnas = tema.Espacio(3)
 	desfaseGuia    = float32(4)
-	// anchoApilar es el ancho por debajo del cual, en el teléfono, las columnas van una
-	// debajo de otra: el `max-width: 639px` de la web, que mira la PANTALLA y no la nota
-	// (en el escritorio, una tarjeta estrecha sigue con sus columnas lado a lado).
-	anchoApilar = float32(600)
 )
+
+// apilarColumnas dice si las columnas van una debajo de otra: en la web es el
+// `@media (max-width: 639px)`, que mira la PANTALLA (táctil o no) y no el ancho de la
+// tarjeta. En pruebas de maquetado sin ventana abierta (`ventana == 0`) se usa
+// `ancho < ui.CorteSM && ui.EsTactil()`.
+func apilarColumnas(ancho, ventana float32) bool {
+	if ventana > 0 {
+		return ventana < ui.CorteSM
+	}
+	return ancho < ui.CorteSM && ui.EsTactil()
+}
 
 // opacoColumnas es la `Etiqueta` del bloque opaco que guarda unas columnas anidadas.
 // No es una etiqueta HTML: el bloque se escribe con su `Crudo`.
@@ -166,7 +173,7 @@ func (m *Maquetado) columnas(bloques []Bloque, indice func(int) int, x, y, ancho
 		n = len(t.Filas[0].Celdas)
 	}
 	n = max(n, 1)
-	apilar := ancho < anchoApilar && ui.EsTactil()
+	apilar := apilarColumnas(ancho, m.ventana)
 	w := (ancho - huecoColumnas*float32(n-1)) / float32(n)
 	if apilar {
 		w = ancho
@@ -189,7 +196,7 @@ func (m *Maquetado) columnas(bloques []Bloque, indice func(int) int, x, y, ancho
 			b.Celda = Celda{}
 			doc.Bloques = append(doc.Bloques, b)
 		}
-		cm := Maquetar(doc, w, v, m.letra)
+		cm := maquetarEn(doc, w, m.ventana, v, m.letra)
 		x0, y0 := x+(w+huecoColumnas)*float32(c), y
 		if apilar {
 			x0, y0 = x, y+yCol

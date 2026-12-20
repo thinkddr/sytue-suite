@@ -95,7 +95,8 @@ func TestCopiarLosDetallesDesdeLaVistaRapida(t *testing.T) {
 		t.Error("copiar cerró la vista rápida")
 	}
 
-	// En la hoja del teléfono, un botón con su texto al final del cuerpo, que cabe.
+	// En la hoja del teléfono, solo «Copiar detalles» queda al final del cuerpo, y
+	// «Descargar .ics» y «Eliminar» van en el pie; todos caben en 390 px.
 	portapapeles.SetContent("")
 	w.Resize(fyne.NewSize(390, 844))
 	a.abrirVistaRapida(o, ancla)
@@ -115,6 +116,13 @@ func TestCopiarLosDetallesDesdeLaVistaRapida(t *testing.T) {
 		}
 		if fin := fyne.CurrentApp().Driver().AbsolutePositionForObject(x).X + x.Size().Width; fin > 390 {
 			t.Errorf("«%s» acaba en %v: se sale de la hoja", rotulo, fin)
+		}
+	}
+	yCopiar := fyne.CurrentApp().Driver().AbsolutePositionForObject(b).Y
+	for _, rotulo := range []string{"Descargar .ics", "Eliminar"} {
+		x := buscarBoton(hoja, rotulo)
+		if fyne.CurrentApp().Driver().AbsolutePositionForObject(x).Y <= yCopiar {
+			t.Errorf("«%s» debería ir en el pie debajo de «Copiar detalles»", rotulo)
 		}
 	}
 	guardar(t, w.Canvas().Capture(), "hoja-rapida-copiar")

@@ -72,10 +72,12 @@ func TestLaTeselaLlevaLasAccionesDeLaWeb(t *testing.T) {
 	for _, c := range office.Exports() {
 		formatos = append(formatos, "export.format."+c.ID)
 	}
-	if got := textos(m); !slices.Equal(got, append([]string{"copy.action"}, formatos...)) {
-		t.Fatalf("«Más acciones»: %v", got)
+	esperado := append([]string{"tile.rename", "tile.star", "tile.share", "copy.action"}, formatos...)
+	esperado = append(esperado, "tile.delete")
+	if got := textos(m); !slices.Equal(got, esperado) {
+		t.Fatalf("«Más acciones»: %v; espero %v", got, esperado)
 	}
-	if _, es := m.Elementos[1].(*ui.SeparadorMenu); !es {
+	if _, es := m.Elementos[4].(*ui.SeparadorMenu); !es {
 		t.Error("la copia y las descargas van separadas, como en la web")
 	}
 	if m.Rotulo != "tile.more.label" {
@@ -89,14 +91,68 @@ func TestLaTeselaLlevaLasAccionesDeLaWeb(t *testing.T) {
 	if bajado != "d1:ooxml" {
 		t.Errorf("descargar llama con %q", bajado)
 	}
+	bor := elementoDe(t, m, "tile.delete")
+	if !bor.Peligro {
+		t.Error("«Eliminar» dentro del menú «Más» tiene que teñirse de peligro")
+	}
 
-	// Sin gancho de compartir, el botón no sale; sin descargas, el menú solo copia.
+	// Sin gancho de compartir ni descargas, el menú conserva renombrar, destacar, copiar y eliminar.
 	s = NuevaTeselaDoc(d, nil, "es", AccionesTesela{})
 	if got := rotulosAcciones(s); !slices.Equal(got, []string{"tile.rename.label", "tile.more.label", "tile.delete.label"}) {
 		t.Errorf("sin «Compartir»: %v", got)
 	}
-	if got := textos(s.MenuMas()); !slices.Equal(got, []string{"copy.action"}) {
-		t.Errorf("sin descargas, el menú: %v", got)
+	if got := textos(s.MenuMas()); !slices.Equal(got, []string{"tile.rename", "tile.star", "copy.action", "tile.delete"}) {
+		t.Errorf("sin descargas ni compartir, el menú: %v", got)
+	}
+}
+
+func TestEnTactilLaTeselaSoloMuestraMasYEstrellaDestacada(t *testing.T) {
+	defer ui.TactilDePrueba(true)()
+	var ren, est, com, cop, bor int
+	acc := AccionesTesela{
+		Renombrar: func(api.Document) { ren++ },
+		Destacar:  func(api.Document) { est++ },
+		Compartir: func(api.Document, fyne.CanvasObject) { com++ },
+		Copiar:    func(api.Document) { cop++ },
+		Eliminar:  func(api.Document) { bor++ },
+	}
+	s := NuevaTeselaDoc(api.Document{ID: "d1", Kind: api.DocText, Title: "Acta", Starred: false}, nil, "es", acc)
+	w := test.NewTempWindow(t, s)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(300, MedidaTesela()))
+	s.Refresh()
+
+	if s.estrella.Visible() {
+		t.Error("en táctil una tesela sin destacar no debe mostrar el botón estrella suelto")
+	}
+	for _, b := range s.acciones {
+		if b == s.mas && !b.Visible() {
+			t.Error("en táctil el botón «Más acciones» debe estar siempre visible")
+		}
+		if b != s.mas && b.Visible() {
+			t.Errorf("en táctil la acción suelta %q debe ocultarse", b.Rotulo)
+		}
+	}
+	if x, quiero := s.mas.Position().X, float32(300)-MargenBotonTesela-LadoBotonTesela; x != quiero {
+		t.Errorf("en táctil «Más acciones» va en x=%g; quiero al borde derecho %g", x, quiero)
+	}
+
+	// Destacado sí enseña su estrella junto a «Más».
+	s2 := NuevaTeselaDoc(api.Document{ID: "d2", Kind: api.DocText, Title: "Destacado", Starred: true}, nil, "es", acc)
+	w2 := test.NewTempWindow(t, s2)
+	w2.Resize(fyne.NewSize(300, MedidaTesela()))
+	s2.Refresh()
+	if !s2.estrella.Visible() || !s2.mas.Visible() {
+		t.Error("en táctil una tesela destacada debe mostrar su estrella y «Más»")
+	}
+
+	// El menú «Más» ejecuta todas las acciones de la tesela.
+	m := s.MenuMas()
+	for _, k := range []string{"tile.rename", "tile.star", "tile.share", "copy.action", "tile.delete"} {
+		elementoDe(t, m, k).AlPulsar()
+	}
+	if ren != 1 || est != 1 || com != 1 || cop != 1 || bor != 1 {
+		t.Errorf("acciones del menú Más: ren=%d est=%d com=%d cop=%d bor=%d", ren, est, com, cop, bor)
 	}
 }
 

@@ -30,8 +30,11 @@ func TestEnElTelefonoElCanalVaEnLaBarraDeLaSuite(t *testing.T) {
 	if y, alto := donde(movil).Y, movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
 		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
 	}
-	if movil.Titulo != "#equipo" {
-		t.Errorf("la barra dice %q", movil.Titulo)
+	if movil.Titulo != "equipo" || movil.AlTitulo == nil {
+		t.Errorf("la barra dice %q (AlTitulo=%v); quiero \"equipo\" clicable como en ChatApp.tsx", movil.Titulo, movil.AlTitulo != nil)
+	}
+	if len(movil.Acciones) != 3 {
+		t.Errorf("la barra lleva %d acciones; quiero 3 (resumir, buscar, llamar)", len(movil.Acciones))
 	}
 	if y := donde(sa.P.Canal.Historial).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
 		t.Errorf("el historial empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)

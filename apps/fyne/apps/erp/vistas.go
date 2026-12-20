@@ -13,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // # Las otras dos formas de la lista: tarjetas y, en móvil, filas de resumen
@@ -214,8 +215,20 @@ func (l *Lista) pares(r Registro, tope int) []par {
 }
 
 // filasMovil es la lista en `md:hidden`: una fila pulsable por registro con su nombre,
-// su estado y sus campos, separadas por el filete de `divide-y`.
+// su estado (y «Vencida · N d» si la factura está vencida) y sus campos, separadas por el
+// filete de `divide-y`. Al seleccionar filas aparece a la izquierda la casilla de 44×44.
 func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
+	seleccionando := false
+	for _, r := range l.registros() {
+		if l.Marcadas[r.ID] {
+			seleccionando = true
+			break
+		}
+	}
+	izq := FilaMovilPX
+	if seleccionando {
+		izq = ui.SueloTactilBarra + FilaMovilPX
+	}
 	lay := &columnaFilas{}
 	var hijos []fyne.CanvasObject
 	for i, r := range l.registros() {
@@ -231,8 +244,12 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 				l.AlMarcar(reg.ID)
 			}
 		}
-		fila := &filaMovil{fondo: f}
+		fila := &filaMovil{fondo: f, izq: izq}
 		objs := []fyne.CanvasObject{f}
+		if seleccionando {
+			fila.casilla = NuevaCasillaNativa(NombreDe(r), l.Marcadas[reg.ID], f.AlMarcar)
+			objs = append(objs, fila.casilla)
+		}
 		fila.nombre = ui.Texto(NombreDe(r), tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
 		fila.completo = NombreDe(r)
 		objs = append(objs, fila.nombre)
@@ -240,6 +257,10 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 			t := RotuloEstado(l.Modelo, r.Estado)
 			fila.insignia = ui.NuevaInsignia(t, tonosEstado[Tono(r.Estado)])
 			objs = append(objs, fila.insignia)
+		}
+		if dias := diasVencida(r, ahora()); dias > 0 && l.tr != nil {
+			fila.vencida = ui.NuevaInsignia(l.tr.T("due.overdue", i18n.Vars{"n": dias}), ui.InsigniaPeligro)
+			objs = append(objs, fila.vencida)
 		}
 		var ps []pieza
 		for _, p := range l.pares(r, 0) {
@@ -250,10 +271,13 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 		}
 		fila.campos = ps
 		anchos, altos := medidasDe(ps)
-		fila.pos, fila.tam = Envolver(anchos, altos, HuecoCamposMv, 0, max(ancho-2*FilaMovilPX, 0))
+		fila.pos, fila.tam = Envolver(anchos, altos, HuecoCamposMv, 0, max(ancho-izq-FilaMovilPX, 0))
 		alto := 2*FilaMovilPY + ui.MedidaInsignia("·").Height
 		if len(ps) > 0 {
 			alto += FilaMovilMT + fila.tam.Height
+		}
+		if seleccionando {
+			alto = max(alto, ui.SueloTactilBarra)
 		}
 		c := container.New(fila, objs...)
 		lay.filas = append(lay.filas, bloque{c, alto, 0})
@@ -295,9 +319,12 @@ func (d *dosTextos) Layout(_ []fyne.CanvasObject, _ fyne.Size) {
 // filaMovil coloca una fila de móvil.
 type filaMovil struct {
 	fondo    *FilaERP
+	casilla  *CasillaNativa
+	izq      float32
 	nombre   *canvas.Text
 	completo string
 	insignia *ui.Insignia
+	vencida  *ui.Insignia
 	campos   []pieza
 	pos      []fyne.Position
 	tam      fyne.Size
@@ -308,17 +335,35 @@ func (f *filaMovil) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize
 func (f *filaMovil) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.fondo.Move(fyne.NewPos(0, 0))
 	f.fondo.Resize(t)
+	if f.casilla != nil {
+		f.casilla.Move(fyne.NewPos(0, 0))
+		f.casilla.Resize(fyne.NewSize(ui.SueloTactilBarra, max(t.Height, ui.SueloTactilBarra)))
+	}
+	izq := f.izq
+	if izq == 0 {
+		izq = FilaMovilPX
+	}
 	linea := ui.MedidaInsignia("·").Height
 	der := t.Width - FilaMovilPX
+	if f.vencida != nil {
+		m := ui.MedidaInsignia(f.vencida.Texto)
+		f.vencida.Resize(m)
+		f.vencida.Move(fyne.NewPos(der-m.Width, FilaMovilPY))
+		if f.insignia != nil {
+			der -= m.Width + HuecoUno
+		} else {
+			der -= m.Width + HuecoCabecera
+		}
+	}
 	if f.insignia != nil {
 		m := ui.MedidaInsignia(f.insignia.Texto)
 		f.insignia.Resize(m)
 		f.insignia.Move(fyne.NewPos(der-m.Width, FilaMovilPY))
 		der -= m.Width + HuecoCabecera
 	}
-	ui.Truncar(f.nombre, f.completo, tema.TextoSM, ui.SemiNegrita, der-FilaMovilPX)
-	ui.ColocarTexto(f.nombre, tema.TextoSM, FilaMovilPX, FilaMovilPY+(linea-tema.TextoSM.Linea)/2)
-	colocarPiezas(f.campos, f.pos, FilaMovilPX, FilaMovilPY+linea+FilaMovilMT)
+	ui.Truncar(f.nombre, f.completo, tema.TextoSM, ui.SemiNegrita, max(der-izq, 0))
+	ui.ColocarTexto(f.nombre, tema.TextoSM, izq, FilaMovilPY+(linea-tema.TextoSM.Linea)/2)
+	colocarPiezas(f.campos, f.pos, izq, FilaMovilPY+linea+FilaMovilMT)
 }
 
 // columnaFilas apila bloques de alto conocido con un filete de un píxel entre ellos.

@@ -6,12 +6,12 @@ package drive
 import (
 	"image"
 	"image/color"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -111,6 +111,9 @@ type Explorador struct {
 	// últimas filas y el botón «Cargar más» de la rejilla.
 	AlCargarMas func()
 	Refresco    ui.RefrescoLista
+	// AlMover abre el selector «Mover a…» de un elemento (pulsación corta sobre el asa
+	// táctil, igual que `AsaMoverDrive` en FileBrowser.tsx).
+	AlMover func(Elemento)
 	// AlMoverA mueve lo arrastrado a una carpeta soltándolo encima; nil, no se arrastra.
 	AlMoverA func(origenes []Elemento, destino Elemento)
 	// AlMenu abre el menú de acciones de un elemento —el «⋯» de la fila o de la
@@ -527,22 +530,16 @@ func conGlifo(b *ui.Boton, cuerpo string, v tema.Variante) *ui.Boton {
 // ponytail: sin el `title` de la web («Se combinan en el orden en que aparecen en la
 // lista»): `ui.BarraDeLote` recibe botones sueltos y no los envuelve en una `ui.Pista`.
 func (e *Explorador) barraSeleccion(v tema.Variante, n int) fyne.CanvasObject {
-	acciones := e.accionesLote(v, false)
-	if ui.EsTactil() && e.Ventana > 0 && !accionesLoteCaben(acciones, n, e.Ventana) {
-		// En el teléfono las acciones van en una tira deslizable entre el número y el
-		// aspa, y con su rótulo no caben: «Papelera», la última, se quedaba en «Papeler»
-		// contra el borde. Entonces van solo con su glifo, como la barra contextual de un
-		// teléfono; el rótulo sigue siendo su nombre accesible. Son botones nuevos: el
-		// botón decide al montarse si pinta el rótulo, y medir ya los ha montado.
-		acciones = e.accionesLote(v, true)
-	}
+	acciones := e.accionesLote(v)
 	recuento := e.t("files.selection.count", i18n.Vars{"count": n})
 	return ui.NuevaBarraDeLote(recuento, e.t("ui.bulk.region"), e.t("files.selection.clear"),
 		acciones, e.limpiarSeleccion).Con(CanalonCabecera(e.Ventana)).ConNumero(n)
 }
 
-// accionesLote son los botones de la barra de lote, con su rótulo o solo con su glifo.
-func (e *Explorador) accionesLote(v tema.Variante, soloIcono bool) []*ui.Boton {
+// accionesLote son los botones de la barra de lote, siempre con glifo y rótulo (como
+// `BulkActionBar` en FileBrowser.tsx y PrivateFileBrowser.tsx; en estrecho `ui.BarraDeLote`
+// los desliza sin recortar su texto).
+func (e *Explorador) accionesLote(v tema.Variante) []*ui.Boton {
 	var acciones []*ui.Boton
 	if e.PuedeCombinar() {
 		b := ui.NuevoBoton(e.t("pdf.combine"), e.AlCombinarPDF).Con(ui.Secundario, ui.TallaSM)
@@ -555,29 +552,7 @@ func (e *Explorador) accionesLote(v tema.Variante, soloIcono bool) []*ui.Boton {
 		conGlifo(ui.NuevoBoton(e.t("files.selection.download"), e.AlDescargarLote).Con(ui.Secundario, ui.TallaSM), glifoDescargar, v),
 		conGlifo(ui.NuevoBoton(e.t("files.selection.trash"), e.AlPapeleraLote).Con(ui.Peligro, ui.TallaSM), glifoPapelera, v),
 	)
-	if soloIcono {
-		for _, b := range acciones {
-			b.Rotulo, b.SoloIcono = b.Texto, true
-		}
-	}
 	return acciones
-}
-
-// accionesLoteCaben dice si las acciones con su rótulo caben enteras en la barra de lote
-// táctil de una ventana de ese ancho: el canalón a cada lado, el número (`text-base
-// font-semibold` con su `mr-1`), el aspa de 44 y los `gap-1.5` entre todo.
-func accionesLoteCaben(acciones []*ui.Boton, n int, ventana float32) bool {
-	hueco := tema.Espacio(1.5)
-	libre := ventana - 2*CanalonCabecera(ventana) -
-		ui.Medir(strconv.Itoa(n), tema.TextoBase, ui.SemiNegrita).Width - tema.Espacio(1) -
-		ui.SueloTactil(ui.MedidaBoton("", ui.TallaSM, 0).Height) - 2*hueco
-	for i, b := range acciones {
-		if i > 0 {
-			libre -= hueco
-		}
-		libre -= b.MinSize().Width
-	}
-	return libre >= 0
 }
 
 func (e *Explorador) limpiarSeleccion() {
@@ -733,7 +708,8 @@ func (e *Explorador) conVeloSoltar(cuerpo fyne.CanvasObject, v tema.Variante) fy
 	centro := container.NewCenter(dentroDeCaja(tarjeta, 0, contenidoTarjeta))
 	m := MargenVeloSoltar
 	velo := container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, container.NewStack(
-		placa, ui.NuevoBordeDiscontinuo(GrosorVeloSoltar, RadioVeloSoltar, "primary"), centro))
+		placa, ui.NuevoBordeDiscontinuo(GrosorVeloSoltar, RadioVeloSoltar, "primary"), centro,
+	))
 	return container.NewStack(cuerpo, velo)
 }
 
@@ -743,7 +719,8 @@ func (e *Explorador) vacio(v tema.Variante) fyne.CanvasObject {
 	if e.EnBusqueda {
 		x := ui.NuevoVacio(
 			e.t("files.search.emptyTitle", i18n.Vars{"query": strings.TrimSpace(e.Consulta)}),
-			e.t("files.search.emptyBody"))
+			e.t("files.search.emptyBody"),
+		)
 		x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
 		// «Borrar la búsqueda»: volver a la carpeta sin ir a buscar la «×» del campo,
 		// como el botón del estado vacío de la web.
@@ -960,7 +937,7 @@ func (e *Explorador) plantillaFila(conCasilla bool, v tema.Variante) func() fyne
 		var o fyne.CanvasObject
 		var f *ui.FilaDrive
 		switch {
-		case punteroGrueso() && e.AlMoverA != nil:
+		case punteroGrueso() && (e.AlMoverA != nil || e.AlMover != nil):
 			a := e.nuevaFilaTactil()
 			f, o = a.fila, a
 		case e.AlMoverA == nil:
@@ -1058,8 +1035,9 @@ func (e *Explorador) rellenarFila(i widget.ListItemID, o fyne.CanvasObject) {
 		return
 	}
 	f, ok := o.(*ui.FilaDrive)
+	var tactil *filaTactilDrive
 	if a, es := o.(*filaTactilDrive); es {
-		f, ok, a.el = a.fila, true, e.filasDeLista()[i]
+		f, ok, a.el, tactil = a.fila, true, e.filasDeLista()[i], a
 		a.asa.Rotulo = e.t("move.title", i18n.Vars{"name": a.el.Nombre})
 	}
 	if a, es := o.(*filaArrastrable); es {
@@ -1070,6 +1048,9 @@ func (e *Explorador) rellenarFila(i widget.ListItemID, o fyne.CanvasObject) {
 	}
 	f.Destino = e.destino != "" && e.destino == e.filasDeLista()[i].ID
 	e.ponerFila(f, e.filasDeLista()[i])
+	if tactil != nil {
+		tactil.Refresh()
+	}
 	if e.HayMas && !e.CargandoMas && i >= len(e.filasDeLista())-FilasAntesDelFinal && e.AlCargarMas != nil {
 		e.AlCargarMas()
 	}
@@ -1301,13 +1282,9 @@ func (e *Explorador) franja(carpetas []Elemento) (fyne.CanvasObject, func(ancho 
 		e.tarjetas = append(e.tarjetas, tarjetaPintada{el: el, objeto: o, t: t})
 		teselas = append(teselas, o)
 	}
-	cortes := CortesRejillaDrive
-	if ui.EsTactil() {
-		// En el teléfono, dos columnas no dejan sitio para el icono y los dos
-		// blancos de selección y menú de 44 px.
-		cortes[0] = 1
-	}
-	rej := ui.RejillaTarjetas(e.Ventana, HuecoFranja, cortes)
+	// `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5` en FileGrid (FileBrowser.tsx):
+	// dos columnas también en el teléfono, sin bajarlas a una.
+	rej := ui.RejillaTarjetas(e.Ventana, HuecoFranja, CortesRejillaDrive)
 	alto := func(float32) float32 { return AltoTeselaFranja }
 	interior := container.New(&marcoFranja{}, container.New(&rejillaDrive{rej: rej, ancho: &e.anchoFranja, alto: alto}, teselas...))
 	// El desplazable es el MISMO de un pintado a otro: marcar una casilla repinta, y con
@@ -1459,12 +1436,13 @@ func (e *Explorador) rejilla(v tema.Variante) fyne.CanvasObject {
 	refresco := e.Refresco
 	refresco.Arriba = func() bool { return e.desplazable.Offset.Y <= 0.5 }
 	cuerpo := ui.RefrescarAlTirar(e.desplazable, &refresco)
-	return container.New(&marcoRejilla{hijo: cuerpo, alColocar: rej.alDesplazar}, fondo, cuerpo)
+	return container.New(&marcoRejilla{hijo: cuerpo, ventana: e.Ventana, alColocar: rej.alDesplazar}, fondo, cuerpo)
 }
 
 // nuevaTarjeta crea la tarjeta de un elemento con sus datos puestos, y lo que va al
-// lienzo. Con ratón la tarjeta se arrastra a una carpeta; con el dedo, no: una tarjeta que
-// se queda el arrastre no deja desplazar la rejilla. Igual que la fila.
+// lienzo. Con ratón la tarjeta se arrastra a una carpeta; con el dedo lleva su asa
+// táctil en el pie (como `AsaMoverDrive` en FileGrid) para arrastrar o abrir «Mover a…»
+// sin robar el desplazamiento de la rejilla.
 func (e *Explorador) nuevaTarjeta(el Elemento) (*TarjetaDrive, fyne.CanvasObject) {
 	var t *TarjetaDrive
 	var o fyne.CanvasObject
@@ -1478,8 +1456,46 @@ func (e *Explorador) nuevaTarjeta(el Elemento) (*TarjetaDrive, fyne.CanvasObject
 		a.ExtendBaseWidget(a)
 		t, o = &a.TarjetaDrive, a
 	}
+	if punteroGrueso() && (e.AlMoverA != nil || e.AlMover != nil) {
+		t.Asa = e.nuevaAsaElemento(el)
+	}
 	e.ponerTarjeta(t, el)
 	return t, o
+}
+
+// nuevaAsaElemento crea el asa táctil de una tarjeta: arrastrarla mueve a la carpeta de
+// destino y pulsarla abre el diálogo «Mover a…» (`AsaMoverDrive` en FileBrowser.tsx).
+func (e *Explorador) nuevaAsaElemento(el Elemento) *ui.AsaArrastre {
+	asa := ui.NuevaAsaArrastre(e.t("move.title", i18n.Vars{"name": el.Nombre}))
+	var activo bool
+	var revision uint64
+	asa.Puede = func() bool {
+		return !e.SinRed() && !e.Ocupado && e.AlMoverA != nil && el.ID != "" &&
+			(!activo || e.Refresco.Revision == nil || e.Refresco.Revision() == revision)
+	}
+	asa.AlArrastrar = func(pos fyne.Position) {
+		if !activo {
+			activo = true
+			if e.Refresco.Revision != nil {
+				revision = e.Refresco.Revision()
+			}
+		}
+		e.arrastrar(el, pos)
+	}
+	asa.AlSoltar = func(fyne.Position) {
+		activo = false
+		e.soltar()
+	}
+	asa.AlCancelar = func() {
+		activo = false
+		e.cancelarArrastre()
+	}
+	asa.AlPulsar = func() {
+		if e.AlMover != nil {
+			e.AlMover(el)
+		}
+	}
+	return asa
 }
 
 // rejillaDrive es `ui.Rejilla` con el alto de las filas sacado de la MEDIDA de la
@@ -1952,9 +1968,10 @@ func (e *Explorador) metaFila(el Elemento) string {
 	return meta
 }
 
-// marcoRejilla aplica el `px-6 py-4` de la zona de tarjetas.
+// marcoRejilla aplica el `px-4 sm:px-6 py-4` de la zona de tarjetas.
 type marcoRejilla struct {
-	hijo fyne.CanvasObject
+	hijo    fyne.CanvasObject
+	ventana float32
 	// alColocar avisa de que el desplazable ha cambiado de tamaño: con una ventana más
 	// alta, la cuadrícula virtual tiene que montar las filas que ahora se ven.
 	alColocar func()
@@ -1969,8 +1986,9 @@ func (m *marcoRejilla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		objs[0].Move(fyne.NewPos(0, 0))
 		objs[0].Resize(t)
 	}
-	m.hijo.Move(fyne.NewPos(CanalonRejilla, RellenoRejilla))
-	m.hijo.Resize(fyne.NewSize(max(t.Width-2*CanalonRejilla, 0), max(t.Height-2*RellenoRejilla, 0)))
+	canalon := CanalonCabecera(m.ventana)
+	m.hijo.Move(fyne.NewPos(canalon, RellenoRejilla))
+	m.hijo.Resize(fyne.NewSize(max(t.Width-2*canalon, 0), max(t.Height-2*RellenoRejilla, 0)))
 	if m.alColocar != nil {
 		m.alColocar()
 	}
@@ -2090,14 +2108,26 @@ func (e *Explorador) cancelarArrastre() {
 	e.marcarDestino(antes)
 }
 
+// filaTactilDrive es la fila de lista en dispositivos táctiles: igual que `ui.FilaDrive`,
+// colocando `a.asa` ENTRE el icono de tipo y el nombre (`FileRow` en FileBrowser.tsx:5138-5140).
+// Pulsar el asa abre el diálogo «Mover a…»; arrastrarla mueve a la carpeta de destino.
 type filaTactilDrive struct {
 	widget.BaseWidget
-	fila     *ui.FilaDrive
-	asa      *ui.AsaArrastre
-	el       Elemento
-	origen   *Elemento
-	revision uint64
+	fila              *ui.FilaDrive
+	asa               *ui.AsaArrastre
+	el                Elemento
+	origen            *Elemento
+	revision          uint64
+	encima, encimaMas bool
+	zonaMas           *canvas.Rectangle
 }
+
+var (
+	_ fyne.Widget            = (*filaTactilDrive)(nil)
+	_ fyne.Tappable          = (*filaTactilDrive)(nil)
+	_ fyne.SecondaryTappable = (*filaTactilDrive)(nil)
+	_ desktop.Hoverable      = (*filaTactilDrive)(nil)
+)
 
 func (e *Explorador) nuevaFilaTactil() *filaTactilDrive {
 	a := &filaTactilDrive{fila: ui.NuevaFilaDrive("", ""), asa: ui.NuevaAsaArrastre(e.t("action.move"))}
@@ -2124,18 +2154,276 @@ func (e *Explorador) nuevaFilaTactil() *filaTactilDrive {
 		e.cancelarArrastre()
 	}
 	a.asa.AlPulsar = func() {
-		if e.AlMenu != nil {
-			e.AlMenu(a.el, a.asa)
+		if e.AlMover != nil {
+			e.AlMover(a.el)
 		}
 	}
 	a.ExtendBaseWidget(a)
 	return a
 }
 
-// CreateRenderer: la fila se queda todo el ancho menos el del asa, que va a la derecha.
-// Con `ui.FilaAuto` cada hijo se quedaba en su mínimo y el nombre no salía en táctil.
+func (a *filaTactilDrive) haySM() bool { return a.fila.Ventana == 0 || a.fila.Ventana >= ui.CorteSM }
+
+func (a *filaTactilDrive) hayMD() bool { return a.fila.Ventana == 0 || a.fila.Ventana >= ui.CorteMD }
+
+func cajaMasTactil(t fyne.Size) (fyne.Position, fyne.Size) {
+	lado := ui.SueloTactil(ui.LadoMasFila)
+	contenido := t.Height - tema.Borde
+	return fyne.NewPos(t.Width-ui.MargenFila-lado, (contenido-lado)/2), fyne.NewSize(lado, lado)
+}
+
+func medidaCasillaTactil() fyne.Size {
+	m := ui.MedidaEleccion("")
+	if ui.EsTactil() {
+		lado := tema.Espacio(6)
+		return fyne.NewSize(max(m.Width, lado), max(m.Height, lado))
+	}
+	return m
+}
+
+func (a *filaTactilDrive) enMas(p fyne.Position) bool {
+	if a.fila.AlMenu == nil {
+		return false
+	}
+	o, t := cajaMasTactil(a.Size())
+	return p.X >= o.X && p.X < o.X+t.Width && p.Y >= o.Y && p.Y < o.Y+t.Height
+}
+
+func (a *filaTactilDrive) verMas() bool {
+	return a.fila.AlMenu != nil && a.fila.GlifoMas != nil && (a.encima || a.fila.SiempreMenu)
+}
+
+func (a *filaTactilDrive) Tapped(e *fyne.PointEvent) {
+	if e != nil && a.enMas(e.Position) {
+		if a.zonaMas != nil {
+			a.fila.AlMenu(a.zonaMas)
+		}
+		return
+	}
+	if a.fila.AlAbrir != nil {
+		a.fila.AlAbrir()
+	}
+}
+
+func (a *filaTactilDrive) TappedSecondary(*fyne.PointEvent) {
+	if a.fila.AlMenu != nil && a.zonaMas != nil {
+		a.fila.AlMenu(a.zonaMas)
+	}
+}
+
+func (a *filaTactilDrive) MouseIn(e *desktop.MouseEvent) {
+	a.encima = true
+	a.encimaMas = a.enMas(e.Position)
+	a.Refresh()
+}
+
+func (a *filaTactilDrive) MouseMoved(e *desktop.MouseEvent) {
+	if en := a.enMas(e.Position); en != a.encimaMas {
+		a.encimaMas = en
+		a.Refresh()
+	}
+}
+
+func (a *filaTactilDrive) MouseOut() { a.encima, a.encimaMas = false, false; a.Refresh() }
+
+func (a *filaTactilDrive) AccessibilityLabel() string { return a.fila.Nombre }
+
+func (a *filaTactilDrive) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+
+// CreateRenderer compone la fila táctil con las primitivas de `ui.FilaDrive` y el asa
+// colocada entre la tesela del icono y el nombre, como en `FileRow` de la web.
 func (a *filaTactilDrive) CreateRenderer() fyne.WidgetRenderer {
-	return widget.NewSimpleRenderer(container.NewBorder(nil, nil, nil, a.asa, a.fila))
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	f := a.fila
+	r := &filaTactilRenderer{
+		a:         a,
+		base:      canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)),
+		velo:      canvas.NewRectangle(color.NRGBA{}),
+		linea:     canvas.NewRectangle(conAlfaBorde(v)),
+		tesela:    ui.NuevaTeselaTipo(f.Extension, f.Carpeta, ui.TeselaDrive),
+		nombre:    ui.Texto(f.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
+		tamano:    ui.Texto(f.Tamano, tema.TextoBase, ui.Normal, tema.Color("text-muted", v)),
+		fecha:     ui.Texto(f.Fecha, tema.TextoBase, ui.Normal, tema.Color("text-muted", v)),
+		ubicacion: ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		meta:      ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		carpeta:   iconos.Trazo(iconos.DriveCarpeta, ui.LadoCarpetaUbicacion, "text-subtle", v),
+	}
+	r.objetos = []fyne.CanvasObject{r.base, r.velo}
+	if f.ConCasilla {
+		r.casilla = ui.NuevaCasilla(f.RotuloCasilla, func(bool) {
+			if f.AlMarcar != nil {
+				f.AlMarcar()
+			}
+		})
+		r.casilla.SinEtiqueta, r.casilla.Marcada, r.casilla.SubeTeclas = true, f.Seleccionada, true
+		r.objetos = append(r.objetos, r.casilla)
+	}
+	r.objetos = append(r.objetos, r.tesela.Objetos()...)
+	r.objetos = append(r.objetos, a.asa, r.nombre, r.tamano, r.fecha, r.linea, r.ubicacion, r.meta, r.carpeta.Objeto())
+	for i := range r.anillo {
+		r.anillo[i] = canvas.NewRectangle(tema.Color("primary", v))
+		r.objetos = append(r.objetos, r.anillo[i])
+	}
+	r.zonaMas = canvas.NewRectangle(color.NRGBA{})
+	a.zonaMas = r.zonaMas
+	r.veloMas = canvas.NewRectangle(color.NRGBA{})
+	r.veloMas.CornerRadius = tema.RadioMD
+	r.objetos = append(r.objetos, r.zonaMas, r.veloMas)
+	if f.GlifoMas != nil {
+		r.objetos = append(r.objetos, f.GlifoMas.Objeto())
+	}
+	r.Refresh()
+	return r
+}
+
+type filaTactilRenderer struct {
+	a                     *filaTactilDrive
+	base, velo, linea     *canvas.Rectangle
+	anillo                [4]*canvas.Rectangle
+	zonaMas, veloMas      *canvas.Rectangle
+	casilla               *ui.Eleccion
+	tesela                *ui.TeselaTipo
+	nombre, tamano, fecha *canvas.Text
+	ubicacion, meta       *canvas.Text
+	carpeta               *iconos.Dibujo
+	objetos               []fyne.CanvasObject
+}
+
+const separaMetaFilaTactil float32 = 0.5 * 0.25 * tema.Rem
+
+func (r *filaTactilRenderer) MinSize() fyne.Size {
+	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive+ui.HuecoFila+r.a.asa.MinSize().Width, ui.AltoFilaDriveCon(r.a.fila.Lineas()))
+}
+
+func (r *filaTactilRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *filaTactilRenderer) Destroy()                     {}
+
+func (r *filaTactilRenderer) Layout(t fyne.Size) {
+	f := r.a.fila
+	r.base.Resize(t)
+	r.base.Move(fyne.NewPos(0, 0))
+	r.velo.Resize(t)
+	r.velo.Move(fyne.NewPos(0, 0))
+	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
+	r.linea.Move(fyne.NewPos(0, t.Height-tema.Borde))
+
+	contenido := t.Height - tema.Borde
+	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
+	const g = 2
+	for i, c := range [4][4]float32{{0, 0, t.Width, g}, {0, t.Height - g, t.Width, g}, {0, 0, g, t.Height}, {t.Width - g, 0, g, t.Height}} {
+		r.anillo[i].Move(fyne.NewPos(c[0], c[1]))
+		r.anillo[i].Resize(fyne.NewSize(c[2], c[3]))
+	}
+
+	x := ui.MargenFila
+	if r.casilla != nil {
+		m := medidaCasillaTactil()
+		r.casilla.Resize(m)
+		r.casilla.Move(fyne.NewPos(x, centro(m.Height)))
+		x += m.Width + ui.HuecoFila
+	}
+	r.tesela.Colocar(x, centro(ui.TeselaDrive))
+	x += ui.TeselaDrive + ui.HuecoFila
+
+	ma := r.a.asa.MinSize()
+	r.a.asa.Resize(ma)
+	r.a.asa.Move(fyne.NewPos(x, centro(ma.Height)))
+	x += ma.Width + ui.HuecoFila
+
+	derecha := t.Width - ui.MargenFila
+	o, m := cajaMasTactil(t)
+	r.zonaMas.Move(o)
+	r.zonaMas.Resize(m)
+	r.veloMas.Move(o)
+	r.veloMas.Resize(m)
+	if f.GlifoMas != nil {
+		f.GlifoMas.Colocar(o.X+(m.Width-iconos.TallaSM)/2, o.Y+(m.Height-iconos.TallaSM)/2, iconos.TallaSM)
+	}
+	derecha -= m.Width + ui.HuecoFila
+	if r.a.hayMD() {
+		ui.ColocarTexto(r.fecha, tema.TextoBase, derecha-ui.ColFecha, centro(tema.TextoBase.Linea))
+		r.fecha.Show()
+		derecha -= ui.ColFecha + ui.HuecoFila
+	} else {
+		r.fecha.Hide()
+	}
+	if r.a.haySM() {
+		ancho := ui.Medir(f.Tamano, tema.TextoBase, ui.Normal).Width
+		ui.ColocarTexto(r.tamano, tema.TextoBase, derecha-ancho, centro(tema.TextoBase.Linea))
+		r.tamano.Show()
+		derecha -= ui.ColTamano + ui.HuecoFila
+	} else {
+		r.tamano.Hide()
+	}
+
+	cabe := max(derecha-x, 0)
+	alto := tema.TextoBase.Linea + float32(f.Lineas())*(separaMetaFilaTactil+tema.TextoXS.Linea)
+	y := centro(alto)
+	ui.Truncar(r.nombre, f.Nombre, tema.TextoBase, ui.Medio, cabe)
+	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
+	y += tema.TextoBase.Linea
+	r.ubicacion.Hidden, r.meta.Hidden = f.Ubicacion == "", r.a.haySM()
+	r.carpeta.Ver(f.Ubicacion != "")
+	if f.Ubicacion != "" {
+		y += separaMetaFilaTactil
+		r.carpeta.Colocar(x, y+(tema.TextoXS.Linea-ui.LadoCarpetaUbicacion)/2, ui.LadoCarpetaUbicacion)
+		dx := ui.LadoCarpetaUbicacion + ui.HuecoUbicacion
+		ui.Truncar(r.ubicacion, f.Ubicacion, tema.TextoXS, ui.Normal, max(cabe-dx, 0))
+		ui.ColocarTexto(r.ubicacion, tema.TextoXS, x+dx, y)
+		y += tema.TextoXS.Linea
+	}
+	if !r.a.haySM() {
+		y += separaMetaFilaTactil
+		ui.Truncar(r.meta, f.Meta, tema.TextoXS, ui.Normal, cabe)
+		ui.ColocarTexto(r.meta, tema.TextoXS, x, y)
+	}
+}
+
+func (r *filaTactilRenderer) Refresh() {
+	f := r.a.fila
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.base.FillColor = tema.Color(ui.FondoHoja(), v)
+	r.linea.FillColor = conAlfaBorde(v)
+	for _, an := range r.anillo {
+		an.FillColor = tema.Color("primary", v)
+		an.Hidden = !f.Destino
+	}
+	switch {
+	case f.Seleccionada || f.Destino:
+		r.velo.FillColor = tema.Color("selected", v)
+	case r.a.encima:
+		r.velo.FillColor = tema.Color("bg-subtle", v)
+	default:
+		r.velo.FillColor = color.NRGBA{}
+	}
+	r.veloMas.FillColor = color.NRGBA{}
+	if r.a.encimaMas {
+		r.veloMas.FillColor = tema.Color("bg-subtle", v)
+	}
+	if f.GlifoMas != nil {
+		tinta := "text-muted"
+		if r.a.encimaMas {
+			tinta = "text"
+		}
+		f.GlifoMas.Tenir(tinta, v)
+		f.GlifoMas.Ver(r.a.verMas())
+	}
+	r.nombre.Text, r.tamano.Text, r.fecha.Text = f.Nombre, f.Tamano, f.Fecha
+	r.nombre.Color = tema.Color("text", v)
+	r.tamano.Color, r.fecha.Color = tema.Color("text-muted", v), tema.Color("text-muted", v)
+	meta := ui.TintaMeta(f.Seleccionada || f.Destino)
+	r.ubicacion.Color, r.meta.Color = tema.Color(meta, v), tema.Color(meta, v)
+	r.carpeta.Tenir(meta, v)
+	r.tesela.Poner(f.Extension, f.Carpeta, v)
+	if r.casilla != nil {
+		r.casilla.Marcada = f.Seleccionada
+		r.casilla.Etiqueta = f.RotuloCasilla
+		r.casilla.Hidden = !f.Seleccionada && !f.SeleccionActiva && !r.a.encima && !f.SiempreMenu
+	}
+	for _, o := range r.objetos {
+		o.Refresh()
+	}
+	r.Layout(r.a.Size())
 }
 
 // marcarDestino repinta el resalte: en la lista, las filas visibles; en la rejilla, solo

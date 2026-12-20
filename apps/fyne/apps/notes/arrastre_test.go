@@ -134,8 +134,8 @@ func TestElAsaTactilNoMueveElTextoNiTapaLaCasilla(t *testing.T) {
 	if asa == nil {
 		t.Fatal("la lista no ofrece asa de arrastre")
 	}
-	if asa.Size().Width < ui.SueloTactilBarra || asa.Size().Height < ui.SueloTactilBarra {
-		t.Fatalf("el asa táctil no mide 44px: %v", asa.Size())
+	if asa.Size().Width != AnchoAsaTactil || asa.Size().Height < ui.SueloTactilBarra {
+		t.Fatalf("el asa táctil en fila debe medir %g×%g: %v", AnchoAsaTactil, ui.SueloTactilBarra, asa.Size())
 	}
 	pos := asa.t.Position()
 	en := fyne.NewPos(200, 500)

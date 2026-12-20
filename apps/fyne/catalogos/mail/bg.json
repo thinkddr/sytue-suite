@@ -46,6 +46,14 @@
     "other": "Избрани: {count}"
   },
   "batch.toolbar": "Групови действия",
+  "category.backToPrimary": "Назад към Основни",
+  "category.emptyDescription": "Съобщенията от тази категория ще се появят тук.",
+  "category.emptyTitle": "Няма писма в {category}",
+  "category.group": "Категории във входящата поща",
+  "category.newsletters": "Бюлетини",
+  "category.primary": "Основни",
+  "category.promotions": "Промоции",
+  "category.social": "Социални",
   "common.add": "Добавяне",
   "common.address": "Адрес",
   "common.back": "Назад",
@@ -364,6 +372,7 @@
   "list.answered": "Отговорено",
   "list.attachment": "Прикачен файл",
   "list.clearSearch": "Изчистване на търсенето",
+  "list.closeSearch": "Затваряне на търсенето",
   "list.conversationCount": {
     "one": "{count} разговор",
     "other": "{count} разговора"
@@ -397,6 +406,7 @@
     "other": "{count} съобщения в нишката"
   },
   "list.noPreview": "Няма визуализация",
+  "list.openSearch": "Търсене в пощата",
   "list.region": "Разговори: {folder}",
   "list.resultCount": {
     "one": "{count} резултат",

@@ -447,51 +447,42 @@ func TestLaCintaReconstruidaSeColoca(t *testing.T) {
 	}
 }
 
-// TestLaCabeceraCabeEnUnMovil: por debajo de `md` la cabecera es la de `max-md:` de la web
-// —sin marca, sin filete, sin «Descargar»—, el título se queda lo que dejan el chip y
-// «Compartir» y nada se pisa. Chromium mide los avances de Guardado hace 25 s
-// (107.08876 a 12/400) y Compartir (60.55406 a 13/600). Las clases de la
-// cabecera dan x48 y un ancho de 98.35718 a 390 (110.35718 hasta que el chip pasó a botón,
-// 2026-11-05: su `px-1.5` le quita 12 al título). VISTO EN ROJO sin el camino estrecho: a 360 «Descargar» tapaba el chip y
-// «Compartir» se montaba sobre el título.
+// TestLaCabeceraCabeEnUnMovil: por debajo de `md` la cabecera es la compacta de 52 px de
+// `EditorHeader.tsx`: volver (44×44), marca (20 px solo si ≥400 px), título flexible y
+// las acciones móviles del producto a la derecha (en Docus: deshacer, rehacer, vista móvil
+// y más), ocultando filete, compartir, descargar y el chip salvo en error.
 func TestLaCabeceraCabeEnUnMovil(t *testing.T) {
-	textos := map[string]string{
-		"header.share": "Compartir", "header.download": "Descargar", "header.save.agoSeconds": "Guardado hace 25 s",
-	}
 	ctx := &Contexto{
 		Tipo: Documento, Zoom: 100, Estado: Listo, Guardado: Limpio, Titulo: "Propuesta de servicio — Nordika",
-		T: func(k string, _ i18n.Vars) string {
-			if v, ok := textos[k]; ok {
-				return v
-			}
-			return k
-		},
+		T: func(k string, _ i18n.Vars) string { return k },
 	}
 	c := NuevaCabecera(ctx, func() {})
 	c.guardadoEn = time.Now().Add(-25 * time.Second)
 	r := test.WidgetRenderer(c).(*cabeceraRenderer)
-	for _, ancho := range []float32{360, 390} {
-		c.Resize(fyne.NewSize(ancho, AltoCabecera))
+	for _, ancho := range []float32{320, 360, 390, 412} {
+		c.Resize(fyne.NewSize(ancho, AltoCabeceraMovil))
 		r.Layout(c.Size())
-		tit, com := c.titulo, c.compartir
+		tit := c.titulo
 		finTitulo := tit.Position().X + tit.Size().Width
-		chip := c.chip
-		finChip := chip.Position().X + chip.Size().Width
 		switch {
-		case c.descargar.Visible() || c.marca.Objeto().Visible():
-			t.Errorf("a %.0f siguen «Descargar» o la marca", ancho)
-		case chip.Position().X < finTitulo+HuecoCabecera-0.5:
-			t.Errorf("a %.0f el chip empieza en %.2f y el título acaba en %.2f", ancho, chip.Position().X, finTitulo)
-		case com.Position().X < finChip+HuecoCabecera-0.5:
-			t.Errorf("a %.0f «Compartir» empieza en %.2f y el chip acaba en %.2f (%q)", ancho, com.Position().X, finChip, chip.Texto)
-		case com.Position().X+com.Size().Width > ancho-MargenCabecera+0.5:
-			t.Errorf("a %.0f «Compartir» se sale: acaba en %.2f", ancho, com.Position().X+com.Size().Width)
-		case tit.Size().Width < tema.Espacio(24)-0.5 || tit.Size().Width > 0.4*ancho+0.5:
-			t.Errorf("a %.0f el título mide %.2f, fuera de min-w-24 y max-w-[40vw]", ancho, tit.Size().Width)
+		case c.descargar.Visible() || c.compartir.Visible() || c.filete.Visible() || c.chip.Visible():
+			t.Errorf("a %.0f siguen visibles controles de escritorio o el chip sin error", ancho)
+		case c.marca.Objeto().Visible() != (ancho >= 400):
+			t.Errorf("a %.0f marca visible=%v, quiero %v", ancho, c.marca.Objeto().Visible(), ancho >= 400)
+		case !c.deshacer.Visible() || !c.rehacer.Visible() || !c.vistaMovil.Visible() || !c.mas.Visible():
+			t.Errorf("a %.0f faltan acciones móviles de Docus en cabecera", ancho)
+		case c.deshacer.Position().X < finTitulo+HuecoCabeceraMovil-0.5:
+			t.Errorf("a %.0f Deshacer (%.2f) pisa el título (%.2f)", ancho, c.deshacer.Position().X, finTitulo)
+		case c.mas.Position().X+c.mas.Size().Width > ancho-MargenCabeceraMovil+0.5:
+			t.Errorf("a %.0f Más se sale: acaba en %.2f", ancho, c.mas.Position().X+c.mas.Size().Width)
+		case tit.Size().Width <= 0:
+			t.Errorf("a %.0f el título queda sin ancho", ancho)
 		}
 	}
-	if x, w := c.titulo.Position().X, c.titulo.Size().Width; abs32(x-48) > 0.5 || abs32(w-98.35718) > 2 {
-		t.Errorf("a 390 el título va en x %.2f con %.2f de ancho, y la cuenta CSS con avances Chromium lo pone en 48 con 98,35718", x, w)
+	ctx.Guardado = FalloAlGuardar
+	r.Layout(fyne.NewSize(390, AltoCabeceraMovil))
+	if !c.chip.Visible() || !c.chip.SoloPunto {
+		t.Error("en error de guardado la cabecera móvil debe enseñar el punto de aviso")
 	}
 }
 
@@ -502,19 +493,19 @@ func abs32(x float32) float32 {
 	return x
 }
 
-// TestLaCintaMovilMantieneUnaFilaVisible: como CertiPDF, la banda móvil
-// permanece visible y usa todo el ancho para desplazar sus controles, sin Más.
+// TestLaCintaMovilMantieneUnaFilaVisible: en `<768 px` el Marco esconde la cinta (como
+// `EditorLayout.tsx`), pero la propia `Cinta` montada a ancho estrecho conserva su fila
+// desplazable sin rótulos ni expansión, y en escritorio (1280) recupera su altura completa.
 func TestLaCintaMovilMantieneUnaFilaVisible(t *testing.T) {
 	ctx := &Contexto{Tipo: Documento, Zoom: 100, Estado: Listo, T: func(k string, _ i18n.Vars) string { return k }}
-	m := NuevoMarco(ctx, Genericas(), nil)
-	w := test.NewTempWindow(t, m)
+	c := NuevaCinta(ctx, Genericas())
+	w := test.NewTempWindow(t, c)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(360, 740))
-	c := m.cinta
+	w.Resize(fyne.NewSize(360, c.Alto(360)))
 	if c.Alto(360) != AltoDeTira()+AltoBandaEstrecha || !c.banda.Visible() || c.mas.Visible() {
 		t.Fatalf("la banda móvil debe estar visible sin expansión: alto %.1f", c.Alto(360))
 	}
-	if m.cinta.Size().Height != c.Alto(360) || c.banda.Size().Width != 360 {
+	if c.Size().Height != c.Alto(360) || c.banda.Size().Width != 360 {
 		t.Errorf("la banda no conserva su ancho y alto: %v", c.banda.Size())
 	}
 	for _, o := range objetosDeBanda(c.cuerpo) {
@@ -530,8 +521,20 @@ func TestLaCintaMovilMantieneUnaFilaVisible(t *testing.T) {
 	if fin := ini + ultima.Size().Width; fin > finTira+0.5 || ini < d.AbsolutePositionForObject(c.tira).X-0.5 {
 		t.Errorf("la pestaña elegida va de %.1f a %.1f fuera de la tira", ini, fin)
 	}
-	w.Resize(fyne.NewSize(1280, 800))
+	w.Resize(fyne.NewSize(1280, AltoCinta()))
 	if c.Alto(1280) != AltoCinta() {
 		t.Error("en escritorio se conserva la altura de la cinta")
+	}
+
+	m := NuevoMarco(ctx, Genericas(), nil)
+	wm := test.NewTempWindow(t, m)
+	wm.SetPadded(false)
+	wm.Resize(fyne.NewSize(360, 740))
+	if m.cinta.Visible() {
+		t.Error("por debajo de 768 px el Marco debe ocultar la cinta")
+	}
+	wm.Resize(fyne.NewSize(1280, 800))
+	if !m.cinta.Visible() || m.cinta.Size().Height != AltoCinta() {
+		t.Error("en escritorio el Marco muestra la cinta a su altura")
 	}
 }

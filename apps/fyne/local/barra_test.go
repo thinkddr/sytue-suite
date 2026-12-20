@@ -101,25 +101,43 @@ func TestLaBarraDeLaEdicionUsaLosBotonesDeUI(t *testing.T) {
 	l.AlExportar(func() (string, []byte, error) { return "nota.md", nil, nil })
 	comprobarMenuNube(t, w, botones[0], v, "Abrir de la nube…", "Guardar en la nube…", "Ajustes…")
 
-	// El Hub monta su propia barra (`cmd-local/hub`, func barra): con BotonDeBarra.
+	// El Hub monta su propia barra (`cmd-local/hub`, func barra): con BotonDeBarra y BarraVentana.
 	ruta := filepath.Join("..", "cmd-local", "hub", "main.go")
 	arbol, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var barrasVentana []*ui.BarraVentana
+	for _, o := range test.LaidOutObjects(w.Content()) {
+		if bv, ok := o.(*ui.BarraVentana); ok {
+			barrasVentana = append(barrasVentana, bv)
+		}
+	}
+	if len(barrasVentana) != 1 {
+		t.Fatalf("la barra de Sytue Office lleva %d BarraVentana; quiero 1 para maximizar al doble clic", len(barrasVentana))
+	}
+	usaBarraVentana := false
 	for _, d := range arbol.Decls {
 		f, ok := d.(*ast.FuncDecl)
 		if !ok || f.Name.Name != "barra" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "NewButton") {
-				if x, ok := sel.X.(*ast.Ident); ok && x.Name == "widget" {
-					t.Errorf("la barra del Hub crea un botón de Fyne (widget.%s); usa local.BotonDeBarra", sel.Sel.Name)
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if x, ok := sel.X.(*ast.Ident); ok {
+					if x.Name == "widget" && strings.HasPrefix(sel.Sel.Name, "NewButton") {
+						t.Errorf("la barra del Hub crea un botón de Fyne (widget.%s); usa local.BotonDeBarra", sel.Sel.Name)
+					}
+					if x.Name == "ui" && sel.Sel.Name == "NuevaBarraVentana" {
+						usaBarraVentana = true
+					}
 				}
 			}
 			return true
 		})
+	}
+	if !usaBarraVentana {
+		t.Error("la barra del Hub no envuelve su barra superior con ui.NuevaBarraVentana")
 	}
 }
 

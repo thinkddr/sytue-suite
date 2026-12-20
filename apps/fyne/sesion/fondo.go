@@ -133,6 +133,7 @@ func (s *Suite) sinSesionPropia() bool {
 func (s *Suite) conectarEscena() {
 	s.mu.Lock()
 	pendiente := s.bloqueoPendiente
+	ilegible := s.ilegibleAlAbrir
 	s.mu.Unlock()
 	if pendiente && (s.retenida.Load() || bloqueoPuesto(ajustes.Leer())) {
 		s.mu.Lock()
@@ -140,6 +141,16 @@ func (s *Suite) conectarEscena() {
 		s.mu.Unlock()
 		go func() {
 			s.pasarBloqueoEnEscena()
+			s.soltarEscena()
+		}()
+		return
+	}
+	if ilegible && (s.Sesion == nil || s.Sesion.Subject() == "") {
+		s.mu.Lock()
+		s.verificando = true
+		s.mu.Unlock()
+		go func() {
+			s.adoptarSesionAlConectar()
 			s.soltarEscena()
 		}()
 		return
@@ -175,6 +186,28 @@ func (s *Suite) pasarBloqueoEnEscena() {
 		return
 	}
 	s.retenida.Store(false)
+	s.adoptarSesionGuardada()
+}
+
+// adoptarSesionAlConectar vuelve a leer el almacén seguro al conectar la primera escena
+// cuando Abrir corrió en segundo plano con el dispositivo bloqueado (`ilegibleAlAbrir`)
+// y el bloqueo biométrico no está puesto: sin esto, la app abría «fuera» hasta que otra
+// cambiara la marca de sesión.
+func (s *Suite) adoptarSesionAlConectar() {
+	if s.abierta != nil {
+		<-s.abierta
+	}
+	s.aplicando.Lock()
+	defer s.aplicando.Unlock()
+	s.mu.Lock()
+	s.bloqueoPendiente = false
+	s.mu.Unlock()
+	s.adoptarSesionGuardada()
+}
+
+// adoptarSesionGuardada lee la sesión del almacén seguro y la adopta con `aplicando`
+// tomado.
+func (s *Suite) adoptarSesionGuardada() {
 	guardados, marcas, err := s.leerSesion(context.Background())
 	if err != nil {
 		slog.Warn("sesion: el almacén seguro no se deja leer; habrá que entrar", "error", err)
@@ -182,8 +215,10 @@ func (s *Suite) pasarBloqueoEnEscena() {
 	}
 	s.mu.Lock()
 	anterior := s.generacionSesion
+	s.ilegibleAlAbrir = false
 	s.Sesion.Sincronizar(guardados)
 	s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
+	s.visto = ajustes.Leer()
 	s.visto.Sesion, s.visto.Epoca = marcas.generacion, marcas.epoca
 	visto := s.visto.Ajustes
 	s.mu.Unlock()

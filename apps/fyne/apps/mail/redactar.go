@@ -267,12 +267,14 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		b.recordarFormato(rd.r.VerFormato)
 	}
 	derecha := []fyne.CanvasObject{rd.guardar, rd.enviar}
+	estirar := []fyne.CanvasObject{rd.enviar}
 	if rd.enviarArchivar != nil {
 		derecha = []fyne.CanvasObject{rd.guardar, rd.enviarArchivar, rd.enviar}
+		estirar = []fyne.CanvasObject{rd.enviarArchivar, rd.enviar}
 	}
 	pie := &pieRedactor{
 		ancho: ancho, izquierda: []fyne.CanvasObject{formato, adjuntar, reloj, rd.descartar},
-		derecha: derecha,
+		derecha: derecha, estirar: estirar,
 	}
 	cajaPie := container.New(pie, append([]fyne.CanvasObject{formato, adjuntar, reloj, rd.descartar}, derecha...)...)
 	// Programar es de la cola de Sytue: desde una cuenta externa no se ofrece.

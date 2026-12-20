@@ -40,8 +40,9 @@ import (
 //     un enlace. Si una falla, el fallo del almacenamiento cifrado en su hueco, con la
 //     barra y la navegación encima para poder irse;
 //  6. la barra de la suite con la marca de la principal, la navegación (el carril en
-//     ancho, las pestañas o la hoja de secciones en el teléfono y el menú «Secciones» en
-//     macOS) y el contenido de la principal;
+//     ancho, las pestañas o la hoja de secciones en el teléfono —o el selector compacto
+//     en la propia barra con `Config.SelectorSuperior`— y el menú «Secciones» en macOS)
+//     y el contenido de la principal;
 //  7. con escena, Arrancar y AlActivar de la que está al frente; las demás arrancan la
 //     primera vez que se ven;
 //  8. `Suite.Arrancar` y `ShowAndRun`. Montada.Bucle no se usa.
@@ -175,9 +176,12 @@ func (h *anfitrion) armar(s *sesion.Suite, cfg Config) {
 	principal := h.secciones[0]
 	h.montar(principal)
 	h.barra = ui.NuevaBarraSuite(principal.t, s, cfg.Principal.Marca)
-	h.nav = nuevaNavegacion(h)
+	h.nav = nuevaNavegacion(h, cfg.SelectorSuperior)
 	h.barra.ConNavegacion(h.nav.carril, h.nav.pestanas)
-	if h.nav.conHoja() {
+	switch {
+	case h.nav.enBarra:
+		h.barra.AlPulsarMarcaEnBarra(h.t.T("shell.sections.open", nil), h.nav.abrirSelector)
+	case h.nav.conHoja():
 		h.barra.AlPulsarMarca(h.t.T("shell.sections.open", nil), h.nav.abrirHoja)
 	}
 	principal.configurarBarra()

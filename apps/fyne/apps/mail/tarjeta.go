@@ -79,6 +79,10 @@ type TarjetaMensaje struct {
 	L         *Lector
 	Mensaje   Mensaje
 	Expandida bool
+	// EsUltimo es `isLatest` de `ThreadMessage` (`msg.id === latest.id && !readOnly`):
+	// oculta los botones de Responder y Reenviar del pie porque ya viven en la respuesta
+	// rápida / muelle inferior de pulgar.
+	EsUltimo bool
 
 	ancho  float32 // lo pone el hilo al colocarla: el alto depende de él
 	encima bool
@@ -163,11 +167,27 @@ func (t *TarjetaMensaje) AccessibilityRole() fyne.AccessibleRole {
 	return fyne.AccessibleRoleButton
 }
 
-func (t *TarjetaMensaje) talla() ui.TallaAvatar {
-	if t.Expandida {
-		return ui.AvatarLG
+// talla es `Avatar size="md"` (40 px) tanto plegada como desplegada (`MessageReader.tsx`).
+func (t *TarjetaMensaje) talla() ui.TallaAvatar { return ui.AvatarMD }
+
+// plana es `max-sm:rounded-none max-sm:border-x-0`: en móvil (< 640 px) la tarjeta va
+// de borde a borde, sin radio ni bordes laterales y con `px-4`.
+func (t *TarjetaMensaje) plana() bool {
+	return ventana(t, t.ancho) < ui.CorteSM
+}
+
+func (t *TarjetaMensaje) margenX() float32 {
+	if t.plana() {
+		return tema.Espacio(4) // px-4 en móvil (<640)
 	}
-	return ui.AvatarMD
+	return MargenTarjeta // px-5 en sm+
+}
+
+func (t *TarjetaMensaje) bordeX() float32 {
+	if t.plana() {
+		return 0 // border-x-0 en móvil (<640)
+	}
+	return tema.Borde
 }
 
 // lineasCabecera son las líneas de `text-sm` bajo el remitente: el extracto plegada, y
@@ -204,9 +224,9 @@ func (t *TarjetaMensaje) altoCabecera() float32 {
 	return 2*RellenoTarjeta + max(texto, ui.MedidaAvatar(t.talla()).Height)
 }
 
-// anchoUtilCuerpo es lo que le queda al texto del cuerpo dentro del `px-5` y el borde.
+// anchoUtilCuerpo es lo que le queda al texto del cuerpo dentro del `px-4 sm:px-5` y los bordes.
 func (t *TarjetaMensaje) anchoUtilCuerpo(ancho float32) float32 {
-	return max(ancho-2*tema.Borde-2*MargenTarjeta, tema.Rem)
+	return max(ancho-2*t.bordeX()-2*t.margenX(), tema.Rem)
 }
 
 // cuerpo decide qué enseña el cuerpo desplegado, en el orden de `MessageBodyView`:
@@ -353,7 +373,11 @@ func (t *TarjetaMensaje) adjuntos() (vis []AdjuntoVisible, bloque bool) {
 		return nil, false
 	}
 	c, _ := t.L.cuerpoDe(t.Mensaje.ID)
-	vis = Visibles(c.Adjuntos)
+	if t.L != nil && t.L.Imagen != nil && c.HTML != "" && (!t.plano || !t.conmutaPlano()) {
+		vis = VisiblesEnHTML(c.Adjuntos, c.HTML)
+	} else {
+		vis = Visibles(c.Adjuntos)
+	}
 	return vis, len(c.Adjuntos) == 0 || len(vis) > 0
 }
 
@@ -391,20 +415,31 @@ func (t *TarjetaMensaje) medidaGuardarEnDrive() fyne.Size {
 	return ui.MedidaBoton(t.L.T.T("reader.saveToDrive", nil), ui.TallaSM, 0)
 }
 
-// anchosPie son los tres del pie: Responder y Reenviar fantasma con su glifo, y el
-// enlace del original.
+// anchosPie son las acciones del pie: Responder y Reenviar (salvo en `EsUltimo`) y,
+// cuando existe, el enlace del original.
 func (t *TarjetaMensaje) anchosPie() []float32 {
 	tr := t.L.T
 	boton := func(clave string) float32 {
 		return ui.MedidaBotonCon(tr.T(clave, nil), ui.TallaSM, 0, 1, false, TallaGlifoLector).Width
 	}
-	return []float32{boton("reader.reply"), boton("reader.forward"), MedidaEnlaceOriginal(tr.T("reader.downloadOriginal", nil)).Width}
+	var out []float32
+	if !t.EsUltimo {
+		out = append(out, boton("reader.reply"), boton("reader.forward"))
+	}
+	if t.L.AlOriginal != nil {
+		out = append(out, MedidaEnlaceOriginal(tr.T("reader.downloadOriginal", nil)).Width)
+	}
+	return out
 }
 
 // altoPie es el `mt-4` y las líneas en que parte el pie (`flex-wrap gap-2`): en un
-// teléfono no caben las tres acciones en una.
+// teléfono no caben todas las acciones en una línea; sin acciones ocupa 0.
 func (t *TarjetaMensaje) altoPie(ancho float32) float32 {
-	n := float32(lineasFlujo(t.anchosPie(), HuecoBarraLector, t.anchoUtilCuerpo(ancho)))
+	anchos := t.anchosPie()
+	if len(anchos) == 0 {
+		return 0
+	}
+	n := float32(lineasFlujo(anchos, HuecoBarraLector, t.anchoUtilCuerpo(ancho)))
 	lado := ui.MedidaBoton("", ui.TallaSM, 1).Height
 	return aireAcciones + n*lado + (n-1)*HuecoBarraLector
 }
@@ -419,28 +454,33 @@ const (
 func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tarjetaRenderer{
-		t:         t,
-		caja:      ui.NuevaCaja(fondoTarjetaMensaje(v, t.Expandida), tema.Color("border", v), tema.RadioLG),
-		velo:      canvas.NewRectangle(color.NRGBA{}),
-		barraCita: canvas.NewRectangle(tema.Color("border", v)),
-		avatar:    ui.NuevoAvatar(""),
-		nombre:    ui.Texto("", tema.TextoRaiz, ui.Normal, tema.Color("text", v)),
-		fecha:     ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
-		galon:     iconos.Trazo(iconos.ChevronAbajo, TallaGalon, "text-subtle", v),
-		avisoCaja: ui.NuevaCaja(tema.Color("surface-sunken", v), tema.Color("border", v), tema.RadioMD),
-		avisoIcon: iconos.Trazo(iconos.Informacion, TallaGlifoLector, "text-subtle", v),
-		carga:     ui.NuevoEsqueleto(0, 0),
-		fileteAdj: canvas.NewRectangle(tema.Color("border", v)),
+		t:           t,
+		caja:        ui.NuevaCaja(fondoTarjetaMensaje(v, t.Expandida), tema.Color("border", v), tema.RadioLG),
+		fondoPlano:  canvas.NewRectangle(fondoTarjetaMensaje(v, t.Expandida)),
+		bordeArriba: canvas.NewRectangle(tema.Color("border", v)),
+		bordeAbajo:  canvas.NewRectangle(tema.Color("border", v)),
+		velo:        canvas.NewRectangle(color.NRGBA{}),
+		barraCita:   canvas.NewRectangle(tema.Color("border", v)),
+		avatar:      ui.NuevoAvatar(""),
+		nombre:      ui.Texto("", tema.TextoRaiz, ui.Normal, tema.Color("text", v)),
+		fecha:       ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		galon:       iconos.Trazo(iconos.ChevronAbajo, TallaGalon, "text-subtle", v),
+		avisoCaja:   ui.NuevaCaja(tema.Color("surface-sunken", v), tema.Color("border", v), tema.RadioMD),
+		avisoIcon:   iconos.Trazo(iconos.Informacion, TallaGlifoLector, "text-subtle", v),
+		carga:       ui.NuevoEsqueleto(0, 0),
+		fileteAdj:   canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.botonCita = ui.NuevoBoton("", t.alternarCita).Con(ui.Fantasma, ui.TallaSM)
 	r.botonPlano = ui.NuevoBoton("", t.alternarPlano).Con(ui.Fantasma, ui.TallaSM)
+	r.pieUltimo, r.pieOriginal = t.EsUltimo, t.L.AlOriginal != nil
 	r.pie = t.pie()
 	r.Refresh()
 	return r
 }
 
-// pie es la fila de acciones de UN mensaje: responder y reenviar a ESE, no al último
-// del hilo, y bajar el original tal como llegó.
+// pie es la fila de acciones de UN mensaje: responder y reenviar a ESE (salvo en el
+// último mensaje editable, `EsUltimo`, que ya tiene respuesta rápida y muelle de pulgar)
+// y bajar el original tal como llegó.
 func (t *TarjetaMensaje) pie() *fyne.Container {
 	tr := t.L.T
 	accion := func(clave, d string, modo Respuesta) *ui.Boton {
@@ -450,7 +490,10 @@ func (t *TarjetaMensaje) pie() *fyne.Container {
 			}
 		})
 	}
-	objs := []fyne.CanvasObject{accion("reader.reply", ResponderD, Responder), accion("reader.forward", ReenviarD, Reenviar)}
+	var objs []fyne.CanvasObject
+	if !t.EsUltimo {
+		objs = append(objs, accion("reader.reply", ResponderD, Responder), accion("reader.forward", ReenviarD, Reenviar))
+	}
 	// El original es el .eml de Sytue: uno de una cuenta externa no lo tiene aquí.
 	if t.L.AlOriginal != nil {
 		objs = append(objs, nuevoEnlaceOriginal(tr.T("reader.downloadOriginal", nil), tr.T("reader.downloadOriginalHint", nil), func() {
@@ -461,17 +504,19 @@ func (t *TarjetaMensaje) pie() *fyne.Container {
 }
 
 type tarjetaRenderer struct {
-	t             *TarjetaMensaje
-	caja          *ui.Caja
-	velo          *canvas.Rectangle
-	barraCita     *canvas.Rectangle
-	avatar        *ui.Avatar
-	nombre, fecha *canvas.Text
-	sub           []*canvas.Text // las líneas de `text-sm` bajo el remitente
-	galon         *iconos.Dibujo
-	avisoCaja     *ui.Caja
-	avisoIcon     *iconos.Dibujo
-	aviso         []*canvas.Text
+	t                       *TarjetaMensaje
+	caja                    *ui.Caja
+	fondoPlano              *canvas.Rectangle
+	bordeArriba, bordeAbajo *canvas.Rectangle
+	velo                    *canvas.Rectangle
+	barraCita               *canvas.Rectangle
+	avatar                  *ui.Avatar
+	nombre, fecha           *canvas.Text
+	sub                     []*canvas.Text // las líneas de `text-sm` bajo el remitente
+	galon                   *iconos.Dibujo
+	avisoCaja               *ui.Caja
+	avisoIcon               *iconos.Dibujo
+	aviso                   []*canvas.Text
 	// parrafo y citadas son los tramos de las líneas del cuerpo y de la cita desplegada
 	// (`text-muted`): una línea es un texto, o varios si lleva enlaces. Dónde cae cada
 	// uno lo dicen trozos y trozosCita, y cuántas líneas son, lineas y lineasCita.
@@ -496,9 +541,11 @@ type tarjetaRenderer struct {
 	infoTexto *canvas.Text
 	claveAdj  string
 	// fmto es el cuerpo con formato puesto en los objetos (formato_lector.go).
-	fmto    *formatoTarjeta
-	pie     *fyne.Container
-	objetos []fyne.CanvasObject
+	fmto        *formatoTarjeta
+	pie         *fyne.Container
+	pieUltimo   bool
+	pieOriginal bool
+	objetos     []fyne.CanvasObject
 }
 
 // filaAdjunto es el enlace de un adjunto y, si hay Drive, su «Guardar en Drive».
@@ -520,28 +567,43 @@ func (r *tarjetaRenderer) Destroy()                     {}
 
 func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	t := r.t
-	r.caja.Redimensionar(tam)
+	plana := t.plana()
+	margenX, bordeX := t.margenX(), t.bordeX()
 	cab := t.altoCabecera()
-	// El velo del `hover` va dentro del borde y sigue la esquina de la tarjeta: arriba
-	// siempre, abajo solo si está plegada (desplegada, debajo viene el cuerpo).
-	r.velo.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	r.velo.Resize(fyne.NewSize(tam.Width-2*tema.Borde, cab))
-	radio := tema.RadioLG - tema.Borde
-	r.velo.TopLeftCornerRadius, r.velo.TopRightCornerRadius = radio, radio
-	r.velo.BottomLeftCornerRadius, r.velo.BottomRightCornerRadius = 0, 0
-	if !t.Expandida {
-		r.velo.BottomLeftCornerRadius, r.velo.BottomRightCornerRadius = radio, radio
+	if plana {
+		r.fondoPlano.Move(fyne.NewPos(0, 0))
+		r.fondoPlano.Resize(tam)
+		r.bordeArriba.Move(fyne.NewPos(0, 0))
+		r.bordeArriba.Resize(fyne.NewSize(tam.Width, tema.Borde))
+		r.bordeAbajo.Move(fyne.NewPos(0, tam.Height-tema.Borde))
+		r.bordeAbajo.Resize(fyne.NewSize(tam.Width, tema.Borde))
+		r.velo.Move(fyne.NewPos(0, tema.Borde))
+		r.velo.Resize(fyne.NewSize(tam.Width, cab))
+		r.velo.TopLeftCornerRadius, r.velo.TopRightCornerRadius = 0, 0
+		r.velo.BottomLeftCornerRadius, r.velo.BottomRightCornerRadius = 0, 0
+	} else {
+		r.caja.Redimensionar(tam)
+		// El velo del `hover` va dentro del borde y sigue la esquina de la tarjeta: arriba
+		// siempre, abajo solo si está plegada (desplegada, debajo viene el cuerpo).
+		r.velo.Move(fyne.NewPos(tema.Borde, tema.Borde))
+		r.velo.Resize(fyne.NewSize(tam.Width-2*tema.Borde, cab))
+		radio := tema.RadioLG - tema.Borde
+		r.velo.TopLeftCornerRadius, r.velo.TopRightCornerRadius = radio, radio
+		r.velo.BottomLeftCornerRadius, r.velo.BottomRightCornerRadius = 0, 0
+		if !t.Expandida {
+			r.velo.BottomLeftCornerRadius, r.velo.BottomRightCornerRadius = radio, radio
+		}
 	}
 
 	lado := ui.MedidaAvatar(t.talla())
-	x := tema.Borde + MargenTarjeta
+	x := bordeX + margenX
 	y := tema.Borde + RellenoTarjeta
 	r.avatar.Talla = t.talla()
 	r.avatar.Move(fyne.NewPos(x, y))
 	r.avatar.Resize(lado)
 	x += lado.Width + HuecoTarjetas
 
-	derecha := tam.Width - tema.Borde - MargenTarjeta
+	derecha := tam.Width - bordeX - margenX
 	r.galon.Colocar(derecha-TallaGalon, y+tema.Espacio(1), TallaGalon) // el `mt-1`
 	derecha -= TallaGalon + HuecoTarjetas
 
@@ -566,7 +628,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		t.zonas = nil
 		return
 	}
-	x = tema.Borde + MargenTarjeta
+	x = bordeX + margenX
 	y = tema.Borde + cab + RellenoCuerpoArriba
 	util := t.anchoUtilCuerpo(tam.Width)
 	if r.botonPlano.Visible() {
@@ -619,9 +681,11 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	_, _, _, _, altoCuerpo := t.medidaCuerpo(tam.Width)
 	y = tema.Borde + cab + RellenoCuerpoArriba + altoCuerpo
 	y = r.colocarAdjuntos(x, y, util)
-	altoPie := t.altoPie(tam.Width) - aireAcciones
-	r.pie.Move(fyne.NewPos(x, y+aireAcciones))
-	r.pie.Resize(fyne.NewSize(util, altoPie))
+	if r.pie.Visible() {
+		altoPie := max(t.altoPie(tam.Width)-aireAcciones, 0)
+		r.pie.Move(fyne.NewPos(x, y+aireAcciones))
+		r.pie.Resize(fyne.NewSize(util, altoPie))
+	}
 }
 
 // colocarAdjuntos pone el bloque de adjuntos a partir de `y` y devuelve dónde acaba.
@@ -714,17 +778,33 @@ func fondoTarjetaMensaje(v tema.Variante, expandida bool) color.NRGBA {
 
 func (r *tarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	fondo := fondoTarjetaMensaje(v, r.t.Expandida)
 	borde := tema.Color("border", v)
 	if !r.t.Expandida {
 		borde = tema.Color("border-subtle", v)
 	}
-	r.caja.Pintar(fondoTarjetaMensaje(v, r.t.Expandida), borde)
+	plana := r.t.plana()
+	r.caja.Pintar(fondo, borde)
+	for _, o := range r.caja.Objetos() {
+		verlo(o, !plana)
+	}
+	r.fondoPlano.FillColor = fondo
+	r.bordeArriba.FillColor, r.bordeAbajo.FillColor = borde, borde
+	verlo(r.fondoPlano, plana)
+	verlo(r.bordeArriba, plana)
+	verlo(r.bordeAbajo, plana)
 	r.barraCita.FillColor = tema.Color("border", v)
 	r.velo.FillColor = color.NRGBA{}
 	if r.t.encima {
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 	}
-	cambio := r.pintarCabecera(v)
+	cambio := false
+	if r.pieUltimo != r.t.EsUltimo || r.pieOriginal != (r.t.L.AlOriginal != nil) {
+		r.pieUltimo, r.pieOriginal = r.t.EsUltimo, r.t.L.AlOriginal != nil
+		r.pie = r.t.pie()
+		cambio = true
+	}
+	cambio = r.pintarCabecera(v) || cambio
 	cambio = r.pintarCuerpo(v) || cambio
 	cambio = r.pintarAdjuntos(v) || cambio
 	if cambio || r.objetos == nil {
@@ -846,7 +926,7 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 	vis, bloque := t.adjuntos()
 	bloque = bloque && t.Expandida
 	verlo(r.fileteAdj, bloque)
-	verlo(r.pie, t.Expandida)
+	verlo(r.pie, t.Expandida && len(r.pie.Objects) > 0)
 	r.fileteAdj.FillColor = tema.Color("border", v)
 	clave := ""
 	if bloque {
@@ -895,7 +975,7 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 
 // montar arma la lista de objetos en el orden en que se pintan.
 func (r *tarjetaRenderer) montar() {
-	r.objetos = append(r.caja.Objetos(), r.velo, r.avatar, r.nombre, r.fecha, r.galon.Objeto())
+	r.objetos = append(r.caja.Objetos(), r.fondoPlano, r.bordeArriba, r.bordeAbajo, r.velo, r.avatar, r.nombre, r.fecha, r.galon.Objeto())
 	for _, l := range r.sub {
 		r.objetos = append(r.objetos, l)
 	}

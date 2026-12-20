@@ -50,6 +50,11 @@ var (
 	MargenLeyenda = tema.Espacio(1)
 	// AnchoTipo es el `w-28` del selector de etiqueta (en `w-24`, «Trabajo» no cabía).
 	AnchoTipo = tema.Espacio(28)
+	// AnchoTipoDireccion es el `w-24` (96 px) del selector de tipo de dirección
+	// (`ContactModal.tsx:902`).
+	AnchoTipoDireccion = tema.Espacio(24)
+	// HuecoGridFormulario es el `gap-3` de las parejas en `grid-cols-1 sm:grid-cols-2`.
+	HuecoGridFormulario = tema.Espacio(3)
 	// BaseValor es el `basis-48` del campo del valor.
 	BaseValor = tema.Espacio(48)
 	// HuecoPrevia y RellenoPrevia son el `gap-3` y el `pb-4` de la vista previa.
@@ -305,7 +310,7 @@ func (f *formulario) nuevaDireccion(a api.ContactAddress) *filaDireccion {
 		cp:     campo("form.postalCode", a.PostalCode),
 		pais:   campo("form.country", a.Country),
 	}
-	x.tipo.Elegida, x.tipo.Ancho = indiceTipo(a.Type, tiposDireccion), AnchoTipo
+	x.tipo.Elegida, x.tipo.Ancho = indiceTipo(a.Type, tiposDireccion), AnchoTipoDireccion
 	return x
 }
 
@@ -384,11 +389,16 @@ func (f *formulario) rehacer() {
 		linea := canvas.NewRectangle(tema.Color("border-subtle", v))
 		return container.New(&fileteAlto{}, linea)
 	}
+	par := func(a, b fyne.CanvasObject) fyne.CanvasObject {
+		return container.New(&parResponsive{lienzo: f.lienzo, Hueco: HuecoGridFormulario}, a, b)
+	}
 	f.cuerpo.Objects = append(f.cuerpo.Objects,
 		// Identidad y trabajo: justo bajo la vista previa.
 		ui.GrupoCampo(f.p.t("form.fullName", nil), true, f.nombre, "", f.errNombre),
-		ui.GrupoCampo(f.p.t("field.organization", nil), false, f.org, "", ""),
-		ui.GrupoCampo(f.p.t("field.title", nil), false, f.cargo, "", ""),
+		par(
+			ui.GrupoCampo(f.p.t("field.organization", nil), false, f.org, "", ""),
+			ui.GrupoCampo(f.p.t("field.title", nil), false, f.cargo, "", ""),
+		),
 		ui.GrupoCampo(f.p.t("field.nickname", nil), false, f.apodo, "", ""),
 		// Canales de contacto.
 		separador(),
@@ -407,8 +417,10 @@ func (f *formulario) rehacer() {
 		f.listaDirecciones(),
 		// Fechas y personas relacionadas.
 		separador(),
-		ui.GrupoCampo(f.p.t("field.birthday", nil), false, f.cumple, f.ayudaCumple(), ""),
-		ui.GrupoCampo(f.p.t("field.anniversary", nil), false, f.aniversario, "", ""),
+		par(
+			ui.GrupoCampo(f.p.t("field.birthday", nil), false, f.cumple, f.ayudaCumple(), ""),
+			ui.GrupoCampo(f.p.t("field.anniversary", nil), false, f.aniversario, "", ""),
+		),
 		f.listaValores("field.related", &f.relacionados, nil, tiposRelacion, rotulosLista{
 			marca: "form.relatedPlaceholder", anadir: "form.addRelated", quitar: "form.removeRelated",
 			tipo: "form.relatedTypeLabel", valor: "form.relatedLabel",
@@ -1053,6 +1065,50 @@ func (d *dosColumnas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	for i, o := range objs {
 		o.Move(fyne.NewPos(float32(i)*(mitad+d.Hueco), 0))
 		o.Resize(fyne.NewSize(mitad, o.MinSize().Height))
+	}
+}
+
+// parResponsive es `grid grid-cols-1 gap-3 sm:grid-cols-2`: dos columnas desde `sm:` (640)
+// y apilado en una columna por debajo, mirando el ancho del lienzo (viewport).
+type parResponsive struct {
+	lienzo fyne.Canvas
+	Hueco  float32
+}
+
+func (p *parResponsive) enDos() bool {
+	return p.lienzo == nil || p.lienzo.Size().Width == 0 || p.lienzo.Size().Width >= ui.CorteSM
+}
+
+func (p *parResponsive) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	if p.enDos() {
+		return (&dosColumnas{Hueco: p.Hueco}).MinSize(objs)
+	}
+	var ancho, alto float32
+	for i, o := range objs {
+		m := o.MinSize()
+		if i > 0 {
+			alto += p.Hueco
+		}
+		ancho = max(ancho, m.Width)
+		alto += m.Height
+	}
+	return fyne.NewSize(ancho, alto)
+}
+
+func (p *parResponsive) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if p.enDos() {
+		(&dosColumnas{Hueco: p.Hueco}).Layout(objs, t)
+		return
+	}
+	var y float32
+	for i, o := range objs {
+		if i > 0 {
+			y += p.Hueco
+		}
+		h := o.MinSize().Height
+		o.Move(fyne.NewPos(0, y))
+		o.Resize(fyne.NewSize(t.Width, h))
+		y += h
 	}
 }
 

@@ -54,3 +54,51 @@ func TestLaTablaOcupaElAnchoDeLaNota(t *testing.T) {
 		}
 	}
 }
+
+// TestTablaBoletinAnchosContrasteYAlt verifica las mejoras de maquetación para correos
+// comerciales: columnas con anchos explícitos (`width="20"` / `width="560"` / `width="20"`),
+// tablas sin rejilla por CSS `border: none`, relleno por lados (`padding-top`/`padding-left`),
+// contraste legible sobre celda blanca en modo oscuro y `alt` dentro de un hueco de imagen.
+func TestTablaBoletinAnchosContrasteYAlt(t *testing.T) {
+	const ancho = 600
+	html := `<table style="border: none" cellpadding="0"><tbody><tr>` +
+		`<td width="20"></td>` +
+		`<td width="560" style="background-color: #ffffff; padding-top: 12px; padding-left: 16px">` +
+		`<p>Oferta -50%</p>` +
+		`<img src="https://img.example/hero.jpg" width="400" height="120" alt="Renueva tu armario"/>` +
+		`</td>` +
+		`<td width="20"></td>` +
+		`</tr></tbody></table>`
+	m := Maquetar(Leer(html), ancho, tema.Oscuro)
+	// Sin rejilla gris: solo el adorno de fondo blanco de la celda central.
+	if len(m.Adornos) != 1 || m.Adornos[0].Tipo != adornoCaja {
+		t.Fatalf("una tabla con border:none no debe pintar rejilla gris: %+v", m.Adornos)
+	}
+	// La celda central (560/600) ocupa casi todo el ancho, no 1/3 (200 px).
+	if m.Adornos[0].An < 500 {
+		t.Fatalf("columna central aplastada por espaciadores: ancho=%v", m.Adornos[0].An)
+	}
+	// En modo oscuro sobre celda blanca explícita, el texto sin color propio usa tinta oscura.
+	var tintaOferta uint8 = 255
+	var tieneAlt bool
+	for _, l := range m.Lineas {
+		for _, tr := range l.Trozos {
+			if tr.Texto == "Oferta -50%" {
+				tintaOferta = tr.estilo.tinta.R
+			}
+			if tr.img != nil && tr.img.alt == "Renueva tu armario" {
+				tieneAlt = true
+				objs := pintarTrozo(l, tr, tema.Oscuro)
+				if len(objs) < 2 {
+					t.Fatalf("el hueco de imagen bloqueada no pinta el texto alt: %d objetos", len(objs))
+				}
+			}
+		}
+	}
+	if tintaOferta > 80 {
+		t.Fatalf("texto ilegible (claro sobre fondo blanco) en modo oscuro: R=%d", tintaOferta)
+	}
+	if !tieneAlt {
+		t.Fatal("el tramo de imagen no conservó el atributo alt")
+	}
+}

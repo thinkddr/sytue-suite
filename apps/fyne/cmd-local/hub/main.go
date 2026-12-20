@@ -135,5 +135,5 @@ func barra(l *local.App, w fyne.Window, nombre string, p *Portada, tr *Traedor, 
 	ajustes := local.BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) })
 	izquierda := container.NewHBox(container.NewCenter(marca), rotulo, ui.Espaciador(0))
 	b := container.NewBorder(nil, nil, izquierda, container.NewHBox(traerB, exportarB, nube, ajustes), container.NewPadded(p.Buscador()))
-	return container.NewBorder(container.NewVBox(container.NewPadded(b), widget.NewSeparator()), nil, nil, nil, p.Objeto())
+	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(b)), widget.NewSeparator()), nil, nil, nil, p.Objeto())
 }

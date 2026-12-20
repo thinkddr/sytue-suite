@@ -30,7 +30,7 @@ func TestElPanelTraslucidoOcultaElDocumento(t *testing.T) {
 		{"cabecera del cajón", 5, func() fyne.CanvasObject {
 			p := NuevaPantalla(traductorES(t))
 			p.panel = NuevoPanelLateral(traductorES(t), &Contenido{})
-			return p.cajon()[2]
+			return p.panelCajon()
 		}},
 	} {
 		panel := caso.crear()

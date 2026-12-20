@@ -68,7 +68,7 @@ type fusion struct {
 func (p *Pantalla) nuevaFusion(lienzo fyne.Canvas, superviviente api.Contact, candidatos []api.Contact) *fusion {
 	f := &fusion{p: p, lienzo: lienzo, superviviente: superviviente, candidatos: candidatos}
 	f.cuerpo = container.New(ui.Columna{})
-	f.pie = container.New(ui.Fila{Hueco: ui.HuecoPieDialogo})
+	f.pie = container.New(ui.PieAcciones{})
 	f.buscador = ui.NuevaEntrada(p.t("merge.searchPlaceholder", nil))
 	f.buscador.Icono = iconos.Buscar
 	f.buscador.AlCambiar(func(string) { f.pintar() })
@@ -251,7 +251,7 @@ func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact,
 			container.New(ui.Columna{Hueco: HuecoPapelera}, cajas...))
 	}
 	cerrar := ui.NuevoBoton(p.t("common.close", nil), nil).Con(ui.Secundario, ui.TallaMD)
-	d = ui.NuevoDialogo(p.t("duplicates.title", nil), cuerpo).Con(ui.DialogoMD, cerrar)
+	d = ui.NuevoDialogo(p.t("duplicates.title", nil), cuerpo).Con(ui.DialogoMD, container.New(ui.PieAcciones{}, cerrar))
 	cerrar.AlPulsar = d.Cerrar
 	d.RotuloCerrar = p.t("ui.close", nil)
 	return d

@@ -165,3 +165,22 @@ func TestLaCacheDeSombrasAguantaVariasGorutinas(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestVaciarCacheSombras(t *testing.T) {
+	sombras.vaciar()
+	capas := tema.Sombra(tema.SombraMD, tema.Claro)
+	_ = imagenSombra(capas, tema.RadioLG, fyne.NewSize(120, 80), false)
+	sombras.mu.Lock()
+	antes := sombras.usados
+	sombras.mu.Unlock()
+	if antes == 0 {
+		t.Fatal("la caché de sombras debería tener bytes tras pintar una sombra")
+	}
+	VaciarCacheSombras()
+	sombras.mu.Lock()
+	despues, entradas := sombras.usados, len(sombras.entradas)
+	sombras.mu.Unlock()
+	if despues != 0 || entradas != 0 {
+		t.Fatalf("tras VaciarCacheSombras quedan %d bytes y %d entradas", despues, entradas)
+	}
+}

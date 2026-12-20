@@ -48,6 +48,14 @@
     "other": "Magħżula: {count}"
   },
   "batch.toolbar": "Azzjonijiet f'daqqa",
+  "category.backToPrimary": "Lura għal Primarja",
+  "category.emptyDescription": "Il-messaġġi ta’ din il-kategorija jidhru hawn.",
+  "category.emptyTitle": "Xejn f’{category}",
+  "category.group": "Kategoriji tal-inbox",
+  "category.newsletters": "Bullettini",
+  "category.primary": "Primarja",
+  "category.promotions": "Promozzjonijiet",
+  "category.social": "Soċjali",
   "common.add": "Żid",
   "common.address": "Indirizz",
   "common.back": "Lura",
@@ -372,6 +380,7 @@
   "list.answered": "Imwieġeb",
   "list.attachment": "Attachment",
   "list.clearSearch": "Neħħi t-tfittxija",
+  "list.closeSearch": "Agħlaq it-tfittxija",
   "list.conversationCount": {
     "one": "{count} konverżazzjoni",
     "few": "{count} konverżazzjonijiet",
@@ -409,6 +418,7 @@
     "other": "{count} messaġġ fil-konverżazzjoni"
   },
   "list.noPreview": "Mingħajr preview",
+  "list.openSearch": "Fittex fil-posta",
   "list.region": "Konverżazzjonijiet f'{folder}",
   "list.resultCount": {
     "one": "{count} riżultat",

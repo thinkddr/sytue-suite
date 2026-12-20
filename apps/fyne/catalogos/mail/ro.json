@@ -47,6 +47,14 @@
     "other": "Selectate: {count}"
   },
   "batch.toolbar": "Acțiuni în bloc",
+  "category.backToPrimary": "Înapoi la Principal",
+  "category.emptyDescription": "Mesajele din această categorie vor apărea aici.",
+  "category.emptyTitle": "Nimic în {category}",
+  "category.group": "Categorii pentru mesaje primite",
+  "category.newsletters": "Buletine",
+  "category.primary": "Principal",
+  "category.promotions": "Promoții",
+  "category.social": "Social",
   "common.add": "Adaugă",
   "common.address": "Adresă",
   "common.back": "Înapoi",
@@ -368,6 +376,7 @@
   "list.answered": "Răspuns",
   "list.attachment": "Atașament",
   "list.clearSearch": "Șterge căutarea",
+  "list.closeSearch": "Închide căutarea",
   "list.conversationCount": {
     "one": "{count} conversație",
     "few": "{count} conversații",
@@ -403,6 +412,7 @@
     "other": "{count} de mesaje în fir"
   },
   "list.noPreview": "Fără previzualizare",
+  "list.openSearch": "Caută în e-mail",
   "list.region": "Conversații: {folder}",
   "list.resultCount": {
     "one": "{count} rezultat",

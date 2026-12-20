@@ -9,6 +9,7 @@ package escritorio
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework Foundation -framework LocalAuthentication
 #cgo darwin,!ios LDFLAGS: -framework AppKit
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <TargetConditionals.h>
 #import <Foundation/Foundation.h>
@@ -53,7 +54,7 @@ static int sytueBiometria(void) {
 // pregunta a la app activa.
 static int sytueVerificar(const char *motivo) {
 	__block int r = 1;
-	__block volatile BOOL hecho = NO;
+	__block _Atomic int hecho = 0;
 	@autoreleasepool {
 		LAContext *c = [[LAContext new] autorelease];
 		if (![c canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:nil]) {
@@ -66,23 +67,29 @@ static int sytueVerificar(const char *motivo) {
 			[NSApp activateIgnoringOtherApps:YES];
 		}
 #endif
-		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
+		// En el hilo principal no se crea semáforo: evita que el bucle salga al ver
+		// `hecho` y llame a dispatch_release antes de que la cola de respuesta llame
+		// a dispatch_semaphore_signal (use-after-free en libdispatch).
+		dispatch_semaphore_t listo = principal ? NULL : dispatch_semaphore_create(0);
 		[c evaluatePolicy:LAPolicyDeviceOwnerAuthentication
 		  localizedReason:[NSString stringWithUTF8String:motivo] ?: @""
 		            reply:^(BOOL si, NSError *e) {
 			r = si ? 0 : 1;
-			hecho = YES;
-			dispatch_semaphore_signal(listo);
+			if (listo != NULL) {
+				dispatch_semaphore_signal(listo);
+			} else {
+				atomic_store(&hecho, 1);
+			}
 		}];
 		if (principal) {
-			while (!hecho) {
+			while (!atomic_load(&hecho)) {
 				[[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
 				                         beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 			}
 		} else {
 			dispatch_semaphore_wait(listo, DISPATCH_TIME_FOREVER);
+			dispatch_release(listo);
 		}
-		dispatch_release(listo);
 	}
 	return r;
 }

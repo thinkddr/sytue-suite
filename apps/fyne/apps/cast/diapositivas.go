@@ -79,6 +79,7 @@ func capitulos(v Vista, marcas []api.CastMarca, alCapitulo func(ms int64)) fyne.
 				alCapitulo(ms)
 			}
 		})
+		f.AltoMinimo = ui.SueloTactil(36)
 		filas = append(filas, ui.Bloque{Obj: f})
 		alto += ui.MedidaFilaPulsable(f).Height
 	}

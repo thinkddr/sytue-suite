@@ -140,7 +140,7 @@ func (f *FilaNotaArbol) verMas() bool {
 	if f.Pliegue != nil {
 		dentro = dentro || f.Pliegue.dentro || f.Pliegue.enfoque
 	}
-	return dentro || fyne.CurrentApp().Driver().Device().IsMobile()
+	return dentro || ui.EsTactil()
 }
 
 // CreateRenderer arma la fila. Termina en Refresh (regla 7).
@@ -207,7 +207,7 @@ func (r *filaArbolRenderer) MinSize() fyne.Size {
 	if r.f.Campo != nil {
 		alto = AltoCampoEnLinea(PYCampoArbol)
 	}
-	return fyne.NewSize(r.sangria()+HuecoSinPliegue+HuecoFilaArbol+PRFilaArbol, alto)
+	return fyne.NewSize(r.sangria()+ui.SueloTactil(HuecoSinPliegue)+HuecoFilaArbol+PRFilaArbol, alto)
 }
 
 func (r *filaArbolRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -226,7 +226,7 @@ func (r *filaArbolRenderer) Layout(t fyne.Size) {
 		f.Pliegue.Resize(fyne.NewSize(lado, lado))
 		x += lado
 	} else {
-		x += HuecoSinPliegue
+		x += ui.SueloTactil(HuecoSinPliegue)
 	}
 	x += HuecoFilaArbol
 	der := t.Width - PRFilaArbol

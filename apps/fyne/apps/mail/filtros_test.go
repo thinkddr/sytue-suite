@@ -63,13 +63,16 @@ func TestLaFranjaDeFiltrosConmutaYDiceCuandoNoHayNada(t *testing.T) {
 	if len(r.filtros) != 3 || r.filtros[0].Texto != "No leídos" {
 		t.Fatalf("la franja de filtros: %d botones", len(r.filtros))
 	}
+	if r.filtros[0].Cuenta != 1 {
+		t.Errorf("el recuento de «No leídos» es %d y tocaba 1", r.filtros[0].Cuenta)
+	}
 
 	test.Tap(r.filtros[0])
 	if got := hilos(b.P.Bandeja.Conversaciones); !slices.Equal(got, []string{"h1"}) {
 		t.Errorf("«No leídos» deja ver %v", got)
 	}
-	if r.filtros[0].Variante != ui.Secundario || r.filtros[1].Variante != ui.Fantasma {
-		t.Error("el filtro activo no se pinta como `secondary`")
+	if !r.filtros[0].Activo || r.filtros[1].Activo {
+		t.Error("el filtro activo no se pinta con relleno `selected`")
 	}
 
 	// La ventana ya ha pedido las dos páginas al pintar sus filas; se finge que queda

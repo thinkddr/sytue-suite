@@ -110,14 +110,16 @@ func (p *PestanaNav) pesoPestana() ui.Peso {
 }
 
 // MedidaPestanaNav es lo que ocupa: relleno, icono, hueco y rótulo (solo el relleno y el
-// icono si va SoloIcono).
+// icono si va SoloIcono). En táctil cumple el suelo de 44 px (`pointer-coarse:min-h-[44px]`
+// en Nav.tsx).
 func MedidaPestanaNav(p *PestanaNav) fyne.Size {
+	alto := ui.SueloTactil(AltoPestanaNav)
 	if p.SoloIcono {
-		return fyne.NewSize(2*RellenoPestana+IconoNav, AltoPestanaNav)
+		return fyne.NewSize(2*RellenoPestana+IconoNav, alto)
 	}
 	ancho := 2*RellenoPestana + IconoNav + HuecoIconoNav +
 		ui.Medir(p.Rotulo, tema.TextoSM, p.pesoPestana()).Width
-	return fyne.NewSize(ancho, AltoPestanaNav)
+	return fyne.NewSize(ancho, alto)
 }
 
 // CreateRenderer arma la pestaña.
@@ -134,6 +136,7 @@ func (p *PestanaNav) CreateRenderer() fyne.WidgetRenderer {
 	r.aro = ui.NuevoAro(tema.RadioSM, ui.SinHueco, v).Abierto()
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.icono.Objeto(), r.texto)
+	r.Refresh()
 	return r
 }
 
@@ -198,7 +201,9 @@ func (r *pestanaNavRenderer) Refresh() {
 	r.Layout(r.p.Size())
 }
 
-// Nav son las seis pestañas de Sytue Fotos.
+// Nav son las seis pestañas de Sytue Fotos: todas con icono y rótulo en todos los anchos
+// (Nav.tsx). Por debajo de `sm` (640 px) van en una `ui.TiraDeslizable` con fundido sobre
+// el fondo (`bg`) y suelo táctil de 44 px.
 func Nav(v Vista, activa Seccion, alIr func(Seccion)) *fyne.Container {
 	hijos := make([]fyne.CanvasObject, 0, len(clavesNav))
 	for s := range clavesNav {
@@ -214,21 +219,34 @@ func Nav(v Vista, activa Seccion, alIr func(Seccion)) *fyne.Container {
 		if sec == SecRepetidas {
 			p.Propio = glifoRepetidas
 		}
-		// En el teléfono las seis con su rótulo miden unos 600 px: la fila deslizable
-		// cortaba «Compartid…» contra el borde y las dos últimas ni se veían. Ahí la
-		// activa lleva su rótulo y las demás solo su icono (el rótulo es su nombre).
-		p.SoloIcono = v.Ventana > 0 && v.Ventana < ui.CorteSM && sec != activa
 		hijos = append(hijos, p)
 	}
-	fila := container.New(ui.Fila{Hueco: HuecoNav}, hijos...)
 	if v.Ventana >= ui.CorteSM {
-		return fila
+		return container.New(ui.Fila{Hueco: HuecoNav}, hijos...)
 	}
-	// En móvil, UNA fila que se desplaza de lado (`flex-nowrap overflow-x-auto`): con
-	// `flex-wrap` las pestañas partían en dos filas y el cromo se comía un tercio de la
-	// pantalla antes de la primera foto. Con los iconos ya caben a 390; la fila sigue
-	// deslizándose por si una traducción larga no cabe a 320.
-	return deslizable(fila)
+	tira := ui.NuevaTiraDeslizable(ui.SueloTactil(AltoPestanaNav), HuecoNav, hijos...)
+	tira.AnchoPropio = true
+	tira.Difuminar = "bg"
+	for _, o := range hijos {
+		if p, ok := o.(*PestanaNav); ok {
+			p.AlEnfocar = func() { tira.Mostrar(p) }
+		}
+	}
+	return container.New(tiraMinimo{tira}, tira)
+}
+
+// tiraMinimo envuelve una TiraDeslizable en un contenedor que declara su ancho natural
+// en MinSize para que `ui.FilaAuto{Partir: true}` (como la cabecera de Papelera) la
+// aparte en su propia fila y luego la encoja al ancho útil (`min-w-0`), como `desliza`.
+type tiraMinimo struct{ t *ui.TiraDeslizable }
+
+func (m tiraMinimo) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(m.t.AnchoContenido(), m.t.MinSize().Height)
+}
+
+func (tiraMinimo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
 }
 
 // deslizable es `overflow-x-auto [scrollbar-width:none]`: la fila se desplaza de lado

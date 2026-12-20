@@ -4,6 +4,7 @@
 package sesion
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
@@ -413,5 +415,55 @@ func TestElVigilanteNoVaciaLaSesionTrasFaceID(t *testing.T) {
 	esperarEscena(t, &cargada)
 	if !s.Estado().Dentro() {
 		t.Fatal("verificado Face ID, la app ha abierto fuera: ganó la lectura retenida del vigilante")
+	}
+}
+
+// TestLanzadaEnFrioBloqueadaAdoptaSesionAlConectarEscena: iOS lanza la app de madrugada
+// en segundo plano con el teléfono bloqueado (`ilegibleAlAbrir`) y el bloqueo biométrico
+// apagado. Al abrirla por la mañana (`conectarEscena`), adopta la sesión y su clave de
+// desbloqueo del almacén seguro ANTES de las cargas de CuandoHayaEscena, sin pedir entrar.
+func TestLanzadaEnFrioBloqueadaAdoptaSesionAlConectarEscena(t *testing.T) {
+	aparte(t)
+	app := test.NewApp()
+	defer app.Quit()
+	clave := bytes.Repeat([]byte{9}, 32)
+	almacen := (&auth.OIDC{Issuer: api.ServiceURL("sytue.eu", "id")}).Almacen()
+	if err := almacen.Guardar(auth.Tokens{
+		Access: "a1", Refresh: "r1", Subject: "ana", Organizacion: "acme",
+		Expiry: time.Now().Add(time.Hour), Desbloqueo: &auth.Desbloqueo{Clave: clave},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	escena := &EscenaDePrueba{}
+	desbloquear := telefonoIlegible(t, escena, false)
+
+	s := Abrir(appSinEscena{widgetApp{app}, escena}, "sytue.eu")
+	if s.Estado().Dentro() || !s.ilegibleAlAbrir {
+		t.Fatal("Abrir con el dispositivo bloqueado debía quedar sin sesión y marcado ilegible")
+	}
+
+	// El dispositivo se desbloquea: el almacén vuelve a ser legible.
+	desbloquear()
+	if err := almacen.Guardar(auth.Tokens{
+		Access: "a1", Refresh: "r1", Subject: "ana", Organizacion: "acme",
+		Expiry: time.Now().Add(time.Hour), Desbloqueo: &auth.Desbloqueo{Clave: clave},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var cargada, dentroAlCargar atomic.Bool
+	var claveAlCargar []byte
+	s.CuandoHayaEscena(func() {
+		dentroAlCargar.Store(s.Estado().Dentro())
+		claveAlCargar, _ = s.Sesion.Desbloqueo()
+		cargada.Store(true)
+	})
+	escena.Conectar()
+	esperarEscena(t, &cargada)
+	if !dentroAlCargar.Load() || s.Estado().Sujeto != "ana" {
+		t.Fatalf("al conectar la escena tras abrir bloqueada no adoptó la sesión: dentro=%v estado=%+v", dentroAlCargar.Load(), s.Estado())
+	}
+	if !bytes.Equal(claveAlCargar, clave) {
+		t.Fatal("al conectar la escena tras abrir bloqueada no recuperó la clave de desbloqueo")
 	}
 }

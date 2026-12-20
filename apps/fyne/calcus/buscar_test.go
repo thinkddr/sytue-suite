@@ -142,7 +142,7 @@ func TestBuscarPintaLasCeldasQueCasan(t *testing.T) {
 	lz := lienzoDePrueba()
 	lz.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{"A2":"hola","B1":"hola","C1":"nada"}}]}`)
 	en := func(c, f int) (float32, float32) { // a la derecha del texto, en mitad de la fila
-		return AnchoCabecera + float32(c+1)*AnchoCelda - 10, AltoBarra + AltoCelda*float32(f+1) + AltoCelda/2
+		return AnchoCabecera + float32(c+1)*AnchoCelda - 10, lz.Barra.AltoEn(560) + AltoCelda*float32(f+1) + AltoCelda/2
 	}
 	b := &busqueda{lz: lz}
 	b.Buscar("hola", false, false)

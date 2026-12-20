@@ -46,6 +46,14 @@
     "other": "{count} valitud"
   },
   "batch.toolbar": "Hulgitoimingud",
+  "category.backToPrimary": "Tagasi peamisesse",
+  "category.emptyDescription": "Selle kategooria kirjad ilmuvad siia.",
+  "category.emptyTitle": "Kategoorias {category} pole midagi",
+  "category.group": "Postkasti kategooriad",
+  "category.newsletters": "Uudiskirjad",
+  "category.primary": "Peamine",
+  "category.promotions": "Pakkumised",
+  "category.social": "Sotsiaalne",
   "common.add": "Lisa",
   "common.address": "Aadress",
   "common.back": "Tagasi",
@@ -364,6 +372,7 @@
   "list.answered": "Vastatud",
   "list.attachment": "Manus",
   "list.clearSearch": "Tühjenda otsing",
+  "list.closeSearch": "Sulge otsing",
   "list.conversationCount": {
     "one": "{count} vestlus",
     "other": "{count} vestlust"
@@ -397,6 +406,7 @@
     "other": "Lõimes {count} sõnumit"
   },
   "list.noPreview": "Eelvaade puudub",
+  "list.openSearch": "Otsi kirjadest",
   "list.region": "Vestlused: {folder}",
   "list.resultCount": {
     "one": "{count} tulemus",

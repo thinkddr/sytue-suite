@@ -12,6 +12,7 @@ package carrete
 #import <Photos/Photos.h>
 #import <ImageIO/ImageIO.h>
 #import <Network/Network.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -201,19 +202,24 @@ static char *sytue_carrete_convertir(const char *origen, const char *destino) {
 // está en «Modo de datos reducidos». Lo dice el primer aviso del monitor de rutas; sin
 // él en dos segundos, se da por cara: no se gastan datos por no saber.
 static int sytue_carrete_medida(void) {
-	nw_path_monitor_t m = nw_path_monitor_create();
-	dispatch_queue_t q = dispatch_queue_create("eu.sytue.carrete.red", DISPATCH_QUEUE_SERIAL);
-	dispatch_semaphore_t listo = dispatch_semaphore_create(0);
-	__block int medida = 1;
-	nw_path_monitor_set_queue(m, q);
-	nw_path_monitor_set_update_handler(m, ^(nw_path_t camino) {
-		medida = (nw_path_is_expensive(camino) || nw_path_is_constrained(camino)) ? 1 : 0;
-		dispatch_semaphore_signal(listo);
-	});
-	nw_path_monitor_start(m);
-	long esperado = dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
-	nw_path_monitor_cancel(m);
-	return esperado == 0 ? medida : 1;
+	@autoreleasepool {
+		nw_path_monitor_t m = nw_path_monitor_create();
+		dispatch_queue_t q = dispatch_queue_create("eu.sytue.carrete.red", DISPATCH_QUEUE_SERIAL);
+		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
+		__block _Atomic int medida = 1;
+		__block _Atomic int avisado = 0;
+		nw_path_monitor_set_queue(m, q);
+		nw_path_monitor_set_update_handler(m, ^(nw_path_t camino) {
+			if (atomic_exchange(&avisado, 1) == 0) {
+				atomic_store(&medida, (nw_path_is_expensive(camino) || nw_path_is_constrained(camino)) ? 1 : 0);
+				dispatch_semaphore_signal(listo);
+			}
+		});
+		nw_path_monitor_start(m);
+		long esperado = dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
+		nw_path_monitor_cancel(m);
+		return esperado == 0 ? atomic_load(&medida) : 1;
+	}
 }
 
 // Añade el fichero `ruta` a la fototeca con el nombre `nombre` y, si se puede, al álbum

@@ -347,19 +347,51 @@ var (
 	AbajoRotuloMenuTesela  = tema.Espacio(0.5)
 )
 
-// MenuMas es el menú de «Más acciones»: «Hacer una copia», un separador y, con su
-// rótulo, los formatos que exporta el editor en el orden de `office.Exports()`.
+// MenuMas es el menú de «Más acciones» (paridad con `DocList.tsx`): renombrar,
+// destacar/quitar destacado, compartir, hacer una copia, grupo «Descargar» con los
+// formatos de `office.Exports()` y «Eliminar». En pantallas táctiles es la única puerta
+// a las acciones de la tesela (salvo la estrella cuando ya está destacada).
 func (s *TeselaDoc) MenuMas() *ui.Menu {
 	t, d := s.t, s.Doc
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	copia := ui.NuevoElementoMenu(t("copy.action", nil), iconos.Ninguno, func() {
+	tinta := tema.Color("text-muted", v)
+	item := func(texto, glifo string, relleno bool, hacer func()) *ui.ElementoMenu {
+		e := ui.NuevoElementoMenu(texto, iconos.Ninguno, hacer)
+		if relleno {
+			e.Glifo = iconos.TrazoDeRutaRelleno(glifo, GlifoBotonTesela, tema.Color("primary-text", v))
+		} else {
+			e.Glifo = iconos.TrazoDeRuta(glifo, GlifoBotonTesela, tinta)
+		}
+		e.TamIcono = GlifoBotonTesela
+		return e
+	}
+	ren := item(t("tile.rename", nil), GlifoLapiz, false, func() {
+		if s.acc.Renombrar != nil {
+			s.acc.Renombrar(s.Doc)
+		}
+	})
+	claveEst := "tile.star"
+	if d.Starred {
+		claveEst = "tile.unstar"
+	}
+	est := item(t(claveEst, nil), GlifoEstrella, d.Starred, func() {
+		if s.acc.Destacar != nil {
+			s.acc.Destacar(s.Doc)
+		}
+	})
+	elems := []fyne.CanvasObject{ren, est}
+	if s.acc.Compartir != nil {
+		com := item(t("tile.share", nil), GlifoCompartir, false, func() {
+			s.acc.Compartir(s.Doc, s.mas)
+		})
+		elems = append(elems, com)
+	}
+	copia := item(t("copy.action", nil), GlifoCopia, false, func() {
 		if s.acc.Copiar != nil {
 			s.acc.Copiar(s.Doc)
 		}
 	})
-	copia.Glifo = iconos.TrazoDeRuta(GlifoCopia, GlifoBotonTesela, tema.Color("text-muted", v))
-	copia.TamIcono = GlifoBotonTesela
-	elems := []fyne.CanvasObject{copia}
+	elems = append(elems, copia)
 	if s.acc.Descargar != nil {
 		// Los formatos llevan su grupo en el nombre accesible: dentro de un menú el lector
 		// de pantalla solo lee los elementos, y «PDF» a secas no dice que descarga (el
@@ -367,7 +399,8 @@ func (s *TeselaDoc) MenuMas() *ui.Menu {
 		descargar := t("tile.download", nil)
 		rotulo := ui.NuevoRotulo(descargar, tema.TextoXS, ui.Normal, "text-muted")
 		elems = append(elems, ui.NuevoSeparadorMenu(), container.New(layout.NewCustomPaddedLayout(
-			ArribaRotuloMenuTesela, AbajoRotuloMenuTesela, MargenRotuloMenuTesela, MargenRotuloMenuTesela), rotulo))
+			ArribaRotuloMenuTesela, AbajoRotuloMenuTesela, MargenRotuloMenuTesela, MargenRotuloMenuTesela,
+		), rotulo))
 		for _, c := range office.Exports() {
 			f := c.ID
 			e := ui.NuevoElementoMenu(t("export.format."+f, nil), iconos.Ninguno, func() {
@@ -379,6 +412,15 @@ func (s *TeselaDoc) MenuMas() *ui.Menu {
 			elems = append(elems, e)
 		}
 	}
+	bor := ui.NuevoElementoMenu(t("tile.delete", nil), iconos.Ninguno, func() {
+		if s.acc.Eliminar != nil {
+			s.acc.Eliminar(s.Doc)
+		}
+	})
+	bor.Peligro = true
+	bor.Glifo = iconos.TrazoDeRuta(GlifoPapelera, GlifoBotonTesela, tema.Color("danger-text", v))
+	bor.TamIcono = GlifoBotonTesela
+	elems = append(elems, ui.NuevoSeparadorMenu(), bor)
 	m := ui.NuevoMenu(elems...)
 	m.Rotulo = t("tile.more.label", i18n.Vars{"title": d.Title})
 	return m
@@ -505,6 +547,9 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 	s.estrella.Resize(lado)
 	der := t.Width - MargenBotonTesela
 	for _, v := range slices.Backward(s.acciones) {
+		if !v.Visible() {
+			continue
+		}
 		der -= LadoBotonTesela
 		v.Move(fyne.NewPos(der, MargenBotonTesela))
 		v.Resize(lado)
@@ -529,17 +574,24 @@ func (r *teselaRenderer) Refresh() {
 	for _, o := range []fyne.CanvasObject{r.bandaR, r.bandaC, r.linea, r.titulo, r.meta} {
 		o.Refresh()
 	}
+	tactil := ui.EsTactil()
 	visibles := s.accionesVisibles()
 	switch {
 	case s.SinRed:
 		s.estrella.Hide()
+	case tactil:
+		if s.Doc.Starred {
+			s.estrella.Show()
+		} else {
+			s.estrella.Hide()
+		}
 	case s.Doc.Starred || visibles:
 		s.estrella.Show()
 	default:
 		s.estrella.Hide()
 	}
 	for _, b := range s.acciones {
-		if visibles {
+		if visibles && (!tactil || b == s.mas) {
 			b.Show()
 		} else {
 			b.Hide()
@@ -750,7 +802,8 @@ func NuevoFiltroDestacados(rotulo string, alPulsar func()) *FiltroDestacados {
 func MedidaFiltro(rotulo string) fyne.Size {
 	return fyne.NewSize(
 		2*tema.Borde+2*MargenFiltro+GlifoFiltro+HuecoFiltro+ui.Medir(rotulo, tema.TextoSM, ui.Medio).Width,
-		AltoFiltro)
+		AltoFiltro,
+	)
 }
 
 func (f *FiltroDestacados) glifo() string {

@@ -2450,13 +2450,19 @@ function inversionNocturna(): string {
 const SOPORTA_TEMA_OSCURO = /prefers-color-scheme\s*:\s*dark/i;
 
 function limpiarCabeceraAjena(fragmento: string): string {
-  return fragmento
-    .replace(/<base\b[^>]*>/gi, '')
-    .replace(
-      /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
-      '',
-    )
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  let actual = fragmento;
+  let anterior: string;
+  do {
+    anterior = actual;
+    actual = actual
+      .replace(/<base\b[^>]*>/gi, '')
+      .replace(
+        /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
+        '',
+      )
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  } while (actual !== anterior);
+  return actual;
 }
 
 function atributosSegurosHtml(sinDoctype: string): string {

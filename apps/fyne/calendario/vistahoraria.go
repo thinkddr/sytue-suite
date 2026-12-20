@@ -1082,7 +1082,7 @@ func (r *cuerpoRenderer) colocarHoraActual(t fyne.Size, x0 func(int) float32, an
 		pillW := min(maxW, wTxt+2*padX)
 		py := min(max(yAhora-pillH/2, 0), max(t.Height-pillH, 0))
 		px := AnchoEje - 4 - pillW
-		r.horaAhoraFondo.CornerRadius = pillH / 2
+		r.horaAhoraFondo.CornerRadius = tema.RadioSM // una etiqueta: `rounded-sm` (2026-12-20)
 		r.horaAhoraFondo.Move(fyne.NewPos(px, py))
 		r.horaAhoraFondo.Resize(fyne.NewSize(pillW, pillH))
 		ui.ColocarTexto(r.horaAhoraTexto, tema.Texto2XS, px+(pillW-wTxt)/2, py+padY)

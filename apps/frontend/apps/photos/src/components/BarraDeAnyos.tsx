@@ -42,7 +42,6 @@ export function BarraDeAnyos({ t, anyos, activo, onElegir }: BarraDeAnyosProps) 
           variant={activo === null ? 'secondary' : 'ghost'}
           size="sm"
           aria-pressed={activo === null}
-          class="marco:rounded-full max-md:rounded-full"
           onClick={() => onElegir(null)}
         >
           {t('gallery.latest')}
@@ -54,7 +53,7 @@ export function BarraDeAnyos({ t, anyos, activo, onElegir }: BarraDeAnyosProps) 
             size="sm"
             aria-pressed={activo === a.year}
             title={t('albums.count', { count: a.count })}
-            class="marco:rounded-full tabular-nums max-md:rounded-full"
+            class="tabular-nums"
             onClick={() => onElegir(a.year)}
           >
             {String(a.year)}

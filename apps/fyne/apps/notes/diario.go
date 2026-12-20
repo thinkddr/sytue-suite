@@ -11,6 +11,7 @@ import (
 	"html"
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -334,15 +335,33 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 	var bloques []ui.Bloque
 	p.dia.semana = nil
 	p.dia.marcasDestino = nil
-	// Las acciones de la página (filtro, exportar, «…»): al lado del título.
+	// Las acciones de la página (filtro, exportar, «…»): al lado del título. En el
+	// teléfono, el filtro abierto va en su propia línea, la última de la cabecera, a todo
+	// el ancho: es el `max-sm:order-last max-sm:w-full` de NotesApp.tsx. Con sus 208 de
+	// escritorio al lado de las demás, el rótulo se cortaba (2026-12-20).
 	var acciones []fyne.CanvasObject
+	var filtroAparte fyne.CanvasObject
 	if enPagina(p.activo) {
-		acciones = p.barra.Acciones(v)
+		var grupo fyne.CanvasObject
+		acciones, grupo = p.barra.accionesConFiltro()
+		if grupo != nil && p.anchoVentana() < ui.CorteSM {
+			acciones = slices.DeleteFunc(acciones, func(o fyne.CanvasObject) bool { return o == grupo })
+			filtroAparte = ui.AlAnchoFluido(interior, enVozBajaTodos([]fyne.CanvasObject{grupo})[0])
+		}
+	}
+	// conFiltro pone el filtro aparte debajo de la cabecera, con el margen que tenía ella.
+	conFiltro := func(cabecera ui.Bloque) []ui.Bloque {
+		if filtroAparte == nil {
+			return []ui.Bloque{cabecera}
+		}
+		margen := cabecera.Margen
+		cabecera.Margen = tema.Espacio(2)
+		return []ui.Bloque{cabecera, {Obj: filtroAparte, Margen: margen}}
 	}
 	esDia := p.activo.Crudo.DailyDate != ""
 	if esDia {
 		heading, dia, inerte := p.cabeceraDiaria(v, interior, acciones)
-		bloques = append(bloques, ui.Bloque{Obj: heading, Margen: tema.Espacio(4)})
+		bloques = append(bloques, conFiltro(ui.Bloque{Obj: heading, Margen: tema.Espacio(4)})...)
 		p.asegurarDiario(dia)
 		// En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba.
 		if p.vistaDiario() != VistaSem {
@@ -353,7 +372,7 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 		// Un cuaderno en lista es una página como la de un día: su título en grande y
 		// sus acciones al lado.
 		derecha := container.New(filaCentro{hueco: tema.Espacio(0.5)}, enVozBajaTodos(acciones)...)
-		bloques = append(bloques, ui.Bloque{Obj: p.cabeceraPagina(p.activo.Titulo, derecha, interior, v), Margen: tema.Espacio(5)})
+		bloques = append(bloques, conFiltro(ui.Bloque{Obj: p.cabeceraPagina(p.activo.Titulo, derecha, interior, v), Margen: tema.Espacio(5)})...)
 	}
 	if pend := p.pendientesAqui(); len(pend) > 0 {
 		bloques = append(bloques, ui.Bloque{Obj: p.listaPendientes(v, pend), Margen: tema.Espacio(3)})

@@ -182,7 +182,10 @@ type PuertaBoveda struct {
 	// llegó una clave nueva por la sesión compartida.
 	ultimaClave    [sha256.Size]byte
 	conUltimaClave bool
-	vista          *vistaBoveda
+	// porSesion: el último fallo fue la sesión de la misma cuenta cambiando mientras
+	// abría, no la clave; NotificarClave vuelve a probar aunque la clave sea la misma.
+	porSesion bool
+	vista     *vistaBoveda
 }
 
 // NuevaPuertaBoveda crea la puerta; Iniciar la abre.
@@ -322,12 +325,13 @@ func (p *PuertaBoveda) Reintentar() {
 // NotificarClave reintenta abrir la bóveda automáticamente cuando otra app o sección
 // ha entregado la clave de desbloqueo de Sytue ID en la sesión compartida. Si la puerta
 // ya probó exactamente esa misma clave sin éxito (BovedaNoAbre/BovedaFallo), no entra
-// en bucle.
+// en bucle; salvo si lo que falló fue la sesión de la misma cuenta cambiando mientras
+// abría (porSesion): el aviso es que la sesión ya cambió, y se vuelve a abrir sola.
 func (p *PuertaBoveda) NotificarClave() {
 	p.mu.Lock()
 	reintentar := p.life != nil && !p.cerrada && !p.ocupada && !p.confirmando &&
 		(p.estado == BovedaEntrar || p.estado == BovedaNoAbre || p.estado == BovedaFallo)
-	estado, conUltima, ultima := p.estado, p.conUltimaClave, p.ultimaClave
+	estado, conUltima, ultima, porSesion := p.estado, p.conUltimaClave, p.ultimaClave, p.porSesion
 	p.mu.Unlock()
 	if !reintentar {
 		return
@@ -337,7 +341,7 @@ func (p *PuertaBoveda) NotificarClave() {
 	if len(clave) != recoverywrap.UnlockKeyLen {
 		return
 	}
-	if estado != BovedaEntrar && conUltima && sha256.Sum256(clave) == ultima {
+	if estado != BovedaEntrar && conUltima && sha256.Sum256(clave) == ultima && !porSesion {
 		return
 	}
 	p.abrir(false)
@@ -570,10 +574,11 @@ func (p *PuertaBoveda) abrir(reset bool) {
 // contexto de esa apertura, que es el que recibe la app con la bóveda.
 //
 // Si una renovación de token de la MISMA cuenta (otra app de la suite o el vigilante)
-// invalida la revisión de la intención mientras se abría, reintenta una vez con una
-// intención recién capturada en vez de dar la puerta por cerrada y dejarla en blanco.
+// invalida la revisión de la intención mientras se abría, reintenta con una intención
+// recién capturada en vez de dar la puerta por cerrada y dejarla en blanco: al arrancar
+// se juntan varias (intentosMismaCuenta).
 func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context, pqvault.Config) (*pqvault.Vault, error)) (context.Context, *pqvault.Vault, error) {
-	for intento := range 2 {
+	for intento := range intentosMismaCuenta {
 		ctx := life
 		if p.cfg.Intencion != nil {
 			var err error
@@ -596,14 +601,29 @@ func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context,
 				vault = nil
 			}
 		}
-		if err != nil && errors.Is(err, auth.ErrAuthorizationChanged) && intento == 0 && p.cfg.Intencion != nil {
-			if _, sigue := p.cfg.Intencion(life); sigue == nil {
-				continue
-			}
+		if err != nil && errors.Is(err, auth.ErrAuthorizationChanged) && intento < intentosMismaCuenta-1 && p.mismaCuenta(life) {
+			continue
 		}
 		return ctx, vault, err
 	}
 	return life, nil, auth.ErrAuthorizationChanged
+}
+
+// intentosMismaCuenta es cuántas veces abre abrirCon mientras las renovaciones de la
+// misma cuenta le cambian la revisión de la intención. Al arrancar una app se juntan
+// la renovación del arranque, la sesión que se vuelve a leer al conectar la escena y las
+// de las otras apps de la suite: con solo un reintento, la segunda dejaba la puerta
+// cerrada y en blanco con la persona dentro y su clave en el dispositivo.
+const intentosMismaCuenta = 5
+
+// mismaCuenta dice si la sesión sigue siendo la de la cuenta de la puerta: una
+// intención nueva se deja capturar para ella. Sin Intencion no se sabe, y no lo es.
+func (p *PuertaBoveda) mismaCuenta(life context.Context) bool {
+	if p.cfg.Intencion == nil {
+		return false
+	}
+	_, err := p.cfg.Intencion(life)
+	return err == nil
 }
 
 // anotarClave recuerda el resumen SHA-256 de la última clave probada (nunca la clave).
@@ -695,8 +715,28 @@ func (p *PuertaBoveda) correr(vaciando, navegador bool, op func(life, espera con
 	go func() {
 		ctx, vault, err := op(life, espera)
 		salidas := p.salidasSinClave(ctx, err)
-		p.cfg.Dispatch(func() { p.terminar(life, ctx, vault, err, vaciando, salidas) })
+		// Fuera del hilo de la interfaz: Intencion toma el cerrojo de la sesión, que una
+		// renovación tiene mientras habla con Sytue ID.
+		mismaCuenta := errors.Is(err, auth.ErrAuthorizationChanged) && life.Err() == nil && p.mismaCuenta(life)
+		if err == nil {
+			ctx = p.intencionAlEntregar(ctx)
+		}
+		p.cfg.Dispatch(func() { p.terminar(life, ctx, vault, err, vaciando, mismaCuenta, salidas) })
 	}()
+}
+
+// intencionAlEntregar es ctx con una intención de ahora para la misma cuenta: la app
+// captura con ella su sesión de trabajo (Factory.Capture), y la de cuando empezó a
+// abrir ya no vale si entretanto otra app renovó el token. Si la cuenta cambió, ctx tal
+// cual, y la app lo ve al capturar.
+func (p *PuertaBoveda) intencionAlEntregar(ctx context.Context) context.Context {
+	if p.cfg.Intencion == nil {
+		return ctx
+	}
+	if fresca, err := p.cfg.Intencion(ctx); err == nil {
+		return fresca
+	}
+	return ctx
 }
 
 // salidasSinClave: sin clave (pqvault.ErrSignin), pregunta a Sytue ID qué salida tiene
@@ -718,7 +758,7 @@ func (p *PuertaBoveda) salidasSinClave(ctx context.Context, err error) api.Salid
 // ID, que volverían sin clave.
 func soloLaPasskey(s api.SalidasDelCandado) bool { return s.PasskeyCreaLaClave && !s.ConPasskeys }
 
-func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault, err error, vaciando bool, salidas api.SalidasDelCandado) {
+func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault, err error, vaciando, mismaCuenta bool, salidas api.SalidasDelCandado) {
 	p.mu.Lock()
 	p.ocupada = false
 	if p.cerrada || life.Err() != nil || err == nil && ctx.Err() != nil {
@@ -728,7 +768,7 @@ func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault,
 		}
 		return
 	}
-	p.anotar(err, vaciando)
+	p.anotar(err, vaciando, mismaCuenta)
 	estado := p.estado
 	retenida := estado == BovedaRetenida
 	p.salidas = api.SalidasDelCandado{}
@@ -760,8 +800,9 @@ func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault,
 }
 
 // anotar pasa el resultado de abrir (o de vaciar, con `vaciando`) al estado de la
-// puerta (con p.mu tomado).
-func (p *PuertaBoveda) anotar(err error, vaciando bool) {
+// puerta (con p.mu tomado). `mismaCuenta` dice que la sesión sigue siendo la de la
+// puerta: entonces un cambio de autorización no la cierra.
+func (p *PuertaBoveda) anotar(err error, vaciando, mismaCuenta bool) {
 	var fuente errFuenteRetenida
 	switch {
 	case err == nil:
@@ -772,13 +813,14 @@ func (p *PuertaBoveda) anotar(err error, vaciando bool) {
 		p.estado = BovedaEntrar
 	case errors.Is(err, pqvault.ErrWrong):
 		p.estado = BovedaNoAbre
-	case errors.Is(err, auth.ErrAuthorizationChanged):
+	case errors.Is(err, auth.ErrAuthorizationChanged) && !mismaCuenta:
 		// Otra cuenta: esta puerta ya no es de nadie.
 		p.estado, p.cerrada = BovedaCerrada, true
 	default:
 		p.estado = BovedaFallo
 	}
 	p.fallo, p.vaciable = "", false
+	p.porSesion = p.estado == BovedaFallo && errors.Is(err, auth.ErrAuthorizationChanged)
 	p.fusion = p.estado == BovedaFallo && errors.Is(err, api.ErrFusionEnCurso)
 	if p.estado == BovedaFallo {
 		p.fallo = avisarFallo("la bóveda de "+p.cfg.Scope.Product, err)

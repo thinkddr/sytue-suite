@@ -32,7 +32,7 @@ var vistasLargas = []string{"Tagesansicht", "Wochenansicht", "Monatsansicht", "J
 func TestElSegmentadoEncogeEnVezDeDesbordar(t *testing.T) {
 	web := webref.Read(t, "apps/frontend/packages/ui/src/components/SegmentedControl.tsx")
 	for _, trozo := range []string{
-		": 'marco:rounded-full inline-flex max-w-full items-center gap-0.5',",
+		": 'inline-flex max-w-full items-center gap-0.5',",
 		": cx(talla.margen, 'min-w-0'),",
 		`<span class="min-w-0 truncate">{o.rotulo}</span>`,
 	} {

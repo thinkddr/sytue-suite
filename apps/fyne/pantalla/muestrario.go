@@ -543,3 +543,16 @@ func seccionPaleta(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
 		p.Abrir()
 	}
 }
+
+// IdiomaDelMuestrario pone el catálogo común en el idioma de los textos de muestra: el
+// «Copiar» de una fila, el aspa de un aviso o la fila sin resultados los dice la pieza y
+// no el muestrario, y en las apps los elige la barra de la suite, que aquí no se monta.
+// Lo llaman `cmd/demo` y las pruebas antes de construir; devuelve con qué volver al de
+// antes.
+func IdiomaDelMuestrario() (restaurar func()) {
+	t, err := i18n.New(idiomaMuestrario, i18n.Common())
+	if err != nil {
+		return func() {}
+	}
+	return ui.ElegirCatalogoComun(t)
+}

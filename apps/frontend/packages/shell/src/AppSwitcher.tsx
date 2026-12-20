@@ -22,6 +22,7 @@ import {
   OrgMark,
   ProductIcon,
   appsPresentables,
+  claseBotonCircular,
   hrefDe,
   puedeAdministrar,
   suiteApps,
@@ -166,9 +167,7 @@ export function AppSwitcher({
             aria-expanded={open}
             aria-haspopup="menu"
             onClick={alternar}
-            class={`sytue-focus-ring bg-surface-raised border-border-subtle hover:bg-bg-subtle active:bg-selected inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] ${
-              open ? 'bg-selected' : ''
-            }`}
+            class={claseBotonCircular(open)}
           >
             <ProductIcon appKey={currentApp} size={26} />
           </button>

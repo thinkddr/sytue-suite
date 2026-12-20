@@ -408,11 +408,12 @@ func (r *barraLoteRenderer) colocarPildora(x, y, wTexto, hTexto float32, movil b
 		r.pildora.CornerRadius = h / 2
 		return
 	}
+	// «3 seleccionados» es una etiqueta: `marco:md:rounded-sm`, no una píldora (2026-12-20).
 	h := max(hTexto+6, 24)
 	w := wTexto + 16
 	r.pildora.Move(fyne.NewPos(x-8, y+(hTexto-h)/2))
 	r.pildora.Resize(fyne.NewSize(w, h))
-	r.pildora.CornerRadius = h / 2
+	r.pildora.CornerRadius = tema.RadioSM
 }
 
 // Layout reparte como el `flex`: el recuento a la izquierda, un `flex-1` de por medio y

@@ -86,9 +86,15 @@ test('AppShell dentro de la Shell: una sola cabecera limpia móvil con menú cir
   expect(switcher.querySelector('img')).not.toBeNull();
   expect(r.movil.querySelector('button[aria-label="Cuenta de Ana García"]')).not.toBeNull();
   // Al pulsar el selector de apps se despliega el AppGrid.
+  const clases = () => switcher.className.split(/\s+/);
+  expect(clases()).toContain('bg-surface-raised');
   act(() => switcher.click());
   expect(switcher.getAttribute('aria-expanded')).toBe('true');
   expect(r.movil.querySelector('a[href]')).not.toBeNull();
+  // Abierto, el fondo de reposo SE VA: si convivieran, `bg-surface-raised` va detrás de
+  // `bg-selected` en la hoja y el selector abierto se vería cerrado.
+  expect(clases()).toContain('bg-selected');
+  expect(clases()).not.toContain('bg-surface-raised');
   r.quitar();
 });
 

@@ -560,15 +560,18 @@ func (f *pildoraFiltroAgenda) MinSize() fyne.Size {
 	return fyne.NewSize(ancho, ui.SueloTactil(tema.Espacio(7)))
 }
 
+// radioFiltroAgenda es el `rounded-control` del filtro de la agenda: fue una píldora
+// (`rounded-full`) hasta el 2026-12-20 (docs/design.md §4.3).
+func radioFiltroAgenda() float32 { return tema.Forma("radius-control") }
+
 func (f *pildoraFiltroAgenda) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	h := f.MinSize().Height
 	r := &pildoraFiltroRenderer{
 		f:      f,
-		sombra: ui.NuevaSombra(tema.SombraXS, h/2),
-		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), h/2),
+		sombra: ui.NuevaSombra(tema.SombraXS, radioFiltroAgenda()),
+		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), radioFiltroAgenda()),
 		texto:  ui.Texto(f.texto, tema.TextoXS, f.peso(), tema.Color("text-muted", v)),
-		aro:    ui.NuevoAro(h/2, 0, v),
+		aro:    ui.NuevoAro(radioFiltroAgenda(), 0, v),
 	}
 	objs := append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
 	if f.icono != iconos.Ninguno {
@@ -597,7 +600,7 @@ func (r *pildoraFiltroRenderer) Destroy()                     { r.sombra.Soltar(
 
 func (r *pildoraFiltroRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.sombra.CambiarRadio(t.Height / 2)
+	r.sombra.CambiarRadio(radioFiltroAgenda())
 	if r.f.activa {
 		r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 		r.sombra.Objeto().Show()

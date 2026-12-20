@@ -1292,7 +1292,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 <div
                   data-fila={index}
                   class={cx(
-                    'group flex items-center gap-3 border-l-2 px-3 py-2 text-base transition-colors duration-150 max-md:border-l-0 max-md:px-4 max-md:py-3',
+                    'group marco:max-md:border-l-0 marco:max-md:px-4 marco:max-md:py-3 flex items-center gap-3 border-l-2 px-3 py-2 text-base transition-colors duration-150',
                     isSelected
                       ? 'border-l-primary bg-selected'
                       : 'hover:bg-bg-subtle border-l-transparent',
@@ -1329,7 +1329,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                       }
                     }}
                     onFocus={() => setCursor(index)}
-                    class="sytue-focus-ring-inner flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left max-md:gap-3 pointer-coarse:min-h-[max(44px,2.75rem)]"
+                    class="sytue-focus-ring-inner marco:max-md:gap-3 flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
                     aria-current={isSelected ? 'true' : undefined}
                     // En el modo de selección del teléfono la fila marca: lo dice como
                     // un conmutador, y la casilla de al lado sigue ahí para quien la busque.
@@ -1339,7 +1339,15 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     onContextMenuCapture={mantenerContacto.onContextMenuCapture}
                     onClick={() => (marcaAlTocar ? toggleRow(index, false) : setSelected(c))}
                   >
-                    <Avatar name={c.fullName} src={avatarSrc(c)} size="sm" squircle />
+                    {/* Squircle en el teléfono sin la casilla, que le deja su sitio, y en
+                        Marco; con la casilla, Carril conserva el círculo (Fyne:
+                        `OcultarCasilla || tema.EsMarco()`, `contactos/fila.go`). */}
+                    <Avatar
+                      name={c.fullName}
+                      src={avatarSrc(c)}
+                      size="sm"
+                      squircle={enSeleccion ? 'marco' : 'mobile'}
+                    />
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="text-text truncate font-medium" title={c.fullName}>
                         <Resaltado texto={c.fullName} consulta={query} />

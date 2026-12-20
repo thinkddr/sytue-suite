@@ -30,8 +30,10 @@ export interface AvatarProps {
   /**
    * Forma cuadrada con esquinas suaves (squircle, estilo modernized): tanto el logo
    * como las iniciales van en `rounded-[26%]`. `'marco'` (por defecto) aplica el squircle
-   * en la forma Marco manteniendo círculo en Carril; `'mobile'` solo en `<768 px`; `true`
-   * fuerza squircle con una sola inicial; `false` conserva el círculo en todas las formas.
+   * en la forma Marco manteniendo círculo en Carril; `'mobile'` lo aplica además en
+   * `<768 px` en las dos formas (el `Movil || tema.EsMarco()` de Fyne en Mail y Contacts);
+   * `true` fuerza squircle con una sola inicial; `false` conserva el círculo en todas las
+   * formas.
    */
   squircle?: boolean | 'mobile' | 'marco';
   class?: string;
@@ -128,7 +130,7 @@ export function Avatar({
   }, [src]);
   const formaAvatar =
     squircle === 'mobile'
-      ? 'max-md:rounded-[26%] md:rounded-full'
+      ? 'rounded-full marco:rounded-[26%] max-md:rounded-[26%]'
       : squircle === 'marco'
         ? 'rounded-full marco:rounded-[26%]'
         : squircle
@@ -136,13 +138,17 @@ export function Avatar({
           : 'rounded-full';
   const formaLogo =
     squircle === 'mobile'
-      ? 'max-md:rounded-[26%] max-md:p-[12%] md:rounded-[22%] md:p-[14%] bg-white object-contain'
+      ? 'rounded-[22%] marco:rounded-[26%] marco:p-[12%] max-md:rounded-[26%] max-md:p-[12%] bg-white object-contain p-[14%]'
       : squircle === 'marco'
         ? 'rounded-[22%] marco:rounded-[26%] marco:p-[12%] bg-white object-contain p-[14%]'
         : squircle
           ? 'rounded-[26%] bg-white object-contain p-[12%]'
           : 'rounded-[22%] bg-white object-contain p-[14%]';
   const sqFijo = squircle === true;
+  // Con 'mobile' la forma la decide el CSS (el teléfono y Marco), y con ella la inicial
+  // sola y su tamaño, como Fyne (`InicialSola` al 0,44 en squircle): las dos versiones
+  // van en atributos y variables, y las mismas variantes que la forma eligen.
+  const sqPorCss = squircle === 'mobile';
   return (
     <span
       class={cx('relative inline-flex shrink-0 select-none', cls)}
@@ -178,15 +184,26 @@ export function Avatar({
         <span
           class={cx(
             'flex h-full w-full items-center justify-center font-semibold text-white before:content-[attr(data-iniciales)]',
+            sqPorCss &&
+              'marco:text-[length:var(--avatar-inicial)] marco:before:content-[attr(data-inicial)] text-[length:var(--avatar-iniciales)] max-md:text-[length:var(--avatar-inicial)] max-md:before:content-[attr(data-inicial)]',
             formaAvatar,
           )}
-          style={{
-            backgroundColor: bgFor(name),
-            fontSize: `${Math.round(px * (sqFijo ? 0.44 : 0.4))}px`,
-          }}
+          style={
+            sqPorCss
+              ? {
+                  backgroundColor: bgFor(name),
+                  '--avatar-iniciales': `${Math.round(px * 0.4)}px`,
+                  '--avatar-inicial': `${Math.round(px * 0.44)}px`,
+                }
+              : {
+                  backgroundColor: bgFor(name),
+                  fontSize: `${Math.round(px * (sqFijo ? 0.44 : 0.4))}px`,
+                }
+          }
           aria-label={name}
           role="img"
           data-iniciales={sqFijo ? singleInitial(name) : initials(name)}
+          data-inicial={sqPorCss ? singleInitial(name) : undefined}
         />
       )}
       {presence ? (

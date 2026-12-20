@@ -178,10 +178,9 @@ func (b *botonFiltro) FocusGained() {
 	}
 }
 
+// radioBotonFiltro es `rounded-control` en las dos formas: en Marco fue una píldora hasta
+// el 2026-12-20 (docs/design.md §4.3).
 func radioBotonFiltro() float32 {
-	if tema.EsMarco() {
-		return tema.RadioPill
-	}
 	return tema.Forma("radius-control")
 }
 

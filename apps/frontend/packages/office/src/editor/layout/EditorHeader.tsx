@@ -562,11 +562,15 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
             {...trigger}
             variant="ghost"
             size="sm"
+            title={t('header.download')}
             leadingIcon={<EditorIcon name="download" />}
             loading={exporting !== null}
             disabled={ctx.connection === 'offline'}
           >
-            {t('header.download')}
+            {/* Entre 768 y 1023 px la cabecera no cabe con el rótulo: «Herunterladen»
+                la sacaba de la pantalla 19 px a 880 y 77 px en un iPad mini. Ahí queda
+                el icono, con el nombre para el lector de pantalla y el título al pasar. */}
+            <span class="max-lg:sr-only">{t('header.download')}</span>
           </Button>
         )}
       >

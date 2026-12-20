@@ -546,6 +546,105 @@ func TestPuertaBovedaRenovacionMismaCuentaReintenta(t *testing.T) {
 	}
 }
 
+// Al arrancar una app se juntan varias rotaciones de la misma cuenta mientras la puerta
+// abre: la renovación del arranque, la sesión que se vuelve a leer al conectar la escena
+// y las renovaciones de las otras apps de la suite. Con la persona ya dentro y su clave
+// en el dispositivo, ninguna cierra la bóveda: antes, a la segunda la puerta quedaba
+// cerrada y en blanco, sin ningún botón, hasta salir y volver a entrar.
+func TestPuertaBovedaVariasRenovacionesMismaCuentaNoLaCierran(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	intentos := 0
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		intentos++
+		if intentos <= 3 {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || intentos != 4 {
+		t.Fatalf("las renovaciones de la misma cuenta cerraron la bóveda: estado=%v listas=%d intentos=%d", got, len(b.listas), intentos)
+	}
+}
+
+// Si la misma cuenta sigue rotando sin parar mientras abre, la puerta no se queda
+// cerrada para siempre: es un fallo pasajero, con «Reintentar» y sin «Vaciar», y
+// reintentar la abre.
+func TestPuertaBovedaRenovacionesSinFinMismaCuentaOfrecenReintentar(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	rotando := true
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		if rotando {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo {
+		t.Fatalf("con la misma cuenta en la sesión la puerta no se cierra: %v", got)
+	}
+	if !b.puerta.vista.reintenta.Visible() || b.puerta.ofreceVaciar() {
+		t.Fatal("un fallo de la sesión ofrece reintentar y no vaciar")
+	}
+	rotando = false
+	b.puerta.Reintentar()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("reintentar no abrió la bóveda: %v", got)
+	}
+}
+
+// Y sin pulsar nada: el siguiente cambio de la sesión (NotificarClave, que mandan las
+// apps al cambiar la sesión) la vuelve a abrir aunque la clave sea la misma que probó.
+func TestPuertaBovedaRenovacionesSinFinReabreAlCambiarLaSesion(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	rotando := true
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		if rotando {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo {
+		t.Fatalf("con la misma cuenta en la sesión la puerta no se cierra: %v", got)
+	}
+	rotando = false
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("el cambio de la sesión no volvió a abrir la bóveda: %v", got)
+	}
+}
+
+// La app recibe la bóveda con una intención capturada al entregarla, no con la de cuando
+// la puerta empezó a abrir: si entretanto otra app renovó el token de la misma cuenta,
+// la vieja ya no deja capturar la sesión de trabajo y la app enseñaba un fallo.
+func TestPuertaBovedaEntregaConLaIntencionDeAhora(t *testing.T) {
+	type marca struct{}
+	b := nuevoBancoBoveda(t)
+	capturas := 0
+	b.puerta.cfg.Intencion = func(ctx context.Context) (context.Context, error) {
+		capturas++
+		return context.WithValue(ctx, marca{}, capturas), nil
+	}
+	alAbrir := 0
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		alAbrir, _ = ctx.Value(marca{}).(int)
+		return pqvault.Open(ctx, cfg)
+	}
+	var entregada int
+	b.puerta.cfg.Lista = func(ctx context.Context, v *pqvault.Vault) {
+		entregada, _ = ctx.Value(marca{}).(int)
+		b.listas = append(b.listas, v)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista {
+		t.Fatalf("no abrió: %v", got)
+	}
+	if alAbrir == 0 || entregada != capturas || entregada <= alAbrir {
+		t.Fatalf("la entrega lleva la intención de cuando empezó a abrir: al abrir %d, entregada %d, capturas %d", alAbrir, entregada, capturas)
+	}
+}
+
 // Vaciar sin la clave en el dispositivo no toca nada (ni suelta la fuente): pide
 // entrar, y al volver de Sytue ID termina de vaciar en vez de abrir la bóveda de antes,
 // que volvería a fallar. La web lo guarda como intención (sytue.vault-reset).

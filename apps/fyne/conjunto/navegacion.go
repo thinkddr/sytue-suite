@@ -530,10 +530,7 @@ func (r *accionRenderer) Refresh() {
 	r.aro.CambiarRadio(radio)
 	r.aro.Ver(a.Enfocado())
 	r.aro.Pintar(v)
-	r.caja.CambiarRadio(radio)
-	if a.forma == enPestanas {
-		r.caja.CambiarRadio(tema.RadioPill)
-	}
+	r.caja.CambiarRadio(radio) // también en pestañas: fueron píldora hasta el 2026-12-20
 	r.caja.Pintar(fondo, color.NRGBA{})
 	// Sin ancho tampoco tiene color: a un rectángulo de ancho 0 el pintor de GL le deja
 	// una raya (ver `barraActiva` en ui/menu.go).

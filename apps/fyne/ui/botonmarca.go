@@ -21,6 +21,9 @@ import (
 type botonMarca struct {
 	pulsable
 	circular bool
+	// disco es el aro de 40 sobre el que va en la cabecera móvil limpia: en `circular`
+	// el estado se pinta en él (ver pintarDiscoCircular). Lo pone la barra.
+	disco *canvas.Rectangle
 }
 
 var (
@@ -117,12 +120,9 @@ func (r *botonMarcaRenderer) Refresh() {
 		}
 		radio = lado / 2
 		aroToken = "focus-ring"
-		switch {
-		case r.b.pulsado:
-			velo = tema.Color("selected", v)
-		case r.b.encima:
-			velo = tema.Color("chrome-hover", v)
-		}
+		// Sin velo propio: este botón va ENCIMA del icono de la app, y un velo opaco
+		// (`chrome-hover` es #eceeef en claro) lo tapaba al pasar el puntero.
+		pintarDiscoCircular(r.b.disco, v, r.b.encima, r.b.pulsado)
 	} else {
 		switch {
 		case r.b.pulsado:

@@ -115,7 +115,7 @@ export function Tabs({
         aria-label={label}
         data-scroll-x
         class={cx(
-          'border-border marco:gap-2 marco:border-b-0 marco:py-1 flex scroll-px-8 gap-1 overflow-x-auto border-b max-md:gap-2 max-md:border-b-0 max-md:py-1',
+          'border-border marco:gap-2 marco:border-b-0 marco:py-1 flex scroll-px-8 gap-1 overflow-x-auto border-b',
           mascaraScrollX(antes, queda),
         )}
         aria-orientation="horizontal"
@@ -135,18 +135,19 @@ export function Tabs({
               onKeyDown={(e) => onKeyDown(e, i)}
               class={cx(
                 // En Carril conserva la pestaña subrayada clásica; en estilos modernized
-                // (Marco en escritorio y móvil) adopta píldoras redondeadas suaves.
+                // (Marco en escritorio y móvil) es una ficha con la esquina de un control:
+                // fue una píldora hasta el 2026-12-20 (docs/design.md §4.3).
                 'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-base font-medium whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
-                'marco:rounded-full marco:border marco:px-3.5 marco:py-1.5 marco:text-sm max-md:rounded-full max-md:border max-md:px-3.5 max-md:py-1.5 max-md:text-sm',
+                'marco:rounded-control marco:border marco:px-3 marco:py-1.5 marco:text-sm',
                 // `sytue-focus-ring-inner` es exactamente este box-shadow (styles.css
                 // §focus): se escribía a mano aquí, en el componente canónico de
                 // pestañas, que es justo desde donde se copia al resto.
                 'sytue-focus-ring-inner transition-colors duration-150',
-                // La activa con el subrayado de «estás aquí» en Carril y píldora
+                // La activa con el subrayado de «estás aquí» en Carril y la ficha
                 // destacada en estilos modernized.
                 selected
-                  ? 'text-text border-indicator marco:bg-selected marco:border-border-strong marco:font-semibold max-md:bg-selected max-md:border-border-strong max-md:font-semibold'
-                  : 'text-text-muted hover:border-border-strong hover:text-text marco:bg-surface-raised marco:border-border-subtle marco:hover:bg-bg-subtle max-md:bg-surface-raised max-md:border-border-subtle border-transparent',
+                  ? 'text-text border-indicator marco:bg-selected marco:border-border-strong marco:font-semibold'
+                  : 'text-text-muted hover:border-border-strong hover:text-text marco:bg-surface-raised marco:border-border-subtle marco:hover:border-border-strong marco:hover:bg-bg-subtle border-transparent',
               )}
             >
               {item.icon}

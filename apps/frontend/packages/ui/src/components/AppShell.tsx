@@ -172,7 +172,8 @@ export function AppShell({
                 // debajo de ella en la pila. Sigue tapando el contenido, que es
                 // lo que se quería: el contenido no declara z, así que el de la
                 // sidebar (1030) le gana igual.
-                'max-md:fixed max-md:bottom-0 max-md:left-0 max-md:overflow-hidden max-md:rounded-r-2xl max-md:shadow-2xl',
+                'max-md:fixed max-md:bottom-0 max-md:left-0',
+                'marco:max-md:overflow-hidden marco:max-md:rounded-r-2xl marco:max-md:shadow-2xl',
                 'z-[var(--z-sidebar)]',
                 open ? 'sytue-drawer-in' : 'max-md:hidden',
               )}

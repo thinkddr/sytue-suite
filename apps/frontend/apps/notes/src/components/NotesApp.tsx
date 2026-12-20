@@ -3566,7 +3566,14 @@ function BarraDeCuaderno({
       aria-label={t('filter.placeholder')}
       class={cx(
         'inline-flex shrink-0 items-center gap-1',
-        filtroAbierto && (variante === 'dia' ? 'w-44 max-w-[50vw]' : 'w-44 max-w-full'),
+        // Abierto, en el teléfono va en su propia línea, la última, a todo el ancho: con
+        // los 176 px de escritorio el rótulo se leía «Filtrar las nota» (2026-12-20). Lo
+        // demás de la barra se queda en la suya, sin moverse.
+        filtroAbierto &&
+          cx(
+            'max-sm:order-last max-sm:w-full sm:w-44',
+            variante === 'dia' ? 'sm:max-w-[50vw]' : 'sm:max-w-full',
+          ),
       )}
     >
       <IconButton

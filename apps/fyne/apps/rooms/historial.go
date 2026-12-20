@@ -1675,7 +1675,7 @@ func (s *Separador) CreateRenderer() fyne.WidgetRenderer {
 	}
 	s.izq = canvas.NewRectangle(tema.Color(filete, v))
 	s.der = canvas.NewRectangle(tema.Color(filete, v))
-	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioPill)
+	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioSM) // etiqueta, no píldora (2026-12-20)
 	s.texto = ui.Texto(s.Rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color(tinta, v))
 	s.objetos = []fyne.CanvasObject{s.izq, s.der}
 	s.objetos = append(s.objetos, s.caja.Objetos()...)

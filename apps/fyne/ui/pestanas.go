@@ -112,17 +112,17 @@ func MedidaPestana(p *Pestana) fyne.Size {
 	return fyne.NewSize(ancho, altoPestana())
 }
 
-// CreateRenderer construye rótulo, píldora modernized (Marco) y subrayado (Carril).
+// CreateRenderer construye rótulo, ficha modernized (Marco) y subrayado (Carril).
 func (p *Pestana) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &pestanaRenderer{
 		p:         p,
 		aro:       NuevoAro(0, SinHueco, v).Abierto(), // no tiene caja en Carril
-		pildora:   NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioPill),
+		ficha:     NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.Forma("radius-control")),
 		subrayado: canvas.NewRectangle(color.NRGBA{}),
 	}
 	r.rotulo = NuevoVersal(p.Rotulo, tema.TextoBase, Medio, color.NRGBA{})
-	r.objetos = append(r.aro.Antes(r.pildora.Objetos()...), r.subrayado)
+	r.objetos = append(r.aro.Antes(r.ficha.Objetos()...), r.subrayado)
 	if p.Icono != nil {
 		r.objetos = append(r.objetos, p.Icono)
 	}
@@ -138,7 +138,7 @@ func (p *Pestana) CreateRenderer() fyne.WidgetRenderer {
 type pestanaRenderer struct {
 	p         *Pestana
 	aro       *Aro
-	pildora   *Caja
+	ficha     *Caja
 	subrayado *canvas.Rectangle
 	rotulo    *Versal
 	objetos   []fyne.CanvasObject
@@ -149,13 +149,15 @@ func (r *pestanaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *pestanaRenderer) Destroy()                     {}
 
 // Layout coloca icono y rótulo centrados en el hueco que deja el subrayado (Carril) o
-// dentro de la píldora redondeada (Marco, estilos modernized).
+// dentro de la ficha con esquina de control (Marco, estilos modernized; fue una píldora
+// hasta el 2026-12-20).
 func (r *pestanaRenderer) Layout(t fyne.Size) {
 	if tema.EsMarco() {
-		altoPildora := min(t.Height, max(t.Height-tema.Espacio(2), tema.Espacio(9)))
-		py := (t.Height - altoPildora) / 2
-		MoverCaja(r.pildora, fyne.NewPos(0, py), fyne.NewSize(t.Width, altoPildora))
-		r.aro.CambiarRadio(tema.RadioPill)
+		altoFicha := min(t.Height, max(t.Height-tema.Espacio(2), tema.Espacio(9)))
+		py := (t.Height - altoFicha) / 2
+		MoverCaja(r.ficha, fyne.NewPos(0, py), fyne.NewSize(t.Width, altoFicha))
+		r.ficha.CambiarRadio(tema.Forma("radius-control"))
+		r.aro.CambiarRadio(tema.Forma("radius-control"))
 		r.aro.Colocar(t)
 		r.subrayado.Hide()
 		x := pestanaPX
@@ -194,7 +196,7 @@ func (r *pestanaRenderer) Refresh() {
 		case r.p.encima:
 			texto, fondo, borde = tema.Color("text", v), tema.Color("bg-subtle", v), tema.Color("border-strong", v)
 		}
-		r.pildora.Pintar(fondo, borde)
+		r.ficha.Pintar(fondo, borde)
 		r.subrayado.Hide()
 		r.aro.Ver(r.p.enfocado)
 		r.aro.Pintar(v)
@@ -202,7 +204,7 @@ func (r *pestanaRenderer) Refresh() {
 		r.Layout(r.p.Size())
 		return
 	}
-	r.pildora.Pintar(color.NRGBA{}, color.NRGBA{})
+	r.ficha.Pintar(color.NRGBA{}, color.NRGBA{})
 	r.subrayado.Show()
 	texto, linea := tema.Color("text-muted", v), color.NRGBA{}
 	switch {

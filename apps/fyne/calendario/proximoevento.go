@@ -314,7 +314,7 @@ func (t *ProximoEventoHoy) CreateRenderer() fyne.WidgetRenderer {
 		pildora:    canvas.NewRectangle(color.NRGBA{}),
 		etiqueta:   ui.Texto(t.EtiquetaTiempo, tema.Texto2XS, ui.SemiNegrita, tema.Color("sidebar-fg", v)),
 	}
-	r.pildora.CornerRadius = altoPildoraTiempoProx / 2
+	r.pildora.CornerRadius = tema.RadioSM // una etiqueta: `rounded-sm` (2026-12-20)
 	r.objetos = append(r.caja.Objetos(), r.encabezado, r.pildora, r.etiqueta, t.botonEvento)
 	if t.botonUnirse != nil {
 		r.objetos = append(r.objetos, t.botonUnirse)

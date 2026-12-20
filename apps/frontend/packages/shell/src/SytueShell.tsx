@@ -16,6 +16,8 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'p
 import {
   Avatar,
   BarraUnicaContext,
+  CLASE_DISCO_LIMPIO,
+  CLASE_TITULO_LIMPIO,
   ThemeProvider,
   ToastProvider,
   TopBar,
@@ -155,7 +157,7 @@ function OfflineStatus({
       <span
         class={[
           superficie
-            ? 'border-border-subtle bg-surface-raised inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border'
+            ? CLASE_DISCO_LIMPIO
             : 'border-chrome-border bg-chrome-hover inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
           cls,
         ]
@@ -280,9 +282,7 @@ function BarraMovilLimpia({
       <div ref={inicioRef} class="flex shrink-0 items-center empty:hidden" />
       <div class="flex min-w-0 flex-1 items-center">
         <div ref={medioRef} class="peer flex min-w-0 flex-1 items-center empty:hidden" />
-        <span class="text-text hidden truncate text-[19px] leading-tight font-semibold tracking-[-0.01em] peer-empty:block">
-          {producto}
-        </span>
+        <span class={`${CLASE_TITULO_LIMPIO} hidden peer-empty:block`}>{producto}</span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <div ref={accionesRef} class="flex shrink-0 items-center gap-1 empty:hidden" />

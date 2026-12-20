@@ -215,6 +215,7 @@ async function pintarBienvenida(
           onConfigurar={() => {}}
           tareas={0}
           verObligaciones={false}
+          verCartera={false}
           t={t}
         />
       </ToastProvider>,

@@ -4,6 +4,7 @@
 package erp
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
 // # La portada, contra el arnés ERP real (Figtree, raíz 16 px, 2026-10-04)
@@ -83,6 +85,32 @@ func TestLaPortadaMideLoDeLaWeb(t *testing.T) {
 	cerca(t, "el aviso en el móvil", aviso, 118)
 	_, res = m.resumen(tema.Claro, 318)
 	cerca(t, "el resumen en el móvil", res, 372)
+}
+
+// TestLaLupaConAtajoSoloDesdeSM: en la web la lupa con ⌘K de la cabecera es `hidden
+// sm:inline-flex`. En el teléfono no hay teclado al que atajar y la paleta se abre desde
+// la barra; en Fyne salía también a 390, con «Ctrl K» junto a la lupa (2026-12-20).
+// Visto en rojo con la lupa a todos los anchos.
+func TestLaLupaConAtajoSoloDesdeSM(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/erp/src/components/ErpApp.tsx")
+	if !strings.Contains(web, "hidden items-center gap-1 sm:inline-flex") {
+		t.Fatal("la lupa de la cabecera de ErpApp.tsx ya no es `hidden sm:inline-flex`: revisa este guardián")
+	}
+	for _, c := range []struct {
+		ventana, ancho float32
+		quiero         bool
+	}{{1280, 854, true}, {ui.CorteSM, 600, true}, {390, 342, false}, {360, 318, false}} {
+		o, _ := portadaArnes(t, c.ventana).cabecera(tema.Claro, c.ancho)
+		hay := false
+		recorrer(o, func(x fyne.CanvasObject) {
+			if _, ok := x.(*BotonLupa); ok {
+				hay = true
+			}
+		})
+		if hay != c.quiero {
+			t.Errorf("a %v de ventana la cabecera lleva la lupa con atajo: %v, y la web: %v", c.ventana, hay, c.quiero)
+		}
+	}
 }
 
 // TestLaPortadaSePinta guarda la portada a los dos anchos para mirarla, y comprueba que

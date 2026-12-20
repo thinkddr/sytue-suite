@@ -203,6 +203,16 @@ func TactilDePrueba(si bool) (restaurar func()) {
 	return func() { tactilDePrueba = antes }
 }
 
+// ElegirCatalogoComun deja `t` como catálogo común sin montar la barra, que es quien lo
+// elige en las apps. Para lo que enseña piezas de `ui` sin ser una app —el muestrario y
+// sus pruebas—: sin él, sus textos se quedaban en el inglés de los guardianes. Devuelve
+// con qué volver al de antes.
+func ElegirCatalogoComun(t *i18n.Translator) (restaurar func()) {
+	previo := comun.Load()
+	comun.Store(t)
+	return func() { comun.Store(previo) }
+}
+
 // BarraSuiteDePrueba monta el mismo cromo que la app sin una sesión de red real.
 // Devuelve con qué parar sus recursos y restaurar el catálogo común y el producto
 // de la prueba anterior. Solo pruebas, como TactilDePrueba.
@@ -603,6 +613,28 @@ const (
 	huecoMovilLimpia float32 = 8
 	tamMarcaCircular float32 = 26
 )
+
+// pintarDiscoCircular tiñe el disco de 40 de la cabecera móvil limpia con el estado del
+// botón que lleva encima: es `claseBotonCircular` de BarraMovil.tsx —`surface-raised` en
+// reposo, `bg-subtle` bajo el puntero y `selected` abierto o apretado—. Se tiñe el DISCO,
+// como en la web, y no un velo del botón: el botón no mide lo que el disco (31,5 con
+// puntero, 44 con el dedo) y el de la marca va encima del icono de la app.
+func pintarDiscoCircular(d *canvas.Rectangle, v tema.Variante, encima, activo bool) {
+	if d == nil {
+		return
+	}
+	token := "surface-raised"
+	switch {
+	case activo:
+		token = "selected"
+	case encima:
+		token = "bg-subtle"
+	}
+	if c := tema.Color(token, v); c != d.FillColor {
+		d.FillColor = c
+		d.Refresh()
+	}
+}
 
 func (b *BarraSuite) anchoControlesMovilLimpia() float32 {
 	n := float32(1)
@@ -1043,6 +1075,10 @@ func (r *barraSuiteRenderer) pintarLimpia(v tema.Variante) {
 	conSelector := r.b.alPulsarMarca != nil && r.b.botonMarca != nil
 	r.pintarAroMovil(r.aroCuenta, v, true)
 	r.pintarAroMovil(r.aroMarca, v, conSelector)
+	r.b.cuenta.boton.pintarDisco(v)
+	if bm := r.b.botonMarca; bm != nil {
+		pintarDiscoCircular(bm.disco, v, bm.encima, bm.pulsado)
+	}
 	r.fondo.FillColor = tema.Color("surface", v)
 	r.fondo.Hidden = r.conApp
 	r.fondo.Refresh()
@@ -1149,6 +1185,7 @@ func (r *barraSuiteRenderer) layoutLimpia(t fyne.Size, lado float32) {
 	ax := max(t.Width-tema.Espacio(4)-discoCuentaMovil, 0)
 	ay := max((t.Height-discoCuentaMovil)/2, 0)
 	r.aroCuenta.Hidden = false
+	r.b.cuenta.boton.disco = r.aroCuenta
 	r.aroCuenta.Move(fyne.NewPos(ax, ay))
 	r.aroCuenta.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
 	r.aroCuenta.CornerRadius = discoCuentaMovil / 2
@@ -1169,7 +1206,7 @@ func (r *barraSuiteRenderer) layoutLimpia(t fyne.Size, lado float32) {
 		r.b.marca.Move(fyne.NewPos(mx, ay))
 		r.b.marca.Resize(fyne.NewSize(discoCuentaMovil, discoCuentaMovil))
 		r.b.marca.Refresh()
-		r.b.botonMarca.circular = true
+		r.b.botonMarca.circular, r.b.botonMarca.disco = true, r.aroMarca
 		r.colocarBotonMarca(true, fyne.NewPos(mx+(discoCuentaMovil-lado)/2, ay+(discoCuentaMovil-lado)/2), fyne.NewSize(lado, lado))
 		limiteIzq = mx
 	} else {
@@ -1682,8 +1719,10 @@ type botonAvatar struct {
 	// carril: el botón va sobre la barra de color (la estrecha) y su velo y su foco son
 	// los del carril. Lo pone la barra.
 	carril bool
-	// circular: el botón va dentro del aro circular de la cabecera móvil limpia.
+	// circular: el botón va dentro del aro circular de la cabecera móvil limpia, y
+	// disco es ese aro, donde se pinta su estado (ver pintarDiscoCircular).
 	circular bool
+	disco    *canvas.Rectangle
 	// entrada: es la entrada a la suite de la cara de la app del teléfono, con su propio
 	// nombre (`ui.suiteOpen`). Lo pone la barra, y mientras tanto la ficha no lo pisa.
 	entrada bool
@@ -1713,6 +1752,14 @@ func nuevoBotonAvatar(nombre, rotulo string, alPulsar func()) *botonAvatar {
 	b.pista.ancla, b.pista.Abajo = b.Size, true
 	b.ExtendBaseWidget(b)
 	return b
+}
+
+// abierto dice si el menú de la cuenta está puesto (`aria-expanded`).
+func (b *botonAvatar) abierto() bool { return b.estaAbierto != nil && b.estaAbierto() }
+
+// pintarDisco pone en su disco el estado del botón circular: encima, o abierto o apretado.
+func (b *botonAvatar) pintarDisco(v tema.Variante) {
+	pintarDiscoCircular(b.disco, v, b.Encima(), b.pulsado || b.abierto())
 }
 
 // alDia pone la pista al día antes de abrirla: dice el nombre del botón de ahora —la
@@ -1794,15 +1841,18 @@ func (r *botonAvatarRenderer) Refresh() {
 	}
 	// `rounded-control`, como los demás botones de la barra: de la forma.
 	radio := tema.Forma("radius-control")
-	if r.b.circular {
-		radio = LadoControlBarra() / 2
+	fondo := color.NRGBA{}
+	switch {
+	case r.b.circular:
+		// Sobre la superficie y no sobre el cromo: el anillo es el de la hoja y el
+		// estado va en el disco (`claseBotonCircular` de BarraMovil.tsx).
+		radio, aro = LadoControlBarra()/2, "focus-ring"
+		r.b.pintarDisco(v)
+	case r.b.Encima() || r.b.pulsado || r.b.abierto():
+		fondo = tema.Color(velo, v)
 	}
 	r.caja.CambiarRadio(radio)
 	r.aro.CambiarRadio(radio)
-	fondo := color.NRGBA{}
-	if r.b.Encima() || r.b.pulsado || (r.b.estaAbierto != nil && r.b.estaAbierto()) {
-		fondo = tema.Color(velo, v)
-	}
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.aro.CambiarToken(aro)
 	r.aro.Pintar(v)

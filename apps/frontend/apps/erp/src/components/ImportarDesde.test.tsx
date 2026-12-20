@@ -214,6 +214,7 @@ test('la portada ofrece importar solo a quien administra', async () => {
     onConfigurar: () => undefined,
     tareas: 0,
     verObligaciones: false,
+    verCartera: false,
     t,
   };
   await act(async () => render(<Bienvenida {...props} />, host));

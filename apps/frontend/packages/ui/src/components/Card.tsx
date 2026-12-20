@@ -68,7 +68,7 @@ export function Card({
         // ahí NO baja de su ancho mínimo de contenido salvo que se le diga. Es lo
         // que sacaba el panel de «Organizaciones» fuera de la pantalla hasta en un
         // Pixel 7 (412px): la rejilla medía por la fila más rígida de dentro.
-        'rounded-card min-w-0 border max-md:rounded-2xl',
+        'rounded-card marco:max-md:rounded-2xl min-w-0 border',
         // Sobre el blanco con sombra la línea es la suave: la sombra ya dibuja el canto.
         fill === 'solid'
           ? cx('border-border', solidClass[tone ?? 'blue'])

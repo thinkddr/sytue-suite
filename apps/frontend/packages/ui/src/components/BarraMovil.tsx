@@ -101,6 +101,35 @@ export interface BarraMovilProps {
   menuIcon?: ComponentChildren;
 }
 
+/**
+ * El disco de 40 de la cabecera móvil limpia (estilos modernized): superficie elevada,
+ * borde sutil y redondo. Es la caja del botón de menú/volver, del selector de apps, de
+ * la cuenta y del aviso «sin conexión» de SytueShell, que antes copiaban cada uno la
+ * cadena entera.
+ */
+export const CLASE_DISCO_LIMPIO =
+  'bg-surface-raised border-border-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border';
+
+/**
+ * El disco de 40 como BOTÓN. `activo` es el estado abierto del menú que despliega: va EN
+ * LUGAR del fondo de reposo y no detrás. Quién gana entre dos utilidades de fondo lo
+ * decide el orden de la hoja, no el de la cadena, y `bg-surface-raised` va detrás de
+ * `bg-selected`: con las dos, el selector y la cuenta abiertos se veían cerrados.
+ * Paridad con `botonAvatar` y `botonMarca` circulares de Fyne.
+ */
+export function claseBotonCircular(activo = false): string {
+  return cx(
+    'sytue-focus-ring border-border-subtle text-text inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border',
+    'transition-colors duration-150 focus-visible:outline-none active:bg-selected',
+    'pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]',
+    activo ? 'bg-selected' : 'bg-surface-raised hover:bg-bg-subtle',
+  );
+}
+
+/** El título de la cabecera móvil limpia: 19 px seminegra (`tallaTituloModernized` en Fyne). */
+export const CLASE_TITULO_LIMPIO =
+  'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]';
+
 /** Pone `data-apretado` en el centro de la barra si su contenido no cabe en su talla. */
 function medirCentro(centro: HTMLElement): void {
   centro.removeAttribute('data-apretado');
@@ -121,8 +150,7 @@ export function BarraMovil({
   const unica = useContext(BarraUnicaContext);
   const circular = estiloCircular ?? Boolean(unica);
   const t = useT();
-  const claseCircular =
-    'sytue-focus-ring bg-surface-raised border-border-subtle text-text hover:bg-bg-subtle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]';
+  const claseCircular = claseBotonCircular();
   // El mismo botón en las tres barras que había (AppShell, AdminShell y la cabecera de
   // Rooms, que lo pintaba a 32 con un glifo de 16): el `ghost sm` de 18, o el botón
   // circular de 40 con el glifo corto de dos barras dentro de la cabecera móvil limpia.
@@ -237,13 +265,7 @@ export function BarraMovil({
             )
           : titulo
             ? createPortal(
-                <span
-                  class={
-                    circular
-                      ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
-                      : 'text-md truncate font-semibold'
-                  }
-                >
+                <span class={circular ? CLASE_TITULO_LIMPIO : 'text-md truncate font-semibold'}>
                   {titulo}
                 </span>,
                 d.medio,
@@ -280,13 +302,7 @@ export function BarraMovil({
           {centro}
         </div>
       ) : titulo ? (
-        <span
-          class={
-            circular
-              ? 'text-text truncate text-[19px] leading-tight font-semibold tracking-[-0.01em]'
-              : 'truncate text-sm font-semibold'
-          }
-        >
+        <span class={circular ? CLASE_TITULO_LIMPIO : 'truncate text-sm font-semibold'}>
           {titulo}
         </span>
       ) : null}

@@ -19,6 +19,8 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 )
 
 // TestElMuestrarioPintaTodasLasSecciones pinta cada sección en las 16 combinaciones del
@@ -31,6 +33,7 @@ import (
 // con la web sin ventana, una carpeta al lado de la otra.
 func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	destino := os.Getenv("SYTUE_CAPTURAS")
+	t.Cleanup(IdiomaDelMuestrario())
 	t.Cleanup(func() {
 		tema.Elegir("")
 		tema.ElegirColor("")
@@ -50,6 +53,29 @@ func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	}
 	if _, _, ok := Muestrario("no-existe", tema.Claro); ok {
 		t.Error("Muestrario acepta una sección que no existe")
+	}
+}
+
+// Los textos del catálogo común también van en el idioma del muestrario. Ese catálogo lo
+// elige la barra de la suite, que el muestrario no monta, y sin ella se quedaba en el
+// inglés de los guardianes: la fila de copiar decía «Copy» entre rótulos en español y la
+// web, «Copiar» (2026-12-20).
+func TestElMuestrarioVaEnSuIdiomaTambienEnElCatalogoComun(t *testing.T) {
+	t.Cleanup(IdiomaDelMuestrario())
+	contenido, _, _ := Muestrario("filas", tema.Claro)
+	w := test.NewWindow(contenido)
+	defer w.Close()
+	filas := recorrido.Buscar(contenido, func(o fyne.CanvasObject) bool {
+		_, ok := o.(*ui.FilaCopia)
+		return ok
+	})
+	if len(filas) == 0 {
+		t.Fatal("la sección «filas» no enseña ninguna FilaCopia")
+	}
+	for _, o := range filas {
+		if got := o.(*ui.FilaCopia).Boton().Texto; got != "Copiar" {
+			t.Errorf("el botón de la fila dice %q y la web, «Copiar»", got)
+		}
 	}
 }
 

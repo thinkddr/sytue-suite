@@ -134,3 +134,25 @@ test('fija medidas en px explícitos (Preact 11 no añade sufijo automático)', 
   expect(punto.style.height).toBe('11px');
   render(null, host);
 });
+
+// Paridad con Fyne (`ui/avatar.go`): en squircle, una sola inicial al 0,44 del lado;
+// en círculo, dos al 0,4. Con `squircle="mobile"` la forma la decide el CSS (el teléfono
+// y Marco), así que las iniciales y su tamaño también: las dos van en atributos y en
+// variables, y las variantes eligen. VISTO EN ROJO (2026-12-20): con la forma por CSS, el
+// squircle del teléfono seguía con dos iniciales al 0,4.
+test('con squircle="mobile" la inicial sola y su tamaño van con la forma', () => {
+  const host = mount(<Avatar name="Daniel Delgado" size="sm" squircle="mobile" />);
+  const ini = host.querySelector('[data-iniciales]') as HTMLElement;
+  expect(ini.getAttribute('data-iniciales')).toBe('DD');
+  expect(ini.getAttribute('data-inicial')).toBe('D');
+  const clases = ini.className.split(/\s+/);
+  expect(clases).toContain('before:content-[attr(data-iniciales)]');
+  expect(clases).toContain('marco:before:content-[attr(data-inicial)]');
+  expect(clases).toContain('max-md:before:content-[attr(data-inicial)]');
+  expect(ini.style.fontSize).toBe('');
+  expect(ini.style.getPropertyValue('--avatar-iniciales')).toBe('13px');
+  expect(ini.style.getPropertyValue('--avatar-inicial')).toBe('14px');
+  expect(clases).toContain('marco:text-[length:var(--avatar-inicial)]');
+  expect(clases).toContain('max-md:text-[length:var(--avatar-inicial)]');
+  render(null, host);
+});

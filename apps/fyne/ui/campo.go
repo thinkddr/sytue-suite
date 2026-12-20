@@ -961,14 +961,11 @@ func (e *Entrada) CreateRenderer() fyne.WidgetRenderer {
 	return e.r
 }
 
-// radio es el redondeo pedido o el de la hoja; en estilos modernized (Marco) los campos
-// de búsqueda adoptan forma de píldora en todas las tallas.
+// radio es el redondeo pedido o el de cualquier campo (`rounded-md`), también el de un
+// buscador: en Marco fueron píldora hasta el 2026-12-20 (docs/design.md §4.3).
 func (e *Entrada) radio() float32 {
 	if e.Radio > 0 {
 		return e.Radio
-	}
-	if (e.Busqueda || e.SobreCromo) && tema.EsMarco() {
-		return tema.RadioPill
 	}
 	return tema.RadioMD
 }

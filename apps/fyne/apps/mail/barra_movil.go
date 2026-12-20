@@ -117,7 +117,7 @@ func (c *chipCategoria) MinSize() fyne.Size {
 func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo := canvas.NewRectangle(tema.Color("surface-raised", v))
-	fondo.CornerRadius = AltoChipCategoria / 2
+	fondo.CornerRadius = tema.Forma("radius-control") // `rounded-control`, no píldora (2026-12-20)
 	fondo.StrokeWidth = tema.Borde
 	fondo.StrokeColor = tema.Color("border-subtle", v)
 
@@ -156,7 +156,7 @@ func (r *chipCategoriaRenderer) Destroy()                     {}
 
 func (r *chipCategoriaRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
-	r.fondo.CornerRadius = t.Height / 2
+	r.fondo.CornerRadius = tema.Forma("radius-control")
 	ix := padXChipCategoria
 	iy := (t.Height - tamIconoChipCategoria) / 2
 	r.dibujo.Colocar(ix, iy, tamIconoChipCategoria)

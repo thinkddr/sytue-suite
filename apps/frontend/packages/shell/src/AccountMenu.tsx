@@ -20,6 +20,7 @@ import {
   themeColorSwatch,
   useTheme,
   useToast,
+  claseBotonCircular,
 } from '@sytue/ui';
 import { login, logout } from '@sytue/auth/client';
 import { appDomains } from '@sytue/config';
@@ -230,9 +231,7 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
               type="button"
               aria-label={t('account.menuFor', { name: user.name })}
               onClick={onClick}
-              class={`sytue-focus-ring bg-surface-raised border-border-subtle text-text hover:bg-bg-subtle active:bg-selected inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] ${
-                aria['aria-expanded'] ? 'bg-selected' : ''
-              }`}
+              class={claseBotonCircular(Boolean(aria['aria-expanded']))}
               {...aria}
             >
               <Avatar

@@ -115,12 +115,12 @@ const t = useT(Astro.locals.locale);
           autofocus={!q}
           placeholder={t('search.placeholder')}
           aria-label={t('search.aria')}
-          class="border-border-strong bg-surface text-text placeholder:text-text-subtle hover:border-text-subtle sytue-focus-ring marco:rounded-full marco:border-border-subtle marco:bg-surface-raised max-md:rounded-full max-md:border-border-subtle max-md:bg-surface-raised h-10 w-full rounded-md border pr-3 pl-10 text-base"
+          class="border-border-strong bg-surface text-text placeholder:text-text-subtle hover:border-text-subtle sytue-focus-ring marco:border-border-subtle marco:hover:border-text-subtle marco:bg-surface-raised h-10 w-full rounded-md border pr-3 pl-10 text-base"
         />
       </div>
       <button
         type="submit"
-        class="bg-primary sytue-focus-ring-inset rounded-control marco:rounded-full max-md:rounded-full inline-flex h-10 shrink-0 items-center px-5 font-semibold text-[var(--sytue-on-primary)] transition-colors hover:bg-[var(--sytue-primary-hover)] focus-visible:outline-none active:bg-[var(--sytue-primary-active)]"
+        class="bg-primary sytue-focus-ring-inset rounded-control inline-flex h-10 shrink-0 items-center px-5 font-semibold text-[var(--sytue-on-primary)] transition-colors hover:bg-[var(--sytue-primary-hover)] focus-visible:outline-none active:bg-[var(--sytue-primary-active)]"
       >
         {t('search.submit')}
       </button>

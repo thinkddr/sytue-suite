@@ -968,7 +968,7 @@ function AgendaView({
                 aria-pressed={on}
                 onClick={() => setFiltroAgenda(id)}
                 class={cx(
-                  'sytue-focus-ring inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
+                  'sytue-focus-ring rounded-control inline-flex h-7 items-center gap-1 border px-2.5 text-xs transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
                   on
                     ? 'bg-selected text-primary-text border-primary/30 font-semibold shadow-[var(--shadow-xs)]'
                     : 'border-border-subtle bg-surface text-text-muted hover:bg-surface-sunken hover:text-text font-medium',

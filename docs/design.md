@@ -162,24 +162,24 @@ shape block of `appearance.css`, always with role tokens.
 
 | Token                                              | Marco         | Carril      | What it governs                           |
 | -------------------------------------------------- | ------------- | ----------- | ----------------------------------------- |
-| `--radius-control` (`rounded-control`)             | 4 px          | 4 px        | Buttons, bar buttons                      |
-| `--radius-nav` (`rounded-nav`)                     | 999 px        | 9 px        | Side menu items                           |
-| `--radius-card` (`rounded-card`)                   | 16 px         | 14 px       | Cards                                     |
-| `--radius-row`                                     | 10 px         | 0           | Selected or hovered list row              |
-| `--radius-sheet`                                   | 16 px         | 0           | The content sheet                         |
+| `--radius-control` (`rounded-control`)             | 8 px          | 4 px        | Buttons, bar buttons                      |
+| `--radius-nav` (`rounded-nav`)                     | 12 px         | 6 px        | Side menu items                           |
+| `--radius-card` (`rounded-card`)                   | 12 px         | 8 px        | Cards                                     |
+| `--radius-row`                                     | 8 px          | 0           | Selected or hovered list row              |
+| `--radius-sheet`                                   | 12 px         | 0           | The content sheet                         |
 | `--sytue-sheet-gap`                                | 10 px         | 0           | Sheet spacing (0 below 768 px)            |
-| `--sytue-nav-pad`                                  | 14 px         | 10 px       | Horizontal padding of the menu item       |
-| `--sytue-nav-indicator`                            | 0             | 3 px        | “You are here” bar                        |
-| `--sytue-nav-active-weight`                        | 650           | 500         | Weight of the active item                 |
+| `--sytue-nav-pad`                                  | 12 px         | 10 px       | Horizontal padding of the menu item       |
+| `--sytue-nav-indicator`                            | 3 px          | 3 px        | “You are here” bar                        |
+| `--sytue-nav-active-weight`                        | 600           | 500         | Weight of the active item                 |
 | `--sytue-rail-indicator`                           | 3 px          | 0           | Active bar of the icon rail               |
 | `--sytue-rail-item-bg` / `-fill`                   | no background | veil, amber | Idle icon of the icon rail                |
 | `--sytue-rail-active-bg` / `-fg`                   | veil          | solid       | Active icon of the icon rail              |
 | `--sytue-nav-active-bg` / `-fg`                    | veil          | veil        | Active item (see below)                   |
-| `--sytue-row-grow`                                 | 1 px          | 0           | Extra row padding, top and bottom         |
-| `--sytue-row-inset`                                | 6 px          | 0           | Side inset of the list row                |
+| `--sytue-row-grow`                                 | 2 px          | 0           | Extra row padding, top and bottom         |
+| `--sytue-row-inset`                                | 8 px          | 0           | Side inset of the list row                |
 | `--sytue-row-bar`                                  | 0             | 2 px        | Bar of the selected list row              |
-| `--sytue-title-weight` / `--sytue-subtitle-weight` | 800 / 700     | 700 / 600   | `sytue-h1`–`h2` / `h3`–`h4`, in the sheet |
-| `--sytue-title-scale`                              | 1.1           | 1           | Title font size, in the sheet             |
+| `--sytue-title-weight` / `--sytue-subtitle-weight` | 600 / 600     | 600 / 600   | `sytue-h1`–`h2` / `h3`–`h4`, in the sheet |
+| `--sytue-title-scale`                              | 1             | 1           | Title font size, in the sheet             |
 
 <!-- End marker for tokens-coherentes.test.ts: **Forma «Marco»** -->
 

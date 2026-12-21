@@ -259,6 +259,10 @@ func TestDosSuspensionesSincronasFallidasVuelvenALaDeAntes(t *testing.T) {
 		b <- st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 92, store.OrdenSincrona, fallaAlSoltar(segunda, falla))
 	}()
 	esperarVersion(ctx, t, h, "alice", 92, "la segunda no se marcó mientras la primera llamaba")
+	// La marca y el cerrojo son dos transacciones: ver la 92 marcada no dice que
+	// ya espere el cerrojo. Si se suelta la primera antes, deshacer la 91 puede
+	// tomarlo primero, y luego no queda nadie esperando que comprobar.
+	esperarCerrojoDelCiclo(ctx, t, h)
 
 	// La 91 falla; la 92, que esperaba el cerrojo del ciclo, llama, y deshacer
 	// la 91 espera a que termine.

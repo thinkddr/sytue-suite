@@ -307,7 +307,8 @@ func (l *Lateral) seccionPaneles(v tema.Variante) *ui.SeccionLateral {
 	}
 	if l.Borradores > 0 {
 		s.Filas = append(s.Filas, l.filaPanel(
-			PanelBorradores, t.T("drafts.title", nil), glifoLapiz, Contador(l.Borradores), true, v))
+			PanelBorradores, t.T("drafts.title", nil), glifoLapiz, Contador(l.Borradores), true, v,
+		))
 	}
 	if l.TieneCifrado {
 		f := ui.NuevaFilaLateral(t.T("matrix.title", nil), iconos.Trazo(iconos.Candado, GlifoFila, l.tokenPanel(PanelCifrado), v).Objeto(), func() { l.AlAbrirPanel(PanelCifrado) })
@@ -432,7 +433,7 @@ func (l *Lateral) seccion(s Seccion, v tema.Variante) (*ui.SeccionLateral, fyne.
 			sec.Acciones = []fyne.CanvasObject{mas}
 		}
 		if asa := l.asaCategoria(*s.Categoria, titulo); asa != nil {
-			sec.Acciones = append(sec.Acciones, asa)
+			sec.Delantero = asa
 		}
 	}
 	if s.Clave == ClaveCanales {
@@ -538,7 +539,7 @@ func (l *Lateral) fila(c Canal, v tema.Variante) fyne.CanvasObject {
 			}
 		}
 		asa.AlCancelar = func() { _, _ = l.soltar() }
-		out = container.New(ui.FilaAuto{Derecha: 1}, out, asa)
+		out = container.NewBorder(nil, nil, asa, nil, out)
 	}
 	return out
 }

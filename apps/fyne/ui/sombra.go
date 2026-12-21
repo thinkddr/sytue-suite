@@ -136,6 +136,24 @@ func (s *Sombra) Objeto() fyne.CanvasObject {
 	return s.img
 }
 
+// Soltar libera las imágenes de la sombra al destruir el renderer que la aloja: así,
+// aunque el driver conserve la primitiva en algún mapa interno (`ThemeOverride`), los
+// píxeles de la sombra no retienen memoria en el montón.
+func (s *Sombra) Soltar() {
+	if s == nil {
+		return
+	}
+	if s.img != nil {
+		s.img.Image = nil
+	}
+	if s.tramos != nil {
+		s.tramos.arriba.Image = nil
+		s.tramos.medio.Image = nil
+		s.tramos.abajo.Image = nil
+	}
+	s.hecha = false
+}
+
 // Ajustar coloca la sombra detrás de un panel que ocupa `tam` en `pos`, regenerando la
 // imagen solo si algo de lo que la define ha cambiado.
 //

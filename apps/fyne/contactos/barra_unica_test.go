@@ -15,11 +15,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// TestLaBarraDelTelefonoDiceElMismoNombre: en el teléfono la barra única decía la marca,
-// «Contacts», sobre la lista —que se llama «Contactos» y no lo escribe porque lo dice la
-// barra (`RepiteLaBarra`)—, y «Contactos» en la ficha. Ahora dice «Contactos» en las dos.
-//
-// VISTO EN ROJO sin `Respaldo`: la lista enseña «Contacts» en la barra.
+// TestLaBarraDelTelefonoDiceElMismoNombre: paridad con AppShell.tsx de la web
+// (`titulo={title && (!secondaryPanel || detailOpen) ? title : undefined}`): en la lista
+// del teléfono la barra móvil no repite el título porque la cabecera de la lista ya dice
+// «Contactos»; al abrir la ficha, la barra muestra «Contactos» (y nunca «Contacts»).
 func TestLaBarraDelTelefonoDiceElMismoNombre(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
 	muestra := pantallaDeMuestra(t)
@@ -47,19 +46,17 @@ func TestLaBarraDelTelefonoDiceElMismoNombre(t *testing.T) {
 	if nombre == iconos.Contacts.NombreCorto() {
 		t.Fatalf("el catálogo de prueba no traduce el nombre (%q): el test no vigila nada", nombre)
 	}
-	for _, paso := range []string{"lista", "ficha"} {
-		if paso == "ficha" {
-			a.Pantalla.AlElegirContacto(a.Pantalla.Contactos[0])
-			a.repintar()
-		}
-		barra := textosEnLaBarra(w)
-		if !barra[nombre] || barra[iconos.Contacts.NombreCorto()] {
-			t.Errorf("en la %s la barra dice %v; tocaba «%s»", paso, barra, nombre)
-		}
+	if barra := textosEnLaBarra(w); !barra[nombre] || barra[iconos.Contacts.NombreCorto()] {
+		t.Errorf("en la lista la cabecera limpia móvil dice %v; tocaba «%s»", barra, nombre)
+	}
+	a.Pantalla.AlElegirContacto(a.Pantalla.Contactos[0])
+	a.repintar()
+	if barra := textosEnLaBarra(w); !barra[nombre] || barra[iconos.Contacts.NombreCorto()] {
+		t.Errorf("en la ficha la barra dice %v; tocaba «%s»", barra, nombre)
 	}
 }
 
-// textosEnLaBarra son los textos que se ven en la franja de arriba, la barra única.
+// textosEnLaBarra son los textos que se ven en la franja de arriba, la cabecera limpia móvil.
 func textosEnLaBarra(w fyne.Window) map[string]bool {
 	out := map[string]bool{}
 	d := fyne.CurrentApp().Driver()
@@ -70,7 +67,7 @@ func textosEnLaBarra(w fyne.Window) map[string]bool {
 		}
 		if x, ok := o.(*canvas.Text); ok && x.Text != "" {
 			y := d.AbsolutePositionForObject(x).Y
-			if y >= ui.AltoBarraSuite() && y < ui.AltoBarraSuite()+ui.AltoBarraMovil {
+			if y >= 0 && y < ui.AltoBarraMovilCircular {
 				out[x.Text] = true
 			}
 		}

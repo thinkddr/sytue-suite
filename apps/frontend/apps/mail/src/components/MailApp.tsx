@@ -124,6 +124,8 @@ import type { ConfianzaDeImagenes } from './confianzaImagenes.js';
 import type { GestoDeFila } from './MessageList.js';
 import { StorageMeter } from './StorageMeter.js';
 import { Glyph } from './glyphs.js';
+import { BarraFlotanteMovil } from './BarraFlotanteMovil.js';
+import { filtrarPorCategoria, noLeidosPorCategoria, type CategoriaBandeja } from './categorias.js';
 import { bajarAncla } from '../lib/ancla.js';
 import { bloquearRemitente, deshacerBloqueo, reglaDeBloqueo } from '../lib/bloqueoRemitente.js';
 import { ExternalMail } from './ExternalMail.js';
@@ -731,13 +733,42 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     () => groupByThread(inSearch ? results : emails),
     [inSearch, results, emails],
   );
-  // Filtro rápido (no leídos, destacados, con adjuntos). Lo que se VE —y por tanto
-  // lo que recorren j/k, el rango de Mayúsculas y «seleccionar todo»— es la lista
-  // filtrada; el lector sigue buscando el hilo abierto en `todas`.
+  const [esMovil, setEsMovil] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767.98px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767.98px)');
+    const actualizar = () => setEsMovil(mq.matches);
+    actualizar();
+    mq.addEventListener('change', actualizar);
+    return () => mq.removeEventListener('change', actualizar);
+  }, []);
+  const enBandejaEntrada =
+    !inSearch &&
+    ((viewKind === 'mailbox' && selectedMailbox?.role === 'inbox') ||
+      (viewKind === 'external' &&
+        (selectedExternal?.tipo === 'unificado'
+          ? selectedExternal.rol === 'inbox'
+          : carpetaVista?.role === 'inbox')));
+  // Filtro rápido (no leídos, destacados, con adjuntos) y categoría móvil de bandeja.
+  // Lo que se VE —y por tanto lo que recorren j/k, el rango de Mayúsculas y
+  // «seleccionar todo»— es la lista filtrada; el lector sigue buscando el hilo en `todas`.
   const [filtro, setFiltro] = useState<FiltroRapido>('todas');
+  const [categoria, setCategoria] = useState<CategoriaBandeja>('principal');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const categoriaNoLeidos = useMemo(() => noLeidosPorCategoria(todas), [todas]);
+  const aplicarCategoriaMovil =
+    esMovil && enBandejaEntrada && filtro !== 'destacadas' && filtro !== 'conAdjuntos';
+  const conversacionesDeCategoria = useMemo(
+    () => (aplicarCategoriaMovil ? filtrarPorCategoria(todas, categoria, selectedThreadId) : todas),
+    [aplicarCategoriaMovil, todas, categoria, selectedThreadId],
+  );
   const conversations = useMemo(
-    () => filtrarConversaciones(todas, filtro, selectedThreadId),
-    [todas, filtro, selectedThreadId],
+    () => filtrarConversaciones(conversacionesDeCategoria, filtro, selectedThreadId),
+    [conversacionesDeCategoria, filtro, selectedThreadId],
   );
   const filterCounts = useMemo(() => {
     let noLeidas = 0;
@@ -750,9 +781,31 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     }
     return { noLeidas, destacadas, conAdjuntos };
   }, [todas]);
-  // Otra vista empieza sin filtro: heredar «No leídos» la haría parecer vacía. Solo al
-  // cambiar de vista, no al recargarla (deshacer un triaje recarga la misma).
-  useEffect(() => setFiltro('todas'), [viewKind, viewId]);
+  const unreadBadgeCount = useMemo(() => {
+    if (!inSearch && viewKind === 'mailbox' && selectedMailbox) {
+      return Math.max(selectedMailbox.unreadEmails, filterCounts.noLeidas);
+    }
+    if (!inSearch && viewKind === 'external' && selectedExternal?.tipo === 'carpeta') {
+      return Math.max(carpetaVista?.unread ?? 0, filterCounts.noLeidas);
+    }
+    if (
+      !inSearch &&
+      viewKind === 'external' &&
+      selectedExternal?.tipo === 'unificado' &&
+      selectedExternal.rol === 'inbox'
+    ) {
+      const totalUnificado = arbol.unificados.find((u) => u.rol === 'inbox')?.noLeidos ?? 0;
+      return Math.max(totalUnificado, filterCounts.noLeidas);
+    }
+    return filterCounts.noLeidas;
+  }, [inSearch, viewKind, selectedMailbox, selectedExternal, carpetaVista, arbol, filterCounts]);
+  // Otra vista empieza sin filtro ni categoría secundaria: heredar «No leídos» o
+  // «Social» la haría parecer vacía. Solo al cambiar de vista, no al recargarla.
+  useEffect(() => {
+    setFiltro('todas');
+    setCategoria('principal');
+    setMobileSearchOpen(false);
+  }, [viewKind, viewId]);
 
   // Hilo COMPLETO del que está abierto. `conversations` pliega la lista de UNA
   // carpeta, así que le faltan los mensajes del hilo que viven en otra —tu
@@ -3072,6 +3125,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       case '/':
         // preventDefault o Firefox se queda con la barra de búsqueda rápida.
         e.preventDefault();
+        setMobileSearchOpen(true);
         document.getElementById(SEARCH_INPUT_ID)?.focus();
         return;
       case 'j':
@@ -3409,6 +3463,20 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         detailOpen={Boolean(selectedConversation)}
         onBack={() => setSelectedThreadId(null)}
         title={enAjustes ? t('settings.title') : viewName}
+        mobileBarActions={
+          !enAjustes && !selectedConversation && !inSearch && onEmptyFolder ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              class="text-danger-text rounded-full"
+              aria-label={t('purge.emptyFolder')}
+              title={t('purge.emptyFolder')}
+              leadingIcon={<Glyph name="trash" size={18} />}
+              onClick={onEmptyFolder}
+            />
+          ) : undefined
+        }
         secondaryPanelResize={{
           label: viewName || 'Conversaciones',
           storageKey: 'sytue.mail.panel-width',
@@ -3458,6 +3526,16 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               conversations={conversations}
               filtro={filtro}
               filterCounts={filterCounts}
+              categoria={categoria}
+              categoriaNoLeidos={categoriaNoLeidos}
+              enBandejaEntrada={enBandejaEntrada}
+              onCategoria={(c) => {
+                setCategoria(c);
+                clearSelection();
+                atajoCursor.current = 0;
+              }}
+              mobileSearchOpen={mobileSearchOpen}
+              onCloseMobileSearch={() => setMobileSearchOpen(false)}
               onFiltro={(f) => {
                 setFiltro(f);
                 clearSelection();
@@ -3582,16 +3660,32 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           />
         )}
       </AppShell>
-      {/* Redactar es el «+» flotante, abajo a la derecha y en todos los anchos: al alcance
-          del pulgar en el teléfono, donde el menú lateral es un cajón cerrado, y el mismo
-          sitio en escritorio. El atajo, en el tooltip: es la única forma de que se sepa
-          que existe sin abrir una ayuda que nadie abre. No en el nombre accesible, que un
-          lector de pantalla leería «(C)» a cada paso. */}
+      {/* En escritorio (≥768px) Redactar es el «+» flotante habitual; en móvil (<768px)
+          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar. */}
       <BotonFlotante
         label={t('nav.compose')}
         title={`${t('nav.compose')} (C)`}
         onClick={openCompose}
+        class="max-md:hidden"
       />
+      {!enAjustes &&
+      !selectedConversation &&
+      !mobileSearchOpen &&
+      !inSearch &&
+      selected.size === 0 ? (
+        <BarraFlotanteMovil
+          locale={locale}
+          unreadCount={unreadBadgeCount}
+          unreadActive={filtro === 'noLeidas'}
+          onToggleUnread={() => {
+            setFiltro((f) => (f === 'noLeidas' ? 'todas' : 'noLeidas'));
+            clearSelection();
+            atajoCursor.current = 0;
+          }}
+          onSearch={() => setMobileSearchOpen(true)}
+          onCompose={openCompose}
+        />
+      ) : null}
 
       <ComposeModal
         locale={locale}

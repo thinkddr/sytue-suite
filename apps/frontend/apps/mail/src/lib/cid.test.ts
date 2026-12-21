@@ -61,6 +61,15 @@ describe('resolverCidsEnLinea', () => {
     expect(r).toContain('background="/mail/api/attachments?emailId=E1&index=0"');
     expect(r).toContain('url(/mail/api/attachments?emailId=E1&index=1)');
   });
+
+  test('resuelve atributos minificados y deja intacto un cid si urlDe devuelve vacío', () => {
+    expect(resolverCidsEnLinea('<img alt=""src="cid:logo">', [{ cid: 'logo' }], url)).toBe(
+      '<img alt=""src="/mail/api/attachments?emailId=E1&index=0">',
+    );
+    expect(resolverCidsEnLinea('<img src="cid:svg">', [{ cid: 'svg' }], () => '')).toBe(
+      '<img src="cid:svg">',
+    );
+  });
 });
 
 describe('imagenesEnLinea', () => {

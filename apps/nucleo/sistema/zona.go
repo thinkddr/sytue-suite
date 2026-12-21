@@ -4,10 +4,7 @@
 package sistema
 
 import (
-	"context"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -36,21 +33,7 @@ func zonaDelSistema() string {
 	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); valida(tz) {
 		return tz
 	}
-	if runtime.GOOS == "windows" {
-		ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancelar()
-		out, err := exec.CommandContext(ctx, "tzutil", "/g").Output()
-		if err != nil {
-			return ""
-		}
-		return zonaDeWindows[strings.TrimSpace(string(out))]
-	}
-	if destino, err := os.Readlink("/etc/localtime"); err == nil {
-		if n := zonaDeEnlace(destino); valida(n) {
-			return n
-		}
-	}
-	return ""
+	return zonaDelSO()
 }
 
 // zonaDeEnlace es lo que va tras «zoneinfo/» en el destino de /etc/localtime:
@@ -85,21 +68,4 @@ func valida(n string) bool {
 	}
 	_, err := time.LoadLocation(n)
 	return err == nil
-}
-
-// zonaDeWindows son los nombres de `tzutil /g` de las zonas de la UE, el EEE y Suiza, que
-// es donde se vende la suite, con su zona IANA (la «001» del mapa de CLDR). Una que no
-// esté cae al desfase.
-var zonaDeWindows = map[string]string{
-	"GMT Standard Time":              "Europe/London",
-	"Greenwich Standard Time":        "Atlantic/Reykjavik",
-	"W. Europe Standard Time":        "Europe/Berlin",
-	"Central Europe Standard Time":   "Europe/Budapest",
-	"Central European Standard Time": "Europe/Warsaw",
-	"Romance Standard Time":          "Europe/Paris",
-	"GTB Standard Time":              "Europe/Bucharest",
-	"E. Europe Standard Time":        "Europe/Chisinau",
-	"FLE Standard Time":              "Europe/Helsinki",
-	"Azores Standard Time":           "Atlantic/Azores",
-	"UTC":                            "UTC",
 }

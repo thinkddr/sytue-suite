@@ -6,9 +6,14 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/test"
 	temafyne "fyne.io/fyne/v2/theme"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -107,5 +112,145 @@ func TestLaBarraDeTituloNoSigueAlSistemaSiLaAppEligioOtraApariencia(t *testing.T
 	}
 	if oscuros[len(oscuros)-1] {
 		t.Error("la barra de título se queda en oscuro con la app en claro")
+	}
+}
+
+// objetoInteractivoEn reproduce el reparto de clics de Fyne (`processMouseClicked` +
+// `FindObjectAtPositionMatching`): gana el último objeto visible e interactivo bajo
+// `punto`. Así comprobamos que el doble clic en huecos de la barra llega a ella y que
+// sus botones y el buscador conservan sus propios clics.
+func objetoInteractivoEn(raiz fyne.CanvasObject, punto fyne.Position) fyne.CanvasObject {
+	var hallado fyne.CanvasObject
+	var recorrer func(o fyne.CanvasObject, origen fyne.Position)
+	recorrer = func(o fyne.CanvasObject, origen fyne.Position) {
+		if o == nil || !o.Visible() {
+			return
+		}
+		pos := origen.Add(o.Position())
+		tam := o.Size()
+		dentro := punto.X >= pos.X && punto.Y >= pos.Y &&
+			punto.X < pos.X+tam.Width && punto.Y < pos.Y+tam.Height
+		if dentro {
+			switch o.(type) {
+			case fyne.Tappable, fyne.SecondaryTappable, fyne.DoubleTappable, fyne.Focusable, desktop.Mouseable:
+				hallado = o
+			}
+		}
+		switch c := o.(type) {
+		case *fyne.Container:
+			for _, hijo := range c.Objects {
+				recorrer(hijo, pos)
+			}
+		case fyne.Widget:
+			for _, hijo := range test.WidgetRenderer(c).Objects() {
+				recorrer(hijo, pos)
+			}
+		}
+	}
+	recorrer(raiz, fyne.NewPos(0, 0))
+	return hallado
+}
+
+// TestDobleClicEnLaBarraSuperiorAlternaElMaximizado comprueba que pulsar dos veces sobre
+// la zona libre de BarraSuite en escritorio alterna el maximizado de la ventana nativa,
+// sin interceptar clics sobre el buscador, avisos o cuenta, ni actuar en móvil, ventanas
+// fijas o pantalla completa.
+func TestDobleClicEnLaBarraSuperiorAlternaElMaximizado(t *testing.T) {
+	var llamadas []uintptr
+	ventana, colorear, ident, maximizar := ventanaNativaDe, colorearTitulo, identificar, alternarMaximizar
+	ventanaNativaDe = func(fyne.CanvasObject) uintptr { return 42 }
+	colorearTitulo = func(uintptr, color.NRGBA, bool) {}
+	identificar = func(uintptr, string) {}
+	alternarMaximizar = func(h uintptr) { llamadas = append(llamadas, h) }
+	t.Cleanup(func() {
+		ventanaNativaDe, colorearTitulo, identificar, alternarMaximizar = ventana, colorear, ident, maximizar
+		tema.Elegir("")
+	})
+
+	m, b := cromoPrueba(t, anchoPrueba, 200)
+	if _, ok := any(b).(fyne.Tappable); ok {
+		t.Fatal("BarraSuite no debe implementar fyne.Tappable para no retrasar ni robar clics sueltos")
+	}
+	w := test.NewTempWindow(t, m)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(anchoPrueba, 200))
+
+	// Zona libre entre la marca y el buscador, y sobre la marca no clicable en escritorio.
+	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
+	posMarca, posBuscador := abs(b.marca), abs(b.buscador.campo)
+	yMedio := abs(b).Y + AltoBarraSuite()/2
+	huecoIzq := fyne.NewPos((posMarca.X+b.marca.Size().Width+posBuscador.X)/2, yMedio)
+	sobreMarca := fyne.NewPos(posMarca.X+b.marca.Size().Width/2, yMedio)
+	for _, p := range []fyne.Position{huecoIzq, sobreMarca} {
+		if got := objetoInteractivoEn(w.Content(), p); got != b {
+			t.Fatalf("en %v el blanco interactivo es %T; se esperaba *BarraSuite", p, got)
+		}
+	}
+
+	// Los controles de la barra siguen ganando sobre ella.
+	controles := []fyne.CanvasObject{b.buscador.campo, b.avisos.boton, b.cuenta.boton}
+	for _, c := range controles {
+		centro := abs(c).AddXY(c.Size().Width/2, c.Size().Height/2)
+		if got := objetoInteractivoEn(w.Content(), centro); got == nil || got == b {
+			t.Errorf("en %v (%T) el clic cayó en %T en vez del control", centro, c, got)
+		}
+	}
+
+	test.DoubleTap(b)
+	test.DoubleTap(b)
+	if !slices.Equal(llamadas, []uintptr{42, 42}) {
+		t.Fatalf("se esperaban dos alternancias sobre la ventana 42; llegaron %v", llamadas)
+	}
+
+	// En móvil, ventana fija o pantalla completa no se intenta maximizar.
+	restaurar := TactilDePrueba(true)
+	test.DoubleTap(b)
+	restaurar()
+	w.SetFixedSize(true)
+	test.DoubleTap(b)
+	w.SetFixedSize(false)
+	w.SetFullScreen(true)
+	test.DoubleTap(b)
+	if len(llamadas) != 2 {
+		t.Fatalf("en móvil, tamaño fijo o pantalla completa no debe maximizar; llamadas=%v", llamadas)
+	}
+}
+
+// TestBarraVentanaAlternaElMaximizadoSinRobarClics comprueba la envoltura compartida que
+// usan las barras de Sytue Office: alterna el maximizado en su zona libre y deja intactos
+// los clics de sus botones.
+func TestBarraVentanaAlternaElMaximizadoSinRobarClics(t *testing.T) {
+	var llamadas []uintptr
+	ventana, maximizar := ventanaNativaDe, alternarMaximizar
+	ventanaNativaDe = func(fyne.CanvasObject) uintptr { return 99 }
+	alternarMaximizar = func(h uintptr) { llamadas = append(llamadas, h) }
+	t.Cleanup(func() { ventanaNativaDe, alternarMaximizar = ventana, maximizar })
+
+	pulsado := false
+	btn := NuevoBoton("Ajustes", func() { pulsado = true }).Con(Fantasma, TallaSM)
+	bv := NuevaBarraVentana(container.NewPadded(container.NewHBox(layout.NewSpacer(), btn)))
+	if _, ok := any(bv).(fyne.Tappable); ok {
+		t.Fatal("BarraVentana no debe implementar fyne.Tappable")
+	}
+	w := test.NewTempWindow(t, container.NewBorder(bv, nil, nil, nil, layout.NewSpacer()))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(800, 200))
+
+	if got := objetoInteractivoEn(w.Content(), fyne.NewPos(40, bv.Size().Height/2)); got != bv {
+		t.Fatalf("en la zona libre el blanco fue %T; quiero *BarraVentana", got)
+	}
+	posBtn := fyne.CurrentApp().Driver().AbsolutePositionForObject(btn)
+	centroBtn := posBtn.AddXY(btn.Size().Width/2, btn.Size().Height/2)
+	if got := objetoInteractivoEn(w.Content(), centroBtn); got != btn {
+		t.Fatalf("sobre el botón el blanco fue %T; quiero *Boton", got)
+	}
+
+	test.Tap(btn)
+	if !pulsado || len(llamadas) != 0 {
+		t.Fatalf("pulsar el botón: pulsado=%v llamadas=%v", pulsado, llamadas)
+	}
+	test.DoubleTap(bv)
+	if !slices.Equal(llamadas, []uintptr{99}) {
+		t.Fatalf("doble clic en BarraVentana: llamadas=%v; quiero [99]", llamadas)
 	}
 }

@@ -47,6 +47,14 @@
     "other": "Atlasīti: {count}"
   },
   "batch.toolbar": "Grupveida darbības",
+  "category.backToPrimary": "Atpakaļ uz Galvenajiem",
+  "category.emptyDescription": "Šīs kategorijas ziņojumi tiks rādīti šeit.",
+  "category.emptyTitle": "Kategorijā {category} nekā nav",
+  "category.group": "Iesūtnes kategorijas",
+  "category.newsletters": "Jaunumu vēstules",
+  "category.primary": "Galvenie",
+  "category.promotions": "Akcijas",
+  "category.social": "Sociālie",
   "common.add": "Pievienot",
   "common.address": "Adrese",
   "common.back": "Atpakaļ",
@@ -368,6 +376,7 @@
   "list.answered": "Atbildēts",
   "list.attachment": "Pielikums",
   "list.clearSearch": "Notīrīt meklēšanu",
+  "list.closeSearch": "Aizvērt meklēšanu",
   "list.conversationCount": {
     "zero": "{count} sarunu",
     "one": "{count} saruna",
@@ -403,6 +412,7 @@
     "other": "{count} ziņojumi pavedienā"
   },
   "list.noPreview": "Nav priekšskatījuma",
+  "list.openSearch": "Meklēt pastā",
   "list.region": "Sarunas: {folder}",
   "list.resultCount": {
     "zero": "{count} rezultātu",

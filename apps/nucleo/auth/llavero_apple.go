@@ -32,6 +32,17 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
 
+// errSecInteractionNotAllowed (-25308): el Keychain de protección de datos no se deja
+// leer ni escribir mientras el dispositivo está bloqueado (WhenUnlockedThisDeviceOnly).
+const errSecInteractionNotAllowed = -25308
+
+func errorLlaveroApple(operacion string, st int) error {
+	if st == errSecInteractionNotAllowed {
+		return fmt.Errorf("%w: el Keychain no deja %s (OSStatus %d)", ErrLlaveroBloqueado, operacion, st)
+	}
+	return fmt.Errorf("auth: el Keychain no deja %s (OSStatus %d)", operacion, st)
+}
+
 func leerDatosApple(cuenta, grupo string) ([]byte, error) {
 	if grupo == "" {
 		own, err := grupoPrivadoApple()
@@ -46,7 +57,7 @@ func leerDatosApple(cuenta, grupo string) ([]byte, error) {
 	var datos unsafe.Pointer
 	var n C.int
 	if st := C.sytue_llavero_leer(c, g, &datos, &n); st != 0 { //nolint:gocritic // dupSubExpr falso positivo en código generado por cgo
-		return nil, fmt.Errorf("auth: el Keychain no se deja leer (OSStatus %d)", int(st))
+		return nil, errorLlaveroApple("leer", int(st))
 	}
 	if datos == nil {
 		return nil, nil
@@ -71,7 +82,7 @@ func guardarDatosApple(cuenta, grupo string, datos []byte) error {
 		inicio = unsafe.Pointer(&datos[0])
 	}
 	if st := C.sytue_llavero_guardar(c, g, inicio, C.int(len(datos))); st != 0 {
-		return fmt.Errorf("auth: el Keychain no deja guardar (OSStatus %d)", int(st))
+		return errorLlaveroApple("guardar", int(st))
 	}
 	return nil
 }
@@ -88,7 +99,7 @@ func borrarDatosApple(cuenta, grupo string) error {
 	defer C.free(unsafe.Pointer(c))
 	defer C.free(unsafe.Pointer(g))
 	if st := C.sytue_llavero_borrar(c, g); st != 0 {
-		return fmt.Errorf("auth: el Keychain no deja borrar (OSStatus %d)", int(st))
+		return errorLlaveroApple("borrar", int(st))
 	}
 	return nil
 }
@@ -116,7 +127,7 @@ func existeDatosApple(cuenta, grupo string) (bool, error) {
 	defer C.free(unsafe.Pointer(g))
 	var exists C.int
 	if status := C.sytue_llavero_existe(c, g, &exists); status != 0 {
-		return false, fmt.Errorf("auth: keychain metadata unavailable (OSStatus %d)", int(status))
+		return false, errorLlaveroApple("consultar", int(status))
 	}
 	return exists != 0, nil
 }

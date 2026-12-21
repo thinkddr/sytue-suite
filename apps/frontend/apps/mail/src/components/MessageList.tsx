@@ -46,6 +46,7 @@ import {
   type GrupoDeFecha,
 } from './utils.js';
 import { Glyph } from './glyphs.js';
+import { CATEGORIAS_BANDEJA, type CategoriaBandeja } from './categorias.js';
 import { BatchActionBar } from './BatchActionBar.js';
 import { PanelOpcionesBusqueda } from './PanelOpcionesBusqueda.js';
 
@@ -75,6 +76,16 @@ interface Props {
   onFiltro: (filtro: FiltroRapido) => void;
   /** Conteos vivos de cada filtro rápido sobre la lista cargada (opcional). */
   filterCounts?: { noLeidas: number; destacadas: number; conAdjuntos: number } | undefined;
+  /** Categoría activa de la bandeja de entrada en móvil (estilo modernized). */
+  categoria?: CategoriaBandeja | undefined;
+  onCategoria?: ((categoria: CategoriaBandeja) => void) | undefined;
+  /** No leídos por categoría de la bandeja para pintar el punto indicador. */
+  categoriaNoLeidos?: Record<CategoriaBandeja, number> | undefined;
+  /** Verdadero en la bandeja de entrada (sin búsqueda): muestra las píldoras de categoría en móvil. */
+  enBandejaEntrada?: boolean | undefined;
+  /** Barra de búsqueda móvil desplegada desde la lupa inferior. */
+  mobileSearchOpen?: boolean | undefined;
+  onCloseMobileSearch?: (() => void) | undefined;
   /**
    * El filtro ya pidió sus páginas automáticas sin encontrar nada y quedan más: el
    * vacío ofrece «Cargar más» (otra tanda) en lugar de «Ver todas», que sigue a mano
@@ -197,6 +208,20 @@ const ROTULO_FILTRO = {
   conAdjuntos: 'filter.attachments',
 } as const satisfies Record<FiltroRapido, string>;
 
+const ROTULO_CATEGORIA = {
+  principal: 'category.primary',
+  social: 'category.social',
+  promociones: 'category.promotions',
+  boletines: 'category.newsletters',
+} as const satisfies Record<CategoriaBandeja, MailMessageKey>;
+
+const GLIFO_CATEGORIA = {
+  principal: 'inboxTray',
+  social: 'users',
+  promociones: 'megaphone',
+  boletines: 'newsletter',
+} as const;
+
 const ROTULO_GRUPO_FECHA = {
   today: 'list.group.today',
   yesterday: 'list.group.yesterday',
@@ -291,6 +316,12 @@ export function MessageList({
   filtro,
   onFiltro,
   filterCounts,
+  categoria = 'principal',
+  onCategoria,
+  categoriaNoLeidos,
+  enBandejaEntrada = false,
+  mobileSearchOpen = false,
+  onCloseMobileSearch,
   onMasFiltro,
   loading,
   error,
@@ -352,6 +383,12 @@ export function MessageList({
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const barraFiltros = useScrollRestante<HTMLDivElement>();
+  const barraCategorias = useScrollRestante<HTMLDivElement>();
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const el = document.getElementById(SEARCH_INPUT_ID);
+    if (el instanceof HTMLInputElement) el.focus();
+  }, [mobileSearchOpen]);
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
@@ -366,19 +403,22 @@ export function MessageList({
     return () => obs.disconnect();
   }, [hasMore, loading, loadingMore, count, onLoadMore]);
 
+  const mostrarBusquedaMovil = mobileSearchOpen || query.length > 0;
+  const filtroExtraMovil = filtro === 'destacadas' || filtro === 'conAdjuntos';
+
   return (
     <section
       class="bg-surface flex h-full min-w-0 flex-col"
       aria-label={t('list.region', { folder: name })}
     >
       {/* Cabecera de lista (SectionHeader): título de la carpeta + conteo; debajo,
-          la barra de búsqueda. */}
+          la barra de búsqueda. En móvil (<768px) el título vive en la cabecera única. */}
       <div class="shrink-0">
         <SectionHeader
           // Titula la vista entera (bandeja/etiqueta/busqueda): es el h1 de la
           // pagina. El asunto del lector es un h2 por debajo de el.
           // Sin raya inferior: queda una sola división bajo los filtros rápidos.
-          class="border-b-0! max-md:py-2"
+          class="border-b-0! max-md:sr-only"
           level={1}
           title={heading}
           actions={
@@ -423,9 +463,27 @@ export function MessageList({
         {franja}
         <form
           role="search"
-          class="flex items-center gap-2 px-4 py-1.5"
+          class={cx(
+            'flex items-center gap-2 px-4 py-1.5',
+            !mostrarBusquedaMovil && 'max-md:hidden',
+          )}
           onSubmit={(e: Event) => e.preventDefault()}
         >
+          {mostrarBusquedaMovil && onCloseMobileSearch ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              iconOnly
+              class="shrink-0 rounded-full md:hidden"
+              aria-label={t('list.closeSearch')}
+              leadingIcon={<Icon name="chevronLeft" size={18} />}
+              onClick={() => {
+                onQueryChange('');
+                onCloseMobileSearch();
+              }}
+            />
+          ) : null}
           {/* El `flex-1` va en esta caja y no en el `Input`: con `leadingIcon` el campo
               va envuelto y la clase caía en el `<input>` de dentro, así que en el
               teléfono el buscador se quedaba a dos tercios del ancho, con un hueco
@@ -459,15 +517,94 @@ export function MessageList({
             </Button>
           ) : null}
         </form>
-        {/* Filtros rápidos en una sola fila desplazable (cero saltos huérfanos en columnas
-            estrechas ni en 360-390 px). Esquina corta de control (`rounded-control`,
-            docs/design.md §1.0.1) y recuento tabular integrado sin píldora anidada. */}
+        {/* Píldoras móviles estilo modernized (Principal · Social · Promociones · Boletines
+            + Destacados / Con adjuntos desplazando a la derecha). */}
+        {!searchMode && !mostrarBusquedaMovil ? (
+          <div
+            ref={barraCategorias.ref}
+            role="group"
+            aria-label={t('category.group')}
+            data-scroll-x
+            class={cx(
+              'flex [scrollbar-width:none] flex-nowrap items-center gap-2 overflow-x-auto px-4 pt-1 pb-2.5 md:hidden [&::-webkit-scrollbar]:hidden',
+              barraCategorias.queda && MASCARA_SCROLL_X,
+            )}
+          >
+            {enBandejaEntrada && onCategoria
+              ? CATEGORIAS_BANDEJA.map((cat) => {
+                  const activa = categoria === cat && !filtroExtraMovil;
+                  const conPunto =
+                    !activa && cat !== 'principal' && (categoriaNoLeidos?.[cat] ?? 0) > 0;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={activa}
+                      onClick={() => {
+                        onCategoria(cat);
+                        if (filtroExtraMovil) onFiltro('todas');
+                      }}
+                      class={cx(
+                        'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150',
+                        activa
+                          ? 'bg-primary text-on-primary border-transparent font-semibold'
+                          : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
+                      )}
+                    >
+                      <span class="relative inline-flex shrink-0 items-center justify-center">
+                        <Glyph name={GLIFO_CATEGORIA[cat]} size={16} />
+                        {conPunto ? (
+                          <span
+                            class="bg-primary ring-surface-raised absolute -top-0.5 -right-0.5 h-[7px] w-[7px] rounded-full ring-2"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </span>
+                      <span>{t(ROTULO_CATEGORIA[cat])}</span>
+                    </button>
+                  );
+                })
+              : null}
+            {(['destacadas', 'conAdjuntos'] as const).map((f) => {
+              const activo = filtro === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={activo}
+                  onClick={() => onFiltro(activo ? 'todas' : f)}
+                  class={cx(
+                    'sytue-focus-ring rounded-control inline-flex h-9 shrink-0 items-center gap-2 border px-3 text-[14px] whitespace-nowrap transition-colors duration-150',
+                    activo
+                      ? 'bg-primary text-on-primary border-transparent font-semibold'
+                      : 'bg-surface-raised border-border-subtle text-text-muted hover:text-text font-medium',
+                  )}
+                >
+                  <Glyph
+                    name={f === 'destacadas' ? 'star' : 'paperclip'}
+                    filled={f === 'destacadas' && activo}
+                    size={15}
+                  />
+                  <span>{t(ROTULO_FILTRO[f])}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        {/* Filtros rápidos de escritorio en una sola fila desplazable (cero saltos huérfanos
+            en columnas estrechas). En estilos modernized (Marco) adoptan píldora redondeada;
+            en Carril conservan `rounded-control`. */}
+        {/* `data-scroll-x`: este desplazamiento lateral es deliberado (la máscara de los
+            bordes lo anuncia), y así lo entienden el detector de desbordamientos y el
+            gesto de tirar para refrescar. Sin la marca, el barrido de producción contaba
+            «Mit Anhängen» fuera de la fila como un defecto (+2 a +76 px). */}
         <div
           ref={barraFiltros.ref}
           role="group"
           aria-label={t('filter.group')}
+          data-scroll-x
           class={cx(
-            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1 overflow-x-auto border-b px-4 py-1.5 [&::-webkit-scrollbar]:hidden',
+            'border-border-subtle flex [scrollbar-width:none] flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5 max-md:hidden [&::-webkit-scrollbar]:hidden',
             barraFiltros.queda && MASCARA_SCROLL_X,
           )}
         >
@@ -537,11 +674,11 @@ export function MessageList({
           desplazar, y alargaba el documento bajo el armazón: 1113 px con el buzón de
           verdad (v3.11.1). El `main` del AppShell no lo cubre: esto va en su panel
           secundario. */}
-      {/* `sytue-reserva-flotante`: la última conversación se puede bajar por encima del
-          «+» de Redactar, que flota encima en el teléfono. */}
+      {/* `sytue-reserva-flotante`: la última conversación se puede bajar por encima de la
+          barra flotante inferior en el teléfono (y del «+» en escritorio). */}
       <div
         ref={scrollRef}
-        class="sytue-reserva-flotante relative min-h-0 flex-1 scroll-pt-8 overflow-x-hidden overflow-y-auto"
+        class="sytue-reserva-flotante relative min-h-0 flex-1 scroll-pt-8 overflow-x-hidden overflow-y-auto max-md:pb-24"
         aria-busy={loading}
       >
         {loading ? (
@@ -618,6 +755,18 @@ export function MessageList({
               description={t('list.emptySearchDescription')}
               spot="emptySearch"
             />
+          ) : enBandejaEntrada && categoria !== 'principal' && onCategoria ? (
+            <EmptyState
+              class="h-full"
+              title={t('category.emptyTitle', { category: t(ROTULO_CATEGORIA[categoria]) })}
+              description={t('category.emptyDescription')}
+              spot="allDone"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => onCategoria('principal')}>
+                  {t('category.backToPrimary')}
+                </Button>
+              }
+            />
           ) : (
             <EmptyState
               class="h-full"
@@ -660,13 +809,14 @@ export function MessageList({
                   const sender = quien.texto;
                   const subject = email.subject || t('common.noSubject');
                   const convLabels = labels.length ? conversationLabels(conv, labels) : [];
+                  const marcada = selected.has(conv.threadId);
                   return (
                     <>
                       {mostrarSeparador ? (
                         <div
                           key={`grp:${grupo}:${index}`}
                           role="presentation"
-                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none"
+                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none max-md:hidden"
                         >
                           {t(ROTULO_GRUPO_FECHA[grupo])}
                         </div>
@@ -674,20 +824,20 @@ export function MessageList({
                       <ListItem
                         key={conv.threadId}
                         index={index}
-                        // Separador 1px entre filas: la vista Mail usa borde (§3.7/§5.1).
-                        // `group` habilita las acciones de triaje al hover/foco.
+                        // Separador 1px entre filas en escritorio; en móvil (<768px) la lista
+                        // estilo modernized va limpia sin filetes ni barra lateral.
                         class={cx(
                           // El filete es un `::after` RECTO a todo el ancho del panel y no el
                           // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
                           // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
                           // arriba en las dos esquinas de cada fila. El borde transparente
                           // conserva el píxel de alto que ocupaba.
-                          "group after:bg-border-subtle relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-['']",
+                          "group after:bg-border-subtle relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-[''] max-md:mx-0 max-md:gap-3.5 max-md:border-b-0 max-md:border-l-0 max-md:px-4 max-md:py-3 max-md:after:hidden",
                           // Tinte sutil en no leídas para separar de un vistazo sin competir con la selección.
-                          unread && !selected.has(conv.threadId) && 'sytue-mail-row-unread',
+                          unread && !marcada && 'sytue-mail-row-unread',
                           // Una fila MARCADA con la casilla se pinta como elegida, igual
                           // que la conversación abierta.
-                          selected.has(conv.threadId) && 'bg-selected',
+                          marcada && 'bg-selected',
                         )}
                         selected={conv.threadId === selectedThreadId}
                         unread={unread}
@@ -710,57 +860,88 @@ export function MessageList({
                           }
                         }}
                         leading={
-                          // Avatar (32px, moderado) con la casilla superpuesta al pasar el
-                          // puntero, al enfocar, al tocar el avatar o con selección activa:
-                          // recupera 24-36px de ancho útil en cada fila sin perder teclado ni
-                          // accesibilidad táctil (diana de 44×44 px en pointer-coarse).
-                          <span class="flex items-center gap-1.5">
-                            <span
-                              class={`h-1.5 w-1.5 shrink-0 rounded-full ${unread ? 'bg-primary-600' : 'bg-transparent'}`}
-                              aria-hidden="true"
-                            />
-                            <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
-                              <span
-                                class={cx(
-                                  'ring-border-subtle inline-flex rounded-full ring-1 transition-opacity duration-150',
-                                  selected.has(conv.threadId) || selectionActive
-                                    ? 'opacity-0'
-                                    : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',
-                                )}
-                              >
+                          <>
+                            {/* Móvil (<768px): avatar squircle de 40×40 (logo o inicial única);
+                                tocarlo alterna la selección sin abrir el hilo. */}
+                            <button
+                              type="button"
+                              disabled={readOnly}
+                              aria-label={t('list.selectConversation', { subject })}
+                              aria-pressed={marcada}
+                              onClick={(e: MouseEvent) => {
+                                e.stopPropagation();
+                                if (!readOnly) onToggleSelect(conv.threadId, index, e.shiftKey);
+                              }}
+                              class="sytue-focus-ring relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[26%] md:hidden"
+                            >
+                              {marcada ? (
+                                <span class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[26%]">
+                                  <Icon name="check" size={20} />
+                                </span>
+                              ) : (
                                 <Avatar
                                   name={quien.avatar}
                                   src={enSpam ? undefined : senderLogoUrl(quien.correo)}
                                   logo
-                                  size="sm"
+                                  squircle
+                                  size="md"
                                 />
-                              </span>
-                              {!readOnly ? (
-                                <Checkbox
-                                  checked={selected.has(conv.threadId)}
-                                  aria-label={t('list.selectConversation', { subject })}
+                              )}
+                            </button>
+                            {/* Escritorio (≥768px): punto de no leído + avatar 32px (squircle en
+                                Marco, círculo en Carril: `Cuadrado = Movil || EsMarco()` en
+                                Fyne) con casilla superpuesta al pasar el puntero o con
+                                selección activa. */}
+                            <span class="flex items-center gap-1.5 max-md:hidden">
+                              <span
+                                class={`h-1.5 w-1.5 shrink-0 rounded-full ${unread ? 'bg-primary-600' : 'bg-transparent'}`}
+                                aria-hidden="true"
+                              />
+                              <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
+                                <span
                                   class={cx(
-                                    'border-border-strong accent-primary absolute h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-5 pointer-coarse:w-5',
-                                    selected.has(conv.threadId) || selectionActive
-                                      ? 'opacity-100'
-                                      : 'opacity-0 group-focus-within/avatar:opacity-100 group-hover/avatar:opacity-100 focus-visible:opacity-100',
+                                    'ring-border-subtle marco:rounded-[26%] inline-flex rounded-full ring-1 transition-opacity duration-150',
+                                    marcada || selectionActive
+                                      ? 'opacity-0'
+                                      : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',
                                   )}
-                                  onClick={(e: MouseEvent) => {
-                                    e.stopPropagation(); // no abrir la conversación
-                                    onToggleSelect(conv.threadId, index, e.shiftKey);
-                                  }}
-                                />
-                              ) : null}
+                                >
+                                  <Avatar
+                                    name={quien.avatar}
+                                    src={enSpam ? undefined : senderLogoUrl(quien.correo)}
+                                    logo
+                                    size="sm"
+                                  />
+                                </span>
+                                {!readOnly ? (
+                                  <Checkbox
+                                    checked={marcada}
+                                    aria-label={t('list.selectConversation', { subject })}
+                                    class={cx(
+                                      'border-border-strong accent-primary absolute h-4 w-4 shrink-0 rounded-sm transition-opacity duration-150 pointer-coarse:h-5 pointer-coarse:w-5',
+                                      marcada || selectionActive
+                                        ? 'opacity-100'
+                                        : 'opacity-0 group-focus-within/avatar:opacity-100 group-hover/avatar:opacity-100 focus-visible:opacity-100',
+                                    )}
+                                    onClick={(e: MouseEvent) => {
+                                      e.stopPropagation(); // no abrir la conversación
+                                      onToggleSelect(conv.threadId, index, e.shiftKey);
+                                    }}
+                                  />
+                                ) : null}
+                              </span>
                             </span>
-                          </span>
+                          </>
                         }
                         title={
                           <span class="relative flex w-full min-w-0 items-center gap-1.5">
                             {unread ? <span class="sr-only">{t('list.unreadPrefix')}</span> : null}
                             <span
                               class={cx(
-                                'min-w-0 truncate',
-                                unread ? 'text-text font-bold' : 'font-normal',
+                                'min-w-0 truncate max-md:text-[15.5px] max-md:leading-[1.3]',
+                                unread
+                                  ? 'text-text font-bold'
+                                  : 'max-md:text-text-muted font-normal',
                               )}
                               title={sender}
                             >
@@ -768,7 +949,7 @@ export function MessageList({
                             </span>
                             {conv.total > 1 ? (
                               <span
-                                class="border-border-subtle bg-surface-sunken text-text-muted rounded-control inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center border px-1 text-[11px] font-semibold tabular-nums"
+                                class="border-border-subtle bg-surface-sunken text-text-muted rounded-control max-md:border-border-strong inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center border px-1 text-[11px] font-semibold tabular-nums max-md:rounded-[5px] max-md:bg-transparent"
                                 title={t('list.messagesInThread', { count: conv.total })}
                               >
                                 {conv.total}
@@ -787,16 +968,25 @@ export function MessageList({
                               ) : null}
                               {conv.flagged ? (
                                 <span
-                                  class="text-warning-text shrink-0"
+                                  class="text-warning-text shrink-0 max-md:hidden"
                                   role="img"
                                   aria-label={t('action.starred')}
                                 >
                                   <Glyph name="star" filled size={15} />
                                 </span>
                               ) : null}
+                              {conv.hasAttachment ? (
+                                <span
+                                  class="text-text-subtle inline-flex shrink-0 md:hidden"
+                                  title={t('list.attachment')}
+                                  aria-hidden="true"
+                                >
+                                  <Glyph name="paperclip" size={14} />
+                                </span>
+                              ) : null}
                               {vuelve ? (
                                 <time
-                                  class="sytue-meta text-primary-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"
+                                  class="sytue-meta text-primary-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums max-md:text-[13px]"
                                   dateTime={vuelve}
                                   title={t('snooze.done', { date: fullDate(locale, vuelve) })}
                                 >
@@ -809,7 +999,7 @@ export function MessageList({
                               ) : (
                                 <time
                                   class={cx(
-                                    'sytue-meta shrink-0 whitespace-nowrap tabular-nums',
+                                    'sytue-meta shrink-0 whitespace-nowrap tabular-nums max-md:text-[13px]',
                                     volvio && 'inline-flex items-center gap-1',
                                     unread
                                       ? 'text-text font-semibold'
@@ -840,7 +1030,7 @@ export function MessageList({
                               <span
                                 role="group"
                                 aria-label={t('list.rowActions', { subject })}
-                                class="bg-surface-raised border-border-subtle rounded-control pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
+                                class="bg-surface-raised border-border-subtle rounded-control marco:rounded-full marco:px-1 pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
                               >
                                 <RowAction
                                   label={conv.flagged ? t('action.unstar') : t('action.star')}
@@ -891,9 +1081,9 @@ export function MessageList({
                             <span class="flex w-full min-w-0 items-center gap-2">
                               <span
                                 class={cx(
-                                  'min-w-0 flex-1 truncate',
+                                  'min-w-0 flex-1 truncate max-md:text-[14.5px] max-md:leading-[1.35]',
                                   unread
-                                    ? 'text-text font-semibold'
+                                    ? 'text-text font-semibold max-md:font-normal'
                                     : 'text-text-muted font-normal',
                                 )}
                                 title={subject}
@@ -902,7 +1092,7 @@ export function MessageList({
                               </span>
                               {conv.hasAttachment ? (
                                 <span
-                                  class="text-text-subtle shrink-0"
+                                  class="text-text-subtle shrink-0 max-md:hidden"
                                   title={t('list.attachment')}
                                   role="img"
                                   aria-label={t('list.attachment')}
@@ -910,8 +1100,27 @@ export function MessageList({
                                   <Glyph name="paperclip" size={14} />
                                 </span>
                               ) : null}
+                              {!readOnly ? (
+                                <button
+                                  type="button"
+                                  aria-label={conv.flagged ? t('action.unstar') : t('action.star')}
+                                  aria-pressed={conv.flagged}
+                                  onClick={(e: MouseEvent) => {
+                                    e.stopPropagation();
+                                    onToggleFlag(conv);
+                                  }}
+                                  class={cx(
+                                    'sytue-focus-ring -my-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors md:hidden',
+                                    conv.flagged
+                                      ? 'text-warning-text'
+                                      : 'text-text-subtle hover:text-text-muted',
+                                  )}
+                                >
+                                  <Glyph name="star" filled={conv.flagged} size={18} />
+                                </button>
+                              ) : null}
                             </span>
-                            <span class="text-text-subtle block min-w-0 truncate text-[13px] leading-snug font-normal">
+                            <span class="text-text-subtle block min-w-0 truncate text-[13px] leading-snug font-normal max-md:hidden">
                               {email.preview ? (
                                 <Resaltado texto={email.preview} consulta={resalte} />
                               ) : (

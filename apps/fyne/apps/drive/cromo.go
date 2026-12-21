@@ -34,15 +34,10 @@ import (
 // estiraba la línea. Ahora es un carril sin borde del alto de un control, así que la
 // línea la ponen todos por igual y la cabecera mide 2 menos.
 const (
-	// AltoControlCromo es el `h-8` de los controles de la cabecera.
-	AltoControlCromo float32 = 8 * 0.25 * tema.Rem
-	// AltoLineaCabecera es lo que mide la línea de la cabecera: la de un control, que
-	// es lo que miden el buscador, los botones y el conmutador de vista.
-	AltoLineaCabecera float32 = AltoControlCromo
+	// altoControlCromoBase es el `h-8` de los controles de la cabecera con puntero fino.
+	altoControlCromoBase float32 = 8 * 0.25 * tema.Rem
 	// RellenoYCabecera es `py-2.5`.
 	RellenoYCabecera float32 = 2.5 * 0.25 * tema.Rem
-	// AltoCabeceraVista es el total, con el `border-b` por dentro de la caja.
-	AltoCabeceraVista float32 = 2*RellenoYCabecera + AltoLineaCabecera + tema.Borde
 	// HuecoCabecera es `gap-x-3` entre la ruta y el grupo de acciones.
 	HuecoCabecera float32 = 3 * 0.25 * tema.Rem
 	// HuecoAcciones es `gap-2` dentro del grupo.
@@ -52,6 +47,18 @@ const (
 	// MargenCromo es `ml-1` entre «Subir» y el conmutador.
 	MargenCromo float32 = 1 * 0.25 * tema.Rem
 )
+
+// AltoControlCromo es el `h-8` de los controles de la cabecera (`pointer-coarse:min-h-[44px]`
+// en táctil, como el buscador y los botones de FileBrowser.tsx y PrivateFileBrowser.tsx).
+func AltoControlCromo() float32 { return ui.SueloTactil(altoControlCromoBase) }
+
+// AltoLineaCabecera es lo que mide la línea de la cabecera: la de un control, que es lo que
+// miden el buscador, los botones y el conmutador de vista (32 con ratón, 44 con el dedo).
+func AltoLineaCabecera() float32 { return AltoControlCromo() }
+
+// AltoCabeceraVista es el total de una cabecera de una fila, con el `border-b` por dentro
+// de la caja.
+func AltoCabeceraVista() float32 { return 2*RellenoYCabecera + AltoLineaCabecera() + tema.Borde }
 
 // CanalonCabecera es `px-4 sm:px-6`, resuelto contra el ancho de la VENTANA porque
 // `sm:` es una media query y se mide con el rem inicial del navegador, no con el 14.
@@ -149,12 +156,29 @@ func (c *CabeceraVista) enRejilla() bool {
 	return c.Ventana > 0 && c.Ventana < ui.Estrecho && c.Ruta != nil && c.Conmutador != nil && len(c.Acciones) == 1
 }
 
-// AltoCabeceraRejilla es lo que mide en dos filas: la de arriba la estira el conmutador
-// con su borde y la de abajo mide lo que el buscador. Medido en la web a 360 y a 390: 95.
-const AltoCabeceraRejilla float32 = 2*RellenoYCabecera + AltoLineaCabecera + HuecoAcciones + AltoControlCromo + tema.Borde
+// AltoCabeceraRejilla es lo que mide en dos filas cuando manda el suelo de control:
+// 93 con puntero fino (32 + 8 + 32 + 20 + 1) y 117 con puntero grueso (44 + 8 + 44 + 20 + 1).
+func AltoCabeceraRejilla() float32 {
+	return 2*RellenoYCabecera + AltoLineaCabecera() + HuecoAcciones + AltoControlCromo() + tema.Borde
+}
+
+// altoFila es el alto real de una fila de cabecera: nunca menos que AltoLineaCabecera(),
+// y crece si algún hijo (como el Segmentado en táctil, con su `p-0.5` alrededor del blanco
+// de 44) pide más para que las dos filas nunca choquen entre sí.
+func altoFila(hijos ...fyne.CanvasObject) float32 {
+	h := AltoLineaCabecera()
+	for _, o := range hijos {
+		if o != nil {
+			h = max(h, o.MinSize().Height)
+		}
+	}
+	return h
+}
 
 func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	canalon := CanalonCabecera(c.Ventana)
+	hArriba := altoFila(c.Ruta, c.Orden, c.Conmutador)
+	hAbajo := altoFila(c.Acciones[0])
 
 	// Arriba, el conmutador en la tercera columna, pegado al canalón; el selector
 	// «Ordenar» en la segunda, pegado a la derecha (`max-md:col-start-2 max-md:row-start-1
@@ -162,17 +186,17 @@ func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	y := RellenoYCabecera
 	conmutador := c.Conmutador.MinSize().Width
 	x := ancho - canalon - conmutador
-	centrarEnLinea(c.Conmutador, x, y, conmutador)
+	centrarEnLinea(c.Conmutador, x, y, conmutador, hArriba)
 	if c.Orden != nil {
 		w := c.Orden.MinSize().Width
 		x -= HuecoAcciones + w
-		centrarEnLinea(c.Orden, x, y, w)
+		centrarEnLinea(c.Orden, x, y, w, hArriba)
 	}
-	centrarEnLinea(c.Ruta, canalon, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-canalon, 0)))
+	centrarEnLinea(c.Ruta, canalon, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-canalon, 0)), hArriba)
 
 	// Abajo, el buscador de canalón a canalón.
-	y += AltoLineaCabecera + HuecoAcciones
-	centrarEnLinea(c.Acciones[0], canalon, y, max(ancho-2*canalon, 0))
+	y += hArriba + HuecoAcciones
+	centrarEnLinea(c.Acciones[0], canalon, y, max(ancho-2*canalon, 0), hAbajo)
 }
 
 // MinSize es el alto de las líneas que ocupa en el ancho de la última vez que se colocó
@@ -189,16 +213,27 @@ func (c *CabeceraVista) MinSize([]fyne.CanvasObject) fyne.Size {
 // con el ancho útil de la hoja en vez de conservar el de la ventana anterior.
 func (c *CabeceraVista) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
 	if c.enRejilla() {
-		return AltoCabeceraRejilla
+		return 2*RellenoYCabecera + altoFila(c.Ruta, c.Orden, c.Conmutador) + HuecoAcciones + altoFila(c.Acciones[0]) + tema.Borde
 	}
-	return AltoCabeceraEn(len(c.lineas(ancho)))
+	lineas := c.lineas(ancho)
+	if len(lineas) == 0 {
+		return AltoCabeceraVista()
+	}
+	alto := 2*RellenoYCabecera + tema.Borde
+	for i, l := range lineas {
+		if i > 0 {
+			alto += HuecoAcciones
+		}
+		alto += altoFila(l.hijos...)
+	}
+	return alto
 }
 
 // AltoCabeceraEn es lo que mide la cabecera con `n` líneas: el `py-2.5`, las líneas con
 // su `gap-y-2` y el `border-b`.
 func AltoCabeceraEn(n int) float32 {
 	n = max(n, 1)
-	return 2*RellenoYCabecera + float32(n)*AltoLineaCabecera + float32(n-1)*HuecoAcciones + tema.Borde
+	return 2*RellenoYCabecera + float32(n)*AltoLineaCabecera() + float32(n-1)*HuecoAcciones + tema.Borde
 }
 
 // linea es una línea de la cabecera: sus hijos de izquierda a derecha, y si va pegada a
@@ -248,12 +283,14 @@ func (c *CabeceraVista) lineas(ancho float32) []linea {
 	if anchoGrupo <= libre {
 		return append(out, linea{hijos: grupo, derecha: true})
 	}
-	var actual linea
+	// Las líneas partidas del grupo de acciones van alineadas a la derecha (`ml-auto flex
+	// flex-wrap items-center justify-end gap-2` de PrivateFileBrowser.tsx y FileBrowser.tsx).
+	actual := linea{derecha: true}
 	var usado float32
 	for i, o := range grupo {
 		w := o.MinSize().Width
 		if len(actual.hijos) > 0 && usado+hueco(i)+w > libre {
-			out, actual, usado = append(out, actual), linea{}, 0
+			out, actual, usado = append(out, actual), linea{derecha: true}, 0
 		}
 		if len(actual.hijos) > 0 {
 			usado += hueco(i)
@@ -297,27 +334,28 @@ func (c *CabeceraVista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			go fyne.Do(c.AlCambiarAlto)
 		}
 	}
-	for n, l := range lineas {
-		arriba := RellenoYCabecera + float32(n)*(AltoLineaCabecera+HuecoAcciones)
+	arriba := RellenoYCabecera
+	for _, l := range lineas {
+		h := altoFila(l.hijos...)
 		if l.derecha {
-			c.colocarADerecha(l, arriba, t.Width)
+			c.colocarADerecha(l, arriba, t.Width, h)
 		} else {
-			c.colocarAIzquierda(l, arriba, t.Width)
+			c.colocarAIzquierda(l, arriba, t.Width, h)
 		}
+		arriba += h + HuecoAcciones
 	}
 }
 
 // centrarEnLinea coloca un hijo con ese ancho centrado en el alto de la línea que
-// empieza en y (`items-center`). Todas las filas de la cabecera miden lo mismo: la de un
-// control.
-func centrarEnLinea(o fyne.CanvasObject, x, y, ancho float32) {
+// empieza en y (`items-center`).
+func centrarEnLinea(o fyne.CanvasObject, x, y, ancho, altoLinea float32) {
 	alto := o.MinSize().Height
-	o.Move(fyne.NewPos(x, y+(AltoLineaCabecera-alto)/2))
+	o.Move(fyne.NewPos(x, y+(altoLinea-alto)/2))
 	o.Resize(fyne.NewSize(ancho, alto))
 }
 
 // colocarAIzquierda es una línea partida: de izquierda a derecha desde el canalón.
-func (c *CabeceraVista) colocarAIzquierda(l linea, y, ancho float32) {
+func (c *CabeceraVista) colocarAIzquierda(l linea, y, ancho, altoLinea float32) {
 	canalon := CanalonCabecera(c.Ventana)
 	x := canalon
 	for i, o := range l.hijos {
@@ -331,25 +369,25 @@ func (c *CabeceraVista) colocarAIzquierda(l linea, y, ancho float32) {
 		if o == fyne.CanvasObject(c.Ruta) {
 			w = min(w, max(ancho-2*canalon, 0))
 		}
-		centrarEnLinea(o, x, y, w)
+		centrarEnLinea(o, x, y, w, altoLinea)
 		x += w
 	}
 }
 
-// colocarADerecha es la línea entera: las acciones pegadas a la derecha y la ruta con
-// lo que quede.
-func (c *CabeceraVista) colocarADerecha(l linea, y, ancho float32) {
+// colocarADerecha es la línea entera (o una fila del grupo con `justify-end`): las
+// acciones pegadas a la derecha y la ruta, si va en esa fila, con lo que quede.
+func (c *CabeceraVista) colocarADerecha(l linea, y, ancho, altoLinea float32) {
 	canalon := CanalonCabecera(c.Ventana)
 	derecha := ancho - canalon
 	for _, o := range slices.Backward(l.hijos) {
 		if o == fyne.CanvasObject(c.Ruta) {
 			// `grow`: la ruta se lleva lo que quede, y se recorta si no cabe.
 			resto := max(derecha-canalon+HuecoAcciones-HuecoCabecera, 0)
-			centrarEnLinea(o, canalon, y, min(resto, c.Ruta.MinSize().Width))
+			centrarEnLinea(o, canalon, y, min(resto, c.Ruta.MinSize().Width), altoLinea)
 			continue
 		}
 		m := o.MinSize()
-		centrarEnLinea(o, derecha-m.Width, y, m.Width)
+		centrarEnLinea(o, derecha-m.Width, y, m.Width, altoLinea)
 		derecha -= m.Width + HuecoAcciones
 		if o == c.Conmutador {
 			derecha -= MargenCromo

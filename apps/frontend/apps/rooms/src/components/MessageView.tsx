@@ -153,12 +153,12 @@ function fullDateLabel(locale: Locale, iso: string): string {
   return formatDateTime(locale, iso, { dateStyle: 'full', timeStyle: 'short' });
 }
 
-/** Separador de día en píldora (compartido por la fila normal y la tarjeta de llamada). */
+/** Separador de día en etiqueta (compartido por la fila normal y la tarjeta de llamada). */
 function dayDivider(locale: Locale, t: T, iso: string): JSX.Element {
   return (
     <div class="my-4 flex items-center gap-3" role="separator">
       <span class="bg-border-subtle h-px flex-1" />
-      <span class="border-border bg-surface-raised text-text-muted rounded-full border px-3 py-0.5 text-xs font-semibold shadow-[var(--shadow-xs)]">
+      <span class="border-border bg-surface-raised text-text-muted rounded-sm border px-2.5 py-0.5 text-xs font-semibold shadow-[var(--shadow-xs)]">
         {dayLabel(locale, t, iso)}
       </span>
       <span class="bg-border-subtle h-px flex-1" />
@@ -194,7 +194,7 @@ function unreadDivider(t: T): JSX.Element {
       aria-label={t('message.newMessages')}
     >
       <span class="bg-primary h-px flex-1" />
-      <span class="bg-primary inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]">
+      <span class="bg-primary inline-flex items-center gap-1.5 rounded-sm px-2.5 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]">
         <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
         {t('message.newMessages')}
       </span>
@@ -710,8 +710,10 @@ export function MessageView({
                   sub={m.author.id}
                   name={m.author.name}
                   ctx={tarjeta}
-                  class="rounded-full"
+                  class="marco:rounded-[26%] rounded-full"
                 >
+                  {/* La forma de serie del Avatar: squircle en Marco, círculo en Carril
+                      (el autor del mensaje en Fyne, `formaCuadrada`). */}
                   <Avatar name={m.author.name} size="sm" />
                 </PersonCard>
               ) : (

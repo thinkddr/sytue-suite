@@ -13,6 +13,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { act } from 'preact/test-utils';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 // Los módulos de la app, DESPUÉS de registrar happy-dom (ver PrivateFileBrowser.test).
@@ -86,7 +87,11 @@ afterAll(() => {
 
 let host: HTMLElement | null = null;
 afterEach(() => {
-  if (host) render(null, host);
+  // Desmontar dentro de act: Preact 11 difiere la limpieza de useEffect a después de
+  // pintar, y sin act el desmontaje de la bóveda de una prueba caía en la siguiente,
+  // después de poner los contadores a cero (en la suite entera, «ir a «Compartido» y
+  // volver» veía un desmontaje que no era suyo).
+  if (host) act(() => render(null, host!));
   host?.remove();
   host = null;
   servidor = [];

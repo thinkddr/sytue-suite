@@ -112,20 +112,27 @@ func (i *Insignia) radio() float32 {
 	return tema.RadioSM
 }
 
-func (i *Insignia) borde(relleno, tinta color.NRGBA) color.NRGBA {
-	return tokens.SobreSRGB(tokens.ConAlfa(tinta, 0.18), relleno)
+// filete es el `sytue-badge-ring`: la tinta al 18 %, un `inset box-shadow` que la web
+// pinta ENCIMA del relleno. Va translúcido y por encima, no compuesto con el relleno y
+// debajo: el primario rellena con `selected`, que es translúcido, y un filete opaco
+// bajo él teñía la insignia entera del teal pleno del filete, con «Primaria» a 1,3:1.
+func (i *Insignia) filete(tinta color.NRGBA) color.NRGBA {
+	return tokens.ConAlfa(tinta, 0.18)
 }
 
 // CreateRenderer compone la insignia.
 func (i *Insignia) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	relleno, tinta := i.colores(v)
+	filete := canvas.NewRectangle(color.Transparent)
+	filete.StrokeColor, filete.StrokeWidth = i.filete(tinta), tema.Borde
 	r := &insigniaRenderer{
-		i:     i,
-		caja:  NuevaCaja(relleno, i.borde(relleno, tinta), i.radio()),
-		texto: Texto(i.Texto, escalonInsignia, pesoInsignia, tinta),
+		i:      i,
+		caja:   NuevaCaja(relleno, color.NRGBA{}, i.radio()),
+		filete: filete,
+		texto:  Texto(i.Texto, escalonInsignia, pesoInsignia, tinta),
 	}
-	r.objetos = append(r.caja.Objetos(), r.texto)
+	r.objetos = append(r.caja.Objetos(), r.filete, r.texto)
 	return r
 }
 
@@ -137,8 +144,11 @@ func (i *Insignia) AccessibilityLabel() string { return i.Texto }
 func (i *Insignia) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
 
 type insigniaRenderer struct {
-	i       *Insignia
-	caja    *Caja
+	i    *Insignia
+	caja *Caja
+	// filete es el aro interior, sobre el relleno: el trazo va con su eje a medio
+	// píxel para ocupar el píxel de dentro, como el `inset 0 0 0 1px` de la web.
+	filete  *canvas.Rectangle
 	texto   *canvas.Text
 	objetos []fyne.CanvasObject
 }
@@ -151,6 +161,10 @@ func (r *insigniaRenderer) Destroy()                     {}
 func (r *insigniaRenderer) Layout(t fyne.Size) {
 	// El radio de píldora se recorta al medio alto, como hace `border-radius: 999px`.
 	MoverCaja(r.caja, fyne.NewPos(0, 0), t)
+	medio := tema.Borde / 2
+	r.filete.Move(fyne.NewPos(medio, medio))
+	r.filete.Resize(fyne.NewSize(max(t.Width-tema.Borde, 0), max(t.Height-tema.Borde, 0)))
+	r.filete.CornerRadius = max(min(r.i.radio(), t.Height/2)-medio, 0)
 	ancho := Medir(r.i.Texto, escalonInsignia, pesoInsignia).Width
 	r.texto.Text = r.i.Texto
 	// Con menos ancho que su medida —el chip de una celda de Sytue Bases, que no puede
@@ -165,7 +179,8 @@ func (r *insigniaRenderer) Layout(t fyne.Size) {
 func (r *insigniaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	relleno, tinta := r.i.colores(v)
-	r.caja.Pintar(relleno, r.i.borde(relleno, tinta))
+	r.caja.Pintar(relleno, color.NRGBA{})
+	r.filete.StrokeColor = r.i.filete(tinta)
 	r.texto.Color = tinta
 	r.texto.Text = r.i.Texto
 	if t := r.i.Size(); t.Width > 0 {

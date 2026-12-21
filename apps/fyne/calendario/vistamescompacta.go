@@ -1188,6 +1188,10 @@ func (f *filaEventoDia) CreateRenderer() fyne.WidgetRenderer {
 	}
 	if f.alUnirse != nil {
 		r.unirse = nuevoBotonUnirseFila(f.rotuloUnirse, false, f.alUnirse)
+		// `min-h-[44px] min-w-[44px] px-2.5` con icono de 14 (MesCompacto.tsx:606-608).
+		r.unirse.minLado = ui.SueloTactilBarra
+		r.unirse.px = espacio2p5
+		r.unirse.tamIcono = 14
 	}
 	r.Refresh()
 	return r
@@ -1203,7 +1207,7 @@ type filaEventoRenderer struct {
 }
 
 func (r *filaEventoRenderer) MinSize() fyne.Size {
-	h := max(altoMinFilaDia, 2*espacio2+tema.TextoSM.Linea+tema.TextoMD.Linea)
+	h := max(altoMinFilaDia, 2*espacio2p5+tema.TextoSM.Linea+tema.TextoMD.Linea)
 	if r.unirse != nil {
 		h = max(h, r.unirse.MinSize().Height+espacio2)
 	}
@@ -1224,15 +1228,16 @@ func (r *filaEventoRenderer) Layout(t fyne.Size) {
 	x := espacio4 + LadoPuntoFila + espacio3
 	r.filete.Hidden = !r.f.conFilete
 	if r.f.conFilete {
-		r.filete.Move(fyne.NewPos(x, 0))
-		r.filete.Resize(fyne.NewSize(max(t.Width-x-espacio4, 0), tema.Borde))
+		// `divide-y divide-border-subtle`: filete de borde a borde.
+		r.filete.Move(fyne.NewPos(0, 0))
+		r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	}
-	r.punto.Move(fyne.NewPos(espacio4, espacio2+arribaPuntoFila))
+	r.punto.Move(fyne.NewPos(espacio4, espacio2p5+arribaPuntoFila))
 	r.punto.Resize(fyne.NewSize(LadoPuntoFila, LadoPuntoFila))
-	der := t.Width - espacio4
+	der := t.Width - espacio3
 	if r.unirse != nil {
-		// En pantallas muy estrechas (< 340 px) colapsa a icono para dejar sitio al título.
-		r.unirse.sinTxt = t.Width < 340
+		// `max-[359px]:sr-only`: por debajo de 360 px colapsa a icono para dejar sitio al título.
+		r.unirse.sinTxt = t.Width < 360
 		m := r.unirse.MinSize()
 		r.unirse.Move(fyne.NewPos(der-m.Width, (t.Height-m.Height)/2))
 		r.unirse.Resize(m)
@@ -1240,9 +1245,9 @@ func (r *filaEventoRenderer) Layout(t fyne.Size) {
 	}
 	cabe := max(der-x, 0)
 	ui.Truncar(r.cuando, r.f.cuando, tema.TextoSM, ui.Normal, cabe)
-	ui.ColocarTexto(r.cuando, tema.TextoSM, x, espacio2)
+	ui.ColocarTexto(r.cuando, tema.TextoSM, x, espacio2p5)
 	ui.Truncar(r.titulo, r.f.titulo, tema.TextoMD, ui.Medio, cabe)
-	ui.ColocarTexto(r.titulo, tema.TextoMD, x, espacio2+tema.TextoSM.Linea)
+	ui.ColocarTexto(r.titulo, tema.TextoMD, x, espacio2p5+tema.TextoSM.Linea)
 }
 
 func (r *filaEventoRenderer) Refresh() {

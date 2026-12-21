@@ -494,6 +494,25 @@ test('el filtro sin coincidencias ofrece quitarlo cuando es él lo que las ocult
   expect(boton('Clear filter')).toBeDefined();
 });
 
+// PEDIDO (2026-12-20, «Arregla ese detalle de notepads en móviles»): abierto, el filtro
+// medía 176 px (`w-44`) y en un teléfono de 390 se leía «Filtrar las nota». En el
+// teléfono va en su propia línea a todo el ancho; desde `sm`, los 176 de antes. Y es un
+// campo con esquina, no una píldora (lo vigila `etiquetas-cuadradas.test.ts`).
+// VISTO EN ROJO (2026-12-20) con el `w-44` fijo.
+test('abierto en el teléfono, el filtro ocupa su línea entera', async () => {
+  await filtrarTareasHechas(false);
+  const grupo = document.querySelector<HTMLElement>(
+    '[role="group"][aria-label="Filter notes in this notebook"]',
+  )!;
+  const clases = grupo.className.split(/\s+/);
+  expect(clases).toContain('max-sm:w-full');
+  expect(clases).toContain('max-sm:order-last');
+  expect(clases).toContain('sm:w-44');
+  expect(clases.filter((c) => /^(max-w-|w-)/.test(c))).toEqual([]);
+  const campo = grupo.querySelector('input')!;
+  expect(campo.className.split(/\s+/).some((c) => /rounded-(full|pill)/.test(c))).toBe(false);
+});
+
 test('no ofrece quitar el filtro si «ocultar completadas» ya las oculta todas', async () => {
   await filtrarTareasHechas(true);
   expect(host!.textContent).not.toContain('No notes match this filter');

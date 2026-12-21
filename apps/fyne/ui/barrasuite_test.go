@@ -529,12 +529,15 @@ func TestElBuscadorVaCentradoEnElHueco(t *testing.T) {
 	for _, ancho := range []float32{1440, 1280, 1024, 900, 768, 640, 500, 360} {
 		b := barraPruebaA(t, ancho)
 		campo := b.buscador.campo
-		desde := AnchoEsquinaMarca(ancho, b.marca.Size().Width) + HuecoBarra
+		hueco := float32(HuecoBarra)
+		desde := AnchoEsquinaMarca(ancho, b.marca.Size().Width) + hueco
 		if ancho < Estrecho {
-			// En móvil sin selector, el buscador empieza directo en el canalón izquierdo.
+			// En móvil sin selector, el buscador empieza directo en el canalón izquierdo
+			// y usa el hueco `gap-2` (`HuecoBarraMovil`) de TopBar.tsx.
+			hueco = HuecoBarraMovil
 			desde = canalonBarraUnica
 		}
-		hasta := b.avisos.boton.Position().X - HuecoBarra
+		hasta := b.avisos.boton.Position().X - hueco
 		centro := campo.Position().X + campo.Size().Width/2
 		if d := centro - (desde+hasta)/2; d > 0.25 || d < -0.25 {
 			t.Errorf("a %v el centro del buscador cae a %+.2f del centro del hueco", ancho, d)

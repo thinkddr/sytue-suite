@@ -36,6 +36,7 @@ func TestElBuscadorDelTelefonoOcupaLaFilaAlEscribir(t *testing.T) {
 	defer TactilDePrueba(true)()
 	for _, ancho := range []float32{320, 390} {
 		b, parar := BarraSuiteDePrueba(traductorPt(t), iconos.Mail)
+		b.cabeceraMovilLimpia = false
 		w := test.NewWindow(b.Montar(container.NewWithoutLayout()))
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(ancho, 700))
@@ -77,5 +78,37 @@ func TestElBuscadorDelTelefonoOcupaLaFilaAlEscribir(t *testing.T) {
 		}
 		w.Close()
 		parar()
+	}
+}
+
+// TestEnTactilLaBarraMide56YElSelectorSeApartaAlBuscar comprueba que en móvil táctil la
+// barra de la suite mide 56 px (`--spacing-topbar` en la web) y que, en un conjunto con
+// selector de marca en barra, también el selector se oculta al enfocar el buscador para
+// darle todo el ancho de la fila (`data-buscando` de TopBar.tsx).
+func TestEnTactilLaBarraMide56YElSelectorSeApartaAlBuscar(t *testing.T) {
+	defer TactilDePrueba(true)()
+	if got := AltoBarraSuite(); got != 56 {
+		t.Fatalf("en táctil AltoBarraSuite()=%v; quiero 56 como --spacing-topbar en la web", got)
+	}
+	b, parar := BarraSuiteDePrueba(traductorPt(t), iconos.Mail)
+	t.Cleanup(parar)
+	b.cabeceraMovilLimpia = false
+	b.AlPulsarMarcaEnBarra("Secciones", func() {})
+	w := test.NewTempWindow(t, b.Montar(container.NewWithoutLayout()))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 700))
+
+	campo := b.buscador.campo
+	w.Canvas().Focus(campo)
+	if b.marca.Visible() || b.botonMarca.Visible() {
+		t.Fatal("al enfocar el buscador en móvil el selector de marca sigue visible")
+	}
+	if campo.Position().X != canalonBarraUnica || campo.Position().X+campo.Size().Width != 390-canalonBarraUnica {
+		t.Fatalf("con selector en barra el campo enfocado va de %v a %v; quiero %v..%v",
+			campo.Position().X, campo.Position().X+campo.Size().Width, canalonBarraUnica, 390-canalonBarraUnica)
+	}
+	w.Canvas().Unfocus()
+	if !b.marca.Visible() || !b.botonMarca.Visible() {
+		t.Fatal("al soltar el foco del buscador el selector de marca no vuelve")
 	}
 }

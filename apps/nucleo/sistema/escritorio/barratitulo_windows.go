@@ -12,7 +12,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var procDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+var (
+	procDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	user32Barra               = windows.NewLazySystemDLL("user32.dll")
+	procGetWindowLong         = user32Barra.NewProc("GetWindowLongW")
+	procIsZoomed              = user32Barra.NewProc("IsZoomed")
+	procShowWindow            = user32Barra.NewProc("ShowWindow")
+)
 
 // Atributos de DWM (dwmapi.h). Los dos de color son de Windows 11 (22000): en Windows 10
 // DWM contesta E_INVALIDARG y el marco se queda con el modo oscuro, que sí existe desde
@@ -21,6 +27,12 @@ const (
 	dwmwaUseImmersiveDarkMode = 20
 	dwmwaCaptionColor         = 35
 	dwmwaTextColor            = 36
+
+	// GWL_STYLE (-16 en complemento a dos), WS_MAXIMIZEBOX, SW_MAXIMIZE y SW_RESTORE.
+	gwlStyle      = ^uintptr(15)
+	wsMaximizeBox = 0x00010000
+	swMaximize    = 3
+	swRestore     = 9
 )
 
 func colorearBarraTitulo(hwnd uintptr, c color.NRGBA, oscuro bool) {
@@ -46,3 +58,18 @@ func dwmPoner(hwnd, atributo uintptr, v unsafe.Pointer) {
 }
 
 func identificarVentana(uintptr, string) {}
+
+// alternarMaximizarVentana maximiza o restaura la ventana si permite maximizado
+// (WS_MAXIMIZEBOX cubre a la vez las ventanas de tamaño fijo y las de pantalla completa,
+// a las que GLFW quita ese estilo).
+func alternarMaximizarVentana(hwnd uintptr) {
+	estilo, _, _ := procGetWindowLong.Call(hwnd, gwlStyle)
+	if estilo&wsMaximizeBox == 0 {
+		return
+	}
+	cmd := uintptr(swMaximize)
+	if maximizada, _, _ := procIsZoomed.Call(hwnd); maximizada != 0 {
+		cmd = uintptr(swRestore)
+	}
+	_, _, _ = procShowWindow.Call(hwnd, cmd)
+}

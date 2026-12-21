@@ -174,7 +174,7 @@ func (p *PanelLista) CreateRenderer() fyne.WidgetRenderer {
 	p.cabecera = NuevaCabeceraPanel(p.Titulo, p.Subtitulo, p.RotuloCerrar, p.AlCerrar, nil)
 	if p.Busqueda {
 		p.caja = ui.NuevaEntrada(p.T.T("search.placeholder", nil))
-		p.caja.Icono = iconos.Buscar
+		p.caja.Icono, p.caja.Busqueda = iconos.Buscar, true
 		p.caja.AlCambiar(func(s string) {
 			p.consulta = s
 			if p.AlBuscar != nil {

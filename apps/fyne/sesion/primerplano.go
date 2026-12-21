@@ -5,6 +5,7 @@ package sesion
 
 import (
 	"runtime"
+	"runtime/debug"
 
 	"fyne.io/fyne/v2"
 )
@@ -66,9 +67,19 @@ func (s *Suite) repartir(vuelve bool) {
 		case s.senalVuelta() <- struct{}{}:
 		default: // ya había una vuelta sin atender
 		}
+		select {
+		case s.senalVueltaVigilar() <- struct{}{}:
+		default:
+		}
 	}
 	for _, f := range quienes {
 		f()
+	}
+	if !vuelve && runtime.GOOS == "ios" {
+		// Tras soltar cachés en los ganchos de AlFondo (p. ej. sombras), devolvemos
+		// páginas ociosas al sistema antes de la suspensión para rebajar Jetsam.
+		runtime.GC()
+		debug.FreeOSMemory()
 	}
 }
 
@@ -109,4 +120,14 @@ func (s *Suite) senalVuelta() chan struct{} {
 		s.vuelta = make(chan struct{}, 1)
 	}
 	return s.vuelta
+}
+
+// senalVueltaVigilar es el aviso a vigilarAjustes de que la app ha vuelto al primer plano.
+func (s *Suite) senalVueltaVigilar() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.vueltaVigilar == nil {
+		s.vueltaVigilar = make(chan struct{}, 1)
+	}
+	return s.vueltaVigilar
 }

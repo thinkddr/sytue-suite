@@ -140,6 +140,7 @@ type puertaDrive interface {
 	Iniciar(context.Context)
 	// IniciarVaciando arranca vaciando la bóveda (la confirmación ya se pidió).
 	IniciarVaciando(context.Context)
+	NotificarClave()
 	Cerrar()
 }
 
@@ -196,15 +197,55 @@ type anfitrionDrive struct {
 
 func (h *anfitrionDrive) puedeEmpezar() bool { return h.puede == nil || h.puede() }
 
+// recursoVigente dice si los recursos montados siguen atados a una sesión vigente.
+// Si otra app de la suite completó un inicio de sesión o reidentificación para la misma
+// cuenta (rotando la revisión del testigo), devuelve false para reabrir limpiamente.
+//
+//nolint:contextcheck // Comprueba la vida propia de los recursos montados.
+func (h *anfitrionDrive) recursoVigente() bool {
+	if h.prestamo != nil {
+		return h.prestamo.Check(h.prestamo.Context()) == nil
+	}
+	if h.recursos != nil {
+		return h.recursos.Check(h.recursos.Context()) == nil
+	}
+	return true
+}
+
+// desbloquearSiDisponible aprovecha el desbloqueo ya completado por otra sección o app
+// de la suite (pool compartido o clave recién llegada a la sesión compartida).
+func (h *anfitrionDrive) desbloquearSiDisponible(life context.Context, owner auth.IdentitySnapshot) {
+	if h.compartido != nil {
+		if prestamo, ok := h.compartido.tomar(owner); ok {
+			if h.vigente != nil {
+				h.vigente.Cerrar()
+				h.vigente = nil
+			}
+			h.montarPrestamo(life, owner, prestamo)
+			return
+		}
+	}
+	if h.vigente != nil {
+		h.vigente.NotificarClave()
+	}
+}
+
 // adoptar sigue a la sesión: otra cuenta (o salir) desmonta lo de la anterior y
-// abre la puerta para la nueva. Refrescar el token no cambia nada.
+// abre la puerta para la nueva. Refrescar el token no cambia nada; si otra app
+// entregó la clave de desbloqueo o renovó el testigo de la misma cuenta, desbloquea
+// o reabre automáticamente sin pedir nada a la persona.
 func (h *anfitrionDrive) adoptar() {
 	if h.cerrado {
 		return
 	}
 	owner, inside := h.identity()
 	if h.life != nil && h.owner == owner && h.inside == inside {
-		return
+		if !inside || h.recursoVigente() {
+			if inside && h.repo == nil && !h.ocupado && h.puedeEmpezar() {
+				h.desbloquearSiDisponible(h.life, owner)
+			}
+			return
+		}
 	}
 	h.soltar()
 	h.owner, h.inside = owner, inside
@@ -231,8 +272,8 @@ func (h *anfitrionDrive) reintentar() {
 		h.adoptar()
 		return
 	}
-	if h.repo != nil || !h.puedeEmpezar() {
-		// Ya montada, o aún no hace falta.
+	if (h.repo != nil && h.recursoVigente()) || !h.puedeEmpezar() {
+		// Ya montada y vigente, o aún no hace falta.
 		return
 	}
 	h.soltarBoveda()

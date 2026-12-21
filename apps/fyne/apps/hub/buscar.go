@@ -255,7 +255,7 @@ func (r *buscarRenderer) rehacer() {
 	r.campo = ui.NuevaEntrada(t.T("search.placeholder", nil))
 	// `h-10 pl-10`, con la lupa de 18 en `left-3`: no es el `Input` de la suite, son
 	// clases sueltas, y por eso tiene su talla.
-	r.campo.Talla, r.campo.Icono = ui.CampoBusqueda, iconos.Buscar
+	r.campo.Talla, r.campo.Icono, r.campo.Busqueda = ui.CampoBusqueda, iconos.Buscar, true
 	r.campo.PonerTexto(b.Termino)
 	r.boton = ui.NuevoBoton(t.T("search.submit", nil), func() {
 		if b.AlBuscar != nil {

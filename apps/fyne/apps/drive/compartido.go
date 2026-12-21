@@ -283,7 +283,7 @@ func (c *VistaCompartido) barra(v tema.Variante) fyne.CanvasObject {
 	if c.PuedeEditar() {
 		subir := nuevoBotonTexto(c.t("shared.uploadHere"), tema.TextoSM, ui.SemiNegrita, c.AlSubir)
 		subir.cuerpo, subir.ladoIcono, subir.hueco = glifoSubir, 16, tema.Espacio(2)
-		subir.margenX, subir.alto, subir.borde = tema.Espacio(3), AltoControlCromo, true
+		subir.margenX, subir.alto, subir.borde = tema.Espacio(3), AltoControlCromo(), true
 		subir.tinta = "text"
 		subir.cargando = c.Subiendo
 		b.subir = subir
@@ -305,7 +305,7 @@ var _ fyne.Layout = (*barraCompartido)(nil)
 
 func (b *barraCompartido) linea() float32 {
 	if b.subir != nil {
-		return AltoControlCromo
+		return AltoControlCromo()
 	}
 	return max(b.volver.MinSize().Height, b.insignia.MinSize().Height)
 }

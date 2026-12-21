@@ -175,8 +175,8 @@ func cmpOr(a, b string) string {
 
 // ---- Imágenes remotas (M-16) ----
 
-// TopeImagen es lo más que se baja de una imagen remota.
-const TopeImagen = 5 << 20
+// TopeImagen es lo más que se baja de una imagen remota (mismo tope que la web y Sytue Mail).
+const TopeImagen = 10 << 20
 
 // ImagenRemota baja una imagen de un correo (http o https, a una dirección pública).
 // Solo se llama cuando la persona ha pedido ver las imágenes de ese mensaje o de ese
@@ -198,7 +198,10 @@ func (b *Buzon) ImagenRemota(ctx context.Context, direccion string) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("Accept", "image/*")
+	// Pedimos formatos rasterizados que Go sabe decodificar (evita que un CDN sirva AVIF)
+	// y un User-Agent reconocible para que los CDN comerciales no devuelvan 403.
+	r.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,image/bmp,*/*;q=0.1")
+	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; SytueMail/1.0)")
 	resp, err := b.clienteFuera().Do(r)
 	if err != nil {
 		return nil, err
@@ -206,6 +209,10 @@ func (b *Buzon) ImagenRemota(ctx context.Context, direccion string) ([]byte, err
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("correo: la imagen contestó %d", resp.StatusCode)
+	}
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	if ct == "image/svg+xml" {
+		return nil, errors.New("correo: formato de imagen no admitido")
 	}
 	datos, err := io.ReadAll(io.LimitReader(resp.Body, TopeImagen+1))
 	if err != nil {

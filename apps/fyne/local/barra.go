@@ -28,7 +28,7 @@ func (l *App) Montar(w fyne.Window, p iconos.Producto, contenido fyne.CanvasObje
 	barra := container.NewHBox(container.NewCenter(marca), nombre, layout.NewSpacer(), nube,
 		BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) }))
 	w.SetOnClosed(l.Cerrar)
-	return container.NewBorder(container.NewVBox(container.NewPadded(barra), widget.NewSeparator()), nil, nil, nil, contenido)
+	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(barra)), widget.NewSeparator()), nil, nil, nil, contenido)
 }
 
 // BotonDeBarra es un botón de la barra de la edición (Nube, Ajustes; en el Hub también

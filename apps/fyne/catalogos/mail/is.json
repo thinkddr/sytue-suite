@@ -46,6 +46,14 @@
     "other": "{count} valin"
   },
   "batch.toolbar": "Magnaðgerðir",
+  "category.backToPrimary": "Til baka í Aðalpóst",
+  "category.emptyDescription": "Skilaboð í þessum flokki birtast hér.",
+  "category.emptyTitle": "Ekkert í {category}",
+  "category.group": "Flokkar í innhólfi",
+  "category.newsletters": "Fréttabréf",
+  "category.primary": "Aðalpóstur",
+  "category.promotions": "Tilboð",
+  "category.social": "Samfélagsmiðlar",
   "common.add": "Bæta við",
   "common.address": "Netfang",
   "common.back": "Til baka",
@@ -364,6 +372,7 @@
   "list.answered": "Svarað",
   "list.attachment": "Viðhengi",
   "list.clearSearch": "Hreinsa leit",
+  "list.closeSearch": "Loka leit",
   "list.conversationCount": {
     "one": "{count} samtal",
     "other": "{count} samtöl"
@@ -397,6 +406,7 @@
     "other": "{count} skilaboð í þræðinum"
   },
   "list.noPreview": "Engin forskoðun",
+  "list.openSearch": "Leita í pósti",
   "list.region": "Samtöl í {folder}",
   "list.resultCount": {
     "one": "{count} niðurstaða",

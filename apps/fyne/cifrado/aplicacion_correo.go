@@ -322,6 +322,15 @@ func (h *anfitrionCorreo) decidirDestino(destino destinoCorreo, owner auth.Ident
 	h.mu.Unlock()
 }
 
+// recursoVigente dice si los recursos montados del correo siguen atados a una sesión
+// vigente. Si otra app renovó el testigo de la misma cuenta, devuelve false para
+// reabrir con la clave de desbloqueo ya presente en la sesión.
+//
+//nolint:contextcheck // Comprueba la vida propia de los recursos montados.
+func (h *anfitrionCorreo) recursoVigente() bool {
+	return h.recursos == nil || h.recursos.Check(h.recursos.Context()) == nil
+}
+
 // adoptar sigue a la sesión: otra cuenta (o salir) suelta lo de la anterior y
 // vuelve a decidir. La vida de cada cuenta empieza aquí, no en quien llama.
 //
@@ -332,7 +341,12 @@ func (h *anfitrionCorreo) adoptar() {
 	}
 	owner, inside := h.identity()
 	if h.life != nil && h.owner == owner && h.inside == inside {
-		return
+		if !inside || h.recursoVigente() {
+			if inside && h.repo == nil && !h.ocupado && h.vigente != nil {
+				h.vigente.NotificarClave()
+			}
+			return
+		}
 	}
 	h.soltar()
 	h.owner, h.inside = owner, inside
@@ -365,6 +379,8 @@ func (h *anfitrionCorreo) reintentar() {
 		h.decidir()
 	case h.va(correoMatrix):
 		h.matrix.Retry()
+	case h.repo != nil && !h.recursoVigente():
+		h.adoptar()
 	case h.repo != nil || h.vigente != nil || h.pendiente != nil:
 		// Montado, o la puerta o la identificación ya enseñan su propia salida.
 	default:

@@ -104,12 +104,16 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 	// debajo se leían como un solo formulario.
 	filete := ui.NuevoLiso("border-subtle")
 	filete.Minimo = fyne.NewSize(0, tema.Borde)
+	campoAlta := ui.GrupoCampo(p.t("bases.newName"), false, p.nombre, "", "")
+	var alta fyne.CanvasObject
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		alta = container.New(ui.Columna{Hueco: tema.Espacio(3)}, campoAlta, container.New(ui.Fila{}, p.crear))
+	} else {
+		alta = container.New(extremos{Hueco: tema.Espacio(3)}, campoAlta, p.crear)
+	}
 	hijos := []fyne.CanvasObject{
 		ui.NuevoRotulo(p.t("bases.title"), tema.Texto2XL, ui.SemiNegrita, "text"),
-		container.New(ui.Columna{Hueco: tema.Espacio(6)},
-			container.New(extremos{Hueco: tema.Espacio(3)},
-				ui.GrupoCampo(p.t("bases.newName"), false, p.nombre, "", ""), p.crear),
-			filete),
+		container.New(ui.Columna{Hueco: tema.Espacio(6)}, alta, filete),
 	}
 	if p.Fallo != "" {
 		hijos = append(hijos, alerta(p.Fallo, v))
@@ -147,7 +151,7 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 			hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloque...))
 		}
 	}
-	return container.New(acotado{Max: anchoLista, Margen: tema.Espacio(6)},
+	return container.New(acotado{Max: anchoLista, Margen: p.margenPagina()},
 		container.New(ui.Columna{Hueco: tema.Espacio(6)}, hijos...))
 }
 

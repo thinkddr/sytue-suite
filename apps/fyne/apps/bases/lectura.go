@@ -143,19 +143,34 @@ func (p *Pantalla) barraLectura() fyne.CanvasObject {
 		}
 		p.cambiarLectura(l)
 	})
-	// `basis-40`: el selector no encoge con el nombre del campo elegido.
-	orden.Rotulo, orden.Elegida, orden.Ancho = p.t("grid.sortBy"), elegida, 10*tema.Rem
-	derecha := []fyne.CanvasObject{orden}
+	orden.Rotulo, orden.Elegida = p.t("grid.sortBy"), elegida
+	var sentido fyne.CanvasObject
 	if b.lectura.Campo != "" {
 		rotulo, icono := p.t("grid.sortAsc"), iconos.ChevronArriba
 		if b.lectura.Desc {
 			rotulo, icono = p.t("grid.sortDesc"), iconos.ChevronAbajo
 		}
-		derecha = append(derecha, ui.NuevoBotonIcono(icono, rotulo, func() {
+		sentido = ui.NuevoBotonIcono(icono, rotulo, func() {
 			l := b.lectura
 			l.Desc = !l.Desc
 			p.cambiarLectura(l)
-		}))
+		})
+	}
+	// Por debajo de sm (`flex-col sm:flex-row` de BarraLectura.tsx), el buscador ocupa la
+	// primera fila entera y «Ordenar por» (+ sentido) la segunda.
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		orden.Ancho = 0
+		var filaOrden fyne.CanvasObject = orden
+		if sentido != nil {
+			filaOrden = container.New(extremos{Hueco: tema.Espacio(2), Centro: true}, orden, sentido)
+		}
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, b.busqueda, filaOrden)
+	}
+	// `basis-40`: el selector no encoge con el nombre del campo elegido.
+	orden.Ancho = 10 * tema.Rem
+	derecha := []fyne.CanvasObject{orden}
+	if sentido != nil {
+		derecha = append(derecha, sentido)
 	}
 	// `flex-1`: el buscador se lleva lo que sobra de la línea.
 	return container.New(extremos{Hueco: tema.Espacio(2), Centro: true},

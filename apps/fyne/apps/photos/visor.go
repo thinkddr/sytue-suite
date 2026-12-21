@@ -38,15 +38,16 @@ const (
 	LadoMandoVisor = 8 * 0.25 * tema.Rem
 	// IconoMando es el `<Icon />` sin `size` que va dentro de cada `IconButton`: el 20
 	// por defecto de Icon.tsx, no los 16 del botón.
-	IconoMando    float32 = 20
-	RellenoFicha          = 4 * 0.25 * tema.Rem   // `p-4` del aside
-	AnchoFichaMin         = 240                   // FICHA_ANCHO.min
-	AnchoFichaMax         = 720                   // FICHA_ANCHO.max
-	AnchoFicha            = 340                   // FICHA_ANCHO.defecto
-	AnchoAsaFicha         = 1.5 * 0.25 * tema.Rem // `w-1.5` (y `h-1.5` en móvil)
-	AltoFichaMin          = 160                   // FICHA_ALTO.min
-	AltoFichaMax          = 560                   // FICHA_ALTO.max
-	AltoFicha             = 260                   // FICHA_ALTO.defecto
+	IconoMando        float32 = 20
+	RellenoFicha              = 4 * 0.25 * tema.Rem   // `p-4` del aside
+	AnchoFichaMin             = 240                   // FICHA_ANCHO.min
+	AnchoFichaMax             = 720                   // FICHA_ANCHO.max
+	AnchoFicha                = 340                   // FICHA_ANCHO.defecto
+	AnchoAsaFicha             = 1.5 * 0.25 * tema.Rem // `w-1.5` en escritorio
+	AltoAsaFichaMovil         = 3 * 0.25 * tema.Rem   // `h-3` en móvil (44 en táctil)
+	AltoFichaMin              = 160                   // FICHA_ALTO.min
+	AltoFichaMax              = 560                   // FICHA_ALTO.max
+	AltoFicha                 = 260                   // FICHA_ALTO.defecto
 )
 
 // Las dos formas del pase automático, de PhotosApp.tsx: son glifos RELLENOS y no
@@ -55,6 +56,10 @@ const (
 	glifoPlay  = "M7 5v14l12-7z"
 	glifoPausa = "M7 5h4v14H7zm6 0h4v14h-4z"
 )
+
+// altoAsaFicha es el grosor del asa horizontal en móvil: `h-3` (12 px) con ratón y
+// 44 px con el dedo (`pointer-coarse:min-h-[max(44px,2.75rem)]` en PhotosApp.tsx:2257).
+func altoAsaFicha() float32 { return ui.SueloTactil(AltoAsaFichaMovil) }
 
 // AltoCabeceraVisor es lo que ocupa la barra de mandos del visor, filete incluido.
 func AltoCabeceraVisor() float32 {
@@ -293,23 +298,21 @@ func cabeceraVisor(v Vista, d Visor) fyne.CanvasObject {
 		return container.New(ui.FilaAuto{Hueco: HuecoVisor, Derecha: 2}, nombre, contador, aviso, grupo, cerrar)
 	}
 	// Por debajo de `lg:` la barra NO cabe en una línea: el nombre y cerrar arriba, y los
-	// mandos en su propia fila,
-	// que se desplaza de lado. La máscara de la derecha avisa de que hay más fuera de
-	// vista, que en iOS no lo insinúa ninguna barra.
-	fila := container.New(ui.FilaAuto{Hueco: HuecoMandos}, mandos...)
-	// Sin barra (`[scrollbar-width:none]`): la máscara ya dice que hay más.
-	desliza := container.NewThemeOverride(container.NewHScroll(fila), tema.SinBarras{})
-	mascara := canvas.NewHorizontalGradient(conAlfa(tema.Color("bg", v.Variante), 0), tema.Color("bg", v.Variante))
+	// mandos en su propia fila deslizable con difuminado condicional cuando queda contenido
+	// fuera de vista (`TiraDeslizable` con `Difuminar = "bg"`).
+	tira := ui.NuevaTiraDeslizable(ui.SueloTactil(LadoMandoVisor), HuecoMandos, mandos...)
+	tira.AnchoPropio = true
+	tira.Difuminar = "bg"
 	partida := cabeceraPartida{
 		nombre: nombre, aviso: aviso, contador: contador,
 		textoNombre: d.Foto.Name, textoAviso: d.Aviso, textoContador: d.Posicion,
 	}
-	return container.New(partida, nombre, aviso, cerrar, desliza, mascara, contador)
+	return container.New(partida, nombre, aviso, cerrar, tira, contador)
 }
 
 // cabeceraPartida es la cabecera del visor en dos filas. Arriba, el nombre en `min-w-0
 // flex-1 truncate`, el aviso en `ml-auto truncate` y «Cerrar»; abajo, los mandos a todo
-// el ancho con los últimos 28 px desvaneciéndose.
+// el ancho en una `ui.TiraDeslizable` cuyo fundido lateral solo aparece cuando sobra fila.
 type cabeceraPartida struct {
 	nombre, aviso, contador *canvas.Text
 	// Los textos enteros: Truncar escribe en el `canvas.Text`, y recolocar partiendo de
@@ -323,7 +326,7 @@ func (cabeceraPartida) MinSize([]fyne.CanvasObject) fyne.Size {
 
 func (c cabeceraPartida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	nombre, aviso := c.nombre, c.aviso
-	cerrar, desliza, mascara := objs[2], objs[3], objs[4]
+	cerrar, desliza := objs[2], objs[3]
 	lado := ui.SueloTactil(LadoMandoVisor)
 	mc := cerrar.MinSize()
 	cerrar.Move(fyne.NewPos(max(t.Width-mc.Width, 0), (lado-mc.Height)/2))
@@ -348,9 +351,6 @@ func (c cabeceraPartida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	y := lado + HuecoVisor
 	desliza.Move(fyne.NewPos(0, y))
 	desliza.Resize(fyne.NewSize(t.Width, lado))
-	const fundido = 28
-	mascara.Move(fyne.NewPos(max(t.Width-fundido, 0), y))
-	mascara.Resize(fyne.NewSize(min(fundido, t.Width), lado))
 }
 
 // mandosVisor son los mandos de la cabecera: UNA sola talla (el `IconButton size="lg"`,
@@ -595,14 +595,15 @@ func (l visorLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	switch {
 	case l.d.ConFicha && len(objs) > i+1 && movil(l.ventana):
 		// `max-md:flex-col`: el asa y la ficha DEBAJO de la foto, a todo el ancho.
-		alto := medidaFichaVisible(l.d.AltoFicha, AltoFichaMin, AltoFichaMax, t.Height-y)
-		altoFicha = alto + AnchoAsaFicha
+		asa := altoAsaFicha()
+		alto := medidaFichaVisible(l.d.AltoFicha, AltoFichaMin, AltoFichaMax, t.Height-y, asa)
+		altoFicha = alto + asa
 		objs[i].Move(fyne.NewPos(0, t.Height-altoFicha))
-		objs[i].Resize(fyne.NewSize(t.Width, AnchoAsaFicha))
+		objs[i].Resize(fyne.NewSize(t.Width, asa))
 		objs[i+1].Move(fyne.NewPos(0, t.Height-alto))
 		objs[i+1].Resize(fyne.NewSize(t.Width, alto))
 	case l.d.ConFicha && len(objs) > i+1:
-		ancho := medidaFichaVisible(l.d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, t.Width)
+		ancho := medidaFichaVisible(l.d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, t.Width, AnchoAsaFicha)
 		anchoFicha = ancho + AnchoAsaFicha
 		objs[i].Move(fyne.NewPos(t.Width-anchoFicha, y))
 		objs[i].Resize(fyne.NewSize(AnchoAsaFicha, max(t.Height-y, 0)))
@@ -616,8 +617,8 @@ func (l visorLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // medidaFichaVisible conserva la preferencia, pero deja al menos el 40 % del
 // cuerpo para la foto, como el panel inferior del editor. Al girar puede ceder
 // por debajo del mínimo de arrastre: el resto de la ficha sigue en su scroll.
-func medidaFichaVisible(pedido, minimo, maximo, disponible float32) float32 {
-	return min(max(pedido, minimo), maximo, max(0.6*disponible-AnchoAsaFicha, 0))
+func medidaFichaVisible(pedido, minimo, maximo, disponible, asa float32) float32 {
+	return min(max(pedido, minimo), maximo, max(0.6*disponible-asa, 0))
 }
 
 // ---- La zona de la foto: el lienzo, las flechas y el rótulo de la descripción ----
@@ -846,7 +847,7 @@ type asaRenderer struct{ a *AsaFicha }
 
 func (r *asaRenderer) MinSize() fyne.Size {
 	if r.a.Vertical {
-		return fyne.NewSize(0, AnchoAsaFicha)
+		return fyne.NewSize(0, altoAsaFicha())
 	}
 	return fyne.NewSize(AnchoAsaFicha, 0)
 }
@@ -860,12 +861,12 @@ func (r *asaRenderer) Destroy() {}
 func (r *asaRenderer) Layout(t fyne.Size) {
 	r.a.fondo.Resize(t)
 	if r.a.Vertical {
-		w, h := min(float32(36), t.Width), min(float32(3), max(t.Height-2, 2))
+		w, h := min(float32(36), t.Width), min(float32(4), max(t.Height-2, 2))
 		r.a.tirador.Move(fyne.NewPos((t.Width-w)/2, (t.Height-h)/2))
 		r.a.tirador.Resize(fyne.NewSize(w, h))
 		return
 	}
-	w, h := min(float32(3), max(t.Width-2, 2)), min(float32(32), t.Height)
+	w, h := min(float32(4), max(t.Width-2, 2)), min(float32(32), t.Height)
 	r.a.tirador.Move(fyne.NewPos((t.Width-w)/2, (t.Height-h)/2))
 	r.a.tirador.Resize(fyne.NewSize(w, h))
 }
@@ -911,16 +912,68 @@ func FichaDelVisor(v Vista, d Visor) fyne.CanvasObject {
 		bloques[len(bloques)-1].Margen = tema.Espacio(4)
 		bloques = append(bloques, preguntaFicha(v, d)...)
 	}
-	// El `p-4` va DENTRO del desplazamiento, como el `overflow-y-auto` del aside, y el
-	// alto se cuenta al ancho de verdad de la ficha: sin él, el desplazamiento mediría
-	// los párrafos partidos a su ancho mínimo y dejaría un hueco al final.
-	ancho := max(medidaFichaVisible(d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, v.Ventana)-tema.Borde-2*RellenoFicha, 0)
+	// El `p-4 pb-[max(1rem,var(--sytue-safe-bottom))]` va DENTRO del desplazamiento, como
+	// el `overflow-y-auto` del aside, y el alto se cuenta al ancho de verdad de la ficha.
+	ancho := max(medidaFichaVisible(d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, v.Ventana, AnchoAsaFicha)-tema.Borde-2*RellenoFicha, 0)
 	if movil(v.Ventana) {
 		ancho = max(v.Ventana-2*RellenoFicha, 0) // `max-md:border-t max-md:border-l-0`
 	}
-	cuerpo := container.New(ui.Margen{Izq: RellenoFicha, Der: RellenoFicha, Arr: RellenoFicha, Abj: RellenoFicha},
-		ui.AlAnchoFluido(ancho, ui.PilaBloques(bloques...)))
+	cuerpo := container.New(margenFicha{}, ui.AlAnchoFluido(ancho, ui.PilaBloques(bloques...)))
 	return container.New(fichaLayout{arriba: movil(v.Ventana)}, canvas.NewRectangle(tema.Color("border", v.Variante)), container.NewVScroll(cuerpo))
+}
+
+// pieSeguroEnLienzo es el recorte inferior del área segura del lienzo (el indicador de
+// inicio en iOS/Android); 0 en escritorio o cuando la ventana llena el lienzo.
+func pieSeguroEnLienzo(c fyne.Canvas) float32 {
+	if c == nil {
+		return 0
+	}
+	pos, tam := c.InteractiveArea()
+	return max(c.Size().Height-pos.Y-tam.Height, 0)
+}
+
+func pieSeguroDe(o fyne.CanvasObject) float32 {
+	a := fyne.CurrentApp()
+	if a == nil || o == nil {
+		return 0
+	}
+	return pieSeguroEnLienzo(a.Driver().CanvasForObject(o))
+}
+
+// margenFicha aplica `p-4 pb-[max(1rem,var(--sytue-safe-bottom))]` en el desplazamiento
+// de la ficha del visor (`PhotosApp.tsx:2300`).
+type margenFicha struct{ abjExtra float32 }
+
+func (m margenFicha) abajo(objs []fyne.CanvasObject) float32 {
+	seguro := m.abjExtra
+	if len(objs) > 0 {
+		seguro = max(seguro, pieSeguroDe(objs[0]))
+	}
+	return max(RellenoFicha, seguro)
+}
+
+func (m margenFicha) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	if len(objs) == 0 {
+		return fyne.NewSize(0, 0)
+	}
+	s := objs[0].MinSize()
+	return fyne.NewSize(s.Width+2*RellenoFicha, s.Height+RellenoFicha+m.abajo(objs))
+}
+
+func (m margenFicha) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	if len(objs) == 0 {
+		return 0
+	}
+	return ui.AltoA(objs[0], max(ancho-2*RellenoFicha, 0)) + RellenoFicha + m.abajo(objs)
+}
+
+func (m margenFicha) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if len(objs) == 0 {
+		return
+	}
+	abj := m.abajo(objs)
+	objs[0].Move(fyne.NewPos(RellenoFicha, RellenoFicha))
+	objs[0].Resize(fyne.NewSize(max(t.Width-2*RellenoFicha, 0), max(t.Height-RellenoFicha-abj, 0)))
 }
 
 // seccionCifradaFicha es la cabecera de la ficha de una foto cifrada: el candado con
@@ -1269,12 +1322,13 @@ func (f fichaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float32) {
 	blanco := func(a float32) color.NRGBA { return color.NRGBA{R: 255, G: 255, B: 255, A: uint8(a*255 + 0.5)} }
 	titulo := NuevoVersalRepartido(v.Traduce("viewer.infoDescriptionTitle"), escalon10, ui.Negrita, blanco(0.7))
-	// `text-xs font-medium hover:underline`: no es el `text-sm` de los demás enlaces.
+	// `text-xs font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2`.
 	ver := NuevoEnlace(v.Traduce("viewer.viewInInfo"), d.AlVerIA).Con(tema.TextoXS, ui.Medio)
 	// Blanco y no `primary-text`: ese token es la tinta del tema para SUS superficies
 	// —azul oscuro en el claro— y sobre este negro se quedaba en 2,2:1. `on-primary` es
 	// el token que vale blanco en los tres temas (`Enlace` pinta por token).
 	ver.Tinta, ver.SubrayadoEncima = "on-primary", true
+	ver.Icono, ver.TamIcono, ver.Hueco, ver.Tactil = iconos.Informacion, 12, tema.Espacio(1), true
 	e := tema.TextoXS
 	if v.Ventana >= ui.CorteSM {
 		e = tema.TextoSM
@@ -1284,10 +1338,9 @@ func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float3
 	texto.Tinta = blanco(0.95)
 	// `flex items-center justify-between gap-2`: el título encoge y se parte en líneas
 	// (en un teléfono, en dos) y «Ver en la ficha» es `shrink-0`.
-	enlace := container.New(ui.Fila{Hueco: tema.Espacio(1)}, iconos.TrazoConTinta(iconos.Informacion, 12, blanco(1)).Objeto(), ver)
-	pEnlace := PiezaFlex{Max: enlace.MinSize().Width, Min: enlace.MinSize().Width, Fija: true}
+	pEnlace := PiezaFlex{Max: ver.Medida().Width, Min: ver.Medida().Width, Fija: true}
 	cabecera := container.New(FilaEncoge{Hueco: tema.Espacio(2), Separar: true, Piezas: []PiezaFlex{titulo.Pieza(), pEnlace}},
-		titulo, enlace)
+		titulo, ver)
 	cuerpo := ui.PilaBloques(ui.Bloque{Obj: cabecera, Margen: tema.Espacio(0.5)}, ui.Bloque{Obj: texto})
 	fila := container.New(filaIcono{hueco: tema.Espacio(2.5), arriba: tema.Espacio(0.5)},
 		iconos.TrazoConTinta(iconos.Texto, 16, blanco(0.7)).Objeto(), cuerpo)

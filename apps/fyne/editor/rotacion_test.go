@@ -43,16 +43,23 @@ func TestRotacionDelEditorConservaElDocumentoYLasHerramientas(t *testing.T) {
 				if !m.centro.Visible() || m.centro.Size().Width <= 0 || m.centro.Size().Height <= 0 {
 					t.Fatalf("%v: el documento no tiene área visible: %v", tam, m.centro.Size())
 				}
-				ultimo := m.carril.botones[len(m.carril.botones)-1]
-				m.carril.desplaza.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -10000)})
-				comprobarControlEn(t, w, ultimo, m.carril)
-				if ultimo.Size().Width < 44 || ultimo.Size().Height < 44 {
-					t.Fatal("el carril comprime los blancos táctiles")
+				if tam.Width < ui.CorteMD {
+					if m.carril.Visible() {
+						t.Fatalf("%v: por debajo de 768 px el carril debe ocultarse", tam)
+					}
+					ctx.AbrirPanel(PanelIA)
+				} else {
+					ultimo := m.carril.botones[len(m.carril.botones)-1]
+					m.carril.desplaza.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -10000)})
+					comprobarControlEn(t, w, ultimo, m.carril)
+					if ultimo.Size().Width < 44 || ultimo.Size().Height < 44 {
+						t.Fatal("el carril comprime los blancos táctiles")
+					}
+					m.carril.desplaza.ScrollToTop()
+					w.Canvas().Focus(ultimo)
+					comprobarControlEn(t, w, ultimo, m.carril)
+					test.Tap(ultimo)
 				}
-				m.carril.desplaza.ScrollToTop()
-				w.Canvas().Focus(ultimo)
-				comprobarControlEn(t, w, ultimo, m.carril)
-				test.Tap(ultimo)
 				if ctx.Panel != PanelIA || m.panel == nil || !m.panel.Visible() {
 					t.Fatal("el último panel no se puede abrir después de girar")
 				}
@@ -95,8 +102,14 @@ func TestLosPanelesDelEditorSeRepartenAlGirarSinPerderSuEstado(t *testing.T) {
 			if !m.centro.Visible() || !m.panel.Visible() || m.centro.Size().Width < ui.AnchoContenidoMinimo {
 				t.Fatal("la tablet no recupera las columnas y el lienzo")
 			}
-		} else if m.centro.Visible() || m.panel.Visible() || m.ajustes.Size().Width != tam.Width-anchoCarril() {
-			t.Fatal("los paneles compactos se solapan o dejan el lienzo sin espacio")
+		} else {
+			esperadoAncho := tam.Width
+			if tam.Width >= ui.CorteMD {
+				esperadoAncho -= anchoCarril()
+			}
+			if m.centro.Visible() || m.panel.Visible() || m.ajustes.Size().Width != esperadoAncho {
+				t.Fatalf("%v: los paneles compactos se solapan o no ocupan su ancho (%g vs %g)", tam, m.ajustes.Size().Width, esperadoAncho)
+			}
 		}
 	}
 }

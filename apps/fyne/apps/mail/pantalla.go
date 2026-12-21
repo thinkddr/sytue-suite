@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -43,15 +44,20 @@ type Pantalla struct {
 	Acciones *Acciones
 	// Avisos es el `ToastProvider`: HERMANO del armazón, no capa (ver `ui.PilaAvisos`).
 	Avisos *ui.PilaAvisos
-	// Movil es la barra de AppShell por debajo de 768: la hamburguesa del cajón o,
-	// con un hilo abierto, «volver a la lista» y el nombre de la vista. AlVolver es
-	// su `onBack`.
-	Movil    *ui.BarraMovil
-	AlVolver func()
+	// Movil es la barra de AppShell por debajo de 768: cabecera circular estilo modernized
+	// con botón de menú (o volver en el lector) y el título de la carpeta activa.
+	Movil              *ui.BarraMovil
+	AlVolver           func()
+	AlCambiarModoMovil func(movil bool)
 
-	armazon *ui.Armazon
-	raiz    *fyne.Container
-	bandeja fyne.CanvasObject
+	armazon          *ui.Armazon
+	raiz             *fyne.Container
+	bandeja          fyne.CanvasObject
+	capaFlotante     *fyne.Container
+	pildoraNoLeidos  *pildoraNoLeidos
+	btnBuscarMovil   *botonFlotanteCircular
+	btnRedactarMovil *botonFlotanteCircular
+	accionVaciar     *ui.BotonIcono
 }
 
 // NuevaPantalla monta las tres columnas con su traductor.
@@ -75,6 +81,8 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 	p.armazon.ClavePreferenciaPanel = "sytue.mail.panel-width"
 	p.armazon.Menu = p.Menu.Construir()
 	p.Movil = ui.NuevaBarraMovil()
+	p.Movil.EstiloCircular = true
+	p.Movil.TituloEnLista = true
 	p.Movil.RotuloAbrir, p.Movil.RotuloCerrar, p.Movil.RotuloVolver =
 		t.T("ui.openNav", nil), t.T("ui.closeNav", nil), t.T("ui.backToList", nil)
 	p.Movil.AlMenu = func() { p.ponerCajon(!p.armazon.CajonAbierto) }
@@ -83,21 +91,99 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			p.AlVolver()
 		}
 	}
+	p.accionVaciar = ui.NuevoBotonBarraMovil(iconos.Papelera, t.T("purge.emptyFolder", nil), func() {
+		if p.Bandeja.AlVaciar != nil {
+			p.Bandeja.AlVaciar()
+		}
+	})
+	p.accionVaciar.Trazo, p.accionVaciar.TrazoEncima = "danger-text", "danger-text"
 	p.armazon.BarraMovil = p.Movil
 	p.armazon.AlCajon = func(abierto bool) {
 		p.Movil.CajonAbierto = abierto
 		p.Movil.Refresh()
+		if p.capaFlotante != nil {
+			p.capaFlotante.Refresh()
+		}
 	}
-	// «Redactar» es el «+» flotante, abajo a la derecha y en todos los anchos
-	// (`BotonFlotante` en MailApp.tsx): al alcance del pulgar en el teléfono, donde el menú
-	// lateral es un cajón cerrado, y el mismo sitio en escritorio.
+	// En escritorio (≥768) «Redactar» es el «+» flotante; en móvil (<768) vive en la
+	// barra inferior flotante estilo modernized junto a «No leídos» y la lupa.
 	fab := ui.NuevoBotonFlotante(t.T("nav.compose", nil), func() {
 		if p.Menu.AlRedactar != nil {
 			p.Menu.AlRedactar()
 		}
 	})
-	p.raiz = container.NewStack(p.armazon, container.New(ui.CapaFlotante{}, fab), p.Avisos)
+	p.pildoraNoLeidos = nuevaPildoraNoLeidos(t.T("filter.unread", nil), func() {
+		siguiente := FiltroNoLeidas
+		if p.Bandeja.Filtro == FiltroNoLeidas {
+			siguiente = FiltroTodas
+		}
+		if p.Bandeja.AlFiltrar != nil {
+			p.Bandeja.AlFiltrar(siguiente)
+			p.sincronizarDockMovil()
+			return
+		}
+		p.Bandeja.Filtro = siguiente
+		p.sincronizarDockMovil()
+		p.Bandeja.Refresh()
+	})
+	p.btnBuscarMovil = nuevoBotonFlotanteIcono(t.T("list.openSearch", nil), iconos.Buscar, func() {
+		p.Bandeja.AbrirBusquedaMovil()
+		p.capaFlotante.Refresh()
+	})
+	p.btnRedactarMovil = nuevoBotonFlotanteGlifo(t.T("nav.compose", nil), RedactarD, func() {
+		if p.Menu.AlRedactar != nil {
+			p.Menu.AlRedactar()
+		}
+	})
+	p.Bandeja.AlCerrarBusquedaMovil = func() {
+		if p.capaFlotante != nil {
+			p.capaFlotante.Refresh()
+		}
+	}
+	p.capaFlotante = container.New(
+		&capaFlotanteMail{
+			p:        p,
+			fab:      fab,
+			pildora:  p.pildoraNoLeidos,
+			buscar:   p.btnBuscarMovil,
+			redactar: p.btnRedactarMovil,
+		},
+		fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil,
+	)
+	p.armazon.AlMedir = func(ancho float32) {
+		movil := ancho > 0 && ancho < ui.Estrecho
+		if p.Bandeja.ModoMovil != movil {
+			p.Bandeja.ModoMovil = movil
+			if p.AlCambiarModoMovil != nil {
+				p.AlCambiarModoMovil(movil)
+			} else {
+				p.Bandeja.Refresh()
+			}
+		}
+		p.capaFlotante.Refresh()
+	}
+	p.raiz = container.NewStack(p.armazon, p.capaFlotante, p.Avisos)
 	return p
+}
+
+func (p *Pantalla) ocultarBarraInferiorMovil() bool {
+	return p.armazon.DetalleAbierto ||
+		p.armazon.CajonAbierto ||
+		p.Ajustes != nil ||
+		p.Bandeja.BusquedaMovilAbierta ||
+		p.Bandeja.Buscando ||
+		p.Bandeja.seleccionActiva()
+}
+
+func (p *Pantalla) sincronizarDockMovil() {
+	if p.pildoraNoLeidos == nil {
+		return
+	}
+	p.pildoraNoLeidos.NoLeidos = p.Bandeja.noLeidosMovil()
+	p.pildoraNoLeidos.Activo = p.Bandeja.Filtro == FiltroNoLeidas
+	p.pildoraNoLeidos.Refresh()
+	p.btnBuscarMovil.Refresh()
+	p.btnRedactarMovil.Refresh()
 }
 
 // ponerCajon abre o cierra el menú en ventana estrecha.
@@ -109,6 +195,9 @@ func (p *Pantalla) ponerCajon(abierto bool) {
 		p.armazon.CerrarCajon()
 	}
 	p.Movil.Refresh()
+	if p.capaFlotante != nil {
+		p.capaFlotante.Refresh()
+	}
 }
 
 // CerrarCajon es lo que hace AppShell con lo que se activa DENTRO del cajón: cerrarlo.
@@ -168,19 +257,24 @@ func (p *Pantalla) Notificar(a *ui.Aviso) {
 func (p *Pantalla) DetalleAbierto(si bool) {
 	p.armazon.DetalleAbierto = si
 	p.Movil.EnDetalle = si
-	p.Movil.Titulo = p.Bandeja.nombre()
+	p.Movil.Titulo = p.Bandeja.encabezado()
 	p.armazon.Refresh()
 	p.Movil.Refresh()
+	if p.capaFlotante != nil {
+		p.capaFlotante.Refresh()
+	}
 }
 
 // Refrescar vuelve a montar el menú —que se construye a partir de datos— y repinta
 // las tres columnas.
 func (p *Pantalla) Refrescar() {
 	p.Menu.CargandoLista = p.Bandeja.Estado == Cargando
+	if w := p.armazon.Size().Width; w > 0 {
+		p.Bandeja.ModoMovil = w < ui.Estrecho
+	}
 	if p.Menu.EnAjustes && p.Ajustes == nil {
 		// Vuelta de la página: la barra móvil recupera el nombre de la vista.
-		p.Movil.EnDetalle, p.Movil.Titulo = p.armazon.DetalleAbierto, p.Bandeja.nombre()
-		p.Movil.Refresh()
+		p.Movil.EnDetalle = p.armazon.DetalleAbierto
 	}
 	p.Menu.EnAjustes = p.Ajustes != nil
 	// El menú se rehace con cada dato: el de antes, y el panel o la página que se
@@ -193,19 +287,32 @@ func (p *Pantalla) Refrescar() {
 		p.armazon.Panel = nil
 		p.armazon.Contenido = p.Ajustes.Objeto(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		p.Movil.EnDetalle, p.Movil.Titulo = false, p.T.T("settings.title", nil)
-		p.Movil.Refresh()
+		p.Movil.Acciones = nil
 	case p.Franja != nil:
 		// La franja del buzón compartido va sobre la lista, como en `MessageList.tsx`.
 		p.armazon.Panel = container.New(ui.Pila{Elastico: 1}, p.Franja, p.bandeja)
 		p.armazon.Contenido = p.Lector
+		p.Movil.Titulo = p.Bandeja.encabezado()
+		p.Movil.Acciones = nil
 	default:
 		p.armazon.Panel = p.bandeja
 		p.armazon.Contenido = p.Lector
+		p.Movil.Titulo = p.Bandeja.encabezado()
+		if !p.armazon.DetalleAbierto && !p.Bandeja.Buscando && p.Bandeja.ConVaciar && p.Bandeja.AlVaciar != nil {
+			p.Movil.Acciones = []fyne.CanvasObject{p.accionVaciar}
+		} else {
+			p.Movil.Acciones = nil
+		}
 	}
+	p.Movil.Refresh()
 	p.armazon.Menu = p.Menu.Construir()
 	p.armazon.Refresh()
 	p.Bandeja.Refresh()
 	p.Lector.Refresh()
+	p.sincronizarDockMovil()
+	if p.capaFlotante != nil {
+		p.capaFlotante.Refresh()
+	}
 	// La bandeja, el lector y la franja se reutilizan aunque ahora no se vean (en la
 	// página de ajustes, o sin buzón compartido).
 	soltarArboles(viejos, p.armazon, p.bandeja, p.Lector, p.Franja)

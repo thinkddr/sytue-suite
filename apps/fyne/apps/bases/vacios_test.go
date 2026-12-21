@@ -147,8 +147,8 @@ func TestUnaTablaSinCamposGuia(t *testing.T) {
 	}
 }
 
-// TestUnaTablaSinRegistrosGuia: quien edita añade el primero desde el estado vacío (sin
-// otro «Añadir registro» al pie); quien lee, no.
+// TestUnaTablaSinRegistrosGuia: quien edita tiene el botón primario «Añadir registro» en
+// la barra superior y el del estado vacío (sin otro tercer botón al pie); quien lee, no.
 func TestUnaTablaSinRegistrosGuia(t *testing.T) {
 	f := nuevoFalso(0)
 	f.rol = "editor"
@@ -157,8 +157,8 @@ func TestUnaTablaSinRegistrosGuia(t *testing.T) {
 	if v == nil || v.Titulo != "Todavía no hay registros" || !slices.Equal(accionesDe(v), []string{"Añadir registro"}) {
 		t.Fatalf("sin registros no se guía al editor:\n%s", textos(w))
 	}
-	if n := strings.Count(textos(w), "[Añadir registro]"); n != 1 {
-		t.Errorf("«Añadir registro» sale %d veces", n)
+	if n := strings.Count(textos(w), "[Añadir registro]"); n != 2 {
+		t.Errorf("«Añadir registro» sale %d veces; quiero 2 (barra superior y estado vacío, sin duplicar al pie)", n)
 	}
 	capturarEnLosDosTemas(t, p, w, "vacio-sin-registros")
 	test.Tap(v.Accion.(*ui.Boton))

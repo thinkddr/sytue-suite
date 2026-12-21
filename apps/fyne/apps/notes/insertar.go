@@ -32,7 +32,7 @@ func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 	var em *ui.Emergente
 	campo := ui.NuevaEntrada(e.tr.T("picker.search", nil)).Con(ui.CampoSM)
 	campo.Rotulo = e.tr.T("editor.insert", nil)
-	campo.Ancho = anchoMenuSug
+	campo.Ancho, campo.Busqueda = anchoMenuSug, true
 	lista := container.NewStack()
 	activa := 0
 	var visibles []comando

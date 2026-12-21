@@ -16,29 +16,44 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// AltoDockMovil es la altura de la barra inferior de formato rápido en teléfono vertical:
-// diana táctil de 44 dp más 4 dp arriba/abajo y su filete superior de 1 dp (53 dp).
-func AltoDockMovil() float32 {
-	return ui.SueloTactil(LadoBotonCinta) + 2*tema.Espacio(1) + tema.Borde
+// ladoBotonDockMovil garantiza la diana mínima de 44 dp en el dock móvil por debajo de `md`,
+// tanto con el dedo como con ratón (paridad con `min-h-[max(44px,2.75rem)]`).
+func ladoBotonDockMovil() float32 {
+	return max(ui.SueloTactil(LadoBotonCinta), LadoBotonMovil)
 }
 
-// DockMovil es la barra inferior compacta de formato rápido en iOS y Android (paridad con
-// MobileFormatDock.tsx / OnlyOffice Documents Mobile):
-//   - Izquierda fija: disparadores «Formato» (`A`) e «Insertar» (`+`), siempre a mano.
-//   - Derecha desplazable (`ui.DesplazaLado`): Deshacer/Rehacer, formato rápido contextual
-//     del producto y «Más opciones» (`⋯`).
+// AltoDockMovil es la altura de la barra inferior de formato rápido por debajo de `md`:
+// diana táctil de 44 dp más 4 dp arriba/abajo y su filete superior de 1 dp (53 dp).
+func AltoDockMovil() float32 {
+	return ladoBotonDockMovil() + 2*tema.Espacio(1) + tema.Borde
+}
+
+// DockMovil es la barra inferior compacta de formato rápido por debajo de `md` (paridad con
+// `MobileFormatDock.tsx`):
+//   - Izquierda fija: disparadores «Formato» (`A`) e «Insertar» (`+`) teñidos con
+//     `primary-text` en reposo y `primary`/`on-primary` al abrir su hoja.
+//   - Derecha desplazable (`ui.DesplazaLado`): acciones rápidas contextuales del producto
+//     separadas por divisores (`Divisor()`). Deshacer/Rehacer y «Más opciones» viven en la
+//     cabecera superior de 52 px.
 type DockMovil struct {
 	widget.BaseWidget
 
 	ctx *Contexto
 
+	// AnclaCompartir es el botón sobre el que cuelgan los diálogos abiertos desde «Más»
+	// (p. ej. el botón `⋯` de la cabecera móvil); nil usa el propio dock.
+	AnclaCompartir fyne.CanvasObject
+	// AlCambioHoja avisa a la cabecera cuando se abre o cierra una hoja inferior para
+	// sincronizar sus botones `Formato` y `Más`.
+	AlCambioHoja func()
+
 	btnFormato  *BotonCinta
 	btnInsertar *BotonCinta
-	btnMas      *BotonCinta
 	sep         *canvas.Rectangle
 	tira        *fyne.Container
 	desliz      *ui.DesplazaLado
 	hojaAbierta string // "", "formato", "insertar", "mas"
+	flAbierto   *ui.Flotante
 }
 
 var _ fyne.Widget = (*DockMovil)(nil)
@@ -48,19 +63,18 @@ func NuevoDockMovil(ctx *Contexto) *DockMovil {
 	d := &DockMovil{ctx: ctx}
 	d.ExtendBaseWidget(d)
 	d.btnFormato = NuevoBotonCinta(iconos.EdColorTexto, ctx.Traducir("mobile.format"), func() {
-		d.AbrirHojaFormato()
+		d.AlternarHojaFormato()
 	})
+	d.btnFormato.Acento = true
+	d.btnFormato.LadoMin = LadoBotonMovil
 	d.btnInsertar = NuevoBotonCinta(iconos.EdMas, ctx.Traducir("ribbon.tab.insert"), func() {
-		d.AbrirHojaInsertar()
+		d.AlternarHojaInsertar()
 	})
+	d.btnInsertar.Acento = true
+	d.btnInsertar.LadoMin = LadoBotonMovil
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	d.btnMas = NuevoBotonCinta(iconos.EdAjustes, ctx.Traducir("mobile.more"), func() {
-		d.AbrirHojaMas()
-	})
-	d.btnMas.Glifo = iconos.Trazo(iconos.Puntos, IconoBotonCinta, "text-muted", v)
-	d.btnMas.LadoGlifo = IconoBotonCinta
 	d.sep = canvas.NewRectangle(tema.Color("border", v))
-	d.tira = container.New(ui.Fila{Hueco: tema.Espacio(0.5)})
+	d.tira = container.New(ui.FilaAuto{Hueco: tema.Espacio(0.5), Derecha: -1, AlturaFila: ladoBotonDockMovil()})
 	d.desliz = ui.NuevoDesplazaLado(d.tira, 0, nil)
 	d.Reconstruir()
 	return d
@@ -82,19 +96,7 @@ func (d *DockMovil) Reconstruir() {
 	d.btnInsertar.Activo = d.hojaAbierta == "insertar"
 	d.btnInsertar.Refresh()
 
-	d.btnMas.Rotulo = c.Traducir("mobile.more")
-	d.btnMas.Activo = d.hojaAbierta == "mas"
-	d.btnMas.Refresh()
-
-	deshacer := c.Boton(iconos.EdDeshacer, "action.undo", false, Deshacer)
-	deshacer.Inerte = deshacer.Inerte || !f.PuedeDeshacer
-	rehacer := c.Boton(iconos.EdRehacer, "action.redo", false, Rehacer)
-	rehacer.Inerte = rehacer.Inerte || !f.PuedeRehacer
-
 	var items []fyne.CanvasObject
-	if c.Tipo != Hoja {
-		items = append(items, deshacer, rehacer)
-	}
 	if prov, ok := c.Lienzo.(ProveedorMovil); ok {
 		items = append(items, prov.BotonesDockMovil(c)...)
 	} else {
@@ -103,12 +105,21 @@ func (d *DockMovil) Reconstruir() {
 			c.Boton(iconos.EdCursiva, "format.italic", f.Cursiva, Cursiva),
 			c.Boton(iconos.EdSubrayado, "format.underline", f.Subrayado, Subrayado),
 			c.Boton(iconos.EdTachado, "format.strike", f.Tachado, Tachado),
+			Divisor(),
 			c.Boton(iconos.EdAlinearIzq, "align.left", f.Alineacion == Izquierda, AlinearIzq),
 			c.Boton(iconos.EdAlinearCentro, "align.center", f.Alineacion == Centro, AlinearCen),
 			c.Boton(iconos.EdAlinearDer, "align.right", f.Alineacion == Derecha, AlinearDer),
+			Divisor(),
 			c.Boton(iconos.EdListaPuntos, "list.bullet", f.Puntos, ListaPuntos),
 			c.Boton(iconos.EdListaNumeros, "list.number", f.Numeros, ListaNumero),
+			Divisor(),
+			c.Boton(iconos.EdSinFormato, "format.clear", false, SinFormato),
 		)
+	}
+	for _, it := range items {
+		if b, ok := it.(*BotonCinta); ok {
+			b.LadoMin = LadoBotonMovil
+		}
 	}
 	d.tira.Objects = items
 	d.tira.Refresh()
@@ -120,7 +131,7 @@ func (d *DockMovil) MinSize() fyne.Size {
 	return fyne.NewSize(200, AltoDockMovil())
 }
 
-// CreateRenderer compone el fondo opaco, el filete superior y las tres zonas del dock.
+// CreateRenderer compone el fondo opaco, el filete superior y las dos zonas del dock.
 func (d *DockMovil) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &dockMovilRenderer{
@@ -128,7 +139,8 @@ func (d *DockMovil) CreateRenderer() fyne.WidgetRenderer {
 		fondo: canvas.NewRectangle(tema.Color("surface", v)),
 		linea: canvas.NewRectangle(tema.Color("border", v)),
 	}
-	r.objs = []fyne.CanvasObject{r.fondo, r.linea, d.btnFormato, d.btnInsertar, d.sep, d.desliz, d.btnMas}
+	r.objs = []fyne.CanvasObject{r.fondo, r.linea, d.btnFormato, d.btnInsertar, d.sep, d.desliz}
+	r.Refresh()
 	return r
 }
 
@@ -148,7 +160,7 @@ func (r *dockMovilRenderer) Layout(t fyne.Size) {
 	r.linea.Move(fyne.NewPos(0, 0))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 
-	lado := ui.SueloTactil(LadoBotonCinta)
+	lado := ladoBotonDockMovil()
 	y := tema.Borde + (t.Height-tema.Borde-lado)/2
 	pad := tema.Espacio(1.5)
 	gap := tema.Espacio(0.5)
@@ -167,11 +179,7 @@ func (r *dockMovilRenderer) Layout(t fyne.Size) {
 	r.d.sep.Resize(fyne.NewSize(tema.Borde, sepH))
 	x += tema.Borde + tema.Espacio(1)
 
-	xMas := max(t.Width-pad-lado, x)
-	r.d.btnMas.Move(fyne.NewPos(xMas, y))
-	r.d.btnMas.Resize(fyne.NewSize(lado, lado))
-
-	anchoTira := max(xMas-gap-x, 0)
+	anchoTira := max(t.Width-pad-x, 0)
 	r.d.desliz.Move(fyne.NewPos(x, y))
 	r.d.desliz.Resize(fyne.NewSize(anchoTira, lado))
 }
@@ -393,6 +401,12 @@ func RejillaMovil(cols int, items ...fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(&ui.Rejilla{Hueco: tema.Espacio(2), Fijas: cols}, items...)
 }
 
+// RejillaMovilAuto envuelve muestras o fichas en tantas columnas como quepan con ancho
+// mínimo `minAncho` y separación de 8 dp (paridad con `flex-wrap gap-2` de la web).
+func RejillaMovilAuto(minAncho float32, items ...fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(&ui.Rejilla{Hueco: tema.Espacio(2), Min: minAncho}, items...)
+}
+
 // MuestraColorMovil es una muestra circular/redondeada de ≥44 dp para paletas de color
 // de contenido dentro de las hojas móviles.
 type MuestraColorMovil struct {
@@ -413,7 +427,7 @@ func NuevaMuestraColorMovil(hex, rotulo string, activo bool, alPulsar func()) *M
 
 func (m *MuestraColorMovil) MinSize() fyne.Size {
 	m.ExtendBaseWidget(m)
-	lado := ui.SueloTactil(tema.Espacio(9))
+	lado := max(ui.SueloTactil(tema.Espacio(9)), LadoBotonMovil)
 	return fyne.NewSize(lado, lado)
 }
 

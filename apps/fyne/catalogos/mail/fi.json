@@ -46,6 +46,14 @@
     "other": "{count} valittu"
   },
   "batch.toolbar": "Joukkotoiminnot",
+  "category.backToPrimary": "Takaisin ensisijaisiin",
+  "category.emptyDescription": "Tämän luokan viestit näkyvät täällä.",
+  "category.emptyTitle": "Ei viestejä luokassa {category}",
+  "category.group": "Saapuneiden luokat",
+  "category.newsletters": "Uutiskirjeet",
+  "category.primary": "Ensisijaiset",
+  "category.promotions": "Tarjoukset",
+  "category.social": "Sosiaaliset",
   "common.add": "Lisää",
   "common.address": "Osoite",
   "common.back": "Takaisin",
@@ -364,6 +372,7 @@
   "list.answered": "Vastattu",
   "list.attachment": "Liite",
   "list.clearSearch": "Tyhjennä haku",
+  "list.closeSearch": "Sulje haku",
   "list.conversationCount": {
     "one": "{count} keskustelu",
     "other": "{count} keskustelua"
@@ -397,6 +406,7 @@
     "other": "Ketjussa {count} viestiä"
   },
   "list.noPreview": "Ei esikatselua",
+  "list.openSearch": "Hae sähköpostista",
   "list.region": "Keskustelut: {folder}",
   "list.resultCount": {
     "one": "{count} tulos",

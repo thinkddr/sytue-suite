@@ -20,7 +20,9 @@ import {
   AppGrid,
   CLAVE_ADMIN,
   OrgMark,
+  ProductIcon,
   appsPresentables,
+  claseBotonCircular,
   hrefDe,
   puedeAdministrar,
   suiteApps,
@@ -40,11 +42,14 @@ import { useProductMap } from './useProductMap.js';
 import { useAppsDesplegadas } from './useAppsDesplegadas.js';
 
 /**
- * `compacto`: la variante de la barra del teléfono (cara de la app, junto a la
- * entrada a la suite). Solo la cuadrícula, del tamaño de los botones de la barra, y
- * el panel se abre hacia la izquierda porque el botón está en el lado derecho.
+ * `compacto`: la variante de cuadrícula en barra de color.
+ * `circular`: la variante de la cabecera móvil limpia (Opción A), un botón circular
+ * elevado de 40×40 con el icono del producto actual junto al avatar de cuenta.
  */
-export function AppSwitcher({ compacto = false }: { compacto?: boolean } = {}): JSX.Element {
+export function AppSwitcher({
+  compacto = false,
+  circular = false,
+}: { compacto?: boolean; circular?: boolean } = {}): JSX.Element {
   const { currentApp, accessToken, hubBaseUrl, user } = useShell();
   const t = useT();
   // El nombre del producto va junto a la marca (el <span> de abajo): en Mail,
@@ -146,20 +151,35 @@ export function AppSwitcher({ compacto = false }: { compacto?: boolean } = {}): 
     boxRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   };
 
+  const alternar = () => {
+    load();
+    cargarDesplegadas();
+    setOpen((v) => !v);
+  };
+
   return (
     <div ref={boxRef} class="relative inline-flex">
-      {compacto ? (
+      {circular ? (
+        <Tooltip label={nombreSelector} placement="bottom">
+          <button
+            type="button"
+            aria-label={nombreSelector}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            onClick={alternar}
+            class={claseBotonCircular(open)}
+          >
+            <ProductIcon appKey={currentApp} size={26} />
+          </button>
+        </Tooltip>
+      ) : compacto ? (
         // `TopBarButton` y no una copia de sus clases con `title`: el `title` no sale con
         // el teclado ni con el dedo, y era el único botón de la barra que lo usaba.
         <TopBarButton
           label={t('shell.appSwitcher')}
           aria-expanded={open}
           aria-haspopup="menu"
-          onClick={() => {
-            load();
-            cargarDesplegadas();
-            setOpen((v) => !v);
-          }}
+          onClick={alternar}
           class={open ? 'bg-chrome-hover' : undefined}
         >
           <Icon name="grid" size={20} />
@@ -174,11 +194,7 @@ export function AppSwitcher({ compacto = false }: { compacto?: boolean } = {}): 
             aria-label={nombreSelector}
             aria-expanded={open}
             aria-haspopup="menu"
-            onClick={() => {
-              load();
-              cargarDesplegadas();
-              setOpen((v) => !v);
-            }}
+            onClick={alternar}
             // ALTURA FIJA `h-9`, la misma que el buscador, las notificaciones y la
             // cuenta. Sin ella la caja la marcaba el texto del producto y salía a 35px
             // mientras sus vecinos median 31,5: cuatro controles en una fila y el de
@@ -232,7 +248,7 @@ export function AppSwitcher({ compacto = false }: { compacto?: boolean } = {}): 
       {open ? (
         <div
           ref={panelRef}
-          class={`sytue-pop-in absolute top-[calc(100%+6px)] max-w-[calc(100vw-16px)] ${compacto ? 'right-0' : 'left-0'}`}
+          class={`sytue-pop-in absolute top-[calc(100%+6px)] max-w-[calc(100vw-16px)] ${compacto || circular ? 'right-0' : 'left-0'}`}
           style={{ zIndex: 'var(--z-popover)' }}
         >
           <AppGrid apps={apps} current={currentApp} onClose={close} />

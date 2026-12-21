@@ -46,7 +46,7 @@ import { EmojiPickerButton } from './EmojiPicker.js';
  * es `basis-full` y cae a su renglón).
  */
 export const BARRA_FLOTANTE =
-  'sytue-popover-surface border-border-strong/80 bg-surface-raised pointer-events-none absolute z-10 flex items-center gap-0.5 rounded-lg border p-0.5 opacity-0 shadow-[var(--shadow-md)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100';
+  'sytue-popover-surface border-border-strong/80 bg-surface-raised pointer-events-none absolute z-10 flex items-center gap-0.5 rounded-lg marco:rounded-full marco:px-1 border p-0.5 opacity-0 shadow-[var(--shadow-md)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100';
 /**
  * Sin hueco entre botones y desde el borde de la fila, no desde el texto: siete dianas
  * de 44 son 308 px, y sangradas bajo el texto la última caía a un segundo renglón en

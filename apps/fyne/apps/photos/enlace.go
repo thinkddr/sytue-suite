@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -30,6 +31,13 @@ type Enlace struct {
 	// Tinta es el color en reposo; vacío, `text-muted`. Al pasar por encima va a `text`
 	// (`hover:text-text`), salvo que Tinta ya sea otra cosa.
 	Tinta string
+	// Icono es un glifo opcional delante del texto (p. ej. `info` de 12 en «Ver en la ficha»).
+	Icono    iconos.Icono
+	TamIcono float32
+	Hueco    float32
+	// Tactil aplica `pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2`
+	// cuando hay puntero grueso.
+	Tactil bool
 }
 
 var _ fyne.Widget = (*Enlace)(nil)
@@ -58,9 +66,27 @@ func (e *Enlace) escalon() tema.Escalon {
 	return e.Escalon
 }
 
-// Medida es lo que ocupa con su letra: su ancho y la caja de línea. Es la única cuenta:
-// la usan MinSize, Layout y quien reparte una fila con el enlace dentro.
-func (e *Enlace) Medida() fyne.Size { return ui.Medir(e.Texto, e.escalon(), e.Peso) }
+func (e *Enlace) margenX() float32 {
+	if e.Tactil && ui.EsTactil() {
+		return tema.Espacio(2)
+	}
+	return 0
+}
+
+// Medida es lo que ocupa con su letra (más su icono y el suelo táctil cuando toca). Es la
+// única cuenta: la usan MinSize, Layout y quien reparte una fila con el enlace dentro.
+func (e *Enlace) Medida() fyne.Size {
+	m := ui.Medir(e.Texto, e.escalon(), e.Peso)
+	w, h := m.Width+2*e.margenX(), m.Height
+	if e.Icono != iconos.Ninguno && e.TamIcono > 0 {
+		w += e.TamIcono + e.Hueco
+		h = max(h, e.TamIcono)
+	}
+	if e.Tactil {
+		h = ui.SueloTactil(h)
+	}
+	return fyne.NewSize(w, h)
+}
 
 func (e *Enlace) tinta() string {
 	switch {
@@ -82,6 +108,10 @@ func (e *Enlace) CreateRenderer() fyne.WidgetRenderer {
 		subraya: canvas.NewRectangle(tema.Color(e.tinta(), v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.texto, r.subraya)
+	if e.Icono != iconos.Ninguno && e.TamIcono > 0 {
+		r.icono = iconos.TrazoConTinta(e.Icono, e.TamIcono, tema.Color(e.tinta(), v))
+		r.objetos = append(r.objetos, r.icono.Objeto())
+	}
 	r.Refresh()
 	return r
 }
@@ -89,6 +119,7 @@ func (e *Enlace) CreateRenderer() fyne.WidgetRenderer {
 type enlaceRenderer struct {
 	e       *Enlace
 	aro     *ui.Aro
+	icono   *iconos.Dibujo
 	texto   *canvas.Text
 	subraya *canvas.Rectangle
 	objetos []fyne.CanvasObject
@@ -102,17 +133,25 @@ func (r *enlaceRenderer) Destroy()                     {}
 // donde lo deja el navegador con `text-underline-offset: auto` en la letra de la interfaz.
 func (r *enlaceRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
+	x := r.e.margenX()
+	if r.icono != nil {
+		r.icono.Colocar(x, (t.Height-r.e.TamIcono)/2, r.e.TamIcono)
+		x += r.e.TamIcono + r.e.Hueco
+	}
 	esc := r.e.escalon()
 	y := (t.Height - esc.Linea) / 2
-	ui.ColocarTexto(r.texto, esc, 0, y)
-	ancho := r.e.Medida().Width
-	r.subraya.Move(fyne.NewPos(0, y+(esc.Linea+esc.Tam)/2))
+	ui.ColocarTexto(r.texto, esc, x, y)
+	ancho := ui.Medir(r.e.Texto, esc, r.e.Peso).Width
+	r.subraya.Move(fyne.NewPos(x, y+(esc.Linea+esc.Tam)/2))
 	r.subraya.Resize(fyne.NewSize(ancho, tema.Borde))
 }
 
 func (r *enlaceRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c := tema.Color(r.e.tinta(), v)
+	if r.icono != nil {
+		r.icono.TenirCon(c)
+	}
 	r.texto.Text, r.texto.Color = r.e.Texto, c
 	r.texto.TextSize, r.texto.FontSource = r.e.escalon().Tam, r.e.Peso.Cara()
 	r.texto.Refresh()

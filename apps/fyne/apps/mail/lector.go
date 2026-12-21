@@ -235,14 +235,15 @@ func tintaBoton(v ui.Variante) string {
 func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &lectorRenderer{
-		x:         x,
-		fondo:     canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)),
-		banda:     canvas.NewRectangle(tema.Color("surface", v)),
-		filete:    canvas.NewRectangle(tema.Color("border", v)),
-		dockFondo: canvas.NewRectangle(tema.Color("surface", v)),
-		dockLinea: canvas.NewRectangle(tema.Color("border", v)),
-		cuenta:    ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-subtle"),
-		barra:     container.NewWithoutLayout(),
+		x:          x,
+		fondo:      canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)),
+		banda:      canvas.NewRectangle(tema.Color("surface", v)),
+		filete:     canvas.NewRectangle(tema.Color("border", v)),
+		dockSombra: canvas.NewVerticalGradient(color.NRGBA{}, sombraDock(v)),
+		dockFondo:  canvas.NewRectangle(tema.Color("surface", v)),
+		dockLinea:  canvas.NewRectangle(tema.Color("border", v)),
+		cuenta:     ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-subtle"),
+		barra:      container.NewWithoutLayout(),
 	}
 
 	r.hilo = &hiloLayout{}
@@ -250,6 +251,7 @@ func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 	// «Expandir todo / Plegar todo»: `flex justify-end` encima de las tarjetas.
 	r.plegar = ui.NuevoBoton("", r.alternarTodas).Con(ui.Fantasma, ui.TallaSM)
 	r.filaPlegar = container.New(extremos{}, canvas.NewRectangle(color.NRGBA{}), r.plegar)
+	r.hilo.filaPlegar = r.filaPlegar
 	// Con el hueco del «+» de Redactar al final: en escritorio flota sobre el lector, y sin
 	// él el final del último mensaje se quedaba debajo (`sytue-reserva-flotante` en
 	// MessageReader.tsx).
@@ -267,12 +269,45 @@ func (x *Lector) responder(m Respuesta) {
 	x.AlResponder(x.Conversacion.Mensajes[0], m)
 }
 
-// AltoDockMovil es el muelle inferior de pulgar del lector en teléfono (56 dp).
-const AltoDockMovil float32 = 56
+// AltoDockMovil es la altura base del muelle inferior de pulgar del lector (`< 768 px`,
+// `sytue-mail-mobile-dock`): 1 px borde + 8 px pt-2 + 44 px min-h-11 + 8 px pb-2 = 61 px.
+const (
+	AltoDockMovil   float32 = 61
+	altoSombraDock  float32 = 10
+	rellenoDockArr  float32 = 2 * 0.25 * tema.Rem  // pt-2 (8)
+	altoBotonesDock float32 = 11 * 0.25 * tema.Rem // min-h-11 (44)
+)
+
+func sombraDock(v tema.Variante) color.NRGBA {
+	c := tema.Color("text", v)
+	c.A = 20 // ~8 % de opacidad (`color-mix(in srgb, var(--sytue-text) 8%, transparent)`)
+	return c
+}
+
+// areaSeguraInferior devuelve el margen inferior de área segura del lienzo (barra de
+// inicio de iOS/Android), o 0 cuando el lienzo llega al borde.
+func areaSeguraInferior(o fyne.CanvasObject) float32 {
+	c := fyne.CurrentApp().Driver().CanvasForObject(o)
+	if c == nil {
+		return 0
+	}
+	pos, tam := c.InteractiveArea()
+	if tam.Height <= 0 {
+		return 0
+	}
+	return max(c.Size().Height-(pos.Y+tam.Height), 0)
+}
+
+// altoDockMovil calcula la altura del muelle respetando `max(8px, safe-area-inset-bottom)`.
+func altoDockMovil(o fyne.CanvasObject) float32 {
+	abajo := max(rellenoDockArr, areaSeguraInferior(o))
+	return tema.Borde + rellenoDockArr + altoBotonesDock + abajo
+}
 
 type lectorRenderer struct {
 	x                    *Lector
 	fondo, banda, filete *canvas.Rectangle
+	dockSombra           *canvas.LinearGradient
 	dockFondo, dockLinea *canvas.Rectangle
 	dock                 *fyne.Container
 	titulo               []*canvas.Text
@@ -359,8 +394,12 @@ func AltoCabeceraLector(lineas int, nav, barra, chips float32) float32 {
 }
 
 // altoCabecera es AltoCabeceraLector con el relleno y el bloque del asunto ya medidos.
+// Sin barra superior (`< 768 px`, `max-md:hidden`), no suma `AireAcciones`.
 func altoCabecera(relleno, asunto, barra, chips float32) float32 {
-	alto := 2*relleno + asunto + AireAcciones + barra + tema.Borde
+	alto := 2*relleno + asunto + tema.Borde
+	if barra > 0 {
+		alto += AireAcciones + barra
+	}
 	if chips > 0 {
 		alto += AireChipsLector + chips
 	}
@@ -396,10 +435,16 @@ func (r *lectorRenderer) altoNav() float32 {
 	return r.nav.MinSize().Height
 }
 
+// sinBarraSuperior es `max-md:hidden` (< 768 px): la barra de acciones superior se
+// oculta y el triaje y responder viven en el muelle inferior de pulgar.
+func (r *lectorRenderer) sinBarraSuperior() bool { return estrecha(r.x, r.ancho) }
+
 // altos son los de la barra y los chips repartidos a lo que les deja el canalón.
 func (r *lectorRenderer) altos(ancho float32) (barra, chips float32) {
 	util := max(ancho-2*MargenDelLector(r.ventana()), 0)
-	barra = ui.AltoFlujo(r.barra, util)
+	if !r.sinBarraSuperior() {
+		barra = ui.AltoFlujo(r.barra, util)
+	}
 	if r.chips != nil {
 		chips = ui.AltoFlujo(r.chips, util)
 	}
@@ -452,10 +497,13 @@ func (r *lectorRenderer) Layout(t fyne.Size) {
 		}
 	}
 
-	y := relleno + r.altoAsunto(len(lineas)) + AireAcciones
-	r.barra.Move(fyne.NewPos(margen, y))
-	r.barra.Resize(fyne.NewSize(util, altoBarra))
-	y += altoBarra
+	y := relleno + r.altoAsunto(len(lineas))
+	if altoBarra > 0 {
+		y += AireAcciones
+		r.barra.Move(fyne.NewPos(margen, y))
+		r.barra.Resize(fyne.NewSize(util, altoBarra))
+		y += altoBarra
+	}
 	for _, f := range r.franjas {
 		h := franjaLayout{}.alto(f.Objects, util)
 		y += AireChipsLector
@@ -468,19 +516,25 @@ func (r *lectorRenderer) Layout(t fyne.Size) {
 		r.chips.Resize(fyne.NewSize(util, altoChips))
 	}
 
-	// El `py-6 px-6` va DENTRO del desplazamiento (`overflow-y-auto` con su relleno):
-	// el hilo se desliza hasta el borde de la cabecera, no hasta 21 px antes.
-	r.hilo.margen, r.hilo.vertical, r.hilo.ancho = margenHilo(r.ventana()), cuerpoHilo(r.ventana()), t.Width
+	// El `py-3 px-0 sm:px-6 sm:py-6` va DENTRO del desplazamiento (`overflow-y-auto` con
+	// su relleno): el hilo se desliza hasta el borde de la cabecera.
+	vent := r.ventana()
+	r.hilo.margen, r.hilo.vertical, r.hilo.ancho = margenHilo(vent), cuerpoHilo(vent), t.Width
+	r.hilo.hueco, r.hilo.plana = huecoTarjetasEn(vent), vent < ui.CorteSM
 	altoDock := float32(0)
 	if r.dock != nil && r.dock.Visible() {
-		altoDock = AltoDockMovil
+		altoDock = altoDockMovil(r.x)
 		yDock := max(t.Height-altoDock, alto)
+		if r.dockSombra != nil {
+			r.dockSombra.Move(fyne.NewPos(0, yDock-altoSombraDock))
+			r.dockSombra.Resize(fyne.NewSize(t.Width, altoSombraDock))
+		}
 		r.dockFondo.Move(fyne.NewPos(0, yDock))
 		r.dockFondo.Resize(fyne.NewSize(t.Width, altoDock))
 		r.dockLinea.Move(fyne.NewPos(0, yDock))
 		r.dockLinea.Resize(fyne.NewSize(t.Width, tema.Borde))
-		r.dock.Move(fyne.NewPos(tema.Espacio(3), yDock+tema.Borde))
-		r.dock.Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(3), 0), altoDock-tema.Borde))
+		r.dock.Move(fyne.NewPos(tema.Espacio(3), yDock+tema.Borde+rellenoDockArr))
+		r.dock.Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(3), 0), altoBotonesDock))
 	}
 	r.desplaza.Move(fyne.NewPos(0, alto))
 	r.desplaza.Resize(fyne.NewSize(t.Width, max(t.Height-alto-altoDock, 0)))
@@ -520,6 +574,9 @@ func (r *lectorRenderer) montar() {
 		r.objetos = append(r.objetos, r.chips)
 	}
 	r.objetos = append(r.objetos, r.desplaza, r.vacio)
+	if r.dockSombra != nil {
+		r.objetos = append(r.objetos, r.dockSombra)
+	}
 	if r.dockFondo != nil {
 		r.objetos = append(r.objetos, r.dockFondo, r.dockLinea)
 	}
@@ -539,8 +596,24 @@ func (r *lectorRenderer) ponerBarra() {
 		r.chips = x.chips()
 		r.franjas = x.franjas()
 		r.nav = x.navegacion()
-		r.dock = x.barraMovilInferior()
+		r.dock = x.barraMovilInferior(angosta)
 		r.montar()
+	}
+}
+
+func (r *lectorRenderer) refrescarDock(v tema.Variante, conDock bool) {
+	if r.dockSombra != nil {
+		r.dockSombra.EndColor = sombraDock(v)
+		verlo(r.dockSombra, conDock)
+	}
+	if r.dockFondo != nil {
+		r.dockFondo.FillColor = tema.Color("surface", v)
+		r.dockLinea.FillColor = tema.Color("border", v)
+		verlo(r.dockFondo, conDock)
+		verlo(r.dockLinea, conDock)
+	}
+	if r.dock != nil {
+		verlo(r.dock, conDock)
 	}
 }
 
@@ -552,26 +625,17 @@ func (r *lectorRenderer) Refresh() {
 	r.fondo.FillColor = tema.Color(ui.FondoHoja(), v)
 	r.banda.FillColor = tema.Color("surface", v)
 	r.filete.FillColor = tema.Color("border", v)
-	if r.dockFondo != nil {
-		r.dockFondo.FillColor = tema.Color("surface", v)
-		r.dockLinea.FillColor = tema.Color("border", v)
-	}
 
 	abierto := x.abierto()
 	if abierto {
 		r.ponerBarra()
 	}
-	for _, o := range []fyne.CanvasObject{r.banda, r.filete, r.desplaza, r.barra} {
+	angosta := r.sinBarraSuperior()
+	for _, o := range []fyne.CanvasObject{r.banda, r.filete, r.desplaza} {
 		verlo(o, abierto)
 	}
-	conDock := abierto && x.telefono && !x.SoloLectura && r.dock != nil
-	if r.dockFondo != nil {
-		verlo(r.dockFondo, conDock)
-		verlo(r.dockLinea, conDock)
-	}
-	if r.dock != nil {
-		verlo(r.dock, conDock)
-	}
+	verlo(r.barra, abierto && !angosta)
+	r.refrescarDock(v, abierto && angosta && !x.SoloLectura && r.dock != nil)
 	if r.chips != nil {
 		verlo(r.chips, abierto)
 	}
@@ -613,7 +677,9 @@ func (r *lectorRenderer) rehacerHilo() {
 	c := r.x.Conversacion
 	if r.hiloID == c.HiloID && r.nHilo == len(c.Mensajes) {
 		for i, t := range r.tarjetas() {
-			t.Mensaje = c.Mensajes[len(c.Mensajes)-1-i] // el triaje optimista cambia el sobre
+			idx := len(c.Mensajes) - 1 - i
+			t.Mensaje = c.Mensajes[idx] // el triaje optimista cambia el sobre
+			t.EsUltimo = idx == 0 && !r.x.SoloLectura
 		}
 		r.rotularPlegar()
 		return
@@ -624,7 +690,9 @@ func (r *lectorRenderer) rehacerHilo() {
 		r.pila.Add(r.filaPlegar)
 	}
 	for i, v := range slices.Backward(c.Mensajes) {
-		r.pila.Add(nuevaTarjetaMensaje(r.x, v, i == 0))
+		tj := nuevaTarjetaMensaje(r.x, v, i == 0)
+		tj.EsUltimo = i == 0 && !r.x.SoloLectura
+		r.pila.Add(tj)
 	}
 	r.rotularPlegar()
 	r.desplaza.ScrollToTop()
@@ -730,8 +798,8 @@ func ventana(o fyne.CanvasObject, respaldo float32) float32 {
 	return respaldo
 }
 
-// margenHilo es `px-4 sm:px-6 xl:px-8 2xl:px-10`: los cortes van en px de ventana (640,
-// 1280 y 1536), no en el rem de la suite.
+// margenHilo es `px-0 sm:px-6 xl:px-8 2xl:px-10`: en móvil (<640) las tarjetas van de
+// borde a borde sin márgenes laterales perdidos.
 func margenHilo(ventana float32) (horizontal float32) {
 	switch {
 	case ventana >= 1536:
@@ -739,17 +807,25 @@ func margenHilo(ventana float32) (horizontal float32) {
 	case ventana >= 1280:
 		return tema.Espacio(8)
 	case ventana < ui.CorteSM:
-		return tema.Espacio(4)
+		return 0
 	}
 	return tema.Espacio(6)
 }
 
-// cuerpoHilo es el `py-4 sm:py-6` del hilo.
+// cuerpoHilo es el `py-3 sm:py-6` del hilo.
 func cuerpoHilo(ventana float32) float32 {
 	if ventana < ui.CorteSM {
-		return tema.Espacio(4)
+		return tema.Espacio(3)
 	}
 	return CuerpoLector
+}
+
+// huecoTarjetasEn es `gap-0 sm:gap-3` entre tarjetas del hilo.
+func huecoTarjetasEn(ventana float32) float32 {
+	if ventana < ui.CorteSM {
+		return 0
+	}
+	return HuecoTarjetas
 }
 
 // AnchoHilo es `max-w-4xl` (`56rem`, 896 px) centrado con `mx-auto`: medida editorial
@@ -758,7 +834,7 @@ func AnchoHilo(util float32) float32 {
 	return min(util, 56*tema.Rem)
 }
 
-// hiloLayout apila las tarjetas con su `gap-3`, dentro del relleno del desplazamiento
+// hiloLayout apila las tarjetas con su hueco, dentro del relleno del desplazamiento
 // y al ancho de AnchoHilo, centrado.
 //
 // `ancho` es el del desplazamiento y lo fija el lector ANTES de que nadie pregunte el
@@ -767,7 +843,10 @@ func AnchoHilo(util float32) float32 {
 type hiloLayout struct {
 	margen, ancho float32
 	// vertical es el `py-*` del hilo; 0, el de escritorio (`py-6`).
-	vertical float32
+	vertical   float32
+	hueco      float32
+	plana      bool
+	filaPlegar *fyne.Container
 }
 
 func (h *hiloLayout) relleno() float32 {
@@ -777,17 +856,26 @@ func (h *hiloLayout) relleno() float32 {
 	return CuerpoLector
 }
 
+func (h *hiloLayout) sepEntre(prev fyne.CanvasObject) float32 {
+	if prev == nil {
+		return 0
+	}
+	if h.plana && prev == h.filaPlegar {
+		return tema.Espacio(1) // `pb-1` bajo «Expandir/Plegar todo» en móvil
+	}
+	return h.hueco
+}
+
 func (h *hiloLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	ancho := AnchoHilo(max(h.ancho-2*h.margen, 0))
 	alto := 2 * h.relleno()
-	for i, o := range objs {
+	var prev fyne.CanvasObject
+	for _, o := range objs {
 		if tj, ok := o.(*TarjetaMensaje); ok && ancho > 0 {
 			tj.ancho = ancho
 		}
-		if i > 0 {
-			alto += HuecoTarjetas
-		}
-		alto += o.MinSize().Height
+		alto += h.sepEntre(prev) + o.MinSize().Height
+		prev = o
 	}
 	return fyne.NewSize(2*h.margen, alto)
 }
@@ -797,14 +885,23 @@ func (h *hiloLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	ancho := AnchoHilo(util)
 	x := h.margen + (util-ancho)/2
 	y := h.relleno()
+	var prev fyne.CanvasObject
 	for _, o := range objs {
+		y += h.sepEntre(prev)
 		if tj, ok := o.(*TarjetaMensaje); ok {
 			tj.ancho = ancho // el alto depende del ancho: el cuerpo se reparte en líneas
 		}
 		m := o.MinSize()
-		o.Move(fyne.NewPos(x, y))
-		o.Resize(fyne.NewSize(ancho, m.Height))
-		y += m.Height + HuecoTarjetas
+		ox, ow := x, ancho
+		if h.plana && o == h.filaPlegar {
+			// `px-4 sm:px-0` para que «Expandir todo» no pegue al borde en tarjetas planas.
+			pad := tema.Espacio(4)
+			ox, ow = x+pad, max(ancho-2*pad, 0)
+		}
+		o.Move(fyne.NewPos(ox, y))
+		o.Resize(fyne.NewSize(ow, m.Height))
+		y += m.Height
+		prev = o
 	}
 }
 

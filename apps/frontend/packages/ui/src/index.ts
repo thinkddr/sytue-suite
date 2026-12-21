@@ -420,7 +420,10 @@ export type { TopBarProps, TopBarButtonProps, TopBarMovil } from './components/T
 export {
   BarraMovil,
   BarraUnicaContext,
+  CLASE_DISCO_LIMPIO,
+  CLASE_TITULO_LIMPIO,
   SinBarraUnica,
+  claseBotonCircular,
   useBarraUnica,
 } from './components/BarraMovil.js';
 export type {

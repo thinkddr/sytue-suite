@@ -522,7 +522,7 @@ export function TimeGrid({
             {mounted && days.some(isToday) ? (
               <span
                 aria-hidden="true"
-                class="bg-danger absolute right-1 z-20 max-w-[calc(100%-4px)] -translate-y-1/2 truncate rounded-full px-1.5 py-px text-[10px] leading-tight font-semibold text-white tabular-nums shadow-[var(--shadow-xs)]"
+                class="bg-danger absolute right-1 z-20 max-w-[calc(100%-4px)] -translate-y-1/2 truncate rounded-sm px-1.5 py-px text-[10px] leading-tight font-semibold text-white tabular-nums shadow-[var(--shadow-xs)]"
                 style={{ top: `${nowMin * PX_PER_MIN}px` }}
               >
                 {timeLabel(locale, dateAtMinute(days.find(isToday)!, nowMin))}

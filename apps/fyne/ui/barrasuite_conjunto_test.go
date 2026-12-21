@@ -45,7 +45,7 @@ func TestLaBarraSueltaNoCambia(t *testing.T) {
 	contenido := canvas.NewRectangle(color.NRGBA{})
 	w := montarConjunto(t, b, contenido, 1280)
 	m := b.montado.Layout.(*montaje)
-	if m.lateral != nil || m.inferior != nil || b.botonMarca != nil {
+	if m.lateral != nil || m.inferior != nil || b.botonMarca != nil || b.DisparadorMarca() != nil {
 		t.Fatal("una barra suelta lleva navegación o una marca que se pulsa")
 	}
 	if len(b.montado.Objects) != m.contenido+len(m.marco.delante())+2 {
@@ -140,15 +140,91 @@ func TestLaMarcaDelConjuntoSePulsaEnElTelefono(t *testing.T) {
 	if pulsada != 1 {
 		t.Fatal("pulsar la marca no hace nada")
 	}
-	if !b.marca.Visible() || !bm.Visible() || b.cerrarSuite.Visible() || !b.buscador.campo.Visible() {
-		t.Fatal("en el teléfono el conjunto debe mostrar directamente el selector y el buscador sin ✕")
+	if !b.marca.Visible() || !bm.Visible() || !b.marca.circular || b.cerrarSuite.Visible() || b.buscador.campo.Visible() {
+		t.Fatal("en el teléfono el conjunto debe mostrar el selector circular con icono de app sin buscador ni ✕")
 	}
-	if b.buscador.campo.Position().X <= bm.Position().X+bm.Size().Width {
-		t.Fatal("el buscador debe ir a la derecha del selector")
+	if b.cuenta.boton.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("el selector circular de apps debe ir a la izquierda del avatar de cuenta")
 	}
 	recolocarVentana(w, 1280)
 	if bm.Visible() {
 		t.Fatal("en ancho la marca sigue siendo un botón")
+	}
+}
+
+// TestLaMarcaEnBarraSePulsaEnTodosLosAnchos: con AlPulsarMarcaEnBarra la marca es un
+// botón circular con el icono de la app en el teléfono (390 táctil, Opción A junto al
+// avatar de cuenta, >=44×44) y un selector compacto con galón en escritorio (1280).
+func TestLaMarcaEnBarraSePulsaEnTodosLosAnchos(t *testing.T) {
+	restaurarTactil := TactilDePrueba(true)
+	t.Cleanup(restaurarTactil)
+	b, parar := BarraSuiteDePrueba(traductorPrueba(t), iconos.Mail)
+	t.Cleanup(parar)
+	pulsada := 0
+	b.AlPulsarMarcaEnBarra("Secciones", func() { pulsada++ })
+	w := montarConjunto(t, b, canvas.NewRectangle(color.NRGBA{}), 390)
+
+	disparador := b.DisparadorMarca()
+	if disparador == nil || disparador != b.botonMarca {
+		t.Fatal("DisparadorMarca no devuelve el botón de la marca")
+	}
+	bm := b.botonMarca
+	if !bm.Visible() || bm.AccessibilityLabel() != "Secciones" {
+		t.Fatal("a 390 la marca en barra no es un botón visible con su rótulo")
+	}
+	if s := bm.Size(); s.Width < 44 || s.Height < 44 {
+		t.Fatalf("a 390 táctil el botón de la marca mide %v: menos que el suelo táctil", s)
+	}
+	if b.marca.conNombre || b.marca.conGalon || !b.marca.circular {
+		t.Fatalf("a 390 en cabecera limpia: conNombre=%v conGalon=%v circular=%v; quiero false, false y true",
+			b.marca.conNombre, b.marca.conGalon, b.marca.circular)
+	}
+	mr := test.WidgetRenderer(b.marca).(*marcaBarraRenderer)
+	if mr.galon.Objeto().Visible() || mr.nombre.Visible() {
+		t.Fatalf("a 390 circular: galón visible=%v nombre visible=%v", mr.galon.Objeto().Visible(), mr.nombre.Visible())
+	}
+	if b.marca.Position().X < bm.Position().X ||
+		b.marca.Position().X+b.marca.Size().Width > bm.Position().X+bm.Size().Width {
+		t.Fatalf("a 390 la marca (%v, %v) se sale de su botón (%v, %v)",
+			b.marca.Position(), b.marca.Size(), bm.Position(), bm.Size())
+	}
+	if b.cuenta.boton.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("a 390 el selector circular de apps se solapa con el avatar de cuenta")
+	}
+	if got, want := medidaMarcaBarra(iconos.Mail, false, true).Width-MedidaMarcaBarra(iconos.Mail, false).Width, HuecoGalonMarca+TamGalonMarca; got != want {
+		t.Fatalf("el galón añade %v al ancho de la marca; quiero %v", got, want)
+	}
+	test.Tap(bm)
+	if pulsada != 1 {
+		t.Fatalf("a 390 pulsar el selector llamó %d veces; quiero 1", pulsada)
+	}
+
+	// En escritorio (1280): sigue visible, pulsable, compacto (sin nombre) y con galón.
+	restaurarTactil()
+	recolocarVentana(w, 1280)
+	if !bm.Visible() || !b.marca.Visible() {
+		t.Fatal("a 1280 el selector en barra se ha escondido")
+	}
+	if b.marca.conNombre || !b.marca.conGalon {
+		t.Fatalf("a 1280: conNombre=%v conGalon=%v; quiero false y true", b.marca.conNombre, b.marca.conGalon)
+	}
+	if !mr.galon.Objeto().Visible() || mr.nombre.Visible() {
+		t.Fatalf("a 1280: galón visible=%v nombre visible=%v", mr.galon.Objeto().Visible(), mr.nombre.Visible())
+	}
+	if b.marca.Position().X < bm.Position().X ||
+		b.marca.Position().X+b.marca.Size().Width > bm.Position().X+bm.Size().Width {
+		t.Fatalf("a 1280 la marca (%v, %v) se sale de su botón (%v, %v)",
+			b.marca.Position(), b.marca.Size(), bm.Position(), bm.Size())
+	}
+	if b.buscador.campo.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("a 1280 el buscador se solapa con el selector de la marca")
+	}
+	test.Tap(bm)
+	if pulsada != 2 {
+		t.Fatalf("a 1280 pulsar el selector llamó %d veces; quiero 2", pulsada)
+	}
+	if bm.pista == nil || !bm.pista.Abajo || bm.pista.Rotulo != "Secciones" {
+		t.Fatalf("pista del selector: %+v", bm.pista)
 	}
 }
 

@@ -143,7 +143,7 @@ func TestCtrlBarraAbreLaHojaDeAtajos(t *testing.T) {
 	c := lienzoTraducido(t)
 	w := test.NewWindow(c)
 	defer w.Close()
-	w.Resize(fyne.NewSize(560, 300))
+	w.Resize(fyne.NewSize(800, 300))
 	abiertas := 0
 	c.Rejilla.AlAtajos = func() { abiertas++ }
 	ctrlMas(c.Rejilla, fyne.KeySlash, false)
@@ -242,7 +242,7 @@ func TestDentroDelEditorLaHojaDeAtajosEsUna(t *testing.T) {
 	c := lienzoTraducido(t)
 	w := test.NewWindow(c)
 	defer w.Close()
-	w.Resize(fyne.NewSize(560, 300))
+	w.Resize(fyne.NewSize(800, 300))
 	pedidas := 0
 	c.Rejilla.Contexto = &editor.Contexto{Atajos: func() { pedidas++ }}
 	ctrlMas(c.Rejilla, fyne.KeySlash, false)

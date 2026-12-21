@@ -145,9 +145,9 @@ func (e *Explorador) conFiltros() bool {
 }
 
 // franjaFiltros es la fila «Todo / Carpetas / Documentos / PDF / Imágenes / Vídeo y
-// audio» bajo la cabecera: `flex gap-1 px-4 pb-3`, con el elegido en secundario y los
-// demás fantasma, de talla `xs`. En una tira que se desliza, como la web en el teléfono
-// (`max-sm:overflow-x-auto`): «Vídeo y audio» no caía solo a un segundo renglón.
+// audio» bajo la cabecera: `flex gap-1 px-4 pb-3 max-sm:overflow-x-auto sm:flex-wrap`
+// de PrivateFileBrowser.tsx, con el elegido en secundario y los demás fantasma, de talla
+// `xs`. Por debajo de `sm` (640 px) va en una tira deslizable; desde `sm` envuelve.
 func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	botones := make([]fyne.CanvasObject, 0, len(FiltrosTipo))
 	actual := e.Tipo
@@ -166,11 +166,19 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 		}).Con(variante, ui.TallaXS)
 		botones = append(botones, b)
 	}
-	tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
-	tira.AnchoPropio = true
-	tira.Difuminar = fondoDifuminado()
+	var contenido fyne.CanvasObject
+	if e.Ventana > 0 && e.Ventana < ui.CorteSM {
+		tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
+		tira.AnchoPropio = true
+		tira.Difuminar = fondoDifuminado()
+		contenido = tira
+	} else {
+		contenido = container.New(ui.FilaAuto{
+			Hueco: HuecoFiltros, Derecha: len(botones), Partir: true, SaltoFila: HuecoFiltros,
+		}, botones...)
+	}
 	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
-	return container.New(&filaFiltros{ventana: e.Ventana, tira: tira}, fondo, tira)
+	return container.New(&filaFiltros{ventana: e.Ventana, contenido: contenido}, fondo, contenido)
 }
 
 // fondoDifuminado es el token en que se funde el borde de la tira: el color de la hoja
@@ -185,32 +193,47 @@ func fondoDifuminado() string {
 	return "bg"
 }
 
-// HuecoFiltros es el `gap-1` entre los botones y AbajoFiltros el `pb-3` de la fila.
-// ArribaFiltros la separa de la raya de la cabecera, que en la web no está y aquí sí:
-// sin ella los botones quedaban pegados a la raya.
+// HuecoFiltros es el `gap-1` entre los botones, MargenFiltros el `px-4` y AbajoFiltros el
+// `pb-3` de la fila (`flex gap-1 px-4 pb-3 max-sm:overflow-x-auto sm:flex-wrap` de
+// PrivateFileBrowser.tsx). ArribaFiltros la separa de la raya de la cabecera.
 var (
 	HuecoFiltros  = tema.Espacio(1)
+	MargenFiltros = tema.Espacio(4)
 	AbajoFiltros  = tema.Espacio(3)
 	ArribaFiltros = tema.Espacio(2)
 )
 
-// filaFiltros coloca la tira con el canalón de la cabecera a los lados, su hueco arriba
-// y el `pb-3`.
+// filaFiltros coloca la fila de filtros con `px-4`, su hueco arriba y `pb-3`. Implementa
+// `AltoCon` para que `ui.Pila` reserve el alto de todas las filas cuando envuelve desde `sm`.
 type filaFiltros struct {
-	ventana float32
-	tira    *ui.TiraDeslizable
+	ventana   float32
+	contenido fyne.CanvasObject
+	ancho     float32
+}
+
+func (f *filaFiltros) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
+	if ancho <= 0 {
+		return ArribaFiltros + f.contenido.MinSize().Height + AbajoFiltros
+	}
+	return ArribaFiltros + ui.AltoA(f.contenido, max(ancho-2*MargenFiltros, 0)) + AbajoFiltros
 }
 
 func (f *filaFiltros) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, ArribaFiltros+f.tira.MinSize().Height+AbajoFiltros)
+	ancho := f.ancho
+	if ancho <= 0 {
+		ancho = f.ventana
+	}
+	return fyne.NewSize(0, f.AltoCon(nil, ancho))
 }
 
 func (f *filaFiltros) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	f.ancho = t.Width
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
-	c := CanalonCabecera(f.ventana)
-	f.tira.Move(fyne.NewPos(c, ArribaFiltros))
-	f.tira.Resize(fyne.NewSize(max(t.Width-2*c, 0), f.tira.MinSize().Height))
+	w := max(t.Width-2*MargenFiltros, 0)
+	h := ui.AltoA(f.contenido, w)
+	f.contenido.Move(fyne.NewPos(MargenFiltros, ArribaFiltros))
+	f.contenido.Resize(fyne.NewSize(w, h))
 }
 
 // vacioFiltro es el estado de un filtro que no deja nada: lo dice y ofrece «Todo», como

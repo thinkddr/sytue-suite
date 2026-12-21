@@ -75,14 +75,14 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	arrastre := &arrastreTablero{p: p, campo: agrupar, columnas: columnas}
 	arrastre.valores = make([]string, len(cols))
 	arrastre.aros = make([]*canvas.Rectangle, len(cols))
-	// En teléfono (< 420 dp), cada columna cede al 82 % del ancho visible para que la
-	// siguiente asome al borde derecho como pista de desplazamiento horizontal (igual que
-	// `max-sm:w-[min(82vw,18rem)]` en Tablero.tsx).
+	// Por debajo de sm (< 640 px), cada columna cede al 82 % del ancho de la ventana
+	// (acotado entre 14 rem y 18 rem) para que la siguiente asome al borde derecho como
+	// pista de desplazamiento horizontal (`max-sm:w-[min(82vw,18rem)]` en Tablero.tsx).
 	colAncho := anchoColumna
-	if disponible := p.anchoContenido(); disponible > 0 && disponible < 420 {
-		colAncho = min(anchoColumna, max(240, disponible*0.82))
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		colAncho = min(anchoColumna, max(14*float32(tema.Rem), p.tam.Width*0.82))
 	}
-	tarjetaAncho := colAncho - 4*margenTablero - 4*tema.Borde
+	tarjetaAncho := max(colAncho-4*margenTablero-4*tema.Borde, 0)
 	// `bg-bg-subtle/50`: el gris a medias.
 	fondoColumna := tema.Color("bg-subtle", v)
 	fondoColumna.A /= 2
@@ -235,7 +235,8 @@ func columnaVacia(texto string) fyne.CanvasObject {
 	return container.NewStack(
 		ui.NuevoBordeDiscontinuo(tema.Borde, tema.RadioMD, "border"),
 		container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m},
-			container.NewCenter(ui.NuevoRotulo(texto, tema.TextoXS, ui.Normal, "text-muted"))))
+			container.NewCenter(ui.NuevoRotulo(texto, tema.TextoXS, ui.Normal, "text-muted"))),
+	)
 }
 
 // anadirEnColumna crea un registro con el valor de esa columna en el campo del tablero

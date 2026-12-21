@@ -30,16 +30,17 @@ type repositorioPrivado interface {
 // One immutable presenter and repository per identity. UI callbacks always retain
 // their original screen; they never acquire the next account's data service.
 type drivePrivado struct {
-	panel         *cifrado.Panel
-	identidad     func() (auth.IdentitySnapshot, bool)
-	iniciar       func(context.Context, func(context.Context, repositorioPrivado, func(context.Context) error)) error
-	cerrarPaneles func(func())
-	mostrar       func()
-	reintentar    func()
-	montar        func(context.Context, repositorioPrivado) (*drive.Pantalla, error)
-	bloqueado     func(bool)
-	despachar     func(func())
-	avisar        func(error)
+	panel          *cifrado.Panel
+	identidad      func() (auth.IdentitySnapshot, bool)
+	iniciar        func(context.Context, func(context.Context, repositorioPrivado, func(context.Context) error)) error
+	cerrarPaneles  func(func())
+	mostrar        func()
+	reintentar     func()
+	notificarClave func()
+	montar         func(context.Context, repositorioPrivado) (*drive.Pantalla, error)
+	bloqueado      func(bool)
+	despachar      func(func())
+	avisar         func(error)
 	// avisarAbierta, si está, es el aviso de un fallo con la bóveda ya abierta: su
 	// Drive no cargó (la importación no cuadra, la fuente volvió a `legacy` con la
 	// bóveda llena…). Además de reintentar deja vaciar, como Photos y PDF
@@ -115,7 +116,12 @@ func (d *drivePrivado) vigente(c *cicloDrive) bool {
 func (d *drivePrivado) cambiar() {
 	owner, dentro := d.identidad()
 	if d.cuenta == owner && d.dentro == dentro {
-		return
+		if !dentro || d.ciclo == nil || d.vigente(d.ciclo) {
+			if dentro && d.pantalla == nil && d.notificarClave != nil {
+				d.notificarClave()
+			}
+			return
+		}
 	}
 	d.cerrar()
 	if owner != d.vaciarPara || !dentro {
@@ -179,6 +185,7 @@ func (d *drivePrivado) reabrir() {
 }
 
 func (d *drivePrivado) cerrar() {
+	d.notificarClave = nil
 	drain := d.retirar()
 	if d.cerrarPaneles != nil {
 		d.cerrarPaneles(drain)

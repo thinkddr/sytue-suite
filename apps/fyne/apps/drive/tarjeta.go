@@ -126,6 +126,9 @@ type TarjetaDrive struct {
 	// Marco: baja, sin previsualización, con el icono en su chip y la casilla a la
 	// derecha. Es la misma tarjeta, como en la web (`FileGrid` con `franja`).
 	Franja bool
+	// Asa es el asa táctil de arrastrar/mover (`AsaMoverDrive` en FileGrid de la web),
+	// en el pie a la derecha del nombre; nil con ratón o cuando no se puede mover.
+	Asa *ui.AsaArrastre
 
 	encima, encimaMas bool
 	enfocado          bool
@@ -360,6 +363,9 @@ func (t *TarjetaDrive) CreateRenderer() fyne.WidgetRenderer {
 		}
 		r.objetos = append(r.objetos, r.filete, r.nombre, r.meta)
 	}
+	if t.Asa != nil {
+		r.objetos = append(r.objetos, t.Asa)
+	}
 	if t.AlMarcar != nil {
 		r.casilla = ui.NuevaCasilla(t.rotuloCasilla(), func(bool) { t.AlMarcar() })
 		r.casilla.SinEtiqueta, r.casilla.Marcada = true, t.Seleccionada
@@ -452,7 +458,16 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 
 	x := tema.Borde + MargenPieTarjeta
 	cabe := max(interior-2*MargenPieTarjeta, 0)
-	y += tema.Borde + RellenoPieTarjeta
+	pieTop := y + tema.Borde
+	if r.t.Asa != nil {
+		ma := r.t.Asa.MinSize()
+		pieAlto := max(t.Height-tema.Borde-pieTop, 0)
+		xAsa := max(x+cabe-ma.Width, x)
+		r.t.Asa.Resize(ma)
+		r.t.Asa.Move(fyne.NewPos(xAsa, pieTop+(pieAlto-ma.Height)/2))
+		cabe = max(cabe-ma.Width-tema.Espacio(2), 0)
+	}
+	y = pieTop + RellenoPieTarjeta
 	ui.Truncar(r.nombre, r.t.Nombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
 	y += tema.TextoBase.Linea + SeparaMeta

@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // La barra de hojas de SheetCanvas.tsx:
@@ -40,9 +41,18 @@ var (
 	// esté activa o no, y `MedidaPestanaHoja` no cambia.
 	AnchoChevronPestana = tema.Espacio(5)
 	// LadoIconoChevron es el `<Icon name="chevronDown" size={12} />` del ▾.
-	LadoIconoChevron  float32 = 12
+	LadoIconoChevron float32 = 12
+	// AnchoAsaPestana es el `w-6` del asa de reordenar (`grip`, 14 px) delante de cada
+	// hoja cuando el libro tiene más de una (`SheetCanvas.tsx`); 44 px con el dedo.
+	AnchoAsaPestana           = tema.Espacio(6)
+	LadoIconoAsa      float32 = 14
 	altoContenidoTira         = AltoPestanas - tema.Borde // `h-full` dentro del `border-t`
 )
+
+// MedidaAsaPestana es lo que ocupa el asa de reordenar de una hoja (`w-6`, y 44 px en táctil).
+func MedidaAsaPestana() fyne.Size {
+	return fyne.NewSize(ui.SueloTactil(AnchoAsaPestana), altoContenidoTira)
+}
 
 // MedidaPestanaHoja es lo que ocupa una pestaña: su nombre en `text-xs` (seminegrita
 // media si es la activa) con `px-2`, hasta el tope de `max-w-[12rem]`.
@@ -164,7 +174,7 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 	if ui.EsTactil() && alto >= ui.SueloTactil(editor.LadoBotonCinta) {
 		lado = ui.SueloTactil(editor.LadoBotonCinta)
 	}
-	enMovil := ui.EsTactil() && t.Width > 0 && t.Width < ui.CorteMD
+	enMovil := t.Width > 0 && t.Width < ui.CorteMD
 	botones := []*editor.BotonCinta{r.p.teclado, r.p.borrar, r.p.copiar, r.p.mas}
 	if enMovil {
 		r.p.teclado.Hide()
@@ -244,6 +254,7 @@ type tiraHojas struct {
 	desX     float32
 	encima   bool // el puntero, sobre la tira (sobre una pestaña lo dice la pestaña)
 	pestanas []*pestanaHoja
+	asas     []*asaPestana
 	chevron  *chevronPestana // el ▾ de la activa
 	arrastre int             // la pestaña que se está arrastrando, o -1
 	soltarX  float32
@@ -281,6 +292,11 @@ func (t *tiraHojas) conPuntero() bool {
 	}
 	for _, ph := range t.pestanas {
 		if ph.encima {
+			return true
+		}
+	}
+	for _, a := range t.asas {
+		if a.encima {
 			return true
 		}
 	}
@@ -424,8 +440,23 @@ func (t *tiraHojas) sincronizar() {
 	}
 	t.pestanas = t.pestanas[:len(hojas)]
 	for i, ph := range t.pestanas {
+		ph.i = i
 		ph.nombre, ph.activa = hojas[i], i == t.p.lz.Libro.Activa()
 		ph.color = t.p.lz.Libro.ColorPestana(i)
+	}
+	if len(hojas) > 1 {
+		inerte := t.p.lz.Rejilla.SoloLectura || t.p.lz.Libro.ProteccionLibro() != nil
+		for len(t.asas) < len(hojas) {
+			a := &asaPestana{tira: t, i: len(t.asas)}
+			a.ExtendBaseWidget(a)
+			t.asas = append(t.asas, a)
+		}
+		t.asas = t.asas[:len(hojas)]
+		for i, a := range t.asas {
+			a.i, a.nombre, a.inerte = i, hojas[i], inerte
+		}
+	} else {
+		t.asas = t.asas[:0]
 	}
 	t.Refresh()
 }
@@ -442,9 +473,14 @@ func (t *tiraHojas) Scrolled(e *fyne.ScrollEvent) {
 
 func (t *tiraHojas) anchoContenido() float32 {
 	var x float32
+	conAsa := len(t.pestanas) > 1
+	anchoAsa := MedidaAsaPestana().Width
 	for i, ph := range t.pestanas {
 		if i > 0 {
 			x += HuecoPestanas
+		}
+		if conAsa {
+			x += anchoAsa
 		}
 		x += MedidaPestanaHoja(ph.nombre, ph.activa).Width
 		if ph.activa {
@@ -471,7 +507,9 @@ func (t *tiraHojas) CreateRenderer() fyne.WidgetRenderer {
 	der := iconos.RellenoDeRuta("M0 0L14 12L0 24Z", ladoFlecha, tema.Color("border-strong", v))
 	izq.Ver(false)
 	der.Ver(false)
-	return &tiraRenderer{t: t, pulgar: pulgar, flechas: [2]*iconos.Dibujo{izq, der}}
+	r := &tiraRenderer{t: t, pulgar: pulgar, flechas: [2]*iconos.Dibujo{izq, der}}
+	r.Refresh()
+	return r
 }
 
 type tiraRenderer struct {
@@ -484,9 +522,12 @@ func (r *tiraRenderer) MinSize() fyne.Size { return r.t.MinSize() }
 func (r *tiraRenderer) Destroy()           {}
 
 func (r *tiraRenderer) Objects() []fyne.CanvasObject {
-	o := make([]fyne.CanvasObject, len(r.t.pestanas), len(r.t.pestanas)+1)
+	o := make([]fyne.CanvasObject, 0, len(r.t.pestanas)+len(r.t.asas)+4)
 	for i, ph := range r.t.pestanas {
-		o[i] = ph
+		if i < len(r.t.asas) {
+			o = append(o, r.t.asas[i])
+		}
+		o = append(o, ph)
 	}
 	return append(o, r.t.chevron, r.pulgar, r.flechas[0].Objeto(), r.flechas[1].Objeto()) // encima de las pestañas
 }
@@ -499,7 +540,14 @@ func (r *tiraRenderer) Layout(tam fyne.Size) {
 	}
 	x := -r.t.desX
 	r.t.chevron.Hide()
-	for _, ph := range r.t.pestanas {
+	anchoAsa := MedidaAsaPestana().Width
+	for i, ph := range r.t.pestanas {
+		if i < len(r.t.asas) {
+			a := r.t.asas[i]
+			a.Move(fyne.NewPos(x, 0))
+			a.Resize(fyne.NewSize(anchoAsa, alto))
+			x += anchoAsa
+		}
 		m := MedidaPestanaHoja(ph.nombre, ph.activa)
 		m.Height = alto
 		ph.Move(fyne.NewPos(x, 0))
@@ -541,6 +589,9 @@ func (r *tiraRenderer) Refresh() {
 	r.flechas[1].Tenir("border-strong", v)
 	r.Layout(r.t.Size())
 	r.pulgar.Refresh()
+	for _, a := range r.t.asas {
+		a.Refresh()
+	}
 	for _, ph := range r.t.pestanas {
 		ph.Refresh()
 	}
@@ -551,15 +602,167 @@ func (r *tiraRenderer) Refresh() {
 func (t *tiraHojas) soltar() {
 	de := t.arrastre
 	t.arrastre = -1
-	if de < 0 {
+	if de < 0 || len(t.pestanas) == 0 {
 		return
 	}
 	for i, ph := range t.pestanas {
-		if t.soltarX >= ph.Position().X && t.soltarX < ph.Position().X+ph.Size().Width {
+		ini := ph.Position().X
+		if i < len(t.asas) {
+			ini = t.asas[i].Position().X
+		}
+		fin := ph.Position().X + ph.Size().Width
+		if ph.activa {
+			fin += t.chevron.Size().Width
+		}
+		if t.soltarX >= ini && t.soltarX < fin+HuecoPestanas {
 			t.p.lz.MoverHoja(de, i)
 			return
 		}
 	}
+	primero := t.pestanas[0].Position().X
+	if len(t.asas) > 0 {
+		primero = t.asas[0].Position().X
+	}
+	if t.soltarX < primero {
+		t.p.lz.MoverHoja(de, 0)
+		return
+	}
+	t.p.lz.MoverHoja(de, len(t.pestanas)-1)
+}
+
+// ---- asa de reordenar (`grip`) ----
+
+// asaPestana es el botón `grip` de `SheetCanvas.tsx` delante de cada pestaña cuando hay
+// más de una hoja: reordena por arrastre (también con el dedo, sin pelear con el
+// desplazamiento de la tira) o con flechas / Inicio / Fin.
+type asaPestana struct {
+	widget.BaseWidget
+
+	tira             *tiraHojas
+	i                int
+	nombre           string
+	inerte           bool
+	encima, enfocado bool
+	cancelado        bool
+}
+
+var (
+	_ fyne.Widget       = (*asaPestana)(nil)
+	_ fyne.Draggable    = (*asaPestana)(nil)
+	_ fyne.Focusable    = (*asaPestana)(nil)
+	_ fyne.Accessible   = (*asaPestana)(nil)
+	_ desktop.Hoverable = (*asaPestana)(nil)
+)
+
+func (a *asaPestana) FocusGained()                   { a.enfocado = true; a.Refresh() }
+func (a *asaPestana) FocusLost()                     { a.enfocado = false; a.Refresh() }
+func (a *asaPestana) MouseMoved(*desktop.MouseEvent) {}
+func (a *asaPestana) MouseIn(*desktop.MouseEvent) {
+	a.encima = true
+	a.Refresh()
+	a.tira.Refresh()
+}
+func (a *asaPestana) MouseOut() { a.encima = false; a.Refresh(); a.tira.Refresh() }
+
+func (a *asaPestana) TypedRune(rune) {}
+
+func (a *asaPestana) TypedKey(e *fyne.KeyEvent) {
+	if ui.SubirEscape(a, e) || a.inerte || e == nil {
+		return
+	}
+	switch e.Name {
+	case fyne.KeyLeft:
+		a.tira.p.lz.MoverHoja(a.i, a.i-1)
+	case fyne.KeyRight:
+		a.tira.p.lz.MoverHoja(a.i, a.i+1)
+	case fyne.KeyHome:
+		a.tira.p.lz.MoverHoja(a.i, 0)
+	case fyne.KeyEnd:
+		a.tira.p.lz.MoverHoja(a.i, len(a.tira.pestanas)-1)
+	default:
+	}
+}
+
+func (a *asaPestana) Dragged(e *fyne.DragEvent) {
+	if a.cancelado || a.inerte {
+		return
+	}
+	a.tira.arrastre = a.i
+	a.tira.soltarX = a.Position().X + e.Position.X
+}
+
+func (a *asaPestana) DragEnd() {
+	if a.cancelado {
+		a.cancelado = false
+		return
+	}
+	if a.inerte {
+		return
+	}
+	a.tira.soltar()
+}
+
+// CancelarArrastre cancela el reordenado en curso sin mover la hoja.
+func (a *asaPestana) CancelarArrastre() {
+	if a.tira.arrastre != a.i {
+		return
+	}
+	a.cancelado, a.tira.arrastre = true, -1
+	a.tira.Refresh()
+}
+
+func (a *asaPestana) AccessibilityLabel() string {
+	return a.tira.p.lz.t("sheet.tab.hint", i18n.Vars{"name": a.nombre})
+}
+func (a *asaPestana) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+
+func (a *asaPestana) MinSize() fyne.Size {
+	a.ExtendBaseWidget(a)
+	return MedidaAsaPestana()
+}
+
+func (a *asaPestana) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &asaPestanaRenderer{
+		a:     a,
+		aro:   ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
+		glifo: iconos.Trazo(iconos.Arrastrar, LadoIconoAsa, "text-muted", v),
+	}
+	r.objetos = append(r.aro.Objetos(), r.glifo.Objeto())
+	r.Refresh()
+	return r
+}
+
+type asaPestanaRenderer struct {
+	a       *asaPestana
+	aro     *ui.Aro
+	glifo   *iconos.Dibujo
+	objetos []fyne.CanvasObject
+}
+
+func (r *asaPestanaRenderer) MinSize() fyne.Size           { return r.a.MinSize() }
+func (r *asaPestanaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *asaPestanaRenderer) Destroy()                     {}
+
+func (r *asaPestanaRenderer) Layout(t fyne.Size) {
+	r.aro.Colocar(t)
+	r.glifo.Colocar((t.Width-LadoIconoAsa)/2, (t.Height-LadoIconoAsa)/2, LadoIconoAsa)
+}
+
+func (r *asaPestanaRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	token := "text-muted"
+	if r.a.encima && !r.a.inerte {
+		token = "text"
+	}
+	tinta := tema.Color(token, v)
+	if r.a.inerte {
+		tinta.A = uint8(float32(tinta.A) * 0.4)
+	}
+	r.glifo.TenirCon(tinta)
+	r.aro.Pintar(v)
+	r.aro.Ver(r.a.enfocado)
+	r.Layout(r.a.Size())
 }
 
 // ---- una pestaña ----

@@ -342,7 +342,7 @@ function Campos() {
         <FieldGroup label="Buscar" htmlFor="m-buscar">
           <Input
             id="m-buscar"
-            size="sm"
+            type="search"
             placeholder="Buscar en el buzón"
             leadingIcon={<Icon name="search" size={16} />}
           />
@@ -770,7 +770,7 @@ function Listas() {
       </Toolbar>
       <BulkActionBar
         count={marcados.size}
-        countLabel={`${marcados.size} seleccionados`}
+        countLabel={`${marcados.size} ${marcados.size === 1 ? 'seleccionado' : 'seleccionados'}`}
         onClear={nada}
       >
         <Button size="sm" variant="secondary" leadingIcon={<Icon name="download" size={16} />}>
@@ -836,7 +836,7 @@ function Navegacion() {
     <>
       <TopBar
         brand={<span class="text-text font-semibold">Sytue</span>}
-        center={<Input size="sm" aria-label="Buscar" placeholder="Buscar" />}
+        center={<Input size="sm" type="search" aria-label="Buscar" placeholder="Buscar" />}
         actions={
           <>
             <TopBarButton label="Avisos" indicator>
@@ -890,23 +890,27 @@ function Navegacion() {
               (nombre) => ({ clave: nombre, nombre, onIr: nada }),
             )}
           />
-          <BarraMovil
-            menu={{
-              id: 'm-menu',
-              controla: 'm-nav',
-              abierto: false,
-              alPulsar: nada,
-              aviso: 'Hay novedades',
-            }}
-            titulo="Barra del teléfono"
-            acciones={
-              <SinBarraUnica>
-                <IconButton label="Buscar">
-                  <Icon name="search" size={18} />
-                </IconButton>
-              </SinBarraUnica>
-            }
-          />
+          {/* En «Marco» la barra del teléfono es parte del marco (transparente, texto
+              del cromo): fuera de él se leía blanco sobre blanco. */}
+          <div class="sytue-frame overflow-hidden rounded-lg">
+            <BarraMovil
+              menu={{
+                id: 'm-menu',
+                controla: 'm-nav',
+                abierto: false,
+                alPulsar: nada,
+                aviso: 'Hay novedades',
+              }}
+              titulo="Barra del teléfono"
+              acciones={
+                <SinBarraUnica>
+                  <IconButton label="Buscar">
+                    <Icon name="search" size={18} />
+                  </IconButton>
+                </SinBarraUnica>
+              }
+            />
+          </div>
           {/* Dentro de la barra única de la suite, lo de `SinBarraUnica` no sale: la
               barra de la app sube a la topbar. */}
           <BarraUnicaContext.Provider value={{ destinos: null }}>
@@ -939,7 +943,7 @@ function Armazones() {
       <div class={MARCO}>
         <AppShell
           title="Bandeja"
-          topbar={<TopBar brand={<span class="text-text font-semibold">Sytue Mail</span>} />}
+          topbar={<TopBar rail brand={<span class="font-semibold">Sytue Mail</span>} />}
           sidebar={
             <Sidebar>
               <SidebarSection title="Buzones">
@@ -959,8 +963,10 @@ function Armazones() {
           title="Administración"
           sidebar={
             <Sidebar>
-              <SidebarItem label="Personas" active />
-              <SidebarItem label="Dominios" />
+              <SidebarSection title="Organización">
+                <SidebarItem label="Personas" active />
+                <SidebarItem label="Dominios" />
+              </SidebarSection>
             </Sidebar>
           }
         >
@@ -981,7 +987,9 @@ function Armazones() {
           </SettingsShell>
         </AdminShell>
       </div>
-      <div class={MARCO}>
+      {/* La 404 mide la ventana con `min-h-dvh`, que gana al `h-full` del marco: con él
+          su contenido centrado caía por debajo del recorte. Aquí manda la altura de la caja. */}
+      <div class="border-border overflow-hidden rounded-lg border *:min-h-[26rem]!">
         <PaginaNoEncontrada
           overline="Error 404"
           title="Esta página no existe"

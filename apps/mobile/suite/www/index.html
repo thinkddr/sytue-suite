@@ -1817,6 +1817,12 @@ html {
   :root[data-forma='carril']:has(.sytue-topbar-carril) {
     background: var(--sytue-sidebar-bg);
   }
+  /* Cabecera móvil limpia (estilos modernized en SytueShell): el área segura y el rebote
+     de iOS continúan el fondo `surface` de la cabecera en lugar del color del marco. */
+  :root:has(.sytue-topbar-limpia),
+  :root:has(.sytue-topbar-limpia) body {
+    background: var(--sytue-surface);
+  }
 }
 /* Solo en pantalla: impreso, un documento no lleva marco ni esquinas. */
 @media screen {

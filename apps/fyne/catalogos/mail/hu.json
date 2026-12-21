@@ -46,6 +46,14 @@
     "other": "{count} kijelölve"
   },
   "batch.toolbar": "Csoportos műveletek",
+  "category.backToPrimary": "Vissza az Elsődlegeshez",
+  "category.emptyDescription": "Az ebbe a kategóriába tartozó levelek itt jelennek meg.",
+  "category.emptyTitle": "Nincs üzenet itt: {category}",
+  "category.group": "Beérkező kategóriák",
+  "category.newsletters": "Hírlevelek",
+  "category.primary": "Elsődleges",
+  "category.promotions": "Promóciók",
+  "category.social": "Közösségi",
   "common.add": "Hozzáadás",
   "common.address": "Cím",
   "common.back": "Vissza",
@@ -364,6 +372,7 @@
   "list.answered": "Megválaszolva",
   "list.attachment": "Melléklet",
   "list.clearSearch": "Keresés törlése",
+  "list.closeSearch": "Keresés bezárása",
   "list.conversationCount": {
     "one": "{count} beszélgetés",
     "other": "{count} beszélgetés"
@@ -397,6 +406,7 @@
     "other": "{count} üzenet a szálban"
   },
   "list.noPreview": "Nincs előnézet",
+  "list.openSearch": "Keresés a levelekben",
   "list.region": "Beszélgetések: {folder}",
   "list.resultCount": {
     "one": "{count} találat",

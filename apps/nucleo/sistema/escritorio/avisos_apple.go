@@ -101,10 +101,12 @@ static int sytueAvisar(const char *enlace, const char *titulo, const char *cuerp
 		                                                                     trigger:nil];
 		[centro requestAuthorizationWithOptions:sytuePermisos
 		                      completionHandler:^(BOOL permitido, NSError *error) {
-			if (permitido) {
-				[centro addNotificationRequest:pedido withCompletionHandler:nil];
-			} else {
-				NSLog(@"sytue: sin permiso para avisos: %@", error);
+			@autoreleasepool {
+				if (permitido) {
+					[centro addNotificationRequest:pedido withCompletionHandler:nil];
+				} else {
+					NSLog(@"sytue: sin permiso para avisos: %@", error);
+				}
 			}
 		}];
 	}

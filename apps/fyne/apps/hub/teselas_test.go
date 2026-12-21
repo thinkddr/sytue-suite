@@ -9,6 +9,11 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // TestLaTeselaApagadaPintaLaMarcaEnGris es el `opacity-40 grayscale` de la tesela
@@ -50,5 +55,53 @@ func TestLaTeselaApagadaPintaLaMarcaEnGris(t *testing.T) {
 	// Dos de margen: el redondeo de la captura y del suavizado de bordes.
 	if s := saturacion(true); s > 2 {
 		t.Errorf("la marca de la tesela apagada sale en color (saturación %d); va en gris, como `grayscale` en la web", s)
+	}
+}
+
+func TestLaTeselaDeshabilitadaMantieneContrasteInsigniaConBordeYEnlace44(t *testing.T) {
+	ts := NuevaTeselaApp(Productos[1], "Solo disponible para organizaciones", "SyERP", nil)
+	ts.Deshabilitada, ts.Inerte = true, true
+	ts.RotuloDeshabilitada = "Desactivado"
+	ts.RotuloAyuda = "Más información"
+	ts.NombreAyuda = "Más información sobre SyERP"
+	ayudas := 0
+	ts.AlAyuda = func() { ayudas++ }
+
+	// Sin aplanado al 40 % en la tarjeta ni en los textos: solo se apaga la marca.
+	if got, quiero := ts.relleno(tema.Claro), tema.Color("surface", tema.Claro); got != quiero {
+		t.Errorf("relleno deshabilitada=%v; quiero surface íntegro %v", got, quiero)
+	}
+	if got, quiero := ts.tintaNombre(tema.Claro), tema.Color("text-muted", tema.Claro); got != quiero {
+		t.Errorf("tintaNombre deshabilitada=%v; quiero text-muted íntegro %v", got, quiero)
+	}
+	if got, quiero := ts.borde(tema.Claro), tokens.SobreConAlfa(tokens.Crudo("border-subtle", tema.Claro), tema.Color("surface", tema.Claro)); got != quiero {
+		t.Errorf("borde deshabilitada=%v; quiero border-subtle íntegro %v", got, quiero)
+	}
+
+	// En táctil el enlace «Más información» alcanza los 44 px y abre su acción al pulsarlo.
+	t.Cleanup(ui.TactilDePrueba(true))
+	alto := ts.AltoEn(240, true)
+	w := test.NewTempWindow(t, ts)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(240, alto))
+	r := test.WidgetRenderer(ts).(*teselaRenderer)
+	if r.cajaInsignia == nil || r.textoInsignia == nil || r.textoInsignia.Text != "Desactivado" {
+		t.Fatal("falta la insignia con borde «Desactivado»")
+	}
+	if r.ayuda == nil {
+		t.Fatal("falta el enlace «Más información» en la tesela deshabilitada")
+	}
+	if r.ayuda.Size().Height < ui.SueloTactilBarra {
+		t.Fatalf("el enlace «Más información» en táctil mide %v (< %v)", r.ayuda.Size().Height, ui.SueloTactilBarra)
+	}
+	test.Tap(r.ayuda)
+	if ayudas != 1 {
+		t.Errorf("pulsar «Más información» llamó %d veces a AlAyuda", ayudas)
+	}
+	if got := AyudaSoloOrganizaciones("pages", i18n.Locale("es")); got != "https://www.sytue.eu/es/product/web" {
+		t.Errorf("AyudaSoloOrganizaciones(pages, es) = %q", got)
+	}
+	if got := AyudaSoloOrganizaciones("erp", i18n.Default); got != "https://www.sytue.eu/product/erp" {
+		t.Errorf("AyudaSoloOrganizaciones(erp, en) = %q", got)
 	}
 }

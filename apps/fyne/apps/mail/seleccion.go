@@ -41,9 +41,110 @@ const (
 	altoFileteLote        float32 = 5 * 0.25 * tema.Rem
 )
 
-// AltoBarraSeleccion es lo que ocupa la franja: su `py-1.5`, el botón `sm` (que manda
-// sobre la casilla) y el filete de abajo.
+// AltoBarraSeleccion es lo que ocupa la franja en escritorio: su `py-1.5`, el botón `sm`
+// y el filete de abajo. Para el alto vivo (táctil incluido), ver AltoBarraSeleccionActual.
 var AltoBarraSeleccion = 2*RellenoBarraSeleccion + ui.MedidaBoton("", ui.TallaSM, 1).Height + tema.Borde
+
+// ladoCasillaSeleccion es `h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6` (16 / 24 px).
+func ladoCasillaSeleccion() float32 {
+	if esTactil() {
+		return tema.Espacio(6)
+	}
+	return ui.LadoEleccion
+}
+
+// AltoBarraSeleccionActual calcula el alto actual de la barra de selección: crece con
+// el suelo táctil (44 px de control) en pantalla táctil.
+func AltoBarraSeleccionActual() float32 {
+	control := max(ui.MedidaBoton("", ui.TallaSM, 1).Height, ladoCasillaSeleccion())
+	return 2*RellenoBarraSeleccion + control + tema.Borde
+}
+
+// casillaSeleccion es el Checkbox de «seleccionar todo» de la barra de lote
+// (`h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6`), pintado con `ui.NuevaPiezaCasilla`.
+type casillaSeleccion struct {
+	ui.Pulsable
+	Marcada   bool
+	Parcial   bool
+	AlCambiar func(bool)
+}
+
+var _ fyne.Widget = (*casillaSeleccion)(nil)
+
+func nuevaCasillaSeleccion(rotulo string, alCambiar func(bool)) *casillaSeleccion {
+	c := &casillaSeleccion{AlCambiar: alCambiar}
+	c.Nombre = rotulo
+	c.AlPulsar = func() {
+		c.Marcada = !c.Marcada
+		c.Refresh()
+		if c.AlCambiar != nil {
+			c.AlCambiar(c.Marcada)
+		}
+	}
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (c *casillaSeleccion) MinSize() fyne.Size {
+	l := ladoCasillaSeleccion()
+	return fyne.NewSize(l, ui.SueloTactil(l))
+}
+
+func (c *casillaSeleccion) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	l := ladoCasillaSeleccion()
+	r := &casillaSeleccionRenderer{
+		c:     c,
+		lado:  l,
+		aro:   ui.NuevoAro(ui.RadioCasillaNativa, ui.SinHueco, v),
+		pieza: ui.NuevaPiezaCasilla(l, false, false, v),
+	}
+	r.objetos = r.aro.Antes(r.pieza.Objetos()...)
+	r.Refresh()
+	return r
+}
+
+type casillaSeleccionRenderer struct {
+	c       *casillaSeleccion
+	lado    float32
+	aro     *ui.Aro
+	pieza   *ui.PiezaCasilla
+	objetos []fyne.CanvasObject
+}
+
+func (r *casillaSeleccionRenderer) MinSize() fyne.Size           { return r.c.MinSize() }
+func (r *casillaSeleccionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *casillaSeleccionRenderer) Destroy()                     {}
+
+func (r *casillaSeleccionRenderer) asegurarLado(v tema.Variante) {
+	l := ladoCasillaSeleccion()
+	if l == r.lado {
+		return
+	}
+	r.lado = l
+	r.pieza = ui.NuevaPiezaCasilla(l, false, false, v)
+	r.objetos = r.aro.Antes(r.pieza.Objetos()...)
+}
+
+func (r *casillaSeleccionRenderer) Layout(t fyne.Size) {
+	l := r.lado
+	pos := fyne.NewPos(max((t.Width-l)/2, 0), max((t.Height-l)/2, 0))
+	r.pieza.Colocar(pos)
+	r.aro.ColocarEn(pos, fyne.NewSize(l, l))
+}
+
+func (r *casillaSeleccionRenderer) Refresh() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.asegurarLado(v)
+	r.pieza.Pintar(ui.EstadoCasilla{
+		Marcada: r.c.Marcada,
+		Parcial: r.c.Parcial,
+		Encima:  r.c.Encima(),
+	}, v)
+	r.aro.Pintar(v)
+	r.aro.Ver(r.c.Enfocado())
+	r.Layout(r.c.Size())
+}
 
 // Lote son las acciones sobre la selección, con el mismo contrato que Acciones: nil
 // esconde el botón.
@@ -93,12 +194,11 @@ func (b *BarraSeleccion) CreateRenderer() fyne.WidgetRenderer {
 		divisor: canvas.NewRectangle(tema.Color("border", v)),
 		cuenta:  ui.Texto("", tema.TextoSM, ui.Medio, tema.Color("text", v)),
 	}
-	r.casilla = ui.NuevaCasilla(b.T.T("list.selectAll", nil), func(bool) {
+	r.casilla = nuevaCasillaSeleccion(b.T.T("list.selectAll", nil), func(bool) {
 		if b.Lote.Todas != nil {
 			b.Lote.Todas()
 		}
 	})
-	r.casilla.SinEtiqueta = true
 	r.Refresh()
 	return r
 }
@@ -107,7 +207,7 @@ type barraSeleccionRenderer struct {
 	b                      *BarraSeleccion
 	fondo, filete, divisor *canvas.Rectangle
 	cuenta                 *canvas.Text
-	casilla                *ui.Eleccion
+	casilla                *casillaSeleccion
 	acciones               []*ui.Boton
 	tira                   *ui.TiraDeslizable
 	cerrar                 *ui.Boton
@@ -115,7 +215,7 @@ type barraSeleccionRenderer struct {
 }
 
 func (r *barraSeleccionRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, AltoBarraSeleccion)
+	return fyne.NewSize(0, AltoBarraSeleccionActual())
 }
 func (r *barraSeleccionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *barraSeleccionRenderer) Destroy()                     {}
@@ -133,11 +233,13 @@ func (r *barraSeleccionRenderer) Layout(t fyne.Size) {
 	contenido := t.Height - tema.Borde
 	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
 	lado := ui.MedidaBoton("", ui.TallaSM, 1).Height
+	ladoCas := ladoCasillaSeleccion()
+	altoCas := min(ui.SueloTactil(ladoCas), contenido)
 
 	x := MargenBarraSeleccion
-	r.casilla.Move(fyne.NewPos(x, centro(ui.LadoEleccion)))
-	r.casilla.Resize(fyne.NewSize(ui.LadoEleccion, ui.LadoEleccion))
-	x += ui.LadoEleccion + ui.HuecoEleccion
+	r.casilla.Move(fyne.NewPos(x, centro(altoCas)))
+	r.casilla.Resize(fyne.NewSize(ladoCas, altoCas))
+	x += ladoCas + ui.HuecoEleccion
 
 	ui.ColocarTexto(r.cuenta, tema.TextoSM, x, centro(tema.TextoSM.Linea))
 	x += ui.Medir(r.cuenta.Text, tema.TextoSM, ui.Medio).Width + margenCuentaLote + HuecoBarraSeleccion
@@ -150,6 +252,7 @@ func (r *barraSeleccionRenderer) Layout(t fyne.Size) {
 	r.cerrar.Move(fyne.NewPos(fin-lado, centro(lado)))
 	r.cerrar.Resize(fyne.NewSize(lado, lado))
 	tope := fin - lado - HuecoBarraSeleccion
+	r.tira.Lado = lado
 	r.tira.Move(fyne.NewPos(x, centro(lado)))
 	r.tira.Resize(fyne.NewSize(max(min(tope-x, r.tira.AnchoContenido()), 0), lado))
 }
@@ -207,6 +310,7 @@ func (r *barraSeleccionRenderer) montar() {
 		botones = append(botones, b)
 	}
 	r.tira = ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaSM, 1).Height, HuecoBarraSeleccion, botones...)
+	r.tira.Difuminar = "bg-subtle"
 	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.casilla, r.cuenta, r.divisor, r.tira, r.cerrar}
 }
 

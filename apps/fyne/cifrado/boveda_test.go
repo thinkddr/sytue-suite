@@ -18,6 +18,7 @@ import (
 	fynetest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -542,6 +543,105 @@ func TestPuertaBovedaRenovacionMismaCuentaReintenta(t *testing.T) {
 	b.puerta.Iniciar(t.Context())
 	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || intentos != 2 {
 		t.Fatalf("la renovación de la misma cuenta no reabrió: estado=%v listas=%d intentos=%d", got, len(b.listas), intentos)
+	}
+}
+
+// Al arrancar una app se juntan varias rotaciones de la misma cuenta mientras la puerta
+// abre: la renovación del arranque, la sesión que se vuelve a leer al conectar la escena
+// y las renovaciones de las otras apps de la suite. Con la persona ya dentro y su clave
+// en el dispositivo, ninguna cierra la bóveda: antes, a la segunda la puerta quedaba
+// cerrada y en blanco, sin ningún botón, hasta salir y volver a entrar.
+func TestPuertaBovedaVariasRenovacionesMismaCuentaNoLaCierran(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	intentos := 0
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		intentos++
+		if intentos <= 3 {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || intentos != 4 {
+		t.Fatalf("las renovaciones de la misma cuenta cerraron la bóveda: estado=%v listas=%d intentos=%d", got, len(b.listas), intentos)
+	}
+}
+
+// Si la misma cuenta sigue rotando sin parar mientras abre, la puerta no se queda
+// cerrada para siempre: es un fallo pasajero, con «Reintentar» y sin «Vaciar», y
+// reintentar la abre.
+func TestPuertaBovedaRenovacionesSinFinMismaCuentaOfrecenReintentar(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	rotando := true
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		if rotando {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo {
+		t.Fatalf("con la misma cuenta en la sesión la puerta no se cierra: %v", got)
+	}
+	if !b.puerta.vista.reintenta.Visible() || b.puerta.ofreceVaciar() {
+		t.Fatal("un fallo de la sesión ofrece reintentar y no vaciar")
+	}
+	rotando = false
+	b.puerta.Reintentar()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("reintentar no abrió la bóveda: %v", got)
+	}
+}
+
+// Y sin pulsar nada: el siguiente cambio de la sesión (NotificarClave, que mandan las
+// apps al cambiar la sesión) la vuelve a abrir aunque la clave sea la misma que probó.
+func TestPuertaBovedaRenovacionesSinFinReabreAlCambiarLaSesion(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	rotando := true
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		if rotando {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo {
+		t.Fatalf("con la misma cuenta en la sesión la puerta no se cierra: %v", got)
+	}
+	rotando = false
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("el cambio de la sesión no volvió a abrir la bóveda: %v", got)
+	}
+}
+
+// La app recibe la bóveda con una intención capturada al entregarla, no con la de cuando
+// la puerta empezó a abrir: si entretanto otra app renovó el token de la misma cuenta,
+// la vieja ya no deja capturar la sesión de trabajo y la app enseñaba un fallo.
+func TestPuertaBovedaEntregaConLaIntencionDeAhora(t *testing.T) {
+	type marca struct{}
+	b := nuevoBancoBoveda(t)
+	capturas := 0
+	b.puerta.cfg.Intencion = func(ctx context.Context) (context.Context, error) {
+		capturas++
+		return context.WithValue(ctx, marca{}, capturas), nil
+	}
+	alAbrir := 0
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		alAbrir, _ = ctx.Value(marca{}).(int)
+		return pqvault.Open(ctx, cfg)
+	}
+	var entregada int
+	b.puerta.cfg.Lista = func(ctx context.Context, v *pqvault.Vault) {
+		entregada, _ = ctx.Value(marca{}).(int)
+		b.listas = append(b.listas, v)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista {
+		t.Fatalf("no abrió: %v", got)
+	}
+	if alAbrir == 0 || entregada != capturas || entregada <= alAbrir {
+		t.Fatalf("la entrega lleva la intención de cuando empezó a abrir: al abrir %d, entregada %d, capturas %d", alAbrir, entregada, capturas)
 	}
 }
 
@@ -1091,5 +1191,68 @@ func antesDeVaciar(antes func(context.Context, api.PQVaultExpect) error) func(co
 			return err
 		}
 		return vaciar(ctx)
+	}
+}
+
+// Si otra app o sección entrega la clave de desbloqueo en la sesión compartida,
+// NotificarClave abre la bóveda automáticamente sin intervención; con la misma clave
+// incorrecta ya probada no entra en bucle, pero con una clave nueva sí reintenta.
+func TestPuertaBovedaNotificarClaveDesbloqueaDesdeOtraApp(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.clave = nil
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaEntrar {
+		t.Fatalf("sin clave debía quedar en BovedaEntrar: %v", got)
+	}
+	// Sin clave todavía: NotificarClave no hace nada.
+	b.puerta.NotificarClave()
+	select {
+	case <-b.ui:
+		t.Fatal("NotificarClave abrió sin clave disponible")
+	case <-time.After(30 * time.Millisecond):
+	}
+	// Llega la clave desde otra app: abre sola.
+	b.clave = claveBoveda(1)
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("NotificarClave no abrió la bóveda al llegar la clave: %v", got)
+	}
+
+	// En BovedaNoAbre: repetir con la misma clave errónea no reintenta; con la buena sí.
+	b2 := nuevoBancoBoveda(t)
+	b2.sembrar(claveBoveda(9))
+	b2.puerta.Iniciar(t.Context())
+	if got := b2.esperar(); got != BovedaNoAbre {
+		t.Fatalf("con clave distinta debía quedar en BovedaNoAbre: %v", got)
+	}
+	b2.puerta.NotificarClave()
+	select {
+	case <-b2.ui:
+		t.Fatal("NotificarClave entró en bucle con la misma clave errónea")
+	case <-time.After(30 * time.Millisecond):
+	}
+	b2.clave = claveBoveda(9)
+	b2.puerta.NotificarClave()
+	if got := b2.esperar(); got != BovedaLista || len(b2.listas) != 1 {
+		t.Fatalf("NotificarClave con la clave nueva no abrió la bóveda: %v", got)
+	}
+}
+
+// Si dos secciones piden entrar a la vez y la segunda recibe sesion.ErrYaEntrando, no
+// enseña un fallo rojo: queda esperando y NotificarClave la abre al terminar el primero.
+func TestPuertaBovedaErrYaEntrandoNoPintaFalloYDesbloqueaAlLlegarClave(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.puerta.cfg.SoloConBoton = false
+	b.clave = nil
+	b.entrar = func(context.Context) error { return sesion.ErrYaEntrando }
+	b.puerta.Iniciar(t.Context())
+	b.esperar() // primera apertura: sin clave -> dispara VolverAEntrar sola
+	if got := b.esperar(); got != BovedaEntrar {
+		t.Fatalf("con ErrYaEntrando debía esperar en BovedaEntrar, no pintar fallo: %v", got)
+	}
+	b.clave = claveBoveda(1)
+	b.puerta.NotificarClave()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("al llegar la clave del otro login no desbloqueó: %v", got)
 	}
 }

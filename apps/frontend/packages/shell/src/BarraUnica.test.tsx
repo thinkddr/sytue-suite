@@ -34,8 +34,9 @@ const user: SytueUser = {
 };
 
 function barras(app: ComponentChildren): {
-  arriba: number;
-  header: HTMLElement;
+  movilesSueltas: number;
+  escritorio: HTMLElement;
+  movil: HTMLElement;
   quitar: () => void;
 } {
   const host = document.createElement('div');
@@ -49,8 +50,9 @@ function barras(app: ComponentChildren): {
     );
   });
   return {
-    arriba: host.querySelectorAll('header[role="banner"], .sytue-mobilebar').length,
-    header: host.querySelector<HTMLElement>('header[role="banner"]')!,
+    movilesSueltas: host.querySelectorAll('.sytue-mobilebar').length,
+    escritorio: host.querySelector<HTMLElement>('header.sytue-topbar-carril')!,
+    movil: host.querySelector<HTMLElement>('header.sytue-topbar-limpia')!,
     quitar: () => {
       render(null, host);
       host.remove();
@@ -58,35 +60,68 @@ function barras(app: ComponentChildren): {
   };
 }
 
-test('AppShell dentro de la Shell: topbar con selector y buscador directos y barra móvil debajo', () => {
+test('AppShell dentro de la Shell: una sola cabecera limpia móvil con menú circular, título y selector con icono de app', () => {
   const r = barras(
     <AppShell topbar={null} sidebar={<nav>menú</nav>} title="Recibidos">
       contenido
     </AppShell>,
   );
-  expect(r.arriba).toBe(2);
-  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
-  expect(r.header.querySelector('.sytue-esquina-marca')).not.toBeNull();
-  expect(r.header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
+  // Sin barra móvil duplicada: AppShell porta menú y título a la cabecera limpia.
+  expect(r.movilesSueltas).toBe(0);
+  // Escritorio intacto (oculto solo en <768 px).
+  expect(r.escritorio.className).toContain('max-md:hidden');
+  expect(r.escritorio.querySelector('input[type="search"]')).not.toBeNull();
+  expect(r.escritorio.querySelector('.sytue-esquina-marca')).not.toBeNull();
+  // Cabecera móvil limpia (<768 px): botón circular de menú, título, switcher con icono y cuenta.
+  expect(r.movil.className).toContain('md:hidden');
+  const botonMenu = r.movil.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+  expect(botonMenu).not.toBeNull();
+  expect(botonMenu.className).toContain('rounded-full');
+  expect(r.movil.textContent).toContain('Recibidos');
+  const switcher = r.movil.querySelector<HTMLButtonElement>(
+    'button[aria-label="Mail · Sytue One — aplicaciones de la suite"]',
+  )!;
+  expect(switcher).not.toBeNull();
+  expect(switcher.className).toContain('rounded-full');
+  expect(switcher.querySelector('img')).not.toBeNull();
+  expect(r.movil.querySelector('button[aria-label="Cuenta de Ana García"]')).not.toBeNull();
+  // Al pulsar el selector de apps se despliega el AppGrid.
+  const clases = () => switcher.className.split(/\s+/);
+  expect(clases()).toContain('bg-surface-raised');
+  act(() => switcher.click());
+  expect(switcher.getAttribute('aria-expanded')).toBe('true');
+  expect(r.movil.querySelector('a[href]')).not.toBeNull();
+  // Abierto, el fondo de reposo SE VA: si convivieran, `bg-surface-raised` va detrás de
+  // `bg-selected` en la hoja y el selector abierto se vería cerrado.
+  expect(clases()).toContain('bg-selected');
+  expect(clases()).not.toContain('bg-surface-raised');
   r.quitar();
 });
 
-test('AdminShell dentro de la Shell: topbar directa y barra móvil debajo', () => {
+test('AdminShell dentro de la Shell: porta menú y título a la cabecera limpia sin barra duplicada', () => {
   const r = barras(
     <AdminShell sidebar={<nav>menú</nav>} title="Mi unidad">
       contenido
     </AdminShell>,
   );
-  expect(r.arriba).toBe(2);
-  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
+  expect(r.movilesSueltas).toBe(0);
+  expect(r.movil.querySelector('button[aria-controls]')).not.toBeNull();
+  expect(r.movil.textContent).toContain('Mi unidad');
+  expect(
+    r.movil.querySelector('button[aria-label="Mail · Sytue One — aplicaciones de la suite"]'),
+  ).not.toBeNull();
   r.quitar();
 });
 
-test('sin barra de la app, la topbar muestra directamente el selector y el buscador sin ✕', () => {
+test('sin barra de la app, la cabecera móvil limpia muestra el producto, el selector con icono y la cuenta', () => {
   const r = barras(<main>contenido</main>);
-  expect(r.arriba).toBe(1);
-  expect(r.header.querySelector('.sytue-esquina-marca')).not.toBeNull();
-  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
-  expect(r.header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
+  expect(r.movilesSueltas).toBe(0);
+  expect(r.movil.textContent).toContain('Mail');
+  expect(
+    r.movil.querySelector('button[aria-label="Mail · Sytue One — aplicaciones de la suite"]'),
+  ).not.toBeNull();
+  expect(r.movil.querySelector('button[aria-label="Cuenta de Ana García"]')).not.toBeNull();
+  expect(r.escritorio.querySelector('.sytue-esquina-marca')).not.toBeNull();
+  expect(r.escritorio.querySelector('input[type="search"]')).not.toBeNull();
   r.quitar();
 });

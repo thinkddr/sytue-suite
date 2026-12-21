@@ -397,6 +397,7 @@ func (d *VistaDocumentos) Objeto(v tema.Variante) fyne.CanvasObject {
 func (d *VistaDocumentos) cabecera(v tema.Variante) fyne.CanvasObject {
 	if d.buscador == nil {
 		b := ui.NuevaEntrada(d.tr.T("docs.search", nil))
+		b.Busqueda = true
 		b.PonerTexto(d.Consulta)
 		b.AlCambiar(func(s string) {
 			if d.AlBuscar != nil {

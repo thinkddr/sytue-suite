@@ -51,6 +51,12 @@ func TestLaRotacionDeDriveConservaCarpetasLegiblesYAlcanzaLosArchivos(t *testing
 				t.Fatal("la franja táctil no tiene un viewport desplazable")
 			}
 			s.ScrollToTop()
+			if tam.Height == 320 {
+				// Con barra de suite táctil (56) + barra móvil (44) + cabecera móvil táctil
+				// (121) el viewport a 320 de alto mide 99 px; salvando el `pt-4` superior
+				// se leen completos el nombre y «Carpeta» de la tarjeta de 102 px.
+				s.ScrollToOffset(fyne.NewPos(0, 12))
+			}
 			tarjeta := e.tarjetas[0].t
 			r := tarjeta.r
 			if r.nombre.Text != "Actas" || r.meta.Text != "Carpeta" {
@@ -61,6 +67,9 @@ func TestLaRotacionDeDriveConservaCarpetasLegiblesYAlcanzaLosArchivos(t *testing
 				if tam.Height == 320 {
 					objetoDentroDeDrive(t, texto, s)
 				}
+			}
+			if tam.Height == 320 {
+				s.ScrollToTop()
 			}
 			for _, accion := range []fyne.CanvasObject{r.casilla, r.zonaMas} {
 				objetoDentroDeDrive(t, accion, tarjeta)
@@ -127,8 +136,8 @@ func TestLaRotacionDeDriveConMuchasCarpetasNoEncierraLosArchivosEnOtroScroll(t *
 	vista := e.Objeto(tema.Claro)
 	w := test.NewTempWindow(t, vista)
 	w.SetPadded(false)
-	for _, alto := range []float32{216, 260, 216} {
-		w.Resize(fyne.NewSize(520, alto)) // Cabecera de 95 y cuerpos de 121/165.
+	for _, alto := range []float32{242, 286, 242} {
+		w.Resize(fyne.NewSize(520, alto)) // Cabecera táctil de 121 y cuerpos de 121/165.
 		s := e.listaFranja
 		s.ScrollToTop()
 		for _, tarjeta := range e.tarjetas {

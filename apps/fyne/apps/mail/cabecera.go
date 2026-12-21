@@ -34,6 +34,8 @@ const (
 	HuecoTriajeLector float32 = 1 * 0.25 * tema.Rem
 	AireChipsLector   float32 = 3 * 0.25 * tema.Rem
 	HuecoChipsLector  float32 = 1.5 * 0.25 * tema.Rem
+	// TallaGlifoDock es `size={18}` de los iconos del muelle inferior (`sytue-mail-mobile-dock`).
+	TallaGlifoDock float32 = 18
 )
 
 // Los chips de etiqueta de la cabecera son la `<Tag size="xs" tone="muted">` de
@@ -75,6 +77,69 @@ func botonIconoCabecera(rotulo, d, token string, lleno bool, alPulsar func()) *u
 	return b
 }
 
+// botonIconoDock es un botón `iconOnly` del muelle inferior (`min-h-11 min-w-11` con glifo de 18).
+func botonIconoDock(rotulo, d, token string, lleno bool, alPulsar func()) *ui.Boton {
+	b := ui.NuevoBoton(rotulo, alPulsar).Con(ui.Fantasma, ui.TallaSM)
+	b.Rotulo = rotulo
+	b.SoloIcono = true
+	b.Ancho = tema.Espacio(11) // min-w-11 (44 px)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if token == "" {
+		token = tintaBoton(ui.Fantasma)
+	}
+	if lleno {
+		b.Glifo = GlifoRelleno(d, TallaGlifoDock, token, v)
+	} else {
+		b.Glifo = Glifo(d, TallaGlifoDock, token, v)
+	}
+	b.TamIcono = TallaGlifoDock
+	return b
+}
+
+// filaDock coloca los botones del muelle inferior (`flex items-center gap-1`, altura 44 px
+// y el botón principal «Responder» empujado a la derecha con `ms-auto`).
+type filaDock struct {
+	hueco   float32
+	derecha int
+}
+
+func (f filaDock) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	var w float32
+	h := tema.Espacio(11)
+	for i, o := range objs {
+		if i > 0 {
+			w += f.hueco
+		}
+		m := o.MinSize()
+		w += m.Width
+		h = max(h, m.Height)
+	}
+	return fyne.NewSize(w, h)
+}
+
+func (f filaDock) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	alto := max(t.Height, tema.Espacio(11))
+	x := float32(0)
+	for i, o := range objs {
+		if i == f.derecha {
+			break
+		}
+		m := o.MinSize()
+		w := max(m.Width, tema.Espacio(11))
+		o.Move(fyne.NewPos(x, (t.Height-alto)/2))
+		o.Resize(fyne.NewSize(w, alto))
+		x += w + f.hueco
+	}
+	if f.derecha >= 0 && f.derecha < len(objs) {
+		o := objs[f.derecha]
+		m := o.MinSize()
+		w := m.Width
+		rx := max(t.Width-w, x)
+		o.Move(fyne.NewPos(rx, (t.Height-alto)/2))
+		o.Resize(fyne.NewSize(min(w, max(t.Width-rx, 0)), alto))
+	}
+}
+
 // claveBarra resume todo lo que cambia la barra: si no cambia, no se rehace, y un
 // botón que se rehace pierde el hover y el foco. Lo que la cambia es el estado del
 // hilo y de la vista, no cada repintado.
@@ -100,31 +165,36 @@ func (x *Lector) claveBarra(estrecha bool) string {
 	return b.String()
 }
 
-// barraMovilInferior monta el muelle de pulgar del lector en teléfono (`sytue-mail-mobile-dock`):
-// archivar, papelera, destacar y responder al alcance del pulgar. Nil fuera del teléfono o en solo lectura.
-func (x *Lector) barraMovilInferior() *fyne.Container {
-	if !x.telefono || x.SoloLectura {
+// barraMovilInferior monta el muelle de pulgar del lector en móvil (`sytue-mail-mobile-dock`,
+// `< 768 px` / `md:hidden`): archivar, posponer, papelera, destacar y responder al alcance
+// del pulgar. Nil desde 768 px o en solo lectura.
+func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
+	if !angosta || x.SoloLectura {
 		return nil
 	}
 	t, a, c := x.T, x.Acciones, x.Conversacion
 	objs := make([]fyne.CanvasObject, 0, 5)
 	if a != nil && a.Archivar != nil {
-		objs = append(objs, botonIconoCabecera(t.T("action.archive", nil), ArchivarD, "", false, func() { a.Archivar(c) }))
+		objs = append(objs, botonIconoDock(t.T("action.archive", nil), ArchivarD, "", false, func() { a.Archivar(c) }))
+	}
+	if a != nil && a.Posponer != nil {
+		objs = append(objs, x.botonPosponerEn(true))
 	}
 	if a != nil && a.Papelera != nil {
-		objs = append(objs, botonIconoCabecera(t.T("action.trash", nil), PapeleraD, "", false, func() { a.Papelera(c) }))
+		objs = append(objs, botonIconoDock(t.T("action.trash", nil), PapeleraD, "", false, func() { a.Papelera(c) }))
 	}
 	if a != nil && a.Destacar != nil {
 		rot, tono := t.T("action.star", nil), ""
 		if c.Destacada {
 			rot, tono = t.T("action.unstar", nil), "warning-text"
 		}
-		objs = append(objs, botonIconoCabecera(rot, EstrellaD, tono, c.Destacada, func() { a.Destacar(c) }))
+		objs = append(objs, botonIconoDock(rot, EstrellaD, tono, c.Destacada, func() { a.Destacar(c) }))
 	}
 	responder := botonCabecera(t.T("reader.reply", nil), ResponderD, ui.Primario, "", false, false, iconos.Ninguno,
 		func() { x.responder(Responder) })
+	responder.Talla = ui.TallaMD // `px-4` con el glifo de 16 y `min-h-11` del muelle
 	objs = append(objs, responder)
-	return container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: len(objs) - 1}, objs...)
+	return container.New(filaDock{hueco: tema.Espacio(1), derecha: len(objs) - 1}, objs...)
 }
 
 // barra monta la fila de botones de la cabecera.

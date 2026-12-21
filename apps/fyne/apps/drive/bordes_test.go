@@ -98,7 +98,7 @@ func TestLosBotonesDeTextoConBordeLoEnseñan(t *testing.T) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo := tema.Color("bg-subtle", v)
 	b := nuevoBotonTexto("Subir aquí", tema.TextoSM, ui.SemiNegrita, nil)
-	b.margenX, b.alto, b.borde = tema.Espacio(3), AltoControlCromo, true
+	b.margenX, b.alto, b.borde = tema.Espacio(3), AltoControlCromo(), true
 	m := b.MinSize()
 	px := pintarSobre(t, b, fondo, m)
 	if p := px(0.5, m.Height/2); cercaColor(p, fondo) {

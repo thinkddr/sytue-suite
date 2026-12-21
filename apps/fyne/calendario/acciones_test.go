@@ -223,12 +223,10 @@ func TestLaVistaRapidaAbreSeAnclaYElimina(t *testing.T) {
 	}
 }
 
-// TestLaHojaRapidaDelTelefonoNoAbreConEliminarRojo: en el teléfono la vista rápida es
-// una hoja, y su pie pone sola a todo el ancho la primera de tres acciones. «Eliminar»
-// iba ahí, en el rojo macizo de Peligro: lo primero que se veía al tocar un evento
-// (auditoría del 2026-11-24). Ahora el pie es Duplicar | Editar y «Eliminar» es un
-// fantasma de peligro a su ancho al final del cuerpo, que sigue borrando.
-// VISTO EN ROJO con el pie de antes.
+// TestLaHojaRapidaDelTelefonoNoAbreConEliminarRojo comprueba las acciones de la hoja
+// rápida del teléfono (paridad con `EventPopover.tsx:399-460,552-561`): en el pie van
+// Eliminar (`ui.Peligro`), Descargar .ics (`ui.Fantasma`), Duplicar (`ui.Secundario`) y
+// Editar (`ui.Primario`), y en el cuerpo solo queda «Copiar detalles».
 func TestLaHojaRapidaDelTelefonoNoAbreConEliminarRojo(t *testing.T) {
 	s := &escrituras{}
 	a, w := appConVentana(t, s)
@@ -246,16 +244,27 @@ func TestLaHojaRapidaDelTelefonoNoAbreConEliminarRojo(t *testing.T) {
 	if borrar == nil {
 		t.Fatal("no está «Eliminar»")
 	}
-	if borrar.Variante != ui.Fantasma || !borrar.Destructivo {
-		t.Errorf("«Eliminar» es de la variante %v (destructivo %v) y tocaba el fantasma de peligro",
-			borrar.Variante, borrar.Destructivo)
+	if borrar.Variante != ui.Peligro {
+		t.Errorf("«Eliminar» es de la variante %v y tocaba ui.Peligro", borrar.Variante)
 	}
-	if ancho := borrar.Size().Width; ancho > 390/2 {
-		t.Errorf("«Eliminar» mide %v de ancho: sigue a todo el ancho de la hoja", ancho)
+	descargar := buscarBoton(capas[0], "Descargar .ics")
+	if descargar == nil || descargar.Variante != ui.Fantasma {
+		t.Fatalf("falta «Descargar .ics» fantasma en el pie: %v", descargar)
+	}
+	duplicar := buscarBoton(capas[0], "Duplicar")
+	if duplicar == nil || duplicar.Variante != ui.Secundario {
+		t.Fatal("falta «Duplicar» como acción secundaria en el pie")
 	}
 	editar := buscarBoton(capas[0], "Editar")
 	if editar == nil || editar.Variante != ui.Primario {
 		t.Fatal("falta «Editar» como acción principal")
+	}
+	copiar := buscarBoton(capas[0], "Copiar detalles")
+	if copiar == nil {
+		t.Fatal("falta «Copiar detalles» en el cuerpo")
+	}
+	if fyne.CurrentApp().Driver().AbsolutePositionForObject(copiar).Y >= fyne.CurrentApp().Driver().AbsolutePositionForObject(borrar).Y {
+		t.Error("«Copiar detalles» debe quedar en el cuerpo, encima del pie con «Eliminar»")
 	}
 	if editar.Position().Y < 0 || borrar.Size().Height <= 0 {
 		t.Error("las acciones no se han colocado")

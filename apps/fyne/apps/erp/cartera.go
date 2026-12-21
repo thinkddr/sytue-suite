@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -138,7 +139,8 @@ func (b *Bienvenida) lineasBajoMinimo() []string {
 }
 
 // tarjetaLineas es una tarjeta de la portada con su título y líneas de texto, a lo ancho
-// de la rejilla: la `Card p-4` de la web.
+// asignado: la `Card p-4` de la web. El fondo se estira a la altura de la fila cuando va
+// lado a lado con otra tarjeta (`align-items: stretch`).
 func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float32) (fyne.CanvasObject, float32) {
 	dentro := max(ancho-2*tema.Borde-2*TarjetaPX, 0)
 	x0 := tema.Borde + TarjetaPX
@@ -156,22 +158,87 @@ func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float3
 	}
 	alto := y + TarjetaPX + tema.Borde
 	fondo, _ := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
-	l.puestos = append([]puesto{{o: fondo, w: ancho, h: alto}}, l.puestos...)
-	return l.objeto(alto)
+	cuerpo, _ := l.objeto(alto)
+	return container.New(&tarjetaEstirable{fondo: fondo, contenido: cuerpo, alto: alto}, fondo, cuerpo), alto
 }
 
-// tarjetasCartera son las de la antigüedad y el bajo mínimo, si hay qué enseñar.
+// tarjetaEstirable estira el fondo de una tarjeta al alto real de su fila en la rejilla.
+type tarjetaEstirable struct {
+	fondo, contenido fyne.CanvasObject
+	alto             float32
+}
+
+func (e *tarjetaEstirable) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, e.alto) }
+
+func (e *tarjetaEstirable) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	e.fondo.Move(fyne.NewPos(0, 0))
+	e.fondo.Resize(t)
+	e.contenido.Move(fyne.NewPos(0, 0))
+	e.contenido.Resize(t)
+}
+
+// tarjetasCartera son las de la antigüedad y el bajo mínimo, si hay qué enseñar. Con las
+// dos tarjetas y `>= 640px` (`sm:col-span-2` + 1 col en ErpApp.tsx), cada una se mide a
+// su ancho real; si solo hay una o `< 640px`, cada una ocupa todo `ancho`.
 func (b *Bienvenida) tarjetasCartera(v tema.Variante, ancho float32) []celdaRejilla {
+	lsAntig := b.lineasAntiguedad()
+	lsBajo := b.lineasBajoMinimo()
+	ladoALado := lsAntig != nil && len(lsBajo) > 0 && (b.Ventana == 0 || b.Ventana >= ui.CorteSM)
+	wAntig, wBajo := ancho, ancho
+	if ladoALado {
+		wCol := max((ancho-2*HuecoTarjetas)/3, 0)
+		wAntig = 2*wCol + HuecoTarjetas
+		wBajo = wCol
+	}
 	var out []celdaRejilla
-	if ls := b.lineasAntiguedad(); ls != nil {
-		o, alto := tarjetaLineas(v, b.t("aging.title"), ls, ancho)
+	if lsAntig != nil {
+		o, alto := tarjetaLineas(v, b.t("aging.title"), lsAntig, wAntig)
 		out = append(out, celdaRejilla{o, alto})
 	}
-	if ls := b.lineasBajoMinimo(); len(ls) > 0 {
-		o, alto := tarjetaLineas(v, b.t("stock.title"), ls, ancho)
+	if len(lsBajo) > 0 {
+		o, alto := tarjetaLineas(v, b.t("stock.title"), lsBajo, wBajo)
 		out = append(out, celdaRejilla{o, alto})
 	}
 	return out
+}
+
+// bloqueCartera coloca las tarjetas de cartera en la rejilla del resumen: lado a lado en
+// proporción 2:1 desde `sm` (`>= 640px`, `sm:col-span-2` + 1 col) cuando están las dos, y
+// apiladas a todo el ancho por debajo de `sm` o cuando solo hay una.
+func (b *Bienvenida) bloqueCartera(v tema.Variante, ancho float32, cols int) (fyne.CanvasObject, float32) {
+	cs := b.tarjetasCartera(v, ancho)
+	switch len(cs) {
+	case 0:
+		return nil, 0
+	case 1:
+		return cs[0].o, cs[0].alto
+	}
+	if cols >= 3 {
+		alto := max(cs[0].alto, cs[1].alto)
+		return container.New(&filaCartera{izq: cs[0].o, der: cs[1].o, alto: alto}, cs[0].o, cs[1].o), alto
+	}
+	p := &pila{}
+	p.add(cs[0].o, cs[0].alto, 0)
+	p.add(cs[1].o, cs[1].alto, HuecoTarjetas)
+	return p.objeto()
+}
+
+// filaCartera coloca la tarjeta de antigüedad (`sm:col-span-2`) junto a la de stock bajo
+// mínimo (1 col) en la rejilla de tres columnas del resumen, estiradas a la misma altura.
+type filaCartera struct {
+	izq, der fyne.CanvasObject
+	alto     float32
+}
+
+func (f *filaCartera) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, f.alto) }
+
+func (f *filaCartera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	wCol := max((t.Width-2*HuecoTarjetas)/3, 0)
+	wIzq := 2*wCol + HuecoTarjetas
+	f.izq.Move(fyne.NewPos(0, 0))
+	f.izq.Resize(fyne.NewSize(wIzq, t.Height))
+	f.der.Move(fyne.NewPos(wIzq+HuecoTarjetas, 0))
+	f.der.Resize(fyne.NewSize(wCol, t.Height))
 }
 
 // --- La ficha --------------------------------------------------------------------
@@ -240,18 +307,166 @@ func (f *Ficha) lineasEstadoCuenta() []string {
 	return out
 }
 
-// seccionEstadoCuenta es el estado de cuenta en la ficha de un contacto: su título y
-// las líneas, partidas al ancho del formulario.
+// columnasEstadoCuenta es el corte `grid-cols-2 sm:grid-cols-4` de `CifrasCuenta` en
+// Cartera.tsx: dos columnas por debajo de 640 px y cuatro desde 640 px.
+func columnasEstadoCuenta(ventana float32, movil bool) int {
+	if ventana > 0 {
+		if ventana < ui.CorteSM {
+			return 2
+		}
+		return 4
+	}
+	if movil {
+		return 2
+	}
+	return 4
+}
+
+// bloqueCifrasCuenta es `CifrasCuenta` de Cartera.tsx: el subtítulo del lado y las cuatro
+// cifras (facturado, pagado, pendiente, vencido) en rejilla de 2 columnas (< 640 px) o 4
+// columnas (>= 640 px) con `gap-x-4 gap-y-1`.
+func (f *Ficha) bloqueCifrasCuenta(v tema.Variante, titulo string, r api.ERPResumenCuenta, cols int) (fyne.CanvasObject, float32) {
+	dinero := func(c int64) string { return i18n.FormatCurrency(f.loc, c) }
+	datos := [4]struct {
+		clave  string
+		valor  string
+		alerta bool
+	}{
+		{"account.invoiced", dinero(r.Facturado), false},
+		{"account.paid", dinero(r.Pagado), false},
+		{"account.pending", dinero(r.Pendiente), false},
+		{"account.overdue", dinero(r.Vencido), r.Vencido > 0},
+	}
+	celdas := make([]celdaCifraCuenta, 4)
+	objs := make([]fyne.CanvasObject, 0, 8)
+	for i, d := range datos {
+		dt := ui.Texto(f.t(d.clave), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
+		peso, tinta := ui.Normal, tema.Color("text", v)
+		if d.alerta {
+			peso, tinta = ui.SemiNegrita, tema.Color("danger-text", v)
+		}
+		dd := ui.Texto(d.valor, tema.TextoSM, peso, tinta)
+		celdas[i] = celdaCifraCuenta{dt: dt, dd: dd, dtTexto: f.t(d.clave), ddTexto: d.valor, peso: peso}
+		objs = append(objs, dt, dd)
+	}
+	rej := &rejillaCifrasCuenta{cols: cols, celdas: celdas}
+	cRej := container.New(rej, objs...)
+	p := &pila{}
+	sub := ui.Texto(titulo, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
+	p.add(textoSolo(sub), tema.TextoXS.Linea, 0)
+	p.add(cRej, rej.alto(), HuecoUno)
+	return p.objeto()
+}
+
+type celdaCifraCuenta struct {
+	dt, dd           *canvas.Text
+	dtTexto, ddTexto string
+	peso             ui.Peso
+}
+
+type rejillaCifrasCuenta struct {
+	cols   int
+	celdas []celdaCifraCuenta
+}
+
+func (g *rejillaCifrasCuenta) altoCelda() float32 { return tema.TextoXS.Linea + tema.TextoSM.Linea }
+
+func (g *rejillaCifrasCuenta) alto() float32 {
+	cols := max(g.cols, 1)
+	filas := (len(g.celdas) + cols - 1) / cols
+	if filas == 0 {
+		return 0
+	}
+	return float32(filas)*g.altoCelda() + float32(filas-1)*HuecoUno
+}
+
+func (g *rejillaCifrasCuenta) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, g.alto())
+}
+
+func (g *rejillaCifrasCuenta) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	cols := max(g.cols, 1)
+	gapX := tema.Espacio(4) // `gap-x-4`
+	w := max((t.Width-float32(cols-1)*gapX)/float32(cols), 0)
+	hc := g.altoCelda()
+	for i, c := range g.celdas {
+		col, fila := i%cols, i/cols
+		x := float32(col) * (w + gapX)
+		y := float32(fila) * (hc + HuecoUno)
+		ui.Truncar(c.dt, c.dtTexto, tema.TextoXS, ui.Normal, w)
+		ui.ColocarTexto(c.dt, tema.TextoXS, x, y)
+		ui.Truncar(c.dd, c.ddTexto, tema.TextoSM, c.peso, w)
+		ui.ColocarTexto(c.dd, tema.TextoSM, x, y+tema.TextoXS.Linea)
+	}
+}
+
+// seccionEstadoCuenta es el estado de cuenta en la ficha de un contacto (`EstadoCuentaContacto`
+// de Cartera.tsx): filete superior, título, rejilla 2/4 columnas de ventas y compras, y
+// listado de documentos.
 func (f *Ficha) seccionEstadoCuenta(v tema.Variante) (fyne.CanvasObject, float32) {
 	ancho := f.anchoCampos()
-	lineas := f.lineasEstadoCuenta()
-	hijos := make([]fyne.CanvasObject, 0, 1+len(lineas))
-	hijos = append(hijos, ui.NuevoRotulo(f.t("account.title"), tema.TextoSM, ui.SemiNegrita, "text"))
-	for _, s := range lineas {
-		hijos = append(hijos, ui.NuevoParrafo(s, tema.TextoSM, ui.Normal, "text", v).A(ancho))
+	e := f.EstadoCuenta
+	p := &pila{}
+	filete := canvas.NewRectangle(tema.Color("border", v))
+	p.add(filete, tema.Borde, 0)
+	tit := ui.Texto(f.t("account.title"), tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
+	p.add(textoSolo(tit), tema.TextoSM.Linea, SeguimientoPT)
+	if e == nil || len(e.Documentos) == 0 {
+		vacio := ui.NuevoParrafo(f.t("account.empty"), tema.TextoSM, ui.Normal, "text-muted", v).A(ancho)
+		p.add(vacio, vacio.MinSize().Height, tema.Espacio(3))
+		return p.objeto()
 	}
-	c := container.New(ui.Columna{Hueco: HuecoUno}, hijos...)
-	return c, c.MinSize().Height
+	cols := columnasEstadoCuenta(f.Ventana, f.Movil)
+	sep := tema.Espacio(3)
+	if e.Ventas.Facturado != 0 {
+		o, h := f.bloqueCifrasCuenta(v, f.t("account.sales"), e.Ventas, cols)
+		p.add(o, h, sep)
+		sep = tema.Espacio(4)
+	}
+	if e.Compras.Facturado != 0 {
+		o, h := f.bloqueCifrasCuenta(v, f.t("account.purchases"), e.Compras, cols)
+		p.add(o, h, sep)
+		sep = tema.Espacio(4)
+	}
+	dinero := func(c int64) string { return i18n.FormatCurrency(f.loc, c) }
+	for i, d := range e.Documentos {
+		estado, tono := d.Estado, ui.InsigniaNeutra
+		if d.DiasVencida > 0 {
+			estado, tono = f.tr.T("due.overdue", i18n.Vars{"n": d.DiasVencida}), ui.InsigniaPeligro
+		}
+		ref := d.Ref
+		if ref == "" {
+			ref = SinValor
+		}
+		if i > 0 {
+			p.add(canvas.NewRectangle(tema.Color("border", v)), tema.Borde, 0)
+		}
+		fila, h := filaDocumentoCuenta(v, ref, d.Fecha, estado, tono, dinero(d.Total), ancho)
+		arriba := float32(0)
+		if i == 0 {
+			arriba = sep
+		}
+		p.add(fila, h, arriba)
+	}
+	if e.Recortado {
+		rec := ui.NuevoParrafo(f.t("account.truncated"), tema.TextoXS, ui.Normal, "text-subtle", v).A(ancho)
+		p.add(rec, rec.MinSize().Height, tema.Espacio(3))
+	}
+	return p.objeto()
+}
+
+func filaDocumentoCuenta(v tema.Variante, ref, fecha, estado string, tono ui.Tono, total string, ancho float32) (fyne.CanvasObject, float32) {
+	ps := []pieza{
+		{ui.Texto(ref, tema.TextoXS, ui.Mono, tema.Color("text", v)), ui.Medir(ref, tema.TextoXS, ui.Mono).Width, tema.TextoXS.Linea, true},
+		{ui.Texto(fecha, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)), ui.Medir(fecha, tema.TextoXS, ui.Normal).Width, tema.TextoXS.Linea, true},
+		piezaDe(ui.NuevaInsignia(estado, tono), ui.MedidaInsignia(estado)),
+		{ui.Texto(total, tema.TextoSM, ui.Normal, tema.Color("text", v)), ui.Medir(total, tema.TextoSM, ui.Normal).Width, tema.TextoSM.Linea, true},
+	}
+	an, al := medidasDe(ps)
+	pos, tam := Envolver(an, al, tema.Espacio(3), HuecoUno, max(ancho-2*HuecoUno, 0))
+	l := &lienzo{}
+	l.piezas(ps, pos, HuecoUno, tema.Espacio(1.5))
+	return l.objeto(tam.Height + 2*tema.Espacio(1.5))
 }
 
 // cargarEstadoCuenta pide el estado de cuenta del contacto de la ficha; un fallo (sin

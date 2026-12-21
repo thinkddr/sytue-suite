@@ -443,6 +443,9 @@ func TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante(t *testing.T) {
 	if r.tira == nil || r.tira.AnchoContenido() <= r.tira.Size().Width {
 		t.Fatal("la cabecera no conserva los controles en una tira desplazable")
 	}
+	if r.tira.Difuminar != "surface" {
+		t.Errorf("la tira de la cabecera tiene Difuminar=%q y debería difuminar contra %q", r.tira.Difuminar, "surface")
+	}
 	grupo := cab.Derecha[len(cab.Derecha)-1].(*ui.Segmentado)
 	grupo.FocusGained()
 	if r.tira.Desplazamiento() <= 0 {
@@ -484,8 +487,11 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			p.AlIrHoy = func() { pulsado = true }
 			cab := p.cabecera()
 			for _, o := range append(append([]fyne.CanvasObject{}, cab.Izquierda...), cab.Derecha...) {
-				if b, ok := o.(*ui.BotonIcono); ok {
+				switch b := o.(type) {
+				case *ui.BotonIcono:
 					b.Lado = ui.SueloTactilBarra // el suelo táctil de 44
+				case *pildoraNavegacion:
+					b.alto = ui.SueloTactilBarra
 				}
 			}
 			if got := cab.AltoPara(ancho); got != 65 {
@@ -505,7 +511,7 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 						o.Position().Y, o.Position().Y+o.Size().Height, r.tira.Size().Height)
 				}
 			}
-			hoy := cab.Izquierda[0].(*botonInvitaciones)
+			pildora := cab.Izquierda[0].(*pildoraNavegacion)
 			grupoIzq := r.tira.Objetos[0].(*fyne.Container)
 			for _, o := range grupoIzq.Objects {
 				if o.Position().Y < 0 || o.Position().Y+o.Size().Height > grupoIzq.Size().Height {
@@ -517,11 +523,11 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			if r.tira.Desplazamiento() <= 0 {
 				t.Error("no se alcanza la vista Agenda")
 			}
-			hoy.FocusGained()
+			pildora.hoy.FocusGained()
 			if r.tira.Desplazamiento() != 0 {
 				t.Error("volver a Hoy no enseña entero el primer grupo")
 			}
-			test.Tap(hoy)
+			test.Tap(pildora.hoy)
 			if !pulsado {
 				t.Error("Hoy ha perdido su acción")
 			}
@@ -529,13 +535,13 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			// Al volver a una ventana ancha, los callbacks no deben mover los
 			// controles con las coordenadas de la tira que ya no está en el árbol.
 			cab.Resize(fyne.NewSize(1020, cab.AltoPara(1020)))
-			posHoy := hoy.Position()
+			posHoy := pildora.Position()
 			buscar := cab.Derecha[0].(*ui.BotonIcono)
 			posBuscar := buscar.Position()
 			grupoVista.AlEnfocar()
-			hoy.FocusGained()
+			pildora.hoy.FocusGained()
 			buscar.FocusGained()
-			if hoy.Position() != posHoy || buscar.Position() != posBuscar {
+			if pildora.Position() != posHoy || buscar.Position() != posBuscar {
 				t.Error("el foco mueve los controles de escritorio con el reparto de la tira móvil")
 			}
 			// Al volver al mismo ancho, Resize de la tira puede no ejecutarse. Las

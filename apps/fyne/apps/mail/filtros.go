@@ -4,10 +4,14 @@
 package mail
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // # Filtros rápidos (`FILTROS_RAPIDOS` de utils.ts)
@@ -53,25 +57,224 @@ func FiltrarConversaciones(cs []Conversacion, f FiltroRapido, abierta string) []
 	return out
 }
 
-// Las medidas de la franja: `flex flex-wrap items-center gap-1 border-b px-4 py-1.5` con botones
-// `size="xs"` (24 de alto).
+// ConteosFiltro son los recuentos vivos de cada filtro rápido sobre la lista cargada
+// (`filterCounts` de MessageList.tsx).
+type ConteosFiltro struct {
+	NoLeidas    int
+	Destacadas  int
+	ConAdjuntos int
+}
+
+// ContarFiltros calcula cuántas conversaciones cumplen cada filtro sobre la lista sin filtrar.
+func ContarFiltros(cs []Conversacion) ConteosFiltro {
+	var c ConteosFiltro
+	for _, h := range cs {
+		if h.SinLeer {
+			c.NoLeidas++
+		}
+		if h.Destacada {
+			c.Destacadas++
+		}
+		if h.ConAdjunto {
+			c.ConAdjuntos++
+		}
+	}
+	return c
+}
+
+func (c ConteosFiltro) de(f FiltroRapido) int {
+	switch f {
+	case FiltroNoLeidas:
+		return c.NoLeidas
+	case FiltroDestacadas:
+		return c.Destacadas
+	case FiltroConAdjuntos:
+		return c.ConAdjuntos
+	default:
+		return 0
+	}
+}
+
+// Las medidas de la franja (`MessageList.tsx`):
+// `border-border-subtle flex flex-nowrap items-center gap-1 overflow-x-auto border-b px-4 py-1.5`
+// con píldoras `rounded-control h-7 px-2.5 gap-1.5 text-xs` (`pointer-coarse:min-h-11 px-3`),
+// sin borde y con relleno `bg-selected` cuando están activas.
 const (
-	rellenoFiltros float32 = 1.5 * 0.25 * tema.Rem
-	huecoFiltros   float32 = 1 * 0.25 * tema.Rem
+	rellenoFiltros     float32 = 1.5 * 0.25 * tema.Rem // py-1.5 (6)
+	huecoFiltros       float32 = 1 * 0.25 * tema.Rem   // gap-1 (4)
+	altoBotonFiltro    float32 = 7 * 0.25 * tema.Rem   // h-7 (28)
+	margenFiltroEscrit float32 = 2.5 * 0.25 * tema.Rem // px-2.5 (10)
+	margenFiltroTactil float32 = 3 * 0.25 * tema.Rem   // pointer-coarse:px-3 (12)
+	huecoCuentaFiltro  float32 = 1.5 * 0.25 * tema.Rem // gap-1.5 (6)
 )
 
-// AltoFiltros es lo que ocupa la franja con su filete.
-var AltoFiltros = 2*rellenoFiltros + ui.MedidaBoton("", ui.TallaXS, 0).Height + tema.Borde
+var escalonCuentaFiltro = tema.Escalon{Tam: tema.Texto2XS.Tam, Linea: tema.Texto2XS.Tam}
+
+// AltoFiltros es lo que ocupa la franja con su filete en escritorio (41 px).
+var AltoFiltros = 2*rellenoFiltros + altoBotonFiltro + tema.Borde
 
 // filtrosDeLaFranja son los tres conmutadores, en su orden.
 var filtrosDeLaFranja = []FiltroRapido{FiltroNoLeidas, FiltroDestacadas, FiltroConAdjuntos}
 
+func margenBotonFiltro() float32 {
+	if esTactil() {
+		return margenFiltroTactil
+	}
+	return margenFiltroEscrit
+}
+
+func pesoTextoFiltro(activo bool) ui.Peso {
+	if activo {
+		return ui.SemiNegrita
+	}
+	return ui.Medio
+}
+
+func pesoCuentaFiltro(activo bool) ui.Peso {
+	if activo {
+		return ui.SemiNegrita
+	}
+	return ui.Normal
+}
+
+// MedidaBotonFiltro es la medida declarada de una píldora de filtro rápido (única fuente
+// de verdad para MinSize y Layout).
+func MedidaBotonFiltro(texto string, cuenta int, activo bool) fyne.Size {
+	px := margenBotonFiltro()
+	ancho := 2*px + ui.Medir(texto, tema.TextoXS, pesoTextoFiltro(activo)).Width
+	if cuenta > 0 {
+		ancho += huecoCuentaFiltro + ui.Medir(numero(cuenta), escalonCuentaFiltro, pesoCuentaFiltro(activo)).Width
+	}
+	return fyne.NewSize(ancho, ui.SueloTactil(altoBotonFiltro))
+}
+
+// botonFiltro es un botón de filtro rápido de `MessageList.tsx`: píldora sin borde,
+// `bg-selected text-primary-text font-semibold` activa y recuento tabular integrado.
+type botonFiltro struct {
+	ui.Pulsable
+	Texto     string
+	Cuenta    int
+	Activo    bool
+	AlEnfocar func()
+}
+
+var _ fyne.Widget = (*botonFiltro)(nil)
+
+func nuevoBotonFiltro(texto string, alPulsar func()) *botonFiltro {
+	b := &botonFiltro{Texto: texto}
+	b.Nombre, b.AlPulsar = texto, alPulsar
+	b.ExtendBaseWidget(b)
+	return b
+}
+
+func (b *botonFiltro) MinSize() fyne.Size {
+	return MedidaBotonFiltro(b.Texto, b.Cuenta, b.Activo)
+}
+
+func (b *botonFiltro) FocusGained() {
+	b.Pulsable.FocusGained()
+	if b.AlEnfocar != nil {
+		b.AlEnfocar()
+	}
+}
+
+// radioBotonFiltro es `rounded-control` en las dos formas: en Marco fue una píldora hasta
+// el 2026-12-20 (docs/design.md §4.3).
+func radioBotonFiltro() float32 {
+	return tema.Forma("radius-control")
+}
+
+func (b *botonFiltro) CreateRenderer() fyne.WidgetRenderer {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := radioBotonFiltro()
+	fondo := canvas.NewRectangle(color.NRGBA{})
+	fondo.CornerRadius = radio
+	r := &botonFiltroRenderer{
+		b:      b,
+		fondo:  fondo,
+		aro:    ui.NuevoAroCon("focus-ring", radio, ui.SinHueco, v),
+		rotulo: ui.Texto(b.Texto, tema.TextoXS, ui.Medio, tema.Color("text-muted", v)),
+		cuenta: ui.Texto("", escalonCuentaFiltro, ui.Normal, tema.Color("text-subtle", v)),
+	}
+	r.objetos = append(r.aro.Antes(r.fondo), r.rotulo, r.cuenta)
+	r.Refresh()
+	return r
+}
+
+type botonFiltroRenderer struct {
+	b       *botonFiltro
+	fondo   *canvas.Rectangle
+	aro     *ui.Aro
+	rotulo  *canvas.Text
+	cuenta  *canvas.Text
+	objetos []fyne.CanvasObject
+}
+
+func (r *botonFiltroRenderer) MinSize() fyne.Size           { return r.b.MinSize() }
+func (r *botonFiltroRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *botonFiltroRenderer) Destroy()                     {}
+
+func (r *botonFiltroRenderer) Layout(t fyne.Size) {
+	r.fondo.Move(fyne.NewPos(0, 0))
+	r.fondo.Resize(t)
+	r.aro.Colocar(t)
+	px := margenBotonFiltro()
+	pTexto := pesoTextoFiltro(r.b.Activo)
+	ui.ColocarTexto(r.rotulo, tema.TextoXS, px, (t.Height-tema.TextoXS.Linea)/2)
+	if r.b.Cuenta > 0 {
+		wTexto := ui.Medir(r.b.Texto, tema.TextoXS, pTexto).Width
+		ui.ColocarTexto(r.cuenta, escalonCuentaFiltro, px+wTexto+huecoCuentaFiltro, (t.Height-escalonCuentaFiltro.Linea)/2)
+	}
+}
+
+func (r *botonFiltroRenderer) Refresh() {
+	b := r.b
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	radio := radioBotonFiltro()
+	r.fondo.CornerRadius = radio
+	r.aro.CambiarRadio(radio)
+	switch {
+	case b.Activo:
+		sel := tema.Color("selected", v)
+		pri := tema.Color("primary-text", v)
+		r.fondo.FillColor = sel
+		r.rotulo.Color = pri
+		r.cuenta.Color = tokens.Aplanar(pri, 0.85, sel)
+	case b.Encima():
+		r.fondo.FillColor = tema.Color("bg-subtle", v)
+		r.rotulo.Color = tema.Color("text", v)
+		r.cuenta.Color = tema.Color("text-subtle", v)
+	default:
+		r.fondo.FillColor = color.NRGBA{}
+		r.rotulo.Color = tema.Color("text-muted", v)
+		r.cuenta.Color = tema.Color("text-subtle", v)
+	}
+	r.rotulo.Text = b.Texto
+	r.rotulo.FontSource = pesoTextoFiltro(b.Activo).Cara()
+	if b.Cuenta > 0 {
+		r.cuenta.Text = numero(b.Cuenta)
+		r.cuenta.FontSource = pesoCuentaFiltro(b.Activo).Cara()
+		r.cuenta.Show()
+	} else {
+		r.cuenta.Text = ""
+		r.cuenta.Hide()
+	}
+	r.aro.Pintar(v)
+	r.aro.Ver(b.Enfocado())
+	for _, o := range r.objetos {
+		o.Refresh()
+	}
+	if t := b.Size(); t.Width > 0 {
+		r.Layout(t)
+	}
+}
+
 // botonesFiltro monta los tres conmutadores de la franja. Pulsar el activo vuelve a
 // «todas»; cuál está activo se lee al pulsar, no al montar.
-func (b *Bandeja) botonesFiltro() []*ui.Boton {
-	out := make([]*ui.Boton, 0, len(filtrosDeLaFranja))
+func (b *Bandeja) botonesFiltro() []*botonFiltro {
+	out := make([]*botonFiltro, 0, len(filtrosDeLaFranja))
 	for _, f := range filtrosDeLaFranja {
-		out = append(out, ui.NuevoBoton(b.T.T(rotuloFiltro[f], nil), func() {
+		out = append(out, nuevoBotonFiltro(b.T.T(rotuloFiltro[f], nil), func() {
 			if b.AlFiltrar == nil {
 				return
 			}
@@ -80,27 +283,34 @@ func (b *Bandeja) botonesFiltro() []*ui.Boton {
 				return
 			}
 			b.AlFiltrar(f)
-		}).Con(ui.Fantasma, ui.TallaXS))
+		}))
 	}
 	return out
 }
 
-// pintarFiltros pone el activo en `secondary` y el resto en `ghost`, como la web.
+// pintarFiltros marca el filtro activo con `selected` (sin borde) y actualiza sus recuentos.
 func (r *bandejaRenderer) pintarFiltros() {
+	var conteos ConteosFiltro
+	switch {
+	case r.b.ConteosFiltro != nil:
+		conteos = *r.b.ConteosFiltro
+	case r.b.Filtro == FiltroTodas && r.b.Estado == Listo:
+		conteos = ContarFiltros(r.b.Conversaciones)
+	}
 	for i, f := range filtrosDeLaFranja {
-		r.filtros[i].Variante = ui.Fantasma
-		if r.b.Filtro == f {
-			r.filtros[i].Variante = ui.Secundario
-		}
+		r.filtros[i].Activo = r.b.Filtro == f
+		r.filtros[i].Cuenta = conteos.de(f)
 	}
 }
 
 // ponerFiltros coloca la franja desplazable desde la altura dada y devuelve dónde acaba.
 func (r *bandejaRenderer) ponerFiltros(y, ancho float32) float32 {
 	alto := altoFranjaFiltros()
+	altoTira := alto - 2*rellenoFiltros - tema.Borde
 	if r.tiraFiltros != nil {
+		r.tiraFiltros.Lado = altoTira
 		r.tiraFiltros.Move(fyne.NewPos(MargenBusqueda, y+rellenoFiltros))
-		r.tiraFiltros.Resize(fyne.NewSize(max(ancho-2*MargenBusqueda, 0), alto-2*rellenoFiltros-tema.Borde))
+		r.tiraFiltros.Resize(fyne.NewSize(max(ancho-2*MargenBusqueda, 0), altoTira))
 	} else {
 		x := MargenBusqueda
 		for _, f := range r.filtros {
@@ -116,7 +326,7 @@ func (r *bandejaRenderer) ponerFiltros(y, ancho float32) float32 {
 }
 
 func altoFranjaFiltros() float32 {
-	return 2*rellenoFiltros + ui.SueloTactil(ui.MedidaBoton("", ui.TallaXS, 0).Height) + tema.Borde
+	return 2*rellenoFiltros + ui.SueloTactil(altoBotonFiltro) + tema.Borde
 }
 
 // TopePaginasFiltro son las páginas que un filtro sin coincidencias pide por su cuenta

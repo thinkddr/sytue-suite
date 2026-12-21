@@ -23,8 +23,9 @@ func accionDe(ancho float32) fyne.CanvasObject {
 	return r
 }
 
-// cabeceraEnTelefono monta la cabecera bajo la barra de la suite en un teléfono de 390,
-// que es donde `RepiteLaBarra` esconde el título.
+// cabeceraEnTelefono monta la cabecera bajo la barra de la suite en un teléfono de 390.
+// En la web (`SytueShell.tsx` con `BarraUnicaContext = null`), `SectionHeader` conserva
+// su título visible por debajo de 768 px incluso con `RepiteLaBarra = true`.
 func cabeceraEnTelefono(t *testing.T, c *CabeceraApp) {
 	t.Helper()
 	restaurar := TactilDePrueba(true)
@@ -34,19 +35,31 @@ func cabeceraEnTelefono(t *testing.T, c *CabeceraApp) {
 	w := test.NewTempWindow(t, b.Montar(container.NewVBox(c)))
 	w.Resize(fyne.NewSize(390, 700))
 	c.Ancho = 390
-	if c.tituloVisible() != "" {
-		t.Fatal("en el teléfono, bajo la barra única, el título sigue a la vista")
-	}
 }
 
-// TestSinTituloLaCabeceraNoReservaSuLinea: con el título escondido por la barra única
-// (`RepiteLaBarra`), SectionHeader se queda en `max-md:min-h-0 max-md:justify-end`: solo
-// las acciones, en una línea y a la derecha. Aquí reservaba la línea del título (~40 px
-// vacíos sobre las acciones en el teléfono) y, si no cabían, las bajaba a una tira debajo
-// (auditoría del 2026-11-24, Contacts). Sin acciones, no ocupa nada.
-// VISTO EN ROJO con el reparto de siempre: 99 de alto donde cabe en 65, y 48 sin nada.
-func TestSinTituloLaCabeceraNoReservaSuLinea(t *testing.T) {
-	pocas := NuevaCabeceraApp("Contactos", accionDe(44), accionDe(160))
+// TestCabeceraEnTelefonoConservaElTituloComoLaWeb: bajo `BarraSuite` en un teléfono de
+// 390, `SectionHeader` (`useBarraUnica() == false`) sigue pintando su título y, si las
+// acciones no caben al lado, las pasa a la tira deslizable debajo. Solo cuando el título
+// viene vacío con `RepiteLaBarra` queda en modo solo acciones (`max-md:min-h-0`).
+func TestCabeceraEnTelefonoConservaElTituloComoLaWeb(t *testing.T) {
+	conTitulo := NuevaCabeceraApp("Contactos", accionDe(140), accionDe(120), accionDe(170))
+	conTitulo.RepiteLaBarra = true
+	cabeceraEnTelefono(t, conTitulo)
+	if got := conTitulo.tituloVisible(); got != "Contactos" {
+		t.Fatalf("en el teléfono el título es %q; quiero %q como en SectionHeader.tsx", got, "Contactos")
+	}
+	tamConTitulo := fyne.NewSize(390, MedidaCabeceraApp(conTitulo).Height)
+	conTitulo.Resize(tamConTitulo)
+	rc := test.WidgetRenderer(conTitulo).(*cabeceraRenderer)
+	rc.Layout(tamConTitulo)
+	if rc.tira == nil || !rc.desliza {
+		t.Fatal("las acciones que no caben junto al título no van en la tira")
+	}
+	if rc.tira.Position().Y <= cabeceraPYv {
+		t.Errorf("la tira está en y=%v y debe ir debajo de la línea del título", rc.tira.Position().Y)
+	}
+
+	pocas := NuevaCabeceraApp("", accionDe(44), accionDe(160))
 	pocas.RepiteLaBarra = true
 	cabeceraEnTelefono(t, pocas)
 	una := 44 + 2*cabeceraPYv + tema.Borde
@@ -54,7 +67,7 @@ func TestSinTituloLaCabeceraNoReservaSuLinea(t *testing.T) {
 		t.Errorf("sin título y con las acciones cabiendo mide %v y es una línea de acciones, %v", got, una)
 	}
 
-	muchas := NuevaCabeceraApp("Contactos", accionDe(140), accionDe(120), accionDe(170))
+	muchas := NuevaCabeceraApp("", accionDe(140), accionDe(120), accionDe(170))
 	muchas.RepiteLaBarra = true
 	cabeceraEnTelefono(t, muchas)
 	if got := MedidaCabeceraApp(muchas).Height; got != una {
@@ -71,33 +84,11 @@ func TestSinTituloLaCabeceraNoReservaSuLinea(t *testing.T) {
 		t.Errorf("la tira está en y=%v y, sin título, va en la primera línea (%v)", y, cabeceraPYv)
 	}
 
-	sola := NuevaCabeceraApp("Contactos")
+	sola := NuevaCabeceraApp("")
 	sola.RepiteLaBarra = true
 	cabeceraEnTelefono(t, sola)
 	if got := MedidaCabeceraApp(sola).Height; got != 0 {
 		t.Errorf("sin título ni acciones mide %v y es `max-md:hidden`", got)
-	}
-}
-
-// TestLaCabeceraMedidaAntesDeMontarSabeQueVaSinTitulo: Contacts mide la cabecera para su
-// `franjas` ANTES de colgarla, sin lienzo. Con el título contado, la franja guardaba el
-// alto de dos líneas y la cabecera, ya sin título, se pintaba centrada en ese hueco: la
-// línea vacía seguía ahí. Se mide con la ventana de la app que lleva la barra de la suite.
-// VISTO EN ROJO sin `lienzoConBarraSuite`: 99 en vez de 65.
-func TestLaCabeceraMedidaAntesDeMontarSabeQueVaSinTitulo(t *testing.T) {
-	montada := NuevaCabeceraApp("Contactos")
-	montada.RepiteLaBarra = true
-	cabeceraEnTelefono(t, montada) // la ventana de la app, a 390 y con la barra
-	// El driver de pruebas da a todo objeto el lienzo de la ÚLTIMA ventana, colgado o no:
-	// una ventana más, sin barra, hace de «todavía sin montar».
-	otra := test.NewTempWindow(t, canvas.NewRectangle(color.NRGBA{}))
-	otra.Resize(fyne.NewSize(390, 100))
-
-	suelta := NuevaCabeceraApp("Contactos", accionDe(140), accionDe(120), accionDe(170))
-	suelta.RepiteLaBarra = true
-	suelta.Ancho = 390
-	if got, una := MedidaCabeceraApp(suelta).Height, 44+2*cabeceraPYv+tema.Borde; got != una {
-		t.Errorf("medida sin montar da %v y, sin título, es una línea de acciones: %v", got, una)
 	}
 }
 

@@ -293,6 +293,7 @@ func TestLosTextosSalenDelCatalogoYNoDeLaClave(t *testing.T) {
 		"grid.more", "event.untitled", "cal.create", "cal.sharedWithMe", "cal.noUpcoming",
 		"cal.error.loadEvents", "cal.error.loadCalendars", "load.error", "common.retry",
 		"search.events", "subscribe.byUrl", "resources.manage", "agenda.empty", "agenda.noMatches",
+		"sidebar.nextUp", "sidebar.happeningNow", "sidebar.inMinutes", "popover.join",
 	} {
 		if got := tr.T(clave, i18n.Vars{"count": 1, "name": "x", "label": "x"}); got == clave {
 			t.Errorf("la clave %q no está en el catálogo de la app: saldría cruda en pantalla", clave)

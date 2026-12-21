@@ -14,18 +14,18 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// TestEnElTelefonoLaCabeceraVaEnLaBarraDeLaSuite: montado como en cmd/docus, a 390 la
-// cabecera del editor no se pinta y su salida, el título y «Compartir» van en la barra de
-// la app, que ES la de la suite; la cinta empieza justo debajo. Eran dos barras y la cinta
-// (~200 px de cromo). «Renombrar» abre el diálogo, porque el campo no se ve; en ancho
-// todo vuelve a la cabecera.
+// TestEnElTelefonoLaCabeceraVaEnLaBarraDeLaSuite: montado como en cmd/docus, a 390 el
+// armazón no duplica una barra móvil (`SinBarraMovil`) y la propia cabecera compacta de
+// 52 px del editor va justo debajo de la barra de la suite, con la cinta y el carril
+// ocultos y el dock móvil abajo; en ancho (1280) vuelve todo el cromo de escritorio.
 func TestEnElTelefonoLaCabeceraVaEnLaBarraDeLaSuite(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
-	volver, compartir := 0, 0
+	volver, reintentar := 0, 0
 	ctx := &Contexto{
 		Tipo: Documento, Zoom: 100, Estado: Listo, Guardado: Limpio, Titulo: "Acta",
 		AlRenombrar: func(string) {},
-		Compartir:   func(fyne.CanvasObject) { compartir++ },
+		GuardarYa:   func() { reintentar++ },
+		Compartir:   func(fyne.CanvasObject) {},
 	}
 	m := NuevoMarco(ctx, Genericas(), func() { volver++ })
 	tr, err := i18n.New("es", i18n.Common())
@@ -41,40 +41,44 @@ func TestEnElTelefonoLaCabeceraVaEnLaBarraDeLaSuite(t *testing.T) {
 	fyne.DoAndWait(func() {})
 
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	b := m.movil
-	if y, alto := donde(b).Y, b.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
-		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
+	if !m.arm.SinBarraMovil {
+		t.Fatal("el armazón del editor no debe duplicar la barra móvil sobre Cabecera")
 	}
-	if m.cabecera.Visible() || !m.enBarra {
-		t.Fatal("a 390 la cabecera del editor sigue a la vista")
+	if !m.cabecera.Visible() {
+		t.Fatal("a 390 la cabecera compacta del editor debe permanecer visible")
 	}
-	if y := donde(m.cinta).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
-		t.Errorf("la cinta empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
+	if y, alto := donde(m.cabecera).Y, m.cabecera.Size().Height; y != ui.AltoBarraSuite() || alto != AltoCabeceraMovil {
+		t.Errorf("la cabecera está en y=%v con %v de alto; quiero bajo la suite (%v) con %v",
+			y, alto, ui.AltoBarraSuite(), AltoCabeceraMovil)
 	}
-	if b.Titulo != "Acta" || !b.EnDetalle || len(b.Acciones) != 1 {
-		t.Fatalf("la barra dice %q (volver %v) con %d acciones", b.Titulo, b.EnDetalle, len(b.Acciones))
+	if m.cinta.Visible() || m.carril.Visible() || m.estado.Visible() || !m.dock.Visible() {
+		t.Errorf("a 390: cinta=%v carril=%v estado=%v dock=%v",
+			m.cinta.Visible(), m.carril.Visible(), m.estado.Visible(), m.dock.Visible())
 	}
-	b.AlVolver()
-	test.Tap(b.Acciones[0].(*ui.BotonIcono))
-	if volver != 1 || compartir != 1 {
-		t.Errorf("la barra: %d vueltas y %d «Compartir»", volver, compartir)
+	if m.cabecera.titulo.Texto() != "Acta" {
+		t.Fatalf("el título dice %q, quiero Acta", m.cabecera.titulo.Texto())
 	}
-	ctx.EnfocarTitulo()
-	if m.renombrar == nil {
-		t.Error("«Renombrar» sin cabecera tiene que abrir su diálogo")
-	} else {
-		m.renombrar.Cerrar()
+	test.Tap(m.cabecera.volver)
+	if volver != 1 {
+		t.Errorf("volver llamado %d veces, quiero 1", volver)
 	}
-	// Si falla el guardado, la barra lo dice y reintenta.
+	if m.cabecera.chip.Visible() {
+		t.Error("en estado Limpio el chip de guardado debe quedar oculto en la cabecera móvil")
+	}
+	// Si falla el guardado, aparece el punto de error y reintenta al pulsarlo.
 	ctx.Guardado = FalloAlGuardar
 	ctx.Refrescar()
-	if len(b.Acciones) != 2 {
-		t.Errorf("con el guardado fallido la barra lleva %d acciones; quiero el aviso y «Compartir»", len(b.Acciones))
+	if !m.cabecera.chip.Visible() || !m.cabecera.chip.SoloPunto {
+		t.Error("con el guardado fallido la cabecera móvil debe enseñar el punto de error")
+	}
+	test.Tap(m.cabecera.chip)
+	if reintentar != 1 {
+		t.Errorf("reintentar llamado %d veces, quiero 1", reintentar)
 	}
 
 	w.Resize(fyne.NewSize(1280, 800))
 	fyne.DoAndWait(func() {})
-	if !m.cabecera.Visible() || m.enBarra {
-		t.Error("en ancho la cabecera vuelve")
+	if !m.cabecera.Visible() || m.cabecera.Size().Height != AltoCabecera || !m.cinta.Visible() || !m.carril.Visible() || !m.estado.Visible() || m.dock.Visible() {
+		t.Error("en ancho el editor no recupera la cabecera de 48, la cinta, el carril y el estado")
 	}
 }

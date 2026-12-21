@@ -1163,6 +1163,12 @@ func botonDeLaPantalla(o fyne.CanvasObject, rotulo string) *ui.Boton {
 				return b
 			}
 		}
+	case *ui.TiraDeslizable:
+		for _, h := range x.Objetos {
+			if b := botonDeLaPantalla(h, rotulo); b != nil {
+				return b
+			}
+		}
 	case *container.Scroll:
 		return botonDeLaPantalla(x.Content, rotulo)
 	case *container.ThemeOverride:
@@ -1390,7 +1396,7 @@ func TestElVisorDiceDondeVaYSaltaConInicioYFin(t *testing.T) {
 	f := api.Photo{ID: "x", Name: strings.Repeat("nombre-muy-largo-", 8) + ".jpg"}
 	c := cabeceraVisor(estrecha, Visor{Foto: f, Posicion: "12 / 240"}).(*fyne.Container)
 	c.Resize(fyne.NewSize(390, c.MinSize().Height))
-	nombre, contador := c.Objects[0].(*canvas.Text), c.Objects[5].(*canvas.Text)
+	nombre, contador := c.Objects[0].(*canvas.Text), c.Objects[4].(*canvas.Text)
 	finNombre := nombre.Position().X + ui.Medir(nombre.Text, tema.TextoSM, ui.Medio).Width
 	finContador := contador.Position().X + ui.Medir(contador.Text, tema.TextoXS, ui.Normal).Width
 	if contador.Text != "12 / 240" || contador.Position().X < finNombre || finContador > c.Objects[2].Position().X {
@@ -1474,7 +1480,7 @@ func TestLaBarraDeAnyosSeParteEnAncho(t *testing.T) {
 		t.Errorf("treinta años en %v de ancho caben en una línea de %v: no se parte (%v)", caja, una, alto)
 	}
 	v.Ventana = 400
-	if c, ok := BarraDeAnyos(v, anyos, 0, nil).(*fyne.Container); !ok || len(c.Objects) != 1 {
-		t.Errorf("en el teléfono la barra es una fila que se desliza")
+	if tira, ok := BarraDeAnyos(v, anyos, 0, nil).(*ui.TiraDeslizable); !ok || tira.Difuminar != "bg" {
+		t.Errorf("en el teléfono la barra es una TiraDeslizable con Difuminar=\"bg\"")
 	}
 }

@@ -4,6 +4,8 @@
 package docus
 
 import (
+	"time"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
@@ -11,31 +13,33 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 var _ editor.ProveedorMovil = (*Folio)(nil)
 
-// BotonesDockMovil aporta los mandos rápidos de Docus para el dock inferior móvil.
+// BotonesDockMovil aporta los mandos rápidos de Docus para el dock inferior móvil
+// (paridad con `MobileFormatDock.tsx`: B/I/U/S | alineación | listas | sangría | limpiar).
 func (f *Folio) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 	fm := f.Formato()
-	vista := editor.NuevoBotonCinta(iconos.EdLibro, c.Traducir("mobile.viewMode"), func() {
-		c.AlternarModoMovil()
-	})
-	vista.Activo = f.modoMovil
 	return []fyne.CanvasObject{
 		c.Boton(iconos.EdNegrita, "format.bold", fm.Negrita, editor.Negrita),
 		c.Boton(iconos.EdCursiva, "format.italic", fm.Cursiva, editor.Cursiva),
 		c.Boton(iconos.EdSubrayado, "format.underline", fm.Subrayado, editor.Subrayado),
 		c.Boton(iconos.EdTachado, "format.strike", fm.Tachado, editor.Tachado),
+		editor.Divisor(),
 		c.Boton(iconos.EdAlinearIzq, "align.left", fm.Alineacion == editor.Izquierda, editor.AlinearIzq),
 		c.Boton(iconos.EdAlinearCentro, "align.center", fm.Alineacion == editor.Centro, editor.AlinearCen),
 		c.Boton(iconos.EdAlinearDer, "align.right", fm.Alineacion == editor.Derecha, editor.AlinearDer),
 		c.Boton(iconos.EdJustificar, "align.justify", fm.Alineacion == editor.Justificado, editor.Justificar),
+		editor.Divisor(),
 		c.Boton(iconos.EdListaPuntos, "list.bullet", fm.Puntos, editor.ListaPuntos),
 		c.Boton(iconos.EdListaNumeros, "list.number", fm.Numeros, editor.ListaNumero),
+		editor.Divisor(),
 		c.Boton(iconos.EdMenosSangria, "indent.decrease", false, editor.MenosSangria),
 		c.Boton(iconos.EdMasSangria, "indent.increase", false, editor.MasSangria),
-		vista,
+		editor.Divisor(),
+		c.Boton(iconos.EdSinFormato, "format.clear", false, editor.SinFormato),
 	}
 }
 
@@ -111,7 +115,9 @@ func (f *Folio) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloques...)
 }
 
-// PanelInsertarMovil es la cuadrícula táctil de inserción para Docus móvil.
+// PanelInsertarMovil es la cuadrícula táctil de inserción para Docus móvil (los ocho
+// elementos de `MobileInspectorSheet.tsx`: tabla, imagen, enlace, salto, línea, comentario,
+// índice y fecha).
 func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
 	ficha := func(ic iconos.Ed, clave string, fn func()) fyne.CanvasObject {
@@ -122,12 +128,48 @@ func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 		b.Inerte = ro
 		return b
 	}
+	pedirEnlace := func() {
+		cv := fyne.CurrentApp().Driver().CanvasForObject(f)
+		if cv == nil {
+			return
+		}
+		var dlg *ui.Dialogo
+		panel := editor.NuevoPanelEnlace(c, f.textoSeleccionado(), func(href, texto string) {
+			if dlg != nil {
+				dlg.Cerrar()
+			}
+			c.Mandar(editor.InsertarEnlace, href+"\n"+texto)
+		})
+		dlg = ui.NuevoDialogo(c.Traducir("insert.link"), panel)
+		dlg.RotuloCerrar = c.Traducir("ui.close")
+		dlg.Mostrar(cv)
+	}
+	elegirImg := func() {
+		ElegirImagen(func(src string) {
+			if len(src) > MaxImagen {
+				if c.Avisar != nil {
+					c.Avisar(c.Traducir("insert.msg.imageMax"), "")
+				}
+				return
+			}
+			c.Mandar(editor.InsertarImagen, src)
+		})
+	}
+	fecha := func() {
+		loc := c.Loc
+		if loc == "" {
+			loc = "es"
+		}
+		c.Mandar(editor.InsertarTexto, i18n.FormatDate(loc, time.Now()))
+	}
 	return editor.RejillaMovil(2,
 		ficha(iconos.EdTabla, "insert.table", func() { c.Mandar(editor.InsertarTabla, "3x3") }),
+		ficha(iconos.EdImagen, "insert.image", elegirImg),
+		ficha(iconos.EdEnlace, "insert.link", pedirEnlace),
 		ficha(iconos.EdSaltoPagina, "insert.pageBreak", func() { c.Mandar(editor.SaltoPagina, "") }),
 		ficha(iconos.EdSeparador, "insert.horizontalRule", func() { c.Mandar(editor.InsertarRegla, "") }),
-		ficha(iconos.EdIndice, "ref.toc", func() { c.Mandar(editor.InsertarIndice, c.Traducir("ref.toc")) }),
-		ficha(iconos.EdNotaPie, "ref.footnote", func() { c.Mandar(editor.NotaPie, c.Traducir("ref.note.placeholder")) }),
 		ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
+		ficha(iconos.EdIndice, "ref.toc", func() { c.Mandar(editor.InsertarIndice, c.Traducir("ref.toc")) }),
+		ficha(iconos.EdHistorial, "insert.dateTime", fecha),
 	)
 }

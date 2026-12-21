@@ -14,9 +14,10 @@ import (
 // CSS1Compat, raíz16 y Figtree cargada. Las bandas son píxeles literales;
 // las clases h-*/px-*/gap-* se resuelven con la raíz actual.
 const (
-	AltoCabecera float32 = 48 // --editor-header-h
-	AltoTira     float32 = 32 // --editor-tabs-h; tabs31 + border-b1 (con el dedo, AltoDeTira)
-	AltoBanda    float32 = 68 // --editor-groups-h: 6 + 44 + 2 + 11 + 4 y su línea
+	AltoCabecera      float32 = 48 // --editor-header-h
+	AltoCabeceraMovil float32 = 52 // --editor-header-h en <48rem (h-[52px])
+	AltoTira          float32 = 32 // --editor-tabs-h; tabs31 + border-b1 (con el dedo, AltoDeTira)
+	AltoBanda         float32 = 68 // --editor-groups-h: 6 + 44 + 2 + 11 + 4 y su línea
 	// AltoBandaEstrecha es la banda por debajo de `md`: una fila de controles sin rótulos
 	// de grupo, 4 + 44 + 4 y su línea (`--editor-groups-h` de editor.css en <48rem).
 	AltoBandaEstrecha float32 = 53
@@ -26,12 +27,17 @@ const (
 )
 
 // EditorHeader: px-3=12, gap-2=8, título h-7=28/text-sm13/peso600.
+// En móvil (<48rem): h-[52px] px-1.5 gap-1, marca 20 (≥400 px), botones 44×44.
 var (
-	MargenCabecera            = tema.Espacio(3)
-	HuecoCabecera             = tema.Espacio(2)
-	AltoTitulo                = tema.Espacio(7)
-	AnchoTitulo       float32 = 360             // max-w-[360px]
-	AltoBotonCabecera         = tema.Espacio(8) // Button sm: h-8=32
+	MargenCabecera              = tema.Espacio(3)
+	MargenCabeceraMovil         = tema.Espacio(1.5)
+	HuecoCabecera               = tema.Espacio(2)
+	HuecoCabeceraMovil          = tema.Espacio(1)
+	LadoMarcaMovil      float32 = 20
+	LadoBotonMovil      float32 = 44
+	AltoTitulo                  = tema.Espacio(7)
+	AnchoTitulo         float32 = 360             // max-w-[360px]
+	AltoBotonCabecera           = tema.Espacio(8) // Button sm: h-8=32
 )
 
 // Ribbon: px-2=8, gap-1=4, tabs px-3=12, text-sm13.

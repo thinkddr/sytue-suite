@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -132,6 +134,13 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	l.aplicarApariencia()
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
+	if runtime.GOOS == "ios" {
+		a.Lifecycle().SetOnExitedForeground(func() {
+			ui.VaciarCacheSombras()
+			runtime.GC()
+			debug.FreeOSMemory()
+		})
+	}
 	if r, ok := a.(fyne.URLHandler); ok {
 		r.SetOnOpenURL(func(u *url.URL) { l.recibir(u) })
 	}

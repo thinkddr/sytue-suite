@@ -170,8 +170,9 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	// En retrato los mandos de texto pueden pedir más que el ancho disponible.
 	// La tira compartida los alcanza con el gesto y al enfocarlos con el teclado.
 	if v.Ventana > 0 && fila.MinSize().Width > max(v.Ventana-2*RellenoVisorX, 0) {
-		tira := ui.NuevaTiraDeslizable(LadoMandoVisor, tema.Espacio(2), fila.Objects...)
+		tira := ui.NuevaTiraDeslizable(ui.SueloTactil(LadoMandoVisor), tema.Espacio(2), fila.Objects...)
 		tira.AnchoPropio = true
+		tira.Difuminar = "bg"
 		return tira
 	}
 	return fila
@@ -354,9 +355,9 @@ func filaAjuste(v Vista, d Editor, tipo string) fyne.CanvasObject {
 			s.Refresh()
 		}
 	}
-	// El `<input type="range">` del editor mide 16 de alto en Chromium (medido contra la
-	// web con el servicio simulado): el deslizador se centra en ese hueco.
-	return ui.PilaBloques(ui.Bloque{Obj: rotulo, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(fijo{alto: altoRango}, s)})
+	// El `<input type="range">` del editor mide 16 de alto en escritorio y 44 en táctil
+	// (`pointer-coarse:min-h-[max(44px,2.75rem)]`): el deslizador se centra en ese hueco.
+	return ui.PilaBloques(ui.Bloque{Obj: rotulo, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(fijo{alto: ui.SueloTactil(altoRango)}, s)})
 }
 
 // altoRango es la caja del `<input type="range">` del editor, medida en Chromium.

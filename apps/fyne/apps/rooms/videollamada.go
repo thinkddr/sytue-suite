@@ -161,7 +161,12 @@ type VistaLlamada struct {
 	aforo                      *canvas.Text
 	teselas                    []*TeselaLlamada
 	rejilla                    *fyne.Container
+	barraSombra                *ui.Sombra
+	barraCaja                  *ui.Caja
 	barra                      *fyne.Container
+	tiraReacObj                fyne.CanvasObject
+	objetosBase                int
+	barraEstrecha              bool
 	objetos                    []fyne.CanvasObject
 }
 
@@ -204,8 +209,9 @@ func (v *VistaLlamada) AlternarMicro() {
 func (v *VistaLlamada) componerExtras(vr tema.Variante) {
 	v.panelObj, v.grabObj, v.flotObj = v.panel(vr), v.grabacion(vr), v.flotantes()
 	v.avisoObj = v.avisoSala(vr)
-	objs := v.objetos[:6]
-	for _, o := range []fyne.CanvasObject{v.avisoObj, v.flotObj, v.panelObj, v.grabObj} {
+	v.tiraReacObj = v.tiraReacciones(vr)
+	objs := v.objetos[:v.objetosBase]
+	for _, o := range []fyne.CanvasObject{v.avisoObj, v.flotObj, v.tiraReacObj, v.panelObj, v.grabObj} {
 		if o != nil {
 			objs = append(objs, o)
 		}
@@ -276,8 +282,12 @@ func (v *VistaLlamada) CreateRenderer() fyne.WidgetRenderer {
 	v.titulo = ui.Texto(v.Titulo, tema.TextoBase, ui.SemiNegrita, tema.Color("neutral-0", vr))
 	v.aforo = ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("neutral-400", vr))
 	v.rejilla = container.NewWithoutLayout()
+	v.barraSombra = ui.NuevaSombra(tema.SombraLG, tema.RadioXL)
+	v.barraCaja = ui.NuevaCaja(tema.Color("neutral-900", vr), conAlfa(tema.Color("neutral-0", vr), 0x1a), tema.RadioXL)
 	v.barra = container.New(ui.Fila{Hueco: tema.Espacio(1)})
-	v.objetos = []fyne.CanvasObject{v.fondo, v.filete, v.titulo, v.aforo, v.rejilla, v.barra}
+	v.objetos = append([]fyne.CanvasObject{v.fondo, v.filete, v.titulo, v.aforo, v.rejilla, v.barraSombra.Objeto()}, v.barraCaja.Objetos()...)
+	v.objetos = append(v.objetos, v.barra)
+	v.objetosBase = len(v.objetos)
 	v.componerExtras(vr)
 	r := &vistaLlamadaRenderer{v: v}
 	r.Refresh()
@@ -372,10 +382,32 @@ func (r *vistaLlamadaRenderer) Layout(t fyne.Size) {
 			}
 		}
 	}
-	// La barra flotante, centrada a `bottom-4`.
+	// Por debajo de `sm` (640 px) Chat y Participantes pasan al menú «…» (`VideoRoom.tsx`).
+	if estrecha := t.Width > 0 && t.Width < ui.CorteSM; estrecha != v.barraEstrecha {
+		v.barraEstrecha = estrecha
+		v.construirBarra()
+	}
+	// La barra flotante envuelta en su píldora oscura (`rounded-xl border bg-neutral-900
+	// px-2 py-1.5 shadow-lg`, acotada a `calc(100% - 1rem)`), centrada a `bottom-4`.
+	padX, padY := tema.Espacio(2), tema.Espacio(1.5)
 	m := v.barra.MinSize()
-	v.barra.Move(fyne.NewPos((t.Width-m.Width)/2, t.Height-tema.Espacio(4)-m.Height))
-	v.barra.Resize(m)
+	maxAncho := max(t.Width-tema.Espacio(4), 0)
+	pillW := min(m.Width+2*(padX+tema.Borde), maxAncho)
+	pillH := m.Height + 2*(padY+tema.Borde)
+	pillPos := fyne.NewPos((t.Width-pillW)/2, t.Height-tema.Espacio(4)-pillH)
+	pillTam := fyne.NewSize(pillW, pillH)
+	vr := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	v.barraSombra.Ajustar(pillPos, pillTam, vr)
+	ui.MoverCaja(v.barraCaja, pillPos, pillTam)
+	innerW := max(pillW-2*(padX+tema.Borde), 0)
+	v.barra.Move(fyne.NewPos(pillPos.X+tema.Borde+padX, pillPos.Y+tema.Borde+padY))
+	v.barra.Resize(fyne.NewSize(innerW, m.Height))
+	if v.tiraReacObj != nil {
+		tr := v.tiraReacObj.MinSize()
+		trW := min(tr.Width, maxAncho)
+		v.tiraReacObj.Move(fyne.NewPos((t.Width-trW)/2, pillPos.Y-tema.Espacio(2)-tr.Height))
+		v.tiraReacObj.Resize(fyne.NewSize(trW, tr.Height))
+	}
 	// «Grabando» a la derecha de la cabecera (`ml-auto`), las reacciones sobre la barra
 	// (`bottom-24`) y el panel pegado a la derecha bajo la cabecera (`w-72`).
 	if v.grabObj != nil {
@@ -454,6 +486,16 @@ func (r *vistaLlamadaRenderer) Refresh() {
 	v.rejilla.Objects = objs
 	v.rejilla.Refresh()
 
+	v.barraEstrecha = v.Size().Width > 0 && v.Size().Width < ui.CorteSM
+	v.construirBarra()
+	vr := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	v.barraCaja.Pintar(tema.Color("neutral-900", vr), conAlfa(tema.Color("neutral-0", vr), 0x1a))
+	v.componerExtras(vr)
+	r.Layout(v.Size())
+}
+
+func (v *VistaLlamada) construirBarra() {
+	t := v.T
 	claveMicro, glifoMicro, varMicro := "meet.unmuteMic", iconos.MicrofonoApagado, ui.Peligro
 	if v.micro {
 		claveMicro, glifoMicro, varMicro = "meet.muteMic", iconos.Microfono, ui.Secundario
@@ -487,8 +529,6 @@ func (r *vistaLlamadaRenderer) Refresh() {
 	botones = append(botones, salir)
 	v.barra.Objects = botones
 	v.barra.Refresh()
-	v.componerExtras(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	r.Layout(v.Size())
 }
 
 // ---- La tesela ----

@@ -174,4 +174,26 @@ describe('reescribirImagenesRemotas y neutralizarProxyEnCuerpo', () => {
       'url(&quot;/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fhero.jpg%3Fa%3D1%26b%3D2&quot;)',
     );
   });
+
+  test('reescribe URLs sin esquema (//), atributos minificados y srcset con comas de CDN', () => {
+    const crudo =
+      '<img alt=""src="//img01.ztat.net/banner.jpg" ' +
+      'srcset="https://res.cloudinary.com/demo/image/upload/w_600,q_auto,f_auto/shoe.jpg 1x, ' +
+      '//res.cloudinary.com/demo/image/upload/w_1200,q_auto,f_auto/shoe.jpg 2x">' +
+      '<div style="background-image:url(//cdn.ejemplo.com/fondo.png)"></div>';
+    const reescrito = reescribirImagenesRemotas(
+      crudo,
+      (u) => `/mail/api/remote-image?url=${encodeURIComponent(u)}`,
+    );
+    expect(reescrito).toContain(
+      'alt=""src="/mail/api/remote-image?url=https%3A%2F%2Fimg01.ztat.net%2Fbanner.jpg"',
+    );
+    expect(reescrito).toContain(
+      'srcset="/mail/api/remote-image?url=https%3A%2F%2Fres.cloudinary.com%2Fdemo%2Fimage%2Fupload%2Fw_600%2Cq_auto%2Cf_auto%2Fshoe.jpg 1x, ' +
+        '/mail/api/remote-image?url=https%3A%2F%2Fres.cloudinary.com%2Fdemo%2Fimage%2Fupload%2Fw_1200%2Cq_auto%2Cf_auto%2Fshoe.jpg 2x"',
+    );
+    expect(reescrito).toContain(
+      'background-image:url(/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Ffondo.png)',
+    );
+  });
 });

@@ -12,15 +12,18 @@
  * de memoria); para refresco transparente, pasar un getter.
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useCallback, useContext, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Avatar,
   BarraUnicaContext,
+  CLASE_DISCO_LIMPIO,
+  CLASE_TITULO_LIMPIO,
   ThemeProvider,
   ToastProvider,
   TopBar,
   SkipLink,
   nombreCorto,
+  type DestinosBarra,
 } from '@sytue/ui';
 import { HubClient, bearer } from '@sytue/api-clients';
 import { activateNativeOffline } from '@sytue/offline';
@@ -64,6 +67,13 @@ export interface SytueShellProps {
    * al hidratar. docs/CONVENTIONS.md §13.1.
    */
   locale?: Locale;
+  /**
+   * Cabecera móvil limpia (referencia Mail): por debajo de 768 px funde la barra de la
+   * suite y `BarraMovil` en una sola barra sobre `bg-surface` con botón circular de
+   * menú/volver, título limpio, selector de aplicaciones con el icono del producto y
+   * avatar de cuenta. Por defecto `true` en todas las apps de la suite.
+   */
+  cabeceraMovilLimpia?: boolean;
   /** Contenido renderizado bajo la topbar (la propia app). */
   children?: ComponentChildren;
 }
@@ -129,9 +139,11 @@ function SinOrganizacion(): JSX.Element | null {
 
 function OfflineStatus({
   compacto = false,
+  superficie = false,
   class: cls,
 }: {
   compacto?: boolean;
+  superficie?: boolean;
   class?: string;
 }): JSX.Element | null {
   const connectivity = useConnectivity();
@@ -144,7 +156,9 @@ function OfflineStatus({
     return (
       <span
         class={[
-          'border-chrome-border bg-chrome-hover inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
+          superficie
+            ? CLASE_DISCO_LIMPIO
+            : 'border-chrome-border bg-chrome-hover inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
           cls,
         ]
           .filter(Boolean)
@@ -192,16 +206,19 @@ function OfflineStatus({
 function BarraDeLaSuite({
   showSearch,
   boveda,
+  class: cls,
 }: {
   showSearch: boolean;
   /** El estado de la bóveda de la puerta de la app (ADR 0086), si la hay. */
   boveda: VaultStatus | null;
+  class?: string | undefined;
 }): JSX.Element {
   const { currentApp, user } = useShell();
   const producto = nombreCorto(currentApp) ?? 'Sytue';
   return (
     <TopBar
       rail
+      {...(cls ? { class: cls } : {})}
       brand={<AppSwitcher />}
       center={showSearch ? <GlobalSearch /> : undefined}
       actions={
@@ -223,6 +240,61 @@ function BarraDeLaSuite({
   );
 }
 
+/**
+ * Cabecera única móvil limpia (referencia Mail para toda la suite): sobre `bg-surface`
+ * sin filete, con botón circular de menú/volver a la izquierda, título limpio (o nombre
+ * corto del producto si la app no monta `BarraMovil`), selector de aplicaciones circular
+ * con el icono del producto actual y avatar de cuenta circular a la derecha.
+ */
+function BarraMovilLimpia({
+  boveda,
+  alDestinos,
+}: {
+  boveda: VaultStatus | null;
+  alDestinos: (d: DestinosBarra | null) => void;
+}): JSX.Element {
+  const { currentApp } = useShell();
+  const producto = nombreCorto(currentApp) ?? 'Sytue';
+  const inicioRef = useRef<HTMLDivElement>(null);
+  const medioRef = useRef<HTMLDivElement>(null);
+  const accionesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (inicioRef.current && medioRef.current && accionesRef.current) {
+      alDestinos({
+        inicio: inicioRef.current,
+        medio: medioRef.current,
+        acciones: accionesRef.current,
+      });
+    }
+    return () => alDestinos(null);
+  }, [alDestinos]);
+
+  return (
+    <header
+      role="banner"
+      class="sytue-topbar-limpia bg-surface text-text sticky top-0 flex items-center gap-3 px-4 md:hidden"
+      style={{
+        height: 'var(--spacing-topbar)',
+        zIndex: 'var(--z-topbar)',
+        paddingTop: 'var(--sytue-safe-top, 0px)',
+      }}
+    >
+      <div ref={inicioRef} class="flex shrink-0 items-center empty:hidden" />
+      <div class="flex min-w-0 flex-1 items-center">
+        <div ref={medioRef} class="peer flex min-w-0 flex-1 items-center empty:hidden" />
+        <span class={`${CLASE_TITULO_LIMPIO} hidden peer-empty:block`}>{producto}</span>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <div ref={accionesRef} class="flex shrink-0 items-center gap-1 empty:hidden" />
+        <OfflineStatus compacto superficie />
+        <VaultStatusButton status={boveda} compacto />
+        <AppSwitcher circular />
+        <AccountMenu circular />
+      </div>
+    </header>
+  );
+}
+
 export function SytueShell({
   currentApp,
   user,
@@ -230,6 +302,7 @@ export function SytueShell({
   accessToken,
   showSearch = true,
   locale,
+  cabeceraMovilLimpia = true,
   children,
 }: SytueShellProps): JSX.Element {
   const hub = useMemo(
@@ -251,12 +324,6 @@ export function SytueShell({
   );
   const usuario = useMemo(() => ({ ...user, picture: foto }), [user, foto]);
 
-  // Paleta por app (estilo Mattermost). Fijamos en un envoltorio display:contents
-  // los tokens que las UTILIDADES Tailwind leen DE VERDAD (--color-*): el puente
-  // --color-*: var(--sytue-*) de theme.css se resuelve UNA vez en :root y no se
-  // reevalúa en descendientes, así que el override por-app debe declararse aquí.
-  // Con el producto actual conocido, derivamos la rampa ARMONIZADA con color-mix
-  // desde 2 bases: el acento (topbar/activo) y la base del menú lateral.
   // Deep links entrantes en las apps móviles: el webview arranca en la raíz de la suite y
   // la URL pedida llega aparte, por el bridge de Capacitor. Aquí, en la shell, porque la
   // monta cada app: la que esté cargada atiende el enlace. No-op en navegador y escritorio.
@@ -277,40 +344,14 @@ export function SytueShell({
     });
   }, [currentApp, user.id, user.tenant]);
 
-  // Aquí vivía una rampa de color POR APP: un objeto de 20 custom properties que
-  // derivaba topbar, cabecera, menú lateral, selección, primario y anillo de foco de
-  // `var(--sytue-header-<app>)`. Se ha borrado entera, y esto es lo que había pasado.
-  //
-  // Cuando la suite migró a cromo grafito único, los 14 `--sytue-header-*` pasaron a
-  // resolver TODOS a `var(--sytue-chrome)` (colors.css:158-171, y su propio comentario lo
-  // dice). Los overrides se quedaron, pero ya no derivaban de un acento por producto sino
-  // de un gris. Sus comentarios seguían hablando de «acento sólido del producto» y de
-  // «granate, índigo…»: la huella exacta de una migración a medias (docs/design.md §4.0).
-  //
-  // Lo que rompía, medido:
-  //   · `--sytue-focus-ring` = grafito al 55 % sobre superficie oscura ⇒ 1,06:1. El anillo
-  //     de foco era INVISIBLE en tema oscuro en toda la suite (WCAG 2.4.11).
-  //   · `--color-sidebar-hover` = mezcla de dos grises casi iguales ⇒ 1,03:1 contra el
-  //     propio rail: el hover del menú lateral no existía en ninguna app.
-  //   · `--sytue-primary` = grafito, así que el primario de la suite dejaba de ser latón.
-  //   · `--color-header` = blanco, contradiciendo `theme.css:120`, mientras los controles
-  //     de Drive y Rooms seguían pintando velos claros (`bg-chrome-hover`) encima.
-  //
-  // No hace falta sustituirlo por nada: `:root` ya define la rampa completa y calibrada
-  // —topbar, sidebar con sus escalones, selección y anillo de foco, en claro y oscuro
-  // (colors.css)—, que es justo el sitio donde el puente de theme.css la puede leer.
-
-  // EL TOPBAR ES LO ÚNICO QUE NO EXISTE EN LAS APPS NATIVAS. En el móvil cada
-  // producto es una app aparte (Sytue Mail, Sytue Drive…): el conmutador de la
-  // suite no tiene a dónde conmutar, y búsqueda global, notificaciones y cuenta
-  // son cromo de NAVEGADOR de escritorio. Todo lo demás —sidebars, listas,
-  // editores, avisos— es la misma web y sigue apareciendo. En escritorio nativo
-  // (la suite en Gio) esta shell ni se carga; la detección cubre el bridge y a las
-  // futuras ventanas web que vuelvan a inyectarlo.
   const nativo = inNativeShell();
-  // La topbar muestra directamente selector y buscador también en móvil, así que cada app
-  // mantiene su propia barra móvil debajo (BarraUnicaContext = null).
-  const barraUnica = null;
+  const [destinosMovil, setDestinosMovil] = useState<DestinosBarra | null>(null);
+  // Por defecto (`cabeceraMovilLimpia = true`) todas las apps funden en <768 px su barra
+  // móvil dentro de la cabecera limpia de 56 px con selector de apps y cuenta circulares.
+  const barraUnica = useMemo(
+    () => (cabeceraMovilLimpia && !nativo ? { destinos: destinosMovil } : null),
+    [cabeceraMovilLimpia, nativo, destinosMovil],
+  );
   // El estado de la bóveda (ADR 0086): de la puerta que envuelve a la shell o de la
   // que va dentro. Sin barra (nativo) no se recoge: la puerta pinta su candado.
   const bovedaDeFuera = useContext(VaultStatusContext);
@@ -334,6 +375,11 @@ export function SytueShell({
               <SinOrganizacion />
               {nativo ? (
                 <div class="sytue-native-safe-top sytue-topbar-carril" aria-hidden="true" />
+              ) : cabeceraMovilLimpia ? (
+                <>
+                  <BarraDeLaSuite showSearch={showSearch} boveda={boveda} class="max-md:hidden" />
+                  <BarraMovilLimpia boveda={boveda} alDestinos={setDestinosMovil} />
+                </>
               ) : (
                 <BarraDeLaSuite showSearch={showSearch} boveda={boveda} />
               )}

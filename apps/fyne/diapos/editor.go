@@ -218,8 +218,16 @@ func NuevoEditor(ctx *editor.Contexto) *Editor {
 	e.raiz = container.New(&disposicionDiapos{e: e}, e.carril, e.deslizZona)
 	// La hoja de atajos del editor acaba con las teclas de presentar, con la pestaña
 	// delante para que «Navegar» no se lea como algo del editor (`propiosDe` de la web).
-	if ctx != nil && ctx.AtajosPropios == nil {
-		ctx.AtajosPropios = func() []ui.GrupoDeAtajos { return GruposDeAtajosPropios(ctx) }
+	if ctx != nil {
+		if ctx.AtajosPropios == nil {
+			ctx.AtajosPropios = func() []ui.GrupoDeAtajos { return GruposDeAtajosPropios(ctx) }
+		}
+		if ctx.Presentar == nil {
+			ctx.Presentar = func() { e.Presentar(false) }
+		}
+		if ctx.EliminarDiapo == nil {
+			ctx.EliminarDiapo = e.Eliminar
+		}
 	}
 	e.recomponer()
 	return e
@@ -924,16 +932,26 @@ func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 func (e *Editor) compacto() bool { return editor.CompactoHorizontal(e.raiz) }
 
-// enTira dice si la VENTANA es de teléfono: `max-sm:` mide la ventana con el rem de
-// 16 del navegador (640 px), no el hueco del lienzo, que es 80 px más estrecho.
+// estrecho dice si la ventana está por debajo de `md` (768 px): esconde la mini-barra
+// (`max-md:hidden` en SlidesCanvas.tsx) porque sus controles viven en el dock y la cabecera.
+func (e *Editor) estrecho() bool {
+	tamano := e.raiz.Size()
+	if c := fyne.CurrentApp().Driver().CanvasForObject(e.raiz); c != nil && c.Size().Width > 0 {
+		tamano = c.Size()
+	}
+	return tamano.Width > 0 && tamano.Width < ui.CorteMD
+}
+
+// enTira dice si la VENTANA pasa al carril horizontal inferior: por debajo de `md` (768 px)
+// en vertical, paridad con `SlidesCanvas.tsx`.
 func (e *Editor) enTira() bool {
 	tamano := e.raiz.Size()
 	if c := fyne.CurrentApp().Driver().CanvasForObject(e.raiz); c != nil {
 		tamano = c.Size()
 	}
 	// En horizontal la tira consume 89 px antes del escenario. La columna deja
-	// ese alto disponible, aunque el teléfono siga midiendo menos de 640 px.
-	return tamano.Width > 0 && tamano.Width < ui.CorteSM && tamano.Height >= tamano.Width
+	// ese alto disponible, aunque el teléfono siga midiendo menos de 768 px.
+	return tamano.Width > 0 && tamano.Width < ui.CorteMD && tamano.Height >= tamano.Width
 }
 
 // zonaDiapo apila la mini-barra, la banda de aviso si la hay, el área del escenario
@@ -969,7 +987,7 @@ func (z *zonaDiapo) altosFijos(objs []fyne.CanvasObject, ancho float32) ([]float
 		return []float32{0}, 0
 	}
 	altos[0] = altoMiniBarra()
-	if z.e.compacto() {
+	if z.e.compacto() || z.e.estrecho() {
 		objs[0].Hide()
 		altos[0] = 0
 	} else {
@@ -1126,13 +1144,17 @@ func (c *carrilDiapos) AccessibilityRole() fyne.AccessibleRole { return fyne.Acc
 
 func (c *carrilDiapos) rehacer() {
 	e := c.e
+	ro := e.ctx.SoloLectura
 	minis := make([]fyne.CanvasObject, len(e.m.Diapos))
 	for i := range e.m.Diapos {
 		t := NuevaMiniatura(e.m, i, e.Elegir)
 		t.Activa = i == e.activa
-		t.AlMover = func(hasta int) { e.Mover(i, hasta) }
-		t.AlOcultar = func() { e.AlternarOculta(i) }
-		t.AlDuplicar = func() { e.Elegir(i); e.Duplicar() }
+		t.Horizontal = c.tira
+		if !ro {
+			t.AlMover = func(hasta int) { e.Mover(i, hasta) }
+			t.AlOcultar = func() { e.AlternarOculta(i) }
+			t.AlDuplicar = func() { e.Elegir(i); e.Duplicar() }
+		}
 		t.AlAtajo = e.ctx.AtajoDelEditor
 		t.Rotulo = func(clave string, n, total int) string {
 			return e.ctx.Traducir(clave, i18n.Vars{"n": n, "total": total})
@@ -1142,7 +1164,6 @@ func (c *carrilDiapos) rehacer() {
 	c.pila.Objects = minis
 	c.ponerTira(e.enTira())
 
-	ro := e.ctx.SoloLectura
 	nueva := editor.NuevoBotonCinta(iconos.EdMas, e.t("slides.new"), e.NuevaDiapositiva)
 	dup := editor.NuevoBotonCinta(iconos.EdDiapoNueva, e.t("slides.duplicate"), e.Duplicar)
 	ocultar := editor.NuevoBotonCinta(iconos.EdEyeOff, e.t("slides.hideSlide"), func() { e.AlternarOculta(e.activa) })
@@ -1157,6 +1178,11 @@ func (c *carrilDiapos) rehacer() {
 // ponerTira cambia el carril entre columna y tira de teléfono.
 func (c *carrilDiapos) ponerTira(tira bool) {
 	c.tira = tira
+	for _, o := range c.pila.Objects {
+		if m, ok := o.(*Miniatura); ok {
+			m.Horizontal = tira
+		}
+	}
 	c.pila.Layout = pila{tam: MedidaMiniatura(c.e.m), horizontal: tira}
 	c.desliz.Direction = container.ScrollVerticalOnly
 	if tira {
@@ -1203,46 +1229,71 @@ func (r *carrilRenderer) Destroy() {}
 func (r *carrilRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	lado, p1 := ui.SueloTactil(editor.LadoBotonCinta), tema.Espacio(1)
-	anchoPie := float32(len(r.c.pie))*lado + float32(max(len(r.c.pie)-1, 0))*p1
 	if r.c.tira {
-		r.layoutTira(t, lado, anchoPie)
+		r.layoutTira(t, max(lado, editor.LadoBotonMovil))
 		return
 	}
+	anchoPie := float32(len(r.c.pie))*lado + float32(max(len(r.c.pie)-1, 0))*p1
 	dentro := t.Width - tema.Borde // `border-r` dentro de los 160
 	r.borde.Move(fyne.NewPos(dentro, 0))
 	r.borde.Resize(fyne.NewSize(tema.Borde, t.Height))
-	arriba := max(t.Height-(AltoPieCarril+lado-editor.LadoBotonCinta), 0)
+	filas, porFila := 1, len(r.c.pie)
+	if anchoPie > dentro && len(r.c.pie) > 2 {
+		filas, porFila = 2, (len(r.c.pie)+1)/2
+	}
+	altoPie := AltoPieCarril + (lado - editor.LadoBotonCinta) + float32(filas-1)*(lado+p1)
+	arriba := max(t.Height-altoPie, 0)
 	r.c.desliz.Move(fyne.NewPos(0, 0))
 	r.c.desliz.Resize(fyne.NewSize(dentro, arriba))
 	r.lineaP.Move(fyne.NewPos(0, arriba))
 	r.lineaP.Resize(fyne.NewSize(dentro, tema.Borde))
-	// `flex items-center justify-center gap-1 p-1`.
-	x := (dentro - anchoPie) / 2
-	for _, b := range r.c.pie {
-		b.Move(fyne.NewPos(x, arriba+tema.Borde+p1))
-		b.Resize(fyne.NewSize(lado, lado))
-		x += lado + p1
+	r.colocarPieCarril(dentro, arriba+tema.Borde+p1, lado, p1, filas, porFila)
+}
+
+// colocarPieCarril centra los botones del pie en una fila, o en 2×2 cuando las dianas
+// táctiles de 44 px desbordarían el carril lateral de 160 px.
+func (r *carrilRenderer) colocarPieCarril(dentro, y0, lado, p1 float32, filas, porFila int) {
+	for f := range filas {
+		desde := f * porFila
+		hasta := min(desde+porFila, len(r.c.pie))
+		n := hasta - desde
+		if n <= 0 {
+			continue
+		}
+		anchoFila := float32(n)*lado + float32(n-1)*p1
+		x := (dentro - anchoFila) / 2
+		y := y0 + float32(f)*(lado+p1)
+		for _, b := range r.c.pie[desde:hasta] {
+			b.Show()
+			b.Move(fyne.NewPos(x, y))
+			b.Resize(fyne.NewSize(lado, lado))
+			x += lado + p1
+		}
 	}
 }
 
 // layoutTira es el carril en un teléfono: tira horizontal inferior (`border-t`), con las
-// miniaturas deslizándose de lado y el pie a la derecha (`border-l`), sus botones
-// centrados en el alto de la tira.
-func (r *carrilRenderer) layoutTira(t fyne.Size, lado, anchoPie float32) {
+// miniaturas deslizándose de lado y solo el botón «+» a la derecha (`hidden md:contents`
+// en duplicar, ocultar y borrar, como en `SlidesCanvas.tsx`).
+func (r *carrilRenderer) layoutTira(t fyne.Size, lado float32) {
 	dentro := max(t.Height-tema.Borde, 0)
 	r.borde.Move(fyne.NewPos(0, 0))
 	r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
-	pie := anchoPie + 2*tema.Espacio(1) + tema.Borde
+	pie := lado + 2*tema.Espacio(1) + tema.Borde
 	izq := max(t.Width-pie, 0)
 	r.c.desliz.Move(fyne.NewPos(0, tema.Borde))
 	r.c.desliz.Resize(fyne.NewSize(izq, dentro))
 	r.lineaP.Move(fyne.NewPos(izq, tema.Borde))
 	r.lineaP.Resize(fyne.NewSize(tema.Borde, dentro))
 	x := izq + tema.Borde + tema.Espacio(1)
-	for _, b := range r.c.pie {
-		b.Move(fyne.NewPos(x, tema.Borde+(dentro-lado)/2))
-		b.Resize(fyne.NewSize(lado, lado))
-		x += lado + tema.Espacio(1)
+	for i, b := range r.c.pie {
+		if i == 0 {
+			b.Show()
+			b.Move(fyne.NewPos(x, tema.Borde+(dentro-lado)/2))
+			b.Resize(fyne.NewSize(lado, lado))
+		} else {
+			b.Hide()
+		}
 	}
 }
 

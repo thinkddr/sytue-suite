@@ -14,10 +14,12 @@ import (
 	"time"
 	"unicode"
 
+	gomessage "github.com/emersion/go-message"
 	_ "github.com/emersion/go-message/charset" // Legacy mailbox charsets.
 
 	gomail "github.com/emersion/go-message/mail"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -29,7 +31,7 @@ func DecodeMessage(raw []byte, id, folder string) (Message, error) {
 		return Message{}, ErrTooLarge
 	}
 	r, err := gomail.CreateReader(bytes.NewReader(raw))
-	if err != nil {
+	if err != nil && (!gomessage.IsUnknownCharset(err) || r == nil) {
 		return Message{}, ErrInvalid
 	}
 	defer func() { _ = r.Close() }()
@@ -47,49 +49,69 @@ func DecodeMessage(raw []byte, id, folder string) (Message, error) {
 		return out
 	}
 	m.From, m.To, m.Cc = addresses("From"), addresses("To"), addresses("Cc")
-	remaining := int64(MaxMessageBytes)
-	for partCount := 0; ; partCount++ {
-		p, partErr := r.NextPart()
-		if errors.Is(partErr, io.EOF) {
-			break
-		}
-		if partErr != nil || partCount >= 256 {
-			return Message{}, ErrInvalid
-		}
-		data, readErr := io.ReadAll(io.LimitReader(p.Body, remaining+1))
-		if readErr != nil {
-			return Message{}, ErrInvalid
-		}
-		remaining -= int64(len(data))
-		if remaining < 0 {
-			return Message{}, ErrTooLarge
-		}
-		appendDecodedPart(&m, p.Header, data)
+	if err := decodeParts(r, &m); err != nil {
+		return Message{}, err
 	}
 	return finishDecodedMessage(m), nil
 }
 
-func appendDecodedPart(m *Message, header gomail.PartHeader, data []byte) {
+func decodeParts(r *gomail.Reader, m *Message) error {
+	remaining := int64(MaxMessageBytes)
+	for partCount := 0; ; partCount++ {
+		p, partErr := r.NextPart()
+		if errors.Is(partErr, io.EOF) {
+			return nil
+		}
+		unknownCharset := gomessage.IsUnknownCharset(partErr)
+		if (partErr != nil && (!unknownCharset || p == nil)) || partCount >= 256 {
+			if m.HTML != "" || m.Text != "" {
+				return nil
+			}
+			return ErrInvalid
+		}
+		data, readErr := io.ReadAll(io.LimitReader(p.Body, remaining+1))
+		remaining -= int64(len(data))
+		if remaining < 0 {
+			return ErrTooLarge
+		}
+		if readErr != nil && len(data) == 0 {
+			if m.HTML != "" || m.Text != "" {
+				return nil
+			}
+			return ErrInvalid
+		}
+		appendDecodedPart(m, p.Header, data, unknownCharset)
+	}
+}
+
+func partContentType(get func(string) string, parse func() (string, map[string]string, error)) (string, map[string]string) {
+	if mediaType, params, err := parse(); err == nil && mediaType != "" {
+		return mediaType, params
+	}
+	return eml.ParseContentType(get("Content-Type"))
+}
+
+func appendDecodedPart(m *Message, header gomail.PartHeader, data []byte, unknownCharset bool) {
 	var name, mediaType, cid string
 	var inline bool
 	switch h := header.(type) {
 	case *gomail.InlineHeader:
 		var params map[string]string
-		mediaType, params, _ = h.ContentType()
+		mediaType, params = partContentType(h.Get, h.ContentType)
 		name = params["name"]
 		cid = strings.Trim(strings.TrimSpace(h.Get("Content-ID")), "<>")
 		inline = true
 		if mediaType == "text/plain" && (name == "" || m.Text == "") {
-			m.Text += string(data)
+			m.Text += decodeTextBytes(data, params["charset"], unknownCharset)
 			return
 		}
 		if mediaType == "text/html" && (name == "" || m.HTML == "") {
-			m.HTML += string(data)
+			m.HTML += decodeTextBytes(data, params["charset"], unknownCharset)
 			return
 		}
 	case *gomail.AttachmentHeader:
 		name, _ = h.Filename()
-		mediaType, _, _ = h.ContentType()
+		mediaType, _ = partContentType(h.Get, h.ContentType)
 		cid = strings.Trim(strings.TrimSpace(h.Get("Content-ID")), "<>")
 	}
 	if name == "" {
@@ -103,6 +125,13 @@ func appendDecodedPart(m *Message, header gomail.PartHeader, data []byte) {
 		CID:           cid,
 		Inline:        inline || cid != "",
 	})
+}
+
+func decodeTextBytes(data []byte, charset string, unknownCharset bool) string {
+	if unknownCharset {
+		return eml.DecodificarTexto(data, charset)
+	}
+	return string(data)
 }
 
 func finishDecodedMessage(m Message) Message {

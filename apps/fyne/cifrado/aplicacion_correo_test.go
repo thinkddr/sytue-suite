@@ -161,12 +161,13 @@ func TestModosDeLaPuertaDelCorreo(t *testing.T) {
 }
 
 type puertaCorreoFalsa struct {
-	modo     modoPuerta
-	objeto   fyne.CanvasObject
-	lista    func(context.Context, *pqvault.Vault)
-	vida     context.Context
-	vaciando bool
-	cerrada  bool
+	modo           modoPuerta
+	objeto         fyne.CanvasObject
+	lista          func(context.Context, *pqvault.Vault)
+	vida           context.Context
+	vaciando       bool
+	cerrada        bool
+	notificaciones int
 }
 
 func (p *puertaCorreoFalsa) Objeto() fyne.CanvasObject   { return p.objeto }
@@ -174,18 +175,25 @@ func (p *puertaCorreoFalsa) Iniciar(ctx context.Context) { p.vida = ctx }
 func (p *puertaCorreoFalsa) IniciarVaciando(ctx context.Context) {
 	p.vida, p.vaciando = ctx, true
 }
-func (p *puertaCorreoFalsa) Cerrar() { p.cerrada = true }
+func (p *puertaCorreoFalsa) NotificarClave() { p.notificaciones++ }
+func (p *puertaCorreoFalsa) Cerrar()         { p.cerrada = true }
 
 type recursosCorreoFalsos struct {
-	life    context.Context
-	cierres atomic.Int32
+	life     context.Context
+	errCheck error
+	cierres  atomic.Int32
 }
 
 func (r *recursosCorreoFalsos) Context() context.Context           { return r.life }
 func (r *recursosCorreoFalsos) PrivateStorageScope() storage.Scope { return scopeCorreo }
 func (r *recursosCorreoFalsos) HTTP() api.Session                  { return nil }
-func (r *recursosCorreoFalsos) Check(ctx context.Context) error    { return ctx.Err() }
-func (r *recursosCorreoFalsos) Close()                             { r.cierres.Add(1) }
+func (r *recursosCorreoFalsos) Check(ctx context.Context) error {
+	if r.errCheck != nil {
+		return r.errCheck
+	}
+	return ctx.Err()
+}
+func (r *recursosCorreoFalsos) Close() { r.cierres.Add(1) }
 
 type repoCorreoFalso struct {
 	inicializar error
@@ -952,5 +960,54 @@ func TestAnfitrionCorreoDudaConMatrixRetiradaNoAbreMatrix(t *testing.T) {
 	b.esperar()
 	if !b.host.va(correoMatrix) || len(b.matrix.arranco) != 1 || !b.matrix.arranco[0] {
 		t.Fatal("olvidada la retirada, la duda no va por Matrix como antes")
+	}
+}
+
+// Al llegar la clave de desbloqueo desde otra app para la misma cuenta, anfitrionCorreo
+// notifica a la puerta en espera; y si el testigo de los recursos ya montados caduca por
+// un login/reidentificación de la misma cuenta, reabre limpiamente en vez de quedarse roto.
+func TestAnfitrionCorreoNotificaClaveYReabreTrasRotarTestigo(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoEnBoveda
+	var recursosActuales *recursosCorreoFalsos
+	origAbrir := b.host.abrir
+	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (recursosCorreo, repositorioCorreo, error) {
+		r, repo, err := origAbrir(ctx, vault)
+		if rr, ok := r.(*recursosCorreoFalsos); ok {
+			recursosActuales = rr
+		}
+		return r, repo, err
+	}
+
+	b.host.adoptar()
+	b.esperar() // decidir -> abre puerta
+	if len(b.puertas) != 1 {
+		t.Fatalf("esperaba 1 puerta, tuvo %d", len(b.puertas))
+	}
+	// Mientras espera la clave de la misma cuenta, adoptar notifica a la puerta.
+	b.host.adoptar()
+	if b.puertas[0].notificaciones != 1 {
+		t.Fatalf("adoptar no notificó la clave a la puerta del correo: %d", b.puertas[0].notificaciones)
+	}
+
+	// Montar correo sobre la bóveda.
+	b.fake.RecentLogin = true
+	b.entregar(b.puertas[0])
+	b.esperar()
+	if b.montajes != 1 || recursosActuales == nil {
+		t.Fatalf("no se montó el correo: montajes=%d", b.montajes)
+	}
+	// Con recursos vigentes, adoptar no reabre.
+	b.host.adoptar()
+	if len(b.puertas) != 1 {
+		t.Fatalf("adoptar reabrió el correo con recursos vigentes: %d", len(b.puertas))
+	}
+
+	// Rotación del testigo de la misma cuenta: adoptar reabre automáticamente.
+	recursosActuales.errCheck = auth.ErrTrabajoSesion
+	b.host.adoptar()
+	b.esperar() // decidir -> abre segunda puerta
+	if len(b.puertas) != 2 {
+		t.Fatalf("adoptar no reabrió el correo tras caducar el testigo: puertas=%d", len(b.puertas))
 	}
 }

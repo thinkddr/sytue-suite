@@ -227,6 +227,19 @@ export function Input({
     rest = { ...rest, onInput: sinDobleRelleno(rest.onInput) };
   }
   const propias = repartir(cls);
+  // El buscador de los estilos modernized: solo en Marco, como
+  // `Entrada.esBusquedaModernized` en Fyne. Fondo elevado y borde suave, con la esquina de
+  // cualquier campo: fue una píldora hasta el 2026-12-20 (docs/design.md §4.3).
+  // `marco:` pesa más que `hover:` (va bajo `:root:not(...)`), así que el borde suave se
+  // lleva también el de encima, y con error no se pone: el `border-danger` de
+  // `controlState` tiene que seguir viéndose.
+  const busquedaMarco =
+    rest.type === 'search'
+      ? cx(
+          'marco:bg-surface-raised',
+          !invalid && 'marco:border-border-subtle marco:hover:border-text-subtle',
+        )
+      : undefined;
   if (leadingIcon) {
     return (
       // `min-w-0`: este div es el que participa en el flex del padre, y sin
@@ -250,6 +263,7 @@ export function Input({
             controlBase,
             controlState(invalid),
             INPUT_SIZE[size].withIcon,
+            busquedaMarco,
             propias.control,
           )}
           aria-invalid={invalid ? 'true' : undefined}
@@ -265,6 +279,7 @@ export function Input({
         controlBase,
         controlState(invalid),
         INPUT_SIZE[size].plain,
+        busquedaMarco,
         cls,
       )}
       aria-invalid={invalid ? 'true' : undefined}

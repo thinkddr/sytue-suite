@@ -314,20 +314,21 @@ func TestLosPanelesEnElCajonSonLosDeLaWeb(t *testing.T) {
 		w.Resize(fyne.NewSize(360, 741))
 		w.Resize(fyne.NewSize(360, 740))
 		var e *ui.Entrada
-		todos(w.Content(), func(o fyne.CanvasObject) {
-			if x, ok := o.(*ui.Entrada); ok && e == nil {
-				e = x
-			}
-		})
+		top := w.Canvas().Overlays().Top()
+		if top != nil {
+			todos(top, func(o fyne.CanvasObject) {
+				if x, ok := o.(*ui.Entrada); ok && e == nil {
+					e = x
+				}
+			})
+		}
 		if e == nil {
 			t.Errorf("%s: no se ve en el cajón", c.que)
 			w.Close()
 			continue
 		}
 		cerca(t, c.que+" x", absoluta(e).X, 8)
-		// Desde arriba de la pantalla del documento: por debajo de `md` va bajo la barra
-		// de la app, que sin la de la suite encima es la del armazón.
-		cerca(t, c.que+" y", absoluta(e).Y-absoluta(p.marco).Y, c.y)
+		cerca(t, c.que+" y", absoluta(e).Y, c.y)
 		w.Close()
 	}
 }

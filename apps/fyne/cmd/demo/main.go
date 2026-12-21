@@ -64,6 +64,7 @@ func muestrario(a fyne.App, seccion string) int {
 	}
 	comb := pantalla.Combinacion{Color: os.Getenv("SYTUE_COLOR"), Modo: os.Getenv("SYTUE_TEMA"), Forma: os.Getenv("SYTUE_FORMA")}
 	v := comb.Aplicar()
+	defer pantalla.IdiomaDelMuestrario()()
 	w := a.NewWindow("")
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(pantalla.AnchoMuestrario, pantalla.AltoMuestrario))

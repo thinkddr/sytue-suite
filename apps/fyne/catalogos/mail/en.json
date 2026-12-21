@@ -46,6 +46,14 @@
     "other": "{count} selected"
   },
   "batch.toolbar": "Batch actions",
+  "category.backToPrimary": "Back to Primary",
+  "category.emptyDescription": "Messages matching this category will appear here.",
+  "category.emptyTitle": "Nothing in {category}",
+  "category.group": "Inbox categories",
+  "category.newsletters": "Newsletters",
+  "category.primary": "Primary",
+  "category.promotions": "Promotions",
+  "category.social": "Social",
   "common.add": "Add",
   "common.address": "Address",
   "common.back": "Back",
@@ -364,6 +372,7 @@
   "list.answered": "Replied",
   "list.attachment": "Attachment",
   "list.clearSearch": "Clear search",
+  "list.closeSearch": "Close search",
   "list.conversationCount": {
     "one": "{count} conversation",
     "other": "{count} conversations"
@@ -397,6 +406,7 @@
     "other": "{count} messages in the thread"
   },
   "list.noPreview": "No preview",
+  "list.openSearch": "Search mail",
   "list.region": "Conversations in {folder}",
   "list.resultCount": {
     "one": "{count} result",

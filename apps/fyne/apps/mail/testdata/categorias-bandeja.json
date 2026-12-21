@@ -1,0 +1,141 @@
+{
+  "_": "Vectores compartidos del clasificador de categorías de la bandeja (Principal, Social, Promociones y Boletines) entre apps/frontend/apps/mail/src/components/categorias.ts y apps/fyne/apps/mail/categorias.go. Transaccionales, recibos, seguridad y correo personal permanecen en Principal.",
+  "casos": [
+    {
+      "nombre": "recibo de Google Play permanece en Principal",
+      "de": "googleplay-noreply@google.com",
+      "nombre_de": "Google Play",
+      "asunto": "Your Google Play Order Receipt from Dec 19, 2026",
+      "extracto": "Order number: GPA.1234-5678",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "reembolso de Google Play permanece en Principal",
+      "de": "googleplay-noreply@google.com",
+      "nombre_de": "Google Play",
+      "asunto": "Your Google Play refund has been approved",
+      "extracto": "We have processed your refund.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "aviso de token de GitHub permanece en Principal",
+      "de": "noreply@github.com",
+      "nombre_de": "GitHub",
+      "asunto": "[GitHub] A fine-grained personal access token has been added",
+      "extracto": "A new token was created for your account.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "entrega de Amazon permanece en Principal",
+      "de": "envio-confirmacion@amazon.es",
+      "nombre_de": "Amazon.es",
+      "asunto": "Entregado: «ISDIN Bexident Fresh Breath…»",
+      "extracto": "Tu paquete ha sido entregado.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "reembolso de PayPal permanece en Principal",
+      "de": "servicio@paypal.es",
+      "nombre_de": "",
+      "asunto": "Su reembolso de Google Payment Ireland Ltd.",
+      "extracto": "Hemos transferido el importe a su cuenta.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "verificación de seguridad permanece en Principal incluso desde dominio social",
+      "de": "security@linkedin.com",
+      "nombre_de": "LinkedIn",
+      "asunto": "Tu código de verificación de seguridad",
+      "extracto": "Usa este código para confirmar tu inicio de sesión.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "correo personal del equipo permanece en Principal",
+      "de": "sofia@sytue.eu",
+      "nombre_de": "Sofía Nogueira Paz",
+      "asunto": "Calendario de despliegues",
+      "extracto": "Os paso las ventanas de mantenimiento de octubre.",
+      "esperado": "principal"
+    },
+    {
+      "nombre": "notificación de red social (LinkedIn) va a Social",
+      "de": "messages-noreply@linkedin.com",
+      "nombre_de": "LinkedIn",
+      "asunto": "Ana García quiere conectar contigo",
+      "extracto": "Acepta la invitación en LinkedIn.",
+      "esperado": "social"
+    },
+    {
+      "nombre": "notificación de Reddit va a Social",
+      "de": "noreply@redditmail.com",
+      "nombre_de": "Reddit",
+      "asunto": "Nuevo comentario en r/golang",
+      "extracto": "Alguien respondió a tu publicación.",
+      "esperado": "social"
+    },
+    {
+      "nombre": "notificación de Discord va a Social",
+      "de": "noreply@discord.com",
+      "nombre_de": "Discord",
+      "asunto": "Te han mencionado en #general",
+      "extracto": "Tienes 3 mensajes nuevos.",
+      "esperado": "social"
+    },
+    {
+      "nombre": "boletín de Substack va a Boletines",
+      "de": "pragmatic@substack.com",
+      "nombre_de": "The Pragmatic Engineer",
+      "asunto": "Building reliable mobile apps at scale",
+      "extracto": "Read in the Substack app.",
+      "esperado": "boletines"
+    },
+    {
+      "nombre": "resumen semanal por asunto va a Boletines",
+      "de": "editorial@techreview.eu",
+      "nombre_de": "Tech Review",
+      "asunto": "Resumen semanal #42: arquitectura y diseño",
+      "extracto": "Las cinco historias más leídas de la semana.",
+      "esperado": "boletines"
+    },
+    {
+      "nombre": "remitente newsletter@ va a Boletines",
+      "de": "newsletter@ejemplo.eu",
+      "nombre_de": "Actualidad Europea",
+      "asunto": "Novedades de diciembre",
+      "extracto": "Todo lo que pasa esta semana.",
+      "esperado": "boletines"
+    },
+    {
+      "nombre": "remitente ofertas@ va a Promociones",
+      "de": "ofertas@tienda-ejemplo.es",
+      "nombre_de": "Tienda Ejemplo",
+      "asunto": "Solo hoy: envío gratis en toda la web",
+      "extracto": "Aprovecha antes de medianoche.",
+      "esperado": "promociones"
+    },
+    {
+      "nombre": "descuento porcentual en asunto va a Promociones",
+      "de": "hola@marca-ropa.es",
+      "nombre_de": "Marca Ropa",
+      "asunto": "Hasta 40% de descuento en colección de invierno",
+      "extracto": "Usa tu cupón antes del domingo.",
+      "esperado": "promociones"
+    },
+    {
+      "nombre": "Black Friday va a Promociones",
+      "de": "info@electro.es",
+      "nombre_de": "Electro",
+      "asunto": "Black Friday: últimas horas de rebajas",
+      "extracto": "Ahorra hasta 200 € en portátiles.",
+      "esperado": "promociones"
+    },
+    {
+      "nombre": "factura con descuento mencionado en extracto permanece en Principal",
+      "de": "facturacion@proveedor.es",
+      "nombre_de": "Proveedor SL",
+      "asunto": "Factura #2026-089 disponible",
+      "extracto": "Incluye 10% de descuento por pronto pago.",
+      "esperado": "principal"
+    }
+  ]
+}

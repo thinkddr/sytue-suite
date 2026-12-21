@@ -236,10 +236,7 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 		return errors.New("eml: demasiadas partes")
 	}
 	m := l.m
-	tipo, params, err := mime.ParseMediaType(cabecera.Get("Content-Type"))
-	if err != nil {
-		tipo, params = "text/plain", nil // sin Content-Type —o ilegible— es texto (RFC 2045 §5.2)
-	}
+	tipo, params := ParseContentType(cabecera.Get("Content-Type"))
 	if strings.HasPrefix(tipo, "multipart/") {
 		return l.parteMultipart(cuerpo, params["boundary"], nivel)
 	}
@@ -364,6 +361,49 @@ func (s sinSaltos) Read(p []byte) (int, error) {
 			return k, err
 		}
 	}
+}
+
+// ParseContentType extrae el tipo MIME y sus parámetros tolerando cabeceras de correo
+// comercial que `mime.ParseMediaType` rechaza (p. ej. `charset` repetido o parámetros
+// con formato laxo). Sin cabecera o sin tipo `tipo/subtipo`, cae a `text/plain` (RFC 2045 §5.2).
+func ParseContentType(raw string) (string, map[string]string) {
+	if strings.TrimSpace(raw) == "" {
+		return "text/plain", nil
+	}
+	if tipo, params, err := mime.ParseMediaType(raw); err == nil && tipo != "" {
+		return tipo, params
+	}
+	base, resto, _ := strings.Cut(raw, ";")
+	tipo := strings.ToLower(strings.TrimSpace(base))
+	if !strings.Contains(tipo, "/") || strings.ContainsAny(tipo, " \t\r\n") {
+		return "text/plain", nil
+	}
+	params := map[string]string{}
+	for trozo := range strings.SplitSeq(resto, ";") {
+		clave, valor, ok := strings.Cut(trozo, "=")
+		if !ok {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(clave))
+		if k == "" {
+			continue
+		}
+		if _, ya := params[k]; ya {
+			continue
+		}
+		v := strings.TrimSpace(valor)
+		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+			v = v[1 : len(v)-1]
+		}
+		params[k] = v
+	}
+	return tipo, params
+}
+
+// DecodificarTexto convierte bytes de una parte de texto a UTF-8 usando el índice WHATWG
+// de charsets (cubre alias habituales de correo como `utf8`, `latin1` o `cp1252`).
+func DecodificarTexto(datos []byte, charset string) string {
+	return aUTF8(datos, charset)
 }
 
 func aUTF8(datos []byte, charset string) string {

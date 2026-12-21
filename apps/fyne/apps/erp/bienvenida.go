@@ -34,8 +34,9 @@ import (
 //
 //	cabecera     60,25: saludo `text-lg` con la cuenta de áreas (19,5, `rounded-full
 //	             border`), frase `text-xs` (`mt-1`); a la derecha «Nueva factura»,
-//	             «Libro diario» y la lupa con ⌘K (`sm` de 28). `items-baseline` baja la
-//	             izquierda 5. En el móvil los botones bajan (`gap-3`)
+//	             «Libro diario» y, desde `sm:`, la lupa con ⌘K (`sm` de 28).
+//	             `items-baseline` baja la izquierda 5. En el móvil los botones bajan
+//	             (`gap-3`)
 //	avisos       65: tarjeta `p-4` con borde de aviso, título, frase y el botón; en el
 //	             móvil el botón baja a todo el ancho
 //	próximas     versalitas con «Ver el calendario completo» (`xs`, 24) y la lista:
@@ -316,8 +317,13 @@ func (b *Bienvenida) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject
 		der = append(der, piezaDe(nueva, nueva.MinSize()))
 	}
 	libro := ui.NuevoBoton(b.t("dashboard.quickLedger"), b.vista(VistaLibro)).Con(ui.Secundario, ui.TallaSM)
-	lupa := NuevoBotonLupa(b.t("palette.placeholder"), b.AlPaleta)
-	der = append(der, piezaDe(libro, libro.MinSize()), piezaDe(lupa, lupa.MinSize()))
+	der = append(der, piezaDe(libro, libro.MinSize()))
+	// La lupa con ⌘K solo desde `sm:` (`hidden sm:inline-flex` en la web): en el
+	// teléfono no hay teclado al que atajar y la paleta se abre desde la barra.
+	if b.sm() {
+		lupa := NuevoBotonLupa(b.t("palette.placeholder"), b.AlPaleta)
+		der = append(der, piezaDe(lupa, lupa.MinSize()))
+	}
 	var anchoDer float32
 	for i, x := range der {
 		anchoDer += x.ancho
@@ -639,10 +645,11 @@ func (b *Bienvenida) resumen(v tema.Variante, ancho float32) (fyne.CanvasObject,
 	if o, alto := b.tarjetaFacturacion(v, ancho); o != nil {
 		p.add(o, alto, HuecoTarjetas)
 	}
-	// La antigüedad de lo pendiente y lo que falta en el almacén (cartera.go), a lo
-	// ancho de la rejilla y a su `gap-3`.
-	for _, c := range b.tarjetasCartera(v, ancho) {
-		p.add(c.o, c.alto, HuecoTarjetas)
+	// La antigüedad de lo pendiente y lo que falta en el almacén (cartera.go): lado a
+	// lado (2:1, `sm:col-span-2` + 1 col) desde `sm`, apiladas por debajo o cuando solo
+	// hay una.
+	if o, alto := b.bloqueCartera(v, ancho, cols); o != nil {
+		p.add(o, alto, HuecoTarjetas)
 	}
 	return p.objeto()
 }

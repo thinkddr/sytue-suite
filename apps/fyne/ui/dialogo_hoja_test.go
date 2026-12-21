@@ -152,6 +152,9 @@ func TestElPieDelTelefonoVaATodoElAncho(t *testing.T) {
 // `Dragged`: el asa no hacía nada.
 func TestBajarLaHojaPorLaCabeceraLaCierra(t *testing.T) {
 	telefono(t)
+	antes := SinMovimiento
+	SinMovimiento = true
+	t.Cleanup(func() { SinMovimiento = antes })
 	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
 	w.Resize(fyne.NewSize(390, 844))
 	cierres := 0

@@ -108,12 +108,13 @@ final class SesionBoveda {
         if (!actual.getString("revision").equals(revision)) {
             throw new IllegalStateException("Session changed; reload it before continuing");
         }
+        String guardarDatos = cierre ? "" : conservarDesbloqueo(actual.optString("datos"), datos);
         JSONObject siguiente = new JSONObject(estado.toString());
         String nueva = nuevaMarca();
         siguiente.getJSONObject("cuentas").put(cuenta, new JSONObject()
-                .put("revision", nueva).put("datos", cierre ? "" : datos).put("cerrada", cierre));
+                .put("revision", nueva).put("datos", guardarDatos).put("cerrada", cierre));
         siguiente.put("generacion", nueva);
-        if (cierre || identidadCambio(actual.optString("datos"), datos)) {
+        if (cierre || identidadCambio(actual.optString("datos"), guardarDatos)) {
             siguiente.put("epoca", nuevaMarca());
             JSONObject trabajo = registroTrabajo(siguiente, cuenta);
             if (trabajo != null) {
@@ -124,6 +125,29 @@ final class SesionBoveda {
         persistir(siguiente);
         estado = siguiente;
         return nueva;
+    }
+
+    private static String conservarDesbloqueo(String anterior, String siguiente) throws JSONException {
+        if (anterior.isEmpty() || siguiente.isEmpty()) {
+            return siguiente;
+        }
+        JSONObject a = new JSONObject(anterior);
+        JSONObject b = new JSONObject(siguiente);
+        String desbloqueo = a.optString("desbloqueo");
+        if (desbloqueo.isEmpty() || !b.optString("desbloqueo").isEmpty()) {
+            return siguiente;
+        }
+        if (b.optString("refresh").isEmpty() || b.optString("subject").isEmpty()
+                || !a.optString("subject").equals(b.optString("subject"))
+                || !a.optString("issuer").equals(b.optString("issuer"))
+                || !a.optString("client").equals(b.optString("client"))) {
+            return siguiente;
+        }
+        b.put("desbloqueo", desbloqueo);
+        if (a.has("legado") && !b.has("legado")) {
+            b.put("legado", a.get("legado"));
+        }
+        return b.toString();
     }
 
     synchronized void bloqueo(boolean puesto) throws IOException, GeneralSecurityException, JSONException {
@@ -138,6 +162,21 @@ final class SesionBoveda {
         siguiente.put("generacion", nuevaMarca()).put("epoca", nuevaMarca());
         persistir(siguiente);
         estado = siguiente;
+    }
+
+    /**
+     * Revoca la generación solo si el bloqueo está puesto, mirando y revocando bajo el
+     * mismo cerrojo: entre un {@link #bloqueo()} y un {@link #revocar()} separados otro
+     * hilo podría quitar el bloqueo.
+     *
+     * @return si revocó
+     */
+    synchronized boolean revocarSiBloqueada() throws IOException, GeneralSecurityException, JSONException {
+        if (!bloqueo()) {
+            return false;
+        }
+        revocar();
+        return true;
     }
 
     private static boolean identidadCambio(String anterior, String siguiente) throws JSONException {

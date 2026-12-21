@@ -17,6 +17,8 @@
 /* El iframe y su documento dejan ver la superficie continua de la tarjeta.
    Los fondos internos de tablas, botones y resaltados del remitente se conservan. */
 .sytue-correo-cuerpo {
+  display: block;
+  max-width: 100%;
   background: transparent;
   border: 0;
 }
@@ -107,6 +109,12 @@
   box-shadow: none;
 }
 
+@media (max-width: 767.98px) {
+  .sytue-mail-row-unread:not([aria-selected='true'])::before {
+    display: none;
+  }
+}
+
 /* Barra inferior de pulgar en el lector móvil (<768 px): superficie opaca (sin
    backdrop-filter) y respeto al área segura inferior de iOS/Android. */
 .sytue-mail-mobile-dock {
@@ -115,6 +123,14 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0.5rem));
   box-shadow: 0 -2px 10px color-mix(in srgb, var(--sytue-text) 8%, transparent);
 }
+
+/* Barra flotante inferior de la lista en móvil (<768 px, estilo modernized):
+   píldora «No leídos [99+]» a la izquierda y botones redondos de buscar y redactar
+   a la derecha, con vidrio escarchado y respeto al área segura inferior. */
+.sytue-mail-modernized-dock {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sytue-mail-quickreply-card {
     transition: none;

@@ -94,12 +94,23 @@ type Avatar struct {
 	// en círculo pierde las esquinas, y uno transparente desaparece en tema oscuro.
 	// Sin Foto no cambia nada: las iniciales siguen en su círculo.
 	Logo bool
+	// Cuadrado pinta el avatar como un cuadrado redondeado (squircle, radio 26 %, estilos
+	// modernized) con una sola inicial centrada cuando no hay Foto.
+	Cuadrado bool
+	// Redondo conserva el círculo incluso en Marco (p. ej. el avatar de cuenta en la barra).
+	Redondo bool
 }
 
-// Proporciones del modo Logo, las de Avatar.tsx (`rounded-[22%]` y `p-[14%]`).
+// formaCuadrada dice si la caja del avatar se pinta en squircle: siempre con Cuadrado, y
+// por defecto en Marco (estilos modernized) salvo que Redondo pida círculo explícito.
+func (a *Avatar) formaCuadrada() bool { return a.Cuadrado || (tema.EsMarco() && !a.Redondo) }
+
+// Proporciones del modo Logo y Cuadrado (paridad con Avatar.tsx).
 const (
-	radioLogo  float32 = 0.22
-	margenLogo float32 = 0.14
+	radioLogo     float32 = 0.22
+	radioCuadrado float32 = 0.26
+	margenLogo    float32 = 0.14
+	margenLogoSq  float32 = 0.12
 )
 
 var _ fyne.Widget = (*Avatar)(nil)
@@ -137,6 +148,22 @@ func Iniciales(nombre string) string {
 	primera, _ := utf8.DecodeRuneInString(partes[0])
 	ultima, _ := utf8.DecodeRuneInString(partes[len(partes)-1])
 	return strings.ToUpper(string(primera) + string(ultima))
+}
+
+// InicialSola es el `singleInitial()` de Avatar.tsx: la primera letra o dígito en
+// mayúscula para el avatar cuadrado redondeado de Mail en móvil.
+func InicialSola(nombre string) string {
+	limpio := strings.TrimSpace(nombre)
+	if limpio == "" {
+		return "?"
+	}
+	for _, r := range limpio {
+		if (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r > 127 {
+			return strings.ToUpper(string(r))
+		}
+	}
+	r, _ := utf8.DecodeRuneInString(limpio)
+	return strings.ToUpper(string(r))
 }
 
 // ColorAvatar es el `bgFor()` de Avatar.tsx: el mismo hash que los cursores y las marcas
@@ -195,6 +222,39 @@ func RecorteCircular(img image.Image) image.Image {
 		for x := range lado {
 			dx, dy := float64(x)+0.5-radio, float64(y)+0.5-radio
 			cobertura := min(max(radio-math.Sqrt(dx*dx+dy*dy)+0.5, 0), 1)
+			if cobertura == 0 {
+				continue
+			}
+			c, _ := color.NRGBAModel.Convert(img.At(x0+x, y0+y)).(color.NRGBA)
+			c.A = uint8(float64(c.A)*cobertura + 0.5)
+			fuera.SetNRGBA(x, y, c)
+		}
+	}
+	return fuera
+}
+
+// RecorteCuadradoRedondeado es `object-cover` con esquinas redondeadas a una fracción del
+// lado (`rounded-[26%]` del avatar squircle modernized): el cuadrado del centro, con lo de
+// fuera de las cuatro esquinas transparente y el borde suavizado medio píxel.
+func RecorteCuadradoRedondeado(img image.Image, fraccion float32) image.Image {
+	b := img.Bounds()
+	lado := min(b.Dx(), b.Dy())
+	if lado <= 0 {
+		return img
+	}
+	x0, y0 := b.Min.X+(b.Dx()-lado)/2, b.Min.Y+(b.Dy()-lado)/2
+	fuera := image.NewNRGBA(image.Rect(0, 0, lado, lado))
+	r := float64(fraccion) * float64(lado)
+	mitad := float64(lado) / 2
+	limite := max(mitad-r, 0)
+	for y := range lado {
+		for x := range lado {
+			px := math.Abs(float64(x)+0.5-mitad) - limite
+			py := math.Abs(float64(y)+0.5-mitad) - limite
+			cobertura := 1.0
+			if px > 0 && py > 0 {
+				cobertura = min(max(r-math.Hypot(px, py)+0.5, 0), 1)
+			}
 			if cobertura == 0 {
 				continue
 			}
@@ -280,6 +340,7 @@ type avatarRenderer struct {
 	foto       *canvas.Image
 	fuente     image.Image // la Foto de la que sale `foto.Image`
 	logo       bool        // si `foto.Image` se hizo en modo Logo
+	cuadrado   bool        // si `foto.Image` se recortó en squircle
 	losa       *canvas.Rectangle
 	aro, punto *canvas.Rectangle
 	// forma es la luna, la raya o el hueco del aro que distingue cada presencia.
@@ -322,19 +383,41 @@ func FormaPresencia(p Presencia, s float32) (pos fyne.Position, tam fyne.Size, r
 }
 
 func (r *avatarRenderer) Layout(t fyne.Size) {
+	cuadrado := r.a.formaCuadrada()
 	p := pxAvatar[r.a.Talla]
+	if r.a.Cuadrado && t.Width > 0 && t.Height > 0 {
+		p = min(t.Width, t.Height)
+	}
 	r.circulo.Resize(fyne.NewSize(p, p))
-	r.circulo.CornerRadius = p / 2
+	if cuadrado {
+		r.circulo.CornerRadius = radioCuadrado * p
+	} else {
+		r.circulo.CornerRadius = p / 2
+	}
 	r.losa.Resize(fyne.NewSize(p, p))
-	r.losa.CornerRadius = radioLogo * p
+	if cuadrado {
+		r.losa.CornerRadius = radioCuadrado * p
+	} else {
+		r.losa.CornerRadius = radioLogo * p
+	}
 	if r.a.Logo {
-		m := redondear(margenLogo * p)
+		frac := margenLogo
+		if cuadrado {
+			frac = margenLogoSq
+		}
+		m := redondear(frac * p)
 		r.foto.Move(fyne.NewPos(m, m))
 		r.foto.Resize(fyne.NewSize(p-2*m, p-2*m))
 	} else {
 		r.foto.Move(fyne.NewPos(0, 0))
 		r.foto.Resize(fyne.NewSize(p, p))
 	}
+	escalaIni := float32(0.4)
+	if r.a.Cuadrado {
+		escalaIni = 0.44
+	}
+	r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
+	r.iniciales.TextSize = r.escalon.Tam
 	ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
 	ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
 	// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
@@ -373,21 +456,28 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 // desaparecer es `Show`/`Hide`, no rehacer el renderer.
 func (r *avatarRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	cuadrado := r.a.formaCuadrada()
 	r.circulo.FillColor = ColorAvatar(r.a.Nombre, v)
-	r.iniciales.Text = Iniciales(r.a.Nombre)
+	if r.a.Cuadrado {
+		r.iniciales.Text = InicialSola(r.a.Nombre)
+	} else {
+		r.iniciales.Text = Iniciales(r.a.Nombre)
+	}
 	r.iniciales.Color = tema.Color("neutral-0", v)
 	r.punto.FillColor = colorPresencia(r.a.Presencia, v)
 	r.aro.FillColor = tema.Color("surface", v)
 	r.forma.FillColor = tema.Color("surface", v)
 	r.verPunto(r.a.Presencia)
 	r.losa.StrokeColor = tema.Color("border", v)
-	if r.a.Foto != r.fuente || r.a.Logo != r.logo {
-		r.fuente, r.logo, r.foto.Image = r.a.Foto, r.a.Logo, nil
+	if r.a.Foto != r.fuente || r.a.Logo != r.logo || cuadrado != r.cuadrado {
+		r.fuente, r.logo, r.cuadrado, r.foto.Image = r.a.Foto, r.a.Logo, cuadrado, nil
 		switch {
 		case r.a.Foto == nil:
 		case r.a.Logo:
 			// Entero y sin recortar: `contain` dentro del hueco con margen.
 			r.foto.Image = r.a.Foto
+		case cuadrado:
+			r.foto.Image = RecorteCuadradoRedondeado(r.a.Foto, radioCuadrado)
 		default:
 			r.foto.Image = RecorteCircular(r.a.Foto)
 		}

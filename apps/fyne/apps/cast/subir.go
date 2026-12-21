@@ -6,6 +6,8 @@
 package cast
 
 import (
+	"strconv"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -73,10 +75,12 @@ type Subir struct {
 	Cola        []Envio
 	// Preparados son los ficheros elegidos que aún no suben: esperan a que se
 	// confirmen las calidades (Calidades), con lo que ocupará cada una.
-	Preparados []Preparado
-	Calidades  SelCalidades
-	AlEmpezar  func()
-	AlDescarte func()
+	Preparados        []Preparado
+	Calidades         SelCalidades
+	AlEmpezar         func()
+	AlDescarte        func()
+	AlReordenar       func(desde, hasta int)
+	AlQuitarPreparado func(clave int)
 
 	AlElegir      func()
 	AlVisibilidad func(string)
@@ -157,36 +161,38 @@ func medidorCuota(v Vista, q api.CastQuota) fyne.CanvasObject {
 }
 
 // zonaSoltar es el recuadro discontinuo de «arrastra vídeos aquí», que es también un
-// botón para quien no arrastra.
+// botón para quien no arrastra. En táctil se oculta el título de arrastre
+// (`pointer-coarse:hidden` de UploadApp.tsx).
 func zonaSoltar(v Vista, d Subir) fyne.CanvasObject {
 	token := "border-strong"
 	if d.Arrastrando {
 		token = "primary"
 	}
 	borde := ui.NuevoBordeDiscontinuo(2, tema.RadioMD, token)
-	glifo := iconos.Trazo(iconos.Subir, 28, "text-subtle", v.Variante).Objeto()
-	// En el teléfono no se arrastra nada: el recuadro dice de dónde sale el vídeo, y el
-	// botón abre la galería (anfitrion.tiposMovil).
-	clave := "upload.drop"
-	if v.Movil {
-		clave = "upload.drive.other"
+	glifo := iconos.Trazo(iconos.Subir, 32, "text-subtle", v.Variante).Objeto()
+	titulo := ui.Texto(v.Traduce("upload.drop"), tema.TextoMD, ui.SemiNegrita, tema.Color("text", v.Variante))
+	if ui.EsTactil() || v.Movil {
+		titulo.Hide()
 	}
-	titulo := ui.Texto(v.Traduce(clave), tema.TextoMD, ui.SemiNegrita, tema.Color("text", v.Variante))
+	elegir := ui.NuevoBoton(v.Traduce("upload.choose"), d.AlElegir).Con(ui.Primario, ui.TallaMD)
+	elegir.Inerte = d.SinConexion
 	// La ayuda enumera los formatos que se aceptan y en un teléfono no cabe en una
 	// línea: se reparte centrada dentro del `px-6`, como el `<p>` de la web.
 	ayuda := Parrafo(v, v.Traduce("upload.hint"), tema.TextoXS, ui.Normal, "text-muted")
 	ayuda.Alineacion = fyne.TextAlignCenter
-	elegir := ui.NuevoBoton(v.Traduce("upload.choose"), d.AlElegir).Con(ui.Primario, ui.TallaSM)
-	return container.New(&zonaLayout{}, borde, glifo, titulo, ayuda, elegir)
+	return container.New(&zonaLayout{}, borde, glifo, titulo, elegir, ayuda)
 }
 
-// zonaLayout centra en columna el glifo, el título, la ayuda y el botón dentro del
-// borde, con `px-6 py-12`. La ayuda es un párrafo: su alto depende del ancho.
+// zonaLayout centra en columna el glifo, el título (si es visible), el botón y la ayuda
+// dentro del borde, con `px-6 py-12 gap-3` (UploadApp.tsx).
 type zonaLayout struct{}
 
 func (zonaLayout) alto(objs []fyne.CanvasObject, ancho float32) float32 {
-	return 2*tema.Espacio(12) + 28 + tema.Espacio(3) + tema.TextoMD.Linea + tema.Espacio(1) +
-		zonaAyuda(objs, ancho) + tema.Espacio(4) + objs[4].MinSize().Height
+	h := 2*tema.Espacio(12) + 32 + tema.Espacio(3)
+	if objs[2].Visible() {
+		h += tema.TextoMD.Linea + tema.Espacio(3)
+	}
+	return h + objs[3].MinSize().Height + tema.Espacio(3) + zonaAyuda(objs, ancho)
 }
 
 // zonaAyuda es el alto de la ayuda dentro del `px-6` de ese ancho; sin ancho, una línea.
@@ -194,7 +200,7 @@ func zonaAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
 	if ancho <= 0 {
 		return tema.TextoXS.Linea
 	}
-	return max(ui.AltoA(objs[3], max(ancho-2*tema.Espacio(6), 1)), tema.TextoXS.Linea)
+	return max(ui.AltoA(objs[4], max(ancho-2*tema.Espacio(6), 1)), tema.TextoXS.Linea)
 }
 
 func (z zonaLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
@@ -210,21 +216,23 @@ func (zonaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
 	y := tema.Espacio(12)
-	objs[1].Move(fyne.NewPos((t.Width-28)/2, y))
-	objs[1].Resize(fyne.NewSize(28, 28))
-	y += 28 + tema.Espacio(3)
-	if texto, ok := objs[2].(*canvas.Text); ok {
-		w := ui.Medir(texto.Text, tema.TextoMD, ui.SemiNegrita).Width
-		ui.ColocarTexto(texto, tema.TextoMD, (t.Width-w)/2, y)
+	objs[1].Move(fyne.NewPos((t.Width-32)/2, y))
+	objs[1].Resize(fyne.NewSize(32, 32))
+	y += 32 + tema.Espacio(3)
+	if objs[2].Visible() {
+		if texto, ok := objs[2].(*canvas.Text); ok {
+			w := ui.Medir(texto.Text, tema.TextoMD, ui.SemiNegrita).Width
+			ui.ColocarTexto(texto, tema.TextoMD, (t.Width-w)/2, y)
+		}
+		y += tema.TextoMD.Linea + tema.Espacio(3)
 	}
-	y += tema.TextoMD.Linea + tema.Espacio(1)
+	b := objs[3].MinSize()
+	objs[3].Move(fyne.NewPos((t.Width-b.Width)/2, y))
+	objs[3].Resize(b)
+	y += b.Height + tema.Espacio(3)
 	h := zonaAyuda(objs, t.Width)
-	objs[3].Move(fyne.NewPos(tema.Espacio(6), y))
-	objs[3].Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(6), 1), h))
-	y += h + tema.Espacio(4)
-	b := objs[4].MinSize()
-	objs[4].Move(fyne.NewPos((t.Width-b.Width)/2, y))
-	objs[4].Resize(b)
+	objs[4].Move(fyne.NewPos(tema.Espacio(6), y))
+	objs[4].Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(6), 1), h))
 }
 
 // filaEnvio es un fichero de la cola (UploadQueue.tsx): el icono de su estado, el
@@ -285,43 +293,91 @@ func filaEnvio(v Vista, e Envio, d Subir) fyne.CanvasObject {
 			}
 		}))
 	}
-	fila := container.New(&filaCola{}, append([]fyne.CanvasObject{icono, centro}, mandos...)...)
+	fila := container.New(&filaCola{apilada: v.Ventana > 0 && v.Ventana < ui.CorteSM}, append([]fyne.CanvasObject{icono, centro}, mandos...)...)
 	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
 	return container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), fila)...)
 }
 
-// filaCola: el icono arriba a la izquierda, el centro estirado y los mandos a la
-// derecha, centrados con el campo del título (`flex items-start gap-3` y `gap-1`).
-type filaCola struct{}
+// filaCola: por debajo de sm (`apilada`) apila [icono+centro] sobre los mandos alineados
+// a la derecha (`flex-col gap-2 sm:flex-row sm:items-center sm:gap-4` de UploadQueue.tsx);
+// desde sm, icono a la izquierda, centro estirado y mandos a la derecha.
+type filaCola struct {
+	apilada bool
+}
 
-func (filaCola) mandos(objs []fyne.CanvasObject) float32 {
+func (filaCola) anchoMandos(objs []fyne.CanvasObject) float32 {
 	w := float32(0)
-	for _, o := range objs[2:] {
-		w += o.MinSize().Width + tema.Espacio(1)
+	for i, o := range objs[2:] {
+		if i > 0 {
+			w += tema.Espacio(1)
+		}
+		w += o.MinSize().Width
 	}
 	return w
 }
 
-func (f filaCola) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, objs[1].MinSize().Height)
+func (filaCola) altoMandos(objs []fyne.CanvasObject) float32 {
+	h := float32(0)
+	for _, o := range objs[2:] {
+		h = max(h, o.MinSize().Height)
+	}
+	return h
 }
 
-// AltoCon es el del centro al ancho que le queda.
+func (f filaCola) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	h := objs[1].MinSize().Height
+	if f.apilada {
+		if hm := f.altoMandos(objs); hm > 0 {
+			h += tema.Espacio(2) + hm
+		}
+	} else {
+		h = max(h, f.altoMandos(objs))
+	}
+	return fyne.NewSize(0, h)
+}
+
+// AltoCon es el del centro al ancho que le queda, más la fila de mandos si va apilada.
 func (f filaCola) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return ui.AltoA(objs[1], ancho-iconos.TallaSM-tema.Espacio(3)-f.mandos(objs)-tema.Espacio(3))
+	xCentro := iconos.TallaSM + tema.Espacio(3)
+	if f.apilada {
+		hCentro := max(ui.AltoA(objs[1], max(ancho-xCentro, 1)), iconos.TallaSM+tema.Espacio(2))
+		if hm := f.altoMandos(objs); hm > 0 {
+			return hCentro + tema.Espacio(2) + hm
+		}
+		return hCentro
+	}
+	w := max(ancho-xCentro-f.anchoMandos(objs)-tema.Espacio(4), 1)
+	return max(ui.AltoA(objs[1], w), f.altoMandos(objs))
 }
 
 func (f filaCola) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, tema.Espacio(2)))
 	objs[0].Resize(fyne.NewSize(iconos.TallaSM, iconos.TallaSM))
-	x := iconos.TallaSM + tema.Espacio(3)
-	w := t.Width - x - f.mandos(objs) - tema.Espacio(3)
-	objs[1].Move(fyne.NewPos(x, 0))
-	objs[1].Resize(fyne.NewSize(w, ui.AltoA(objs[1], w)))
-	x += w + tema.Espacio(3)
+	xCentro := iconos.TallaSM + tema.Espacio(3)
+	if f.apilada {
+		w := max(t.Width-xCentro, 0)
+		hCentro := max(ui.AltoA(objs[1], max(w, 1)), iconos.TallaSM+tema.Espacio(2))
+		objs[1].Move(fyne.NewPos(xCentro, 0))
+		objs[1].Resize(fyne.NewSize(w, hCentro))
+		hm := f.altoMandos(objs)
+		y := hCentro + tema.Espacio(2)
+		x := max(t.Width-f.anchoMandos(objs), 0)
+		for _, o := range objs[2:] {
+			m := o.MinSize()
+			o.Move(fyne.NewPos(x, y+(hm-m.Height)/2))
+			o.Resize(m)
+			x += m.Width + tema.Espacio(1)
+		}
+		return
+	}
+	w := max(t.Width-xCentro-f.anchoMandos(objs)-tema.Espacio(4), 0)
+	hCentro := ui.AltoA(objs[1], max(w, 1))
+	objs[1].Move(fyne.NewPos(xCentro, 0))
+	objs[1].Resize(fyne.NewSize(w, hCentro))
+	x := xCentro + w + tema.Espacio(4)
 	for _, o := range objs[2:] {
 		m := o.MinSize()
-		o.Move(fyne.NewPos(x, (tema.Espacio(8)-m.Height)/2))
+		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
 		o.Resize(m)
 		x += m.Width + tema.Espacio(1)
 	}
@@ -448,12 +504,16 @@ func (e eleccionEnDos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
-// antesDeSubir es la tarjeta «Antes de subir» (UploadApp.tsx): los ficheros elegidos,
-// las calidades con lo que ocupará cada una y los botones de empezar o descartar.
+// antesDeSubir es la tarjeta «Antes de subir» (UploadApp.tsx): los ficheros elegidos con
+// su asa de arrastre (y menú accesible de posición) y botón de quitar, las calidades con
+// lo que ocupará cada una y los botones de empezar o descartar.
 func antesDeSubir(v Vista, d Subir) fyne.CanvasObject {
+	filas := make([]fyne.CanvasObject, len(d.Preparados))
 	bloques := make([]ui.Bloque, 0, len(d.Preparados)+2)
-	for _, p := range d.Preparados {
-		bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, p.Nombre+" · "+Tamano(v, p.Tamano), tema.TextoSM, ui.Normal, "text-muted"), Margen: tema.Espacio(1)})
+	for i, prep := range d.Preparados {
+		fila := filaPreparadoSubir(v, d, i, prep, filas)
+		filas[i] = fila
+		bloques = append(bloques, ui.Bloque{Obj: fila, Margen: tema.Espacio(1)})
 	}
 	bloques[len(bloques)-1].Margen = tema.Espacio(4)
 	empezar := ui.NuevoBoton(v.Traduce("upload.prepare.start"), d.AlEmpezar).Con(ui.Primario, ui.TallaMD)
@@ -464,4 +524,98 @@ func antesDeSubir(v Vista, d Subir) fyne.CanvasObject {
 		ui.Bloque{Obj: Fila(empezar, descartar)},
 	)
 	return Recuadro(v, v.Traduce("upload.prepare.title"), ui.PilaBloques(bloques...))
+}
+
+func filaPreparadoSubir(v Vista, d Subir, desde int, prep Preparado, filas []fyne.CanvasObject) fyne.CanvasObject {
+	asa := ui.NuevaAsaArrastre(v.Traduce("upload.queue") + " · " + prep.Nombre)
+	asa.Inerte = len(d.Preparados) < 2 || d.AlReordenar == nil
+	asa.AlSoltar = func(pos fyne.Position) {
+		if d.AlReordenar == nil {
+			return
+		}
+		if hasta := destinoArrastrePreparado(filas, desde, pos); hasta != desde {
+			d.AlReordenar(desde, hasta)
+		}
+	}
+	asa.AlPulsar = func() {
+		menuOrdenPreparado(v, d, desde, asa)
+	}
+	rotulo := ui.NuevoRotulo(prep.Nombre+" · "+Tamano(v, prep.Tamano), tema.TextoSM, ui.Normal, "text-muted")
+	rotulo.Truncar = true
+	quitar := ui.NuevoBoton(v.Traduce("upload.remove")+" · "+prep.Nombre, func() {
+		switch {
+		case d.AlQuitarPreparado != nil:
+			d.AlQuitarPreparado(prep.Clave)
+		case len(d.Preparados) == 1 && d.AlDescarte != nil:
+			d.AlDescarte()
+		}
+	}).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Cerrar, iconos.TallaSM)
+	quitar.SoloIcono = true
+	quitar.Rotulo = quitar.Texto
+	return container.New(filaPreparadoLayout{}, asa, rotulo, quitar)
+}
+
+func destinoArrastrePreparado(filas []fyne.CanvasObject, desde int, pos fyne.Position) int {
+	drv := fyne.CurrentApp().Driver()
+	hasta := desde
+	for j, fila := range filas {
+		if fila == nil {
+			continue
+		}
+		fy := drv.AbsolutePositionForObject(fila).Y
+		fh := fila.Size().Height
+		if pos.Y >= fy && pos.Y <= fy+fh {
+			return j
+		}
+		if j == 0 && pos.Y < fy {
+			return 0
+		}
+		if j == len(filas)-1 && pos.Y > fy+fh {
+			hasta = j
+		}
+	}
+	return hasta
+}
+
+func menuOrdenPreparado(v Vista, d Subir, desde int, asa fyne.CanvasObject) {
+	if d.AlReordenar == nil || len(d.Preparados) < 2 {
+		return
+	}
+	elementos := make([]fyne.CanvasObject, 0, len(d.Preparados))
+	for j, otro := range d.Preparados {
+		destino := j
+		e := ui.NuevoElementoMenu(strconv.Itoa(j+1)+" · "+otro.Nombre, 0, func() {
+			if destino != desde {
+				d.AlReordenar(desde, destino)
+			}
+		})
+		e.Marcada = j == desde
+		elementos = append(elementos, e)
+	}
+	m := ui.NuevoMenu(elementos...)
+	m.Rotulo = v.Traduce("upload.queue")
+	m.Mostrar(asa)
+}
+
+// filaPreparadoLayout alinea [asa, nombre truncado, quitar] con `gap-2` (`UploadApp.tsx`).
+type filaPreparadoLayout struct{}
+
+func (filaPreparadoLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	h := max(objs[0].MinSize().Height, max(objs[1].MinSize().Height, objs[2].MinSize().Height))
+	return fyne.NewSize(objs[0].MinSize().Width+objs[2].MinSize().Width+2*tema.Espacio(2), h)
+}
+
+func (filaPreparadoLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	m0 := objs[0].MinSize()
+	m2 := objs[2].MinSize()
+	gap := tema.Espacio(2)
+	objs[0].Move(fyne.NewPos(0, (t.Height-m0.Height)/2))
+	objs[0].Resize(m0)
+	objs[2].Move(fyne.NewPos(max(t.Width-m2.Width, 0), (t.Height-m2.Height)/2))
+	objs[2].Resize(m2)
+	x1 := m0.Width + gap
+	w1 := max(t.Width-x1-m2.Width-gap, 0)
+	m1 := objs[1].MinSize()
+	objs[1].Move(fyne.NewPos(x1, (t.Height-m1.Height)/2))
+	objs[1].Resize(fyne.NewSize(w1, m1.Height))
 }

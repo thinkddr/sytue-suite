@@ -250,7 +250,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                 if (!dentro) retener(t.id, 'foco', false);
               }}
               class={cx(
-                'sytue-toast-in border-border pointer-events-auto flex items-start gap-3 overflow-hidden rounded-lg border',
+                'sytue-toast-in border-border rounded-card pointer-events-auto flex items-start gap-3 overflow-hidden border',
                 'bg-surface-raised pr-3 shadow-[var(--shadow-lg)]',
               )}
             >
@@ -280,7 +280,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label={tr('ui.dismissNotification')}
-                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-sm transition-colors"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control marco:rounded-full mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start transition-colors"
               >
                 <Icon name="close" size={16} />
               </button>

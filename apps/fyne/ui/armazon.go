@@ -553,6 +553,13 @@ type conHijos interface{ hijosDeCajon() []fyne.CanvasObject }
 // si no, la del armazón, que es lo que hace AppShell.tsx por su cuenta en cuanto hay
 // menú o panel. Sin ella, en un teléfono no había forma de abrir el menú en Mail,
 // Notepads, Drive, Calendar ni el ERP.
+func (a *Armazon) tieneBarraMovil() bool {
+	if a == nil || (a.OcultarBarraMovil != nil && a.OcultarBarraMovil()) {
+		return false
+	}
+	return a.BarraMovil != nil || (!a.SinBarraMovil && (a.Menu != nil || a.Panel != nil))
+}
+
 func (a *Armazon) barraMovil() fyne.CanvasObject {
 	if a.BarraMovil != nil {
 		return a.BarraMovil
@@ -790,10 +797,10 @@ func (r *armazonRenderer) Layout(t fyne.Size) {
 	arriba := a.colocarBarraMovil(t, estrecha)
 	alto := max(t.Height-arriba-separa, 0)
 
-	// Con la barra única el armazón empieza arriba del todo y su barra ES la de la suite:
-	// el cajón y el velo arrancan DEBAJO de ella, como `BAJO_LA_TOPBAR` de AppShell.tsx.
+	// Con la barra única o cabecera limpia el armazón empieza arriba del todo y su barra ES
+	// la de la suite: el cajón y el velo arrancan DEBAJO de ella (`BAJO_LA_TOPBAR`).
 	desde := float32(0)
-	if b, es := a.barraMovil().(*BarraMovil); es && b.enSuite {
+	if b, es := a.barraMovil().(*BarraMovil); es && (b.enSuite || b.ReservaDer > 0) {
 		desde = arriba
 	}
 	x := r.colocarNavegacion(t, separa, estrecha, esCajon, desde)
@@ -864,6 +871,21 @@ func (a *Armazon) prepararBarraMovil(b *BarraMovil, estrecha bool) {
 	b.listaVisible = a.Panel != nil && !estrecha
 	b.CajonAbierto = a.CajonAbierto
 	b.enSuite, b.reservaSuite, b.tituloRespaldo = false, 0, ""
+	if c := lienzoDe(a); c != nil {
+		a.suite = barraSuiteDe(c)
+	}
+	b.ReservaDer = 0
+	if a.suite != nil && a.suite.cabeceraMovilLimpia && estrecha {
+		b.EstiloCircular = true
+		b.TituloEnLista = true
+		b.ReservaDer = a.suite.anchoControlesMovilLimpia()
+		b.tituloRespaldo = a.suite.Producto().NombreCorto()
+		// Si el armazón llegó después de montar la barra (p. ej. al terminar de cargar
+		// Calendar o Mail), avisamos al montaje para pasar de cabecera completa a superpuesta.
+		if !a.suite.cabeceraConApp {
+			a.suite.recolocarMontaje()
+		}
+	}
 	b.Refresh()
 }
 

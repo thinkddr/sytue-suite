@@ -413,15 +413,6 @@ func (r *canalRenderer) Layout(t fyne.Size) {
 	}
 	if c.sinCanal {
 		r.flujo.desbordando = false
-		if c.estrecha() && c.Cabecera.AlMenu != nil {
-			if c.Vacio.Accion == nil {
-				c.Vacio.Accion = ui.NuevoBoton(c.T.T("sidebar.openChannels", nil), c.Cabecera.AlMenu).Con(ui.Secundario, ui.TallaSM)
-				c.Vacio.Refresh()
-			}
-		} else if c.Vacio.Accion != nil {
-			c.Vacio.Accion = nil
-			c.Vacio.Refresh()
-		}
 		c.Vacio.Show()
 		c.Vacio.Move(fyne.NewPos(0, 0))
 		c.Vacio.Resize(t)

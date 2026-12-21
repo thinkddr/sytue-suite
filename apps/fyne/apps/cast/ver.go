@@ -52,8 +52,8 @@ type Ver struct {
 	AlDenunciar, AlDenunciarAutor, AlBloquearAutor func()
 }
 
-// AnchoChat es el panel del chat a la derecha del reproductor (`lg:w-80`).
-const AnchoChat = 20 * tema.Rem
+// AnchoChat es el panel del chat a la derecha del reproductor (`lg:grid-cols-[minmax(0,1fr)_22rem]`).
+const AnchoChat = 22 * tema.Rem
 
 // PantallaVer monta la página de un vídeo: reproductor, ficha, y comentarios debajo o
 // chat al lado.
@@ -61,9 +61,9 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 	if cuerpo := CuerpoDeEstado(v, nil); cuerpo != nil {
 		return Pagina(v, ui.Bloque{Obj: cuerpo})
 	}
-	// En el teléfono de pie el reproductor va de borde a borde, fuera del margen de la
-	// página: en 360 de ancho, los 21 de cada lado son un vídeo más pequeño para nada.
-	bordeABorde := v.Movil && v.Ventana < ui.CorteSM && d.Visor != nil
+	// Por debajo de sm (`max-sm:-mx-4 max-sm:-mt-4` de WatchApp.tsx) el reproductor va de
+	// borde a borde, fuera del margen de la página.
+	bordeABorde := v.Ventana > 0 && v.Ventana < ui.CorteSM && d.Visor != nil
 	principal := []ui.Bloque{}
 	if d.Visor != nil && !bordeABorde {
 		principal = append(principal, ui.Bloque{Obj: d.Visor, Margen: tema.Espacio(4)})
@@ -100,18 +100,27 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 // depende del ancho, que MinSize no recibe: recuerda el de la última vez.
 type visorArriba struct{ ancho float32 }
 
+func altoVisorObj(o fyne.CanvasObject, ancho float32) float32 {
+	if o != nil {
+		if h := ui.AltoA(o, ancho); h > 0 {
+			return h
+		}
+	}
+	return AltoVisor(ancho)
+}
+
 func (l *visorArriba) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, AltoVisor(l.ancho)+objs[1].MinSize().Height)
+	return fyne.NewSize(0, altoVisorObj(objs[0], l.ancho)+objs[1].MinSize().Height)
 }
 
 // AltoCon es el del reproductor a ese ancho más el de la página.
 func (l *visorArriba) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return AltoVisor(ancho) + ui.AltoA(objs[1], ancho)
+	return altoVisorObj(objs[0], ancho) + ui.AltoA(objs[1], ancho)
 }
 
 func (l *visorArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	l.ancho = t.Width
-	alto := AltoVisor(t.Width)
+	alto := altoVisorObj(objs[0], t.Width)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(t.Width, alto))
 	objs[1].Move(fyne.NewPos(0, alto))
@@ -178,6 +187,10 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 				p.Lineas, clave = 4, "watch.more"
 			}
 			mas := ui.NuevoEnlace(v.Traduce(clave), tema.TextoSM, ui.SemiNegrita, "text", d.AlAlternarDescripcion)
+			mas.Boton = true
+			if extra := (ui.SueloTactil(tema.TextoSM.Linea) - tema.TextoSM.Linea) / 2; extra > 0 {
+				mas.Sangria = extra
+			}
 			cuerpo = ui.PilaBloques(ui.Bloque{Obj: p, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, mas)})
 		}
 		// Los capítulos (Capitulos de ConMarcas.tsx): solo con reproductor, que es a
@@ -196,7 +209,7 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 }
 
 // listaCapitulos es «Capítulos»: un filete superior, el rótulo y, por cada uno, su
-// marca y su título, que llevan el vídeo allí.
+// marca en píldora y su título como fila pulsable con suelo táctil de 44 px.
 func listaCapitulos(v Vista, caps []Capitulo, ir func(ms int64)) fyne.CanvasObject {
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
 	bloques := make([]ui.Bloque, 0, 2+len(caps))
@@ -205,8 +218,17 @@ func listaCapitulos(v Vista, caps []Capitulo, ir func(ms int64)) fyne.CanvasObje
 		ui.Bloque{Obj: Parrafo(v, v.Traduce("watch.chapters"), tema.TextoSM, ui.SemiNegrita, "text"), Margen: tema.Espacio(1.5)},
 	)
 	for _, c := range caps {
-		enlace := ui.NuevoEnlace(Duracion(c.Inicio)+"  "+c.Titulo, tema.TextoSM, ui.Medio, "primary-text", func() { ir(c.Inicio.Milliseconds()) })
-		bloques = append(bloques, ui.Bloque{Obj: enlace, Margen: tema.Espacio(1.5)})
+		hora := Duracion(c.Inicio)
+		pildoraHora := ui.NuevaCaja(tema.Color("selected", v.Variante), transparente(), tema.RadioSM)
+		marcaHora := container.New(&recuadroFino{caja: pildoraHora, x: tema.Espacio(1.5), y: tema.Espacio(0.5)},
+			append(pildoraHora.Objetos(), ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))...)
+		titulo := ui.NuevoRotulo(c.Titulo, tema.TextoSM, ui.Normal, "text")
+		titulo.Truncar = true
+		contenido := container.New(capituloLayout{}, marcaHora, titulo)
+		ms := c.Inicio.Milliseconds()
+		f := ui.NuevaFilaPulsable(hora+" · "+c.Titulo, contenido, func() { ir(ms) })
+		f.AltoMinimo = ui.SueloTactil(tema.TextoSM.Linea + tema.Espacio(3))
+		bloques = append(bloques, ui.Bloque{Obj: f, Margen: tema.Espacio(0.5)})
 	}
 	return ui.PilaBloques(bloques...)
 }
@@ -387,7 +409,8 @@ func PanelComentarios(v Vista, vid api.CastVideo, d Comentarios) fyne.CanvasObje
 	if d.ErrorCarga && len(d.Lista) == 0 {
 		bloques = append(bloques, ui.Bloque{Obj: Fila(
 			Parrafo(v, v.Traduce("comments.loadError"), tema.TextoSM, ui.Normal, "danger-text"),
-			ui.NuevoBoton(v.Traduce("errors.retry"), d.AlReintentar).Con(ui.Secundario, ui.TallaSM))})
+			ui.NuevoBoton(v.Traduce("errors.retry"), d.AlReintentar).Con(ui.Secundario, ui.TallaSM),
+		)})
 		return ui.PilaBloques(bloques...)
 	}
 	if d.Cargando && len(d.Lista) == 0 {

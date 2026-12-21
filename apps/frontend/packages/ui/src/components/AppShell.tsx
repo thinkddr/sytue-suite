@@ -15,7 +15,7 @@ import { cx } from '../lib/cx.js';
 import { useNavDrawer } from '../lib/useNavDrawer.js';
 import { useMobileBack } from '../lib/useMobileBack.js';
 import { IndicadorRefrescoTactil, usePullToRefresh } from '../lib/usePullToRefresh.js';
-import { BarraMovil } from './BarraMovil.js';
+import { BarraMovil, useBarraUnica } from './BarraMovil.js';
 import { ResizablePanel } from './ResizablePanel.js';
 
 export interface AppShellProps {
@@ -56,6 +56,12 @@ export interface AppShellProps {
    * señal, `indicator`) en la esquina de la hamburguesa. Abierto, el nombre sigue siendo «Cerrar navegación».
    */
   mobileNavNotice?: string;
+  /** Muestra el título en la barra móvil también con la lista a la vista (estilos modernized). */
+  mobileTitleInList?: boolean;
+  /** Botón de navegación circular y título limpio en la barra móvil (estilos modernized). */
+  mobileCircularNav?: boolean;
+  /** Icono alternativo para el botón de menú móvil cuando `mobileCircularNav` está activo. */
+  mobileMenuIcon?: ComponentChildren;
   class?: string;
 }
 
@@ -92,8 +98,12 @@ export function AppShell({
   mobileBarCenter,
   mobileBarActions,
   mobileNavNotice,
+  mobileTitleInList = false,
+  mobileCircularNav,
+  mobileMenuIcon,
   class: cls,
 }: AppShellProps): JSX.Element {
+  const enBarraUnica = useBarraUnica();
   const [open, setOpen] = useState(false);
   const hojaRef = useRef<HTMLDivElement>(null);
   const refresco = usePullToRefresh(hojaRef);
@@ -163,6 +173,7 @@ export function AppShell({
                 // lo que se quería: el contenido no declara z, así que el de la
                 // sidebar (1030) le gana igual.
                 'max-md:fixed max-md:bottom-0 max-md:left-0',
+                'marco:max-md:overflow-hidden marco:max-md:rounded-r-2xl marco:max-md:shadow-2xl',
                 'z-[var(--z-sidebar)]',
                 open ? 'sytue-drawer-in' : 'max-md:hidden',
               )}
@@ -216,11 +227,16 @@ export function AppShell({
                   : undefined
               }
               centro={mobileBarCenter}
-              // Con panel secundario visible, el título sobra: la lista trae el suyo
-              // justo debajo («Recibidos · 3 conversaciones») y se leía dos veces. En el
-              // detalle sí hace falta: ahí es lo único que dice dónde estás.
-              titulo={title && (!secondaryPanel || detailOpen) ? title : undefined}
+              // En la cabecera móvil única (o si la app lo pide en su barra propia),
+              // el título se muestra también con la lista a la vista.
+              titulo={
+                title && (!secondaryPanel || detailOpen || mobileTitleInList || enBarraUnica)
+                  ? title
+                  : undefined
+              }
               acciones={mobileBarActions}
+              estiloCircular={mobileCircularNav}
+              menuIcon={mobileMenuIcon}
             />
           ) : null}
           {/* La barra móvil pertenece al marco de color; la hoja empieza DEBAJO. Sus

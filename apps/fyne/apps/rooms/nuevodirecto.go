@@ -127,7 +127,7 @@ func NuevoNuevoDirecto(t *i18n.Translator, equipo []Persona) *NuevoDirecto {
 	d := &NuevoDirecto{T: t, Equipo: equipo}
 	d.ExtendBaseWidget(d)
 	d.caja = ui.NuevaEntrada(t.T("dm.searchPlaceholder", nil))
-	d.caja.Icono = iconos.Buscar
+	d.caja.Icono, d.caja.Busqueda = iconos.Buscar, true
 	d.caja.AlCambiar(func(string) {
 		d.ErrorBuscar = "" // un error es de LO QUE se buscó
 		d.cambiado()

@@ -251,9 +251,8 @@ export function GlobalSearch(): JSX.Element {
         placeholder={t('search.placeholder')}
         aria-label={t('search.label')}
         // Campo PERFILADO sobre la barra —velo y borde del cromo—: un campo blanco
-        // macizo en mitad de la barra pesaría más que el título de la página. Lleva
-        // la esquina de cualquier otro campo (`rounded-md`, la de `Input`); fue píldora
-        // hasta el ADR 0092.
+        // macizo en mitad de la barra pesaría más que el título de la página. En estilos
+        // modernized (Marco) adopta píldora (`Input type="search"`), y en Carril conserva `rounded-md`.
         class="border-chrome-border bg-chrome-hover text-on-chrome placeholder:text-on-chrome-muted hover:border-on-chrome-muted"
         leadingIcon={
           loading || entendiendo ? (
@@ -294,7 +293,7 @@ export function GlobalSearch(): JSX.Element {
           // En el teléfono, los resultados a todo el ancho bajo la barra (`top-14`, sus
           // 56 px), sin cantos ni filetes laterales: colgados del campo medían lo que él
           // (≈150 px entre la marca y las acciones) y los títulos no se leían.
-          class="sytue-pop-in sytue-menu-surface border-border absolute top-[calc(100%+6px)] right-0 left-0 overflow-hidden rounded-lg border shadow-[var(--shadow-md)] max-md:fixed max-md:inset-x-0 max-md:top-14 max-md:rounded-none max-md:border-x-0"
+          class="sytue-pop-in sytue-menu-surface border-border rounded-card absolute top-[calc(100%+6px)] right-0 left-0 overflow-hidden border shadow-[var(--shadow-md)] max-md:fixed max-md:inset-x-0 max-md:top-14 max-md:rounded-none max-md:border-x-0"
           style={{ zIndex: 'var(--z-popover)' }}
         >
           {error ? (
@@ -368,7 +367,7 @@ export function GlobalSearch(): JSX.Element {
                               // el foco se queda en el campo para poder seguir
                               // escribiendo, así que hace falta un estado propio.
                               class={cx(
-                                'active:bg-surface-sunken block rounded-md px-2.5 py-1.5 transition-colors duration-150 focus-visible:outline-none',
+                                'active:bg-surface-sunken marco:rounded-lg block rounded-md px-2.5 py-1.5 transition-colors duration-150 focus-visible:outline-none',
                                 marcado ? 'bg-selected' : 'hover:bg-bg-subtle',
                               )}
                               onMouseEnter={() => setActivo(i)}

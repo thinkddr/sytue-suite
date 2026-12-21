@@ -2015,7 +2015,7 @@ export function FileBrowser() {
               onInput={(e) => setQuery(e.currentTarget.value)}
               placeholder={t('files.search')}
               aria-label={t('files.searchAria')}
-              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56 pointer-coarse:min-h-[max(44px,2.75rem)]"
+              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring marco:border-border-subtle marco:bg-surface-raised marco:hover:bg-surface-sunken marco:focus:bg-surface-sunken h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56 pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </span>
           {/* «Nuevo» y «Subir» ya no van aquí: son el «+» flotante, abajo a la derecha y
@@ -2767,7 +2767,7 @@ export function FileIcon({ resource, size = 36 }: { resource: DriveResource; siz
   if (resource.isDirectory) {
     return (
       <span
-        class="sytue-drive-tile text-primary-text grid shrink-0 place-items-center rounded-md"
+        class="sytue-drive-tile text-primary-text marco:rounded-[26%] grid shrink-0 place-items-center rounded-md"
         style={{ ...box, '--drive-tile-accent': 'var(--sytue-primary)' }}
         aria-hidden="true"
       >
@@ -2779,7 +2779,7 @@ export function FileIcon({ resource, size = 36 }: { resource: DriveResource; siz
   const accent = ext ? KIND_ACCENT[ext] : undefined;
   return (
     <span
-      class="sytue-drive-tile grid shrink-0 place-items-center rounded-md"
+      class="sytue-drive-tile marco:rounded-[26%] grid shrink-0 place-items-center rounded-md"
       style={accent ? { ...box, '--drive-tile-accent': accent } : box}
       aria-hidden="true"
     >
@@ -5112,7 +5112,7 @@ function FileRow({
       }
       onContextMenu={abrirMenuDeFila}
       class={cx(
-        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
+        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring marco:max-md:border-border-subtle marco:max-md:px-4 marco:max-md:py-3 flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
         checked && 'bg-selected hover:bg-selected sytue-drive-row-selected',
         encima && 'bg-selected ring-primary ring-2 ring-inset',
         movimiento?.destino === item.path && 'bg-selected ring-primary ring-2 ring-inset',

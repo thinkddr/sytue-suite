@@ -11,6 +11,7 @@ import (
 	"html"
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -334,15 +335,33 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 	var bloques []ui.Bloque
 	p.dia.semana = nil
 	p.dia.marcasDestino = nil
-	// Las acciones de la página (filtro, exportar, «…»): al lado del título.
+	// Las acciones de la página (filtro, exportar, «…»): al lado del título. En el
+	// teléfono, el filtro abierto va en su propia línea, la última de la cabecera, a todo
+	// el ancho: es el `max-sm:order-last max-sm:w-full` de NotesApp.tsx. Con sus 208 de
+	// escritorio al lado de las demás, el rótulo se cortaba (2026-12-20).
 	var acciones []fyne.CanvasObject
+	var filtroAparte fyne.CanvasObject
 	if enPagina(p.activo) {
-		acciones = p.barra.Acciones(v)
+		var grupo fyne.CanvasObject
+		acciones, grupo = p.barra.accionesConFiltro()
+		if grupo != nil && p.anchoVentana() < ui.CorteSM {
+			acciones = slices.DeleteFunc(acciones, func(o fyne.CanvasObject) bool { return o == grupo })
+			filtroAparte = ui.AlAnchoFluido(interior, enVozBajaTodos([]fyne.CanvasObject{grupo})[0])
+		}
+	}
+	// conFiltro pone el filtro aparte debajo de la cabecera, con el margen que tenía ella.
+	conFiltro := func(cabecera ui.Bloque) []ui.Bloque {
+		if filtroAparte == nil {
+			return []ui.Bloque{cabecera}
+		}
+		margen := cabecera.Margen
+		cabecera.Margen = tema.Espacio(2)
+		return []ui.Bloque{cabecera, {Obj: filtroAparte, Margen: margen}}
 	}
 	esDia := p.activo.Crudo.DailyDate != ""
 	if esDia {
 		heading, dia, inerte := p.cabeceraDiaria(v, interior, acciones)
-		bloques = append(bloques, ui.Bloque{Obj: heading, Margen: tema.Espacio(4)})
+		bloques = append(bloques, conFiltro(ui.Bloque{Obj: heading, Margen: tema.Espacio(4)})...)
 		p.asegurarDiario(dia)
 		// En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba.
 		if p.vistaDiario() != VistaSem {
@@ -353,7 +372,7 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 		// Un cuaderno en lista es una página como la de un día: su título en grande y
 		// sus acciones al lado.
 		derecha := container.New(filaCentro{hueco: tema.Espacio(0.5)}, enVozBajaTodos(acciones)...)
-		bloques = append(bloques, ui.Bloque{Obj: p.cabeceraPagina(p.activo.Titulo, derecha, interior, v), Margen: tema.Espacio(5)})
+		bloques = append(bloques, conFiltro(ui.Bloque{Obj: p.cabeceraPagina(p.activo.Titulo, derecha, interior, v), Margen: tema.Espacio(5)})...)
 	}
 	if pend := p.pendientesAqui(); len(pend) > 0 {
 		bloques = append(bloques, ui.Bloque{Obj: p.listaPendientes(v, pend), Margen: tema.Espacio(3)})
@@ -365,23 +384,40 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 		}
 	}
 	dashboard := ui.AlAnchoFluido(interior, ui.PilaBloques(bloques...))
-	return container.New(&acotado{ancho: ancho}, container.New(ui.Margen{Izq: margenX, Der: margenX, Arr: tema.Espacio(8), Abj: tema.Espacio(1)}, dashboard))
+	arriba := tema.Espacio(5) // `max-sm:pt-5` (20px)
+	if p.anchoVentana() >= ui.CorteSM {
+		arriba = tema.Espacio(8) // `pt-8` (32px)
+	}
+	return container.New(&acotado{ancho: ancho}, container.New(ui.Margen{Izq: margenX, Der: margenX, Arr: arriba, Abj: tema.Espacio(1)}, dashboard))
+}
+
+// altoSinPistaCaptura es el `@media (max-height: 480px)` de app.css: en pantallas bajas
+// (móvil apaisado o con teclado fuera) la pista de sintaxis colapsa para no robar sitio.
+const altoSinPistaCaptura float32 = 480
+
+func (p *Pantalla) sinPistaCaptura() bool {
+	return p.altoVentana() <= altoSinPistaCaptura
 }
 
 // La misma captura permanece al pie mientras se recorren las notas. El campo no se
 // recrea: conserva borrador, selección y foco al guardar o cambiar de disposición.
 func (p *Pantalla) capturaFija(v tema.Variante) fyne.CanvasObject {
 	inhabilitada := p.capturaDeshabilitada() || p.guardandoCaptura || p.creando
-	pista := ui.NuevoParrafo(p.tr.T("capture.submitHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v)
-	if !p.capturaEnfocada {
-		pista.Hide()
+	bloques := []ui.Bloque{{Obj: p.capturaDiaria(v, inhabilitada), Margen: tema.Espacio(1)}}
+	if p.sinPistaCaptura() {
+		p.pistaCaptura = nil
+		bloques[0].Margen = 0
+	} else {
+		pista := ui.NuevoParrafo(p.tr.T("capture.submitHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v)
+		if !p.capturaEnfocada {
+			pista.Hide()
+		}
+		p.pistaCaptura = pista
+		bloques = append(bloques, ui.Bloque{Obj: container.New(reserva{alto: tema.TextoXS.Linea}, pista)})
 	}
-	p.pistaCaptura = pista
 	ancho := min(p.anchoContenido(), AnchoLectura+2*tema.Espacio(6))
 	margen := p.lienzo.margenDiario()
-	cuerpo := ui.PilaBloques(
-		ui.Bloque{Obj: p.capturaDiaria(v, inhabilitada), Margen: tema.Espacio(1)},
-		ui.Bloque{Obj: container.New(reserva{alto: tema.TextoXS.Linea}, pista)})
+	cuerpo := ui.PilaBloques(bloques...)
 	interior := ui.AlAnchoFluido(max(ancho-2*margen, 1), cuerpo)
 	centrado := container.New(&acotado{ancho: ancho},
 		container.New(ui.Margen{Izq: margen, Der: margen, Arr: tema.Espacio(2), Abj: tema.Espacio(2)}, interior))
@@ -699,7 +735,11 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 			ocultar.Icono, ocultar.Pulsado = iconos.OjoTachado, true
 		}
 		enVozBaja(ocultar)
-		items = append(items, aroProgreso(hechas, total, v), ocultar)
+		// `@media (max-width: 639px) { .notes-day-filters .notes-ring { display: none; } }`.
+		if p.anchoVentana() >= ui.CorteSM {
+			items = append(items, aroProgreso(hechas, total, v))
+		}
+		items = append(items, ocultar)
 	}
 	fila := container.New(ui.FilaAuto{Hueco: HuecoSegmento, Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(1)}, items...)
 	// Sin `-mx-2`: las palabras ya no llevan relleno y la primera cae bajo el título.
@@ -812,7 +852,7 @@ func (p *Pantalla) nuevoCampoCaptura() *ui.Entrada {
 		}
 		// La pista de la sintaxis aparece al entrar y se va al salir, sin repintar.
 		if o := p.pistaCaptura; o != nil {
-			if f {
+			if f && !p.sinPistaCaptura() {
 				o.Show()
 			} else {
 				o.Hide()

@@ -14,11 +14,13 @@ import {
   MenuSeparator,
   SegmentedControl,
   THEME_COLORS,
+  Tooltip,
   TopBarButton,
   THEME_FORMAS,
   themeColorSwatch,
   useTheme,
   useToast,
+  claseBotonCircular,
 } from '@sytue/ui';
 import { login, logout } from '@sytue/auth/client';
 import { appDomains } from '@sytue/config';
@@ -123,7 +125,7 @@ function SegmentadoDeEje<T extends string>({
   );
 }
 
-export function AccountMenu(): JSX.Element {
+export function AccountMenu({ circular = false }: { circular?: boolean } = {}): JSX.Element {
   const { user, hub } = useShell();
   const { mode, setMode, colorChoice, orgColor, setColor, formaChoice, orgForma, setForma } =
     useTheme();
@@ -222,35 +224,56 @@ export function AccountMenu(): JSX.Element {
   return (
     <Dropdown
       label={t('account.menu')}
-      trigger={({ onClick, ...aria }) => (
-        // `TopBarButton`, como la campana y el candado. Era una copia a mano de sus
-        // clases que se había quedado sin dos cosas: la PISTA —con el teclado, el avatar
-        // era el único control de la barra que no decía qué era— y el anillo del cromo
-        // (`sytue-focus-ring-chrome`). El nombre lleva a la persona, como en Fyne.
-        <TopBarButton
-          label={t('account.menuFor', { name: user.name })}
-          onClick={onClick}
-          class={`ml-0.5 ${aria['aria-expanded'] ? 'bg-chrome-hover' : ''}`}
-          {...aria}
-        >
-          {/* `xs` (24px) y no `sm` (32): el botón mide 31,5px, así que el avatar
-              grande LO DESBORDABA medio píxel y su borde quedaba pegado al del
-              control. Con 24 queda el mismo aire dentro de la caja que tiene el
-              logo en el otro extremo de la barra —medido: 24,5px del cristal a la
-              izquierda contra 21 a la derecha, y ahora los dos a 24,x—. */}
-          {/* `sytue-aro-carril`: cuando la barra es de color (en «Marco» siempre; en
-              «Carril», en <768px), el disco de la persona va directo sobre él y puede ser
-              de su mismo tono. El aro lo pone tokens/appearance.css, que es quien sabe
-              cuándo la barra es de color. */}
-          <Avatar
-            name={user.name}
-            src={user.picture}
-            size="xs"
-            presence={presence}
-            class="sytue-aro-carril"
-          />
-        </TopBarButton>
-      )}
+      trigger={({ onClick, ...aria }) =>
+        circular ? (
+          <Tooltip label={t('account.menuFor', { name: user.name })} placement="bottom">
+            <button
+              type="button"
+              aria-label={t('account.menuFor', { name: user.name })}
+              onClick={onClick}
+              class={claseBotonCircular(Boolean(aria['aria-expanded']))}
+              {...aria}
+            >
+              <Avatar
+                name={user.name}
+                src={user.picture}
+                size="xs"
+                presence={presence}
+                squircle={false}
+              />
+            </button>
+          </Tooltip>
+        ) : (
+          // `TopBarButton`, como la campana y el candado. Era una copia a mano de sus
+          // clases que se había quedado sin dos cosas: la PISTA —con el teclado, el avatar
+          // era el único control de la barra que no decía qué era— y el anillo del cromo
+          // (`sytue-focus-ring-chrome`). El nombre lleva a la persona, como en Fyne.
+          <TopBarButton
+            label={t('account.menuFor', { name: user.name })}
+            onClick={onClick}
+            class={`ml-0.5 ${aria['aria-expanded'] ? 'bg-chrome-hover' : ''}`}
+            {...aria}
+          >
+            {/* `xs` (24px) y no `sm` (32): el botón mide 31,5px, así que el avatar
+                grande LO DESBORDABA medio píxel y su borde quedaba pegado al del
+                control. Con 24 queda el mismo aire dentro de la caja que tiene el
+                logo en el otro extremo de la barra —medido: 24,5px del cristal a la
+                izquierda contra 21 a la derecha, y ahora los dos a 24,x—. */}
+            {/* `sytue-aro-carril`: cuando la barra es de color (en «Marco» siempre; en
+                «Carril», en <768px), el disco de la persona va directo sobre él y puede ser
+                de su mismo tono. El aro lo pone tokens/appearance.css, que es quien sabe
+                cuándo la barra es de color. */}
+            <Avatar
+              name={user.name}
+              src={user.picture}
+              size="xs"
+              presence={presence}
+              squircle={false}
+              class="sytue-aro-carril"
+            />
+          </TopBarButton>
+        )
+      }
     >
       {/* 272 px y no 256: con 16 más, las cuatro opciones de apariencia caben en una
           línea y el menú mide 24 px menos de alto. Junto con el idioma en una línea y

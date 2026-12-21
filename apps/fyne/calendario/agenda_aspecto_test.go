@@ -123,7 +123,7 @@ func TestLaColumnaDeLaHoraSeCineASusRotulos(t *testing.T) {
 		t.Fatal("la agenda no tiene filas")
 	}
 	r := test.WidgetRenderer(fila).(*filaAgendaRenderer)
-	quiero := tema.Borde + espacio2 + LadoPunto + HuecoFilaCalendario + AnchoHoraCortaAgenda + HuecoFilaCalendario
+	quiero := tema.Borde + espacio2 + AnchoBarraAgenda + HuecoFilaCalendario + AnchoHoraCortaAgenda + HuecoFilaCalendario
 	if x := r.titulo.Position().X; x != quiero {
 		t.Errorf("el título empieza en x = %v y con la hora estrecha son %v", x, quiero)
 	}
@@ -139,6 +139,66 @@ func TestLaColumnaDeLaHoraSeCineASusRotulos(t *testing.T) {
 	// Fuera de la agenda (la lista de «+N más»), la de siempre.
 	if suelta := p.nuevaFilaAgenda(p.Eventos[0]); suelta.columnaHora() != AnchoHoraAgenda {
 		t.Errorf("una fila suelta mide %v de hora y son %v", suelta.columnaHora(), AnchoHoraAgenda)
+	}
+}
+
+// TestLaAgendaMovilApilaHoraYTituloYUsaSombras comprueba la vista de agenda por debajo de
+// `CorteSM`: fila apilada en 2 líneas (`3×24` + rango `inicio – fin` sobre el título),
+// relleno de cabecera de 10 px, separación de 6 px entre filas, sombra XS en píldora
+// activa y círculo de hoy de 32×32 con sombra XS.
+func TestLaAgendaMovilApilaHoraYTituloYUsaSombras(t *testing.T) {
+	p := agendaDeMuestra(t)
+	hoy := inicioDelDia(time.Now().In(time.UTC), time.UTC)
+	p.Cursor = hoy
+	p.Eventos = []Ocurrencia{
+		ocurrencia("m1", "Revisión semanal", hoy.Add(10*time.Hour), hoy.Add(11*time.Hour), false),
+		ocurrencia("m2", "Comida", hoy.Add(13*time.Hour), hoy.Add(14*time.Hour), false),
+	}
+	w := test.NewWindow(p.Construir())
+	t.Cleanup(w.Close)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 788))
+
+	grupo, _ := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*grupoAgenda); return es }).(*grupoAgenda)
+	if grupo == nil {
+		t.Fatal("la agenda móvil no montó ningún grupo de día")
+	}
+	rg := test.WidgetRenderer(grupo).(*grupoAgendaRenderer)
+	if rg.circuloHoy.Size() != fyne.NewSize(32, 32) {
+		t.Errorf("el círculo de hoy mide %v y debe medir 32×32", rg.circuloHoy.Size())
+	}
+	if rg.sombraHoy == nil {
+		t.Error("el círculo de hoy no lleva tema.SombraXS")
+	}
+	if len(grupo.filas) < 2 {
+		t.Fatalf("esperaba 2 filas en hoy y hay %d", len(grupo.filas))
+	}
+	if hueco := grupo.filas[1].Position().Y - (grupo.filas[0].Position().Y + grupo.filas[0].Size().Height); hueco != espacio1p5 {
+		t.Errorf("el hueco entre filas es %v y debe ser %v (6 px)", hueco, espacio1p5)
+	}
+	rf := test.WidgetRenderer(grupo.filas[0]).(*filaAgendaRenderer)
+	if rf.punto.Size() != fyne.NewSize(AnchoBarraAgenda, AltoBarraAgenda) {
+		t.Errorf("la barra de color mide %v y debe ser 3×24", rf.punto.Size())
+	}
+	if rf.titulo.Position().Y <= rf.hora.Position().Y {
+		t.Errorf("en móvil el título (y=%v) debe quedar debajo del rango horario (y=%v)", rf.titulo.Position().Y, rf.hora.Position().Y)
+	}
+	if rf.hora.Position().X != rf.titulo.Position().X {
+		t.Errorf("en móvil hora (x=%v) y título (x=%v) deben compartir columna", rf.hora.Position().X, rf.titulo.Position().X)
+	}
+	if rf.hora.Text == "10:00" {
+		t.Errorf("en móvil la hora debería incluir el fin (`10:00 – 11:00`), salió %q", rf.hora.Text)
+	}
+	pildora, _ := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool {
+		f, es := o.(*pildoraFiltroAgenda)
+		return es && f.activa
+	}).(*pildoraFiltroAgenda)
+	if pildora == nil {
+		t.Fatal("falta la píldora de filtro activa")
+	}
+	rp := test.WidgetRenderer(pildora).(*pildoraFiltroRenderer)
+	if rp.sombra == nil || !rp.sombra.Objeto().Visible() {
+		t.Error("la píldora activa debe mostrar tema.SombraXS")
 	}
 }
 

@@ -141,7 +141,13 @@ func (f *filaCabecera) interior(ancho float32) float32 {
 }
 
 func (f *filaCabecera) fila(ancho float32) float32 {
-	return max(altoFilaCab, f.campo.alto(f.interior(ancho)))
+	alto := max(altoFilaCab, f.campo.alto(f.interior(ancho)))
+	for _, e := range f.extras {
+		if e.Visible() {
+			alto = max(alto, e.MinSize().Height)
+		}
+	}
+	return alto
 }
 
 // AltoFila es lo que mide la fila a ese ancho: su línea (31,5, o lo que pida el campo
@@ -256,8 +262,10 @@ func nuevoBotonTexto(texto string, alPulsar func()) *botonTexto {
 }
 
 func (b *botonTexto) MinSize() fyne.Size {
-	return fyne.NewSize(ui.Medir(b.texto, tema.TextoXS, ui.Normal).Width+2*tema.Espacio(1.5),
-		tema.TextoXS.Linea+2*tema.Espacio(1))
+	return fyne.NewSize(
+		ui.Medir(b.texto, tema.TextoXS, ui.Normal).Width+2*tema.Espacio(1.5),
+		ui.SueloTactil(tema.TextoXS.Linea+2*tema.Espacio(1)),
+	)
 }
 
 func (b *botonTexto) CreateRenderer() fyne.WidgetRenderer {
@@ -268,6 +276,7 @@ func (b *botonTexto) CreateRenderer() fyne.WidgetRenderer {
 		t:   ui.Texto(b.texto, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.t)
+	r.Refresh()
 	return r
 }
 
@@ -283,7 +292,7 @@ func (r *botonTextoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *botonTextoRenderer) Destroy()                     {}
 func (r *botonTextoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	ui.ColocarTexto(r.t, tema.TextoXS, tema.Espacio(1.5), tema.Espacio(1))
+	ui.ColocarTexto(r.t, tema.TextoXS, tema.Espacio(1.5), (t.Height-tema.TextoXS.Linea)/2)
 }
 
 func (r *botonTextoRenderer) Refresh() {
@@ -315,21 +324,25 @@ const (
 	aspaAdjRed      float32 = 24
 )
 
+// ladoAspaAdjRed es `h-6 w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11` (24 / 44 px).
+func ladoAspaAdjRed() float32 { return ui.SueloTactil(aspaAdjRed) }
+
 func nuevaFichaAdjunto(nombre, tamano, rotulo string, alQuitar func()) *fichaAdjunto {
 	f := &fichaAdjunto{nombre: nombre, tamano: tamano}
 	f.aspa = ui.NuevoBotonIcono(iconos.Cerrar, rotulo, alQuitar)
-	f.aspa.Lado, f.aspa.TamIcono = aspaAdjRed, 14
+	f.aspa.Lado, f.aspa.TamIcono = ladoAspaAdjRed(), 14
 	f.aspa.Trazo, f.aspa.TrazoEncima, f.aspa.FondoEncima = "text-subtle", "text", "border"
 	f.ExtendBaseWidget(f)
 	return f
 }
 
 func (f *fichaAdjunto) MinSize() fyne.Size {
-	ancho := margenIzqAdjRed + ui.Medir(f.nombre, tema.TextoSM, ui.Normal).Width + huecoAdjRed + aspaAdjRed + margenDerAdjRed
+	lado := ladoAspaAdjRed()
+	ancho := margenIzqAdjRed + ui.Medir(f.nombre, tema.TextoSM, ui.Normal).Width + huecoAdjRed + lado + margenDerAdjRed
 	if f.tamano != "" { // los de Drive no llevan tamaño, ni su hueco
 		ancho += ui.Medir(f.tamano, tema.TextoSM, ui.Normal).Width + huecoAdjRed
 	}
-	return fyne.NewSize(ancho, 2*rellenoAdjRed+aspaAdjRed)
+	return fyne.NewSize(ancho, 2*rellenoAdjRed+lado)
 }
 
 func (f *fichaAdjunto) CreateRenderer() fyne.WidgetRenderer {
@@ -341,6 +354,7 @@ func (f *fichaAdjunto) CreateRenderer() fyne.WidgetRenderer {
 		tamano: ui.Texto(f.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
 	}
 	r.objetos = append(r.caja.Objetos(), r.nombre, r.tamano, f.aspa)
+	r.Refresh()
 	return r
 }
 
@@ -356,10 +370,12 @@ func (r *fichaAdjuntoRenderer) Objects() []fyne.CanvasObject { return r.objetos 
 func (r *fichaAdjuntoRenderer) Destroy()                     {}
 func (r *fichaAdjuntoRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
+	lado := ladoAspaAdjRed()
+	r.f.aspa.Lado = lado
 	y := (t.Height - tema.TextoSM.Linea) / 2
-	fin := t.Width - margenDerAdjRed - aspaAdjRed
-	r.f.aspa.Move(fyne.NewPos(fin, (t.Height-aspaAdjRed)/2))
-	r.f.aspa.Resize(fyne.NewSize(aspaAdjRed, aspaAdjRed))
+	fin := t.Width - margenDerAdjRed - lado
+	r.f.aspa.Move(fyne.NewPos(fin, (t.Height-lado)/2))
+	r.f.aspa.Resize(fyne.NewSize(lado, lado))
 	if r.f.tamano != "" {
 		fin -= huecoAdjRed + ui.Medir(r.f.tamano, tema.TextoSM, ui.Normal).Width
 		ui.ColocarTexto(r.tamano, tema.TextoSM, fin, y)
@@ -1297,37 +1313,205 @@ func (c *columnaRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 
 // ---- El pie ----
 
-// pieRedactor es `flex w-full justify-between`: las herramientas a la izquierda y
-// las salidas a la derecha, a TODO el ancho del cuerpo. El pie de `ui.Dialogo` se
-// pega a la derecha con su mínimo, así que el mínimo de este es el ancho entero.
+// pieRedactor es `flex w-full flex-wrap items-center justify-between gap-3` de
+// ComposeModal.tsx: herramientas a la izquierda (`gap-1`) y salidas a la derecha
+// (`flex-1 flex-wrap justify-end gap-2`), envolviendo cuando no caben en una fila y
+// estirando las salidas de `estirar` (`max-md:flex-1`) por debajo de 768 px.
 type pieRedactor struct {
 	ancho              float32
 	izquierda, derecha []fyne.CanvasObject
+	estirar            []fyne.CanvasObject
+}
+
+const (
+	huecoHerrPie   float32 = 1 * 0.25 * tema.Rem // gap-1
+	huecoGruposPie float32 = 3 * 0.25 * tema.Rem // gap-3
+)
+
+func (p *pieRedactor) visibles(objs []fyne.CanvasObject) []fyne.CanvasObject {
+	out := make([]fyne.CanvasObject, 0, len(objs))
+	for _, o := range objs {
+		if o != nil && o.Visible() {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func (p *pieRedactor) esEstirable(o fyne.CanvasObject) bool {
+	return slices.Contains(p.estirar, o)
+}
+
+func (p *pieRedactor) esMovil(ancho float32) bool {
+	for _, o := range p.derecha {
+		if o != nil {
+			return ventana(o, ancho) < ui.Estrecho
+		}
+	}
+	for _, o := range p.izquierda {
+		if o != nil {
+			return ventana(o, ancho) < ui.Estrecho
+		}
+	}
+	return ancho > 0 && ancho < ui.Estrecho
+}
+
+func medirFilaPie(objs []fyne.CanvasObject, hueco float32) (ancho, alto float32) {
+	for i, o := range objs {
+		m := o.MinSize()
+		if i > 0 {
+			ancho += hueco
+		}
+		ancho += m.Width
+		alto = max(alto, m.Height)
+	}
+	return ancho, alto
+}
+
+func repartirLineasPie(objs []fyne.CanvasObject, ancho, hueco float32) (lineas [][]int, altos []float32, total float32) {
+	if len(objs) == 0 {
+		return nil, nil, 0
+	}
+	anchos := make([]float32, len(objs))
+	for i, o := range objs {
+		anchos[i] = o.MinSize().Width
+	}
+	lineas = ui.RepartirEnLineas(anchos, max(ancho, 0), func(int) float32 { return hueco })
+	altos = make([]float32, len(lineas))
+	for n, l := range lineas {
+		var h float32
+		for _, idx := range l {
+			h = max(h, objs[idx].MinSize().Height)
+		}
+		altos[n] = h
+		if n > 0 {
+			total += hueco
+		}
+		total += h
+	}
+	return lineas, altos, total
+}
+
+func (p *pieRedactor) reparte(ancho float32) (izq, der []fyne.CanvasObject, envuelve bool) {
+	izq, der = p.visibles(p.izquierda), p.visibles(p.derecha)
+	wIzq, _ := medirFilaPie(izq, huecoHerrPie)
+	wDer, _ := medirFilaPie(der, huecoSalidas)
+	envuelve = len(izq) > 0 && len(der) > 0 && ancho > 0 && (wIzq+huecoGruposPie+wDer > ancho || p.esMovil(ancho))
+	return izq, der, envuelve
+}
+
+func (p *pieRedactor) alto(ancho float32) float32 {
+	izq, der, envuelve := p.reparte(ancho)
+	if !envuelve {
+		_, hIzq := medirFilaPie(izq, huecoHerrPie)
+		_, hDer := medirFilaPie(der, huecoSalidas)
+		return max(ui.MedidaBoton("", ui.TallaMD, 1).Height, hIzq, hDer)
+	}
+	_, _, altoIzq := repartirLineasPie(izq, ancho, huecoHerrPie)
+	_, _, altoDer := repartirLineasPie(der, ancho, huecoSalidas)
+	return altoIzq + huecoGruposPie + altoDer
 }
 
 func (p *pieRedactor) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(p.ancho, ui.MedidaBoton("", ui.TallaMD, 1).Height)
+	return fyne.NewSize(p.ancho, p.alto(p.ancho))
 }
 
 func (p *pieRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	x := float32(0)
-	for _, o := range p.izquierda {
-		if !o.Visible() {
-			continue // el reloj, desde una cuenta externa
-		}
-		m := o.MinSize()
-		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
-		o.Resize(m)
-		x += m.Width + tema.Espacio(1)
+	ancho := t.Width
+	if ancho <= 0 {
+		ancho = p.ancho
 	}
-	x = t.Width
-	for _, o := range slices.Backward(p.derecha) {
+	izq, der, envuelve := p.reparte(ancho)
+	if !envuelve {
+		colocarFilaSimplePie(izq, der, ancho, t.Height)
+		return
+	}
+	altoIzq := colocarLineasIzqPie(izq, ancho)
+	p.colocarLineasDerPie(der, ancho, altoIzq+huecoGruposPie)
+}
+
+func colocarFilaSimplePie(izq, der []fyne.CanvasObject, ancho, alto float32) {
+	x := float32(0)
+	for _, o := range izq {
+		m := o.MinSize()
+		o.Move(fyne.NewPos(x, (alto-m.Height)/2))
+		o.Resize(m)
+		x += m.Width + huecoHerrPie
+	}
+	x = ancho
+	for _, o := range slices.Backward(der) {
 		m := o.MinSize()
 		x -= m.Width
-		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
+		o.Move(fyne.NewPos(x, (alto-m.Height)/2))
 		o.Resize(m)
 		x -= huecoSalidas
 	}
+}
+
+func colocarLineasIzqPie(izq []fyne.CanvasObject, ancho float32) float32 {
+	lineasIzq, altosIzq, altoIzq := repartirLineasPie(izq, ancho, huecoHerrPie)
+	y := float32(0)
+	for n, l := range lineasIzq {
+		x := float32(0)
+		h := altosIzq[n]
+		for j, idx := range l {
+			if j > 0 {
+				x += huecoHerrPie
+			}
+			o := izq[idx]
+			m := o.MinSize()
+			o.Move(fyne.NewPos(x, y+(h-m.Height)/2))
+			o.Resize(m)
+			x += m.Width
+		}
+		y += h + huecoHerrPie
+	}
+	return altoIzq
+}
+
+func (p *pieRedactor) colocarLineasDerPie(der []fyne.CanvasObject, ancho, y float32) {
+	movil := p.esMovil(ancho)
+	lineasDer, altosDer, _ := repartirLineasPie(der, ancho, huecoSalidas)
+	for n, l := range lineasDer {
+		h := altosDer[n]
+		wLinea, estirables := p.medirLineaDerPie(der, l, movil)
+		extra := float32(0)
+		x := max(ancho-wLinea, 0)
+		if estirables > 0 && ancho > wLinea {
+			extra = (ancho - wLinea) / float32(estirables)
+			x = 0
+		}
+		for j, idx := range l {
+			if j > 0 {
+				x += huecoSalidas
+			}
+			o := der[idx]
+			m := o.MinSize()
+			w := m.Width
+			if movil && p.esEstirable(o) && extra > 0 {
+				w += extra
+			}
+			o.Move(fyne.NewPos(x, y+(h-m.Height)/2))
+			o.Resize(fyne.NewSize(w, m.Height))
+			x += w
+		}
+		y += h + huecoSalidas
+	}
+}
+
+func (p *pieRedactor) medirLineaDerPie(der []fyne.CanvasObject, linea []int, movil bool) (float32, int) {
+	var wLinea float32
+	var estirables int
+	for j, idx := range linea {
+		if j > 0 {
+			wLinea += huecoSalidas
+		}
+		wLinea += der[idx].MinSize().Width
+		if movil && p.esEstirable(der[idx]) {
+			estirables++
+		}
+	}
+	return wLinea, estirables
 }
 
 // adjuntosDe copia los adjuntos para que quitar uno en el redactor no toque los del

@@ -19,6 +19,16 @@ import (
 // La medida es la del área segura del canvas, antes de descontar la barra de suite.
 func (m *Marco) ponerCompacto() {
 	compacto := CompactoHorizontal(m)
+	m.cinta.archivo.antes = nil
+	if compacto {
+		m.cinta.archivo.antes = m.opcionesCompactas
+		m.cabecera.Hide()
+		m.estado.Hide()
+		m.cinta.Show()
+	} else {
+		m.cabecera.Show()
+		m.estado.Show()
+	}
 	if compacto != m.compacto {
 		menuCabeceraAbierto := m.cabecera.menu != nil && m.cabecera.menu.Abierto()
 		m.cinta.cerrarMenusCompactos()
@@ -34,15 +44,6 @@ func (m *Marco) ponerCompacto() {
 		if _, propios := m.ctx.Lienzo.(ComandosCompactos); propios {
 			m.cinta.reconstruir()
 		}
-	}
-	m.cinta.archivo.antes = nil
-	if compacto {
-		m.cinta.archivo.antes = m.opcionesCompactas
-		m.cabecera.Hide()
-		m.estado.Hide()
-	} else {
-		m.cabecera.Show()
-		m.estado.Show()
 	}
 }
 
@@ -66,6 +67,10 @@ func (m *Marco) conservarFocoCompacto(compacto, menuCabeceraAbierto bool) {
 	}
 	reubicar := func() {
 		c.Unfocus()
+		if !compacto && m.Size().Width > 0 && m.Size().Width < ui.CorteMD {
+			ui.Enfocar(c, m.cabecera.volver)
+			return
+		}
 		ui.Enfocar(c, m.cinta.archivo)
 	}
 	// La banda se reconstruye al cambiar de modo. Su foco no puede quedarse en
@@ -75,7 +80,7 @@ func (m *Marco) conservarFocoCompacto(compacto, menuCabeceraAbierto bool) {
 		return
 	}
 	if !compacto {
-		if c.Focused() == m.cinta.selector {
+		if c.Focused() == m.cinta.selector || (m.Size().Width > 0 && m.Size().Width < ui.CorteMD && c.Focused() == m.cinta.archivo) {
 			reubicar()
 		}
 		return
@@ -88,6 +93,9 @@ func (m *Marco) conservarFocoCompacto(compacto, menuCabeceraAbierto bool) {
 	}
 	ocultos := []fyne.Focusable{
 		m.cabecera.volver, m.cabecera.titulo, m.cabecera.compartir, m.cabecera.descargar,
+		m.cabecera.deshacer, m.cabecera.rehacer, m.cabecera.vistaMovil, m.cabecera.formatoMovil,
+		m.cabecera.presentar, m.cabecera.mas,
+		m.dock.btnFormato, m.dock.btnInsertar,
 		m.estado.menos, m.estado.mas, m.estado.deslizador,
 	}
 	for _, p := range m.cinta.tiras {

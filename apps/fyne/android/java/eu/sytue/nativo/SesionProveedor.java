@@ -78,9 +78,13 @@ public final class SesionProveedor extends ContentProvider {
                     }
                     pantallaCerrada = true;
                     desafios.cerrar();
+                    // Solo revocar la generación al apagar pantalla cuando el bloqueo
+                    // biométrico está activo: sin bloqueo, rotarla provocaba que las apps
+                    // abiertas leyeran ErrSesionNoDisponible en segundo plano y cerraran
+                    // sus bóvedas ya desbloqueadas por simple inactividad de pantalla.
                     if (boveda != null) {
                         try {
-                            boveda.revocar();
+                            boveda.revocarSiBloqueada();
                         } catch (Exception fallo) {
                             // No stale in-memory generation survives a failed durable revocation.
                             boveda = null;

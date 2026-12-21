@@ -1245,6 +1245,9 @@ function ErpAppInterna({
                     : {})}
                   tareas={tareasHoy}
                   verObligaciones={puedeLeer('obligaciones')}
+                  // Solo con los permisos ya leídos: mientras no se saben, `puedeLeer`
+                  // dice que sí y la tarjeta pediría lo que el servicio va a negar.
+                  verCartera={permisos !== null && puedeLeer('facturacion')}
                   t={t}
                 />
               )}
@@ -2023,7 +2026,7 @@ export function Lista({
               onInput={(e) => onBuscar((e.target as HTMLInputElement).value)}
               placeholder={t('list.searchPlaceholder')}
               aria-label={t('list.searchPlaceholder')}
-              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full"
+              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle marco:border-border-subtle marco:bg-surface-raised w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full"
             />
           </span>
 
@@ -3993,6 +3996,7 @@ export function Bienvenida({
   onImportar,
   tareas,
   verObligaciones,
+  verCartera,
   t,
 }: {
   modulos: Modulo[];
@@ -4014,6 +4018,11 @@ export function Bienvenida({
   tareas: number;
   /** Sin lectura en Obligaciones no se enseñan sus fechas (el servicio daría 403). */
   verObligaciones: boolean;
+  /**
+   * Lectura CONFIRMADA en Facturación: la antigüedad de cobros la exige y, sin ella, la
+   * tarjeta solo servía para un 403 en la portada (el barrido móvil lo marcaba en prod).
+   */
+  verCartera: boolean;
   t: Traducir;
 }): JSX.Element {
   const atajoPaleta = useAtajo('Ctrl K');
@@ -4131,6 +4140,7 @@ export function Bienvenida({
   const modeloActivo = (clave: string): boolean =>
     todosLosModelos.some((m) => m.clave === clave && activos.includes(m.modulo));
   const conInventario = modeloActivo('producto') && modeloActivo('existencia');
+  const conCartera = conFacturasVenta && verCartera;
   const modeloProducto = todosLosModelos.find((m) => m.clave === 'producto');
   const modelosRecientes = useMemo(
     () =>
@@ -4430,7 +4440,7 @@ export function Bienvenida({
           {/* Lo pendiente por antigüedad y lo que falta en el almacén (Cartera.tsx). Cada
               una solo con sus modelos encendidos: sin ellos el servicio no tiene de dónde
               contar. */}
-          {conFacturasVenta ? (
+          {conCartera ? (
             <AntiguedadCartera
               locale={locale}
               t={t}
@@ -4441,7 +4451,7 @@ export function Bienvenida({
           {conInventario ? (
             <BajoMinimo
               t={t}
-              class={cx('min-w-0', conFacturasVenta ? '' : 'sm:col-span-3')}
+              class={cx('min-w-0', conCartera ? '' : 'sm:col-span-3')}
               {...(modeloProducto ? { onVerProductos: () => onAbrirModelo(modeloProducto) } : {})}
             />
           ) : null}

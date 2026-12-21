@@ -104,6 +104,10 @@ function medirControl(el) {
       r.bottom <= visible.bottom + 1,
     pulsable: tocado === el || el.contains(tocado),
     radio: parseFloat(getComputedStyle(el).borderTopLeftRadius),
+    // El radio que la piel da a los controles (`rounded-control`): 8px en Marco y
+    // 4px en Carril. Se lee del token en vez de fijarlo, para que la prueba siga
+    // al sistema de diseño y solo falle si un control se aparta de él.
+    radioControl: parseFloat(getComputedStyle(el).getPropertyValue('--radius-control')),
   };
 }
 
@@ -231,10 +235,10 @@ try {
               const id = await accion.getAttribute('data-demo-action');
               if (!(await comprobar(accion, `acción ${id}`))) continue;
               const caja = await accion.evaluate(medirControl);
-              if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== 4)
+              if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== caja.radioControl)
                 falla(
                   ctx,
-                  `acción ${id}: se esperan objetivo 44px y radio 4px: ${JSON.stringify(caja)}`,
+                  `acción ${id}: se esperan objetivo 44px y el radio de control: ${JSON.stringify(caja)}`,
                 );
               await accion.click();
               await page.waitForFunction(
@@ -333,8 +337,8 @@ try {
                 m.alto < min ||
                 envio.ancho < min ||
                 envio.alto < min ||
-                m.radio !== 4 ||
-                envio.radio !== 4
+                m.radio !== m.radioControl ||
+                envio.radio !== envio.radioControl
               )
                 falla(
                   ctx,

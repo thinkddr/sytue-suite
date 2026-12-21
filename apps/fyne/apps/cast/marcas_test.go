@@ -81,7 +81,8 @@ func TestTeclasQueLlevanAUnSitio(t *testing.T) {
 }
 
 // TestLosCapitulosDeLaDescripcionLlevanAlli: «Capítulos» bajo la descripción, cada uno
-// con su marca, y pulsarlo pide el salto (Capitulos de ConMarcas.tsx). En directo no.
+// como fila pulsable con su marca y suelo táctil de 44 px, y pulsarlo pide el salto
+// (Capitulos de ConMarcas.tsx). En directo no.
 func TestLosCapitulosDeLaDescripcionLlevanAlli(t *testing.T) {
 	test.NewTempApp(t)
 	v := vistaDePrueba(t, tema.Claro)
@@ -89,25 +90,25 @@ func TestLosCapitulosDeLaDescripcionLlevanAlli(t *testing.T) {
 	vid := servicioCompleto().mios[0]
 	vid.Description = "Orden del día:\n0:00 Presentación\n1:30 Demo"
 	d := Ver{Video: vid, AlCapitulo: func(ms int64) { saltos = append(saltos, ms) }, Comentarios: Comentarios{Campo: ui.NuevaEntrada("")}}
-	capitulos := func(d Ver) []*ui.Enlace {
-		var out []*ui.Enlace
+	capitulos := func(d Ver) []*ui.FilaPulsable {
+		var out []*ui.FilaPulsable
 		recorrer(PantallaVer(v, d), func(o fyne.CanvasObject) {
-			if e, ok := o.(*ui.Enlace); ok && strings.Contains(e.Texto, "  ") {
-				out = append(out, e)
+			if f, ok := o.(*ui.FilaPulsable); ok && strings.Contains(f.AccessibilityLabel(), " · ") {
+				out = append(out, f)
 			}
 		})
 		return out
 	}
-	enlaces := capitulos(d)
-	if len(enlaces) != 2 || enlaces[1].Texto != "1:30  Demo" {
-		t.Fatalf("capítulos = %d, el segundo %q", len(enlaces), func() string {
-			if len(enlaces) > 1 {
-				return enlaces[1].Texto
+	filas := capitulos(d)
+	if len(filas) != 2 || filas[1].AccessibilityLabel() != "1:30 · Demo" {
+		t.Fatalf("capítulos = %d, el segundo %q", len(filas), func() string {
+			if len(filas) > 1 {
+				return filas[1].AccessibilityLabel()
 			}
 			return ""
 		}())
 	}
-	test.Tap(enlaces[1])
+	test.Tap(filas[1])
 	if len(saltos) != 1 || saltos[0] != 90000 {
 		t.Errorf("el capítulo pidió %v", saltos)
 	}

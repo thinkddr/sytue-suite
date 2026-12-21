@@ -1953,7 +1953,7 @@ function ProximoEventoHoy({
         <span class="sytue-overline text-sidebar-fg-muted">{t('sidebar.nextUp')}</span>
         <span
           class={cx(
-            'text-2xs inline-flex items-center gap-1 rounded-full px-1.5 py-px font-semibold tabular-nums',
+            'text-2xs inline-flex items-center gap-1 rounded-sm px-1.5 py-px font-semibold tabular-nums',
             enCurso ? 'bg-danger text-white' : 'bg-sidebar-hover text-sidebar-fg',
           )}
         >

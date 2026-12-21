@@ -143,10 +143,11 @@ type Trozo struct {
 	img *imagenLinea
 }
 
-// imagenLinea es un `<img>` ya medido: la imagen (nil si no la hay) y su caja, que se
-// apoya en la línea base como en el navegador.
+// imagenLinea es un `<img>` ya medido: la imagen (nil si no la hay), su `alt` y su caja,
+// que se apoya en la línea base como en el navegador.
 type imagenLinea struct {
 	img    image.Image
+	alt    string
 	an, al float32
 }
 
@@ -219,6 +220,9 @@ const (
 type Maquetado struct {
 	// imagenes es el `Documento.Imagenes` de lo que se maqueta, también para sus celdas.
 	imagenes func(src string) image.Image
+	// ventana es el ancho del lienzo que aloja el documento (0 si se maqueta fuera de
+	// ventana): decide `@media (max-width: 639px)` sin mirar ventanas ajenas del driver.
+	ventana float32
 	// desplegado, rotulo y letra son los del documento y la letra con que se maqueta: los
 	// heredan las columnas, que se maquetan aparte (columnas.go).
 	desplegado bool
@@ -316,11 +320,17 @@ func esLista(t TipoBloque) bool { return t == Vineta || t == Numerada }
 
 // Maquetar pone el documento a ese ancho. `v` decide los colores y `letra`, si se da, la
 // del cuerpo (ver Letra).
+func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maquetado {
+	return maquetarEn(d, ancho, 0, v, letra...)
+}
+
+// maquetarEn maqueta `d` con el ancho del lienzo `ventana` (0 cuando no está montado en
+// una ventana, como en los tests de maquetado puro).
 //
 //nolint:gocognit,gocyclo // El flujo lineal reproduce las reglas de maquetación del documento.
-func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maquetado {
+func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...Letra) *Maquetado {
 	l := laLetra(letra)
-	m := &Maquetado{}
+	m := &Maquetado{ventana: ventana}
 	if d == nil {
 		return m
 	}
@@ -858,6 +868,9 @@ func estiloTramo(t Tramo, e estiloBloque, v tema.Variante) estiloTrozo {
 	if t.Fondo != "" {
 		if c, ok := tokens.ParseColor(t.Fondo); ok {
 			s.fondo = c
+			if t.Enlace != "" && s.pxFondo == 0 {
+				s.pxFondo = tema.Espacio(1.5)
+			}
 		}
 	}
 	if tam, ok := tamanoCSS(t.Tamano, e.escalon.Tam); ok {
@@ -963,7 +976,7 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	if al == 0 {
 		al = px(propiedad(st, "height"))
 	}
-	im := &imagenLinea{an: an, al: al}
+	im := &imagenLinea{alt: strings.TrimSpace(attr(attrs, "alt")), an: an, al: al}
 	if m.imagenes != nil {
 		im.img = m.imagenes(attr(attrs, "src"))
 	}
@@ -1155,30 +1168,52 @@ func (p *Prosa) AltoPara(ancho float32) float32 {
 	return max(p.maquetar(ancho, tema.Claro).Alto, 24)
 }
 
-// maqMemo es un maquetado con su documento, ancho, variante y letra.
+// anchoLienzo devuelve el ancho de la ventana que contiene a `o`, o 0 si no está
+// montado todavía en ningún lienzo (`Size().Width <= 0` evita el fallback de
+// `testDriver.CanvasForObject` sobre objetos sueltos sin ventana).
+func anchoLienzo(o fyne.CanvasObject) float32 {
+	if o == nil || o.Size().Width <= 0 {
+		return 0
+	}
+	if app := fyne.CurrentApp(); app != nil && app.Driver() != nil {
+		if c := app.Driver().CanvasForObject(o); c != nil {
+			if _, tam := c.InteractiveArea(); tam.Width > 0 {
+				return tam.Width
+			}
+			if s := c.Size(); s.Width > 0 {
+				return s.Width
+			}
+		}
+	}
+	return 0
+}
+
+// maqMemo es un maquetado con su documento, ancho, ventana, variante y letra.
 type maqMemo struct {
-	doc   *Documento
-	ancho float32
-	v     tema.Variante
-	letra Letra
-	con   bool // con Letra pedida
-	m     *Maquetado
+	doc     *Documento
+	ancho   float32
+	ventana float32
+	v       tema.Variante
+	letra   Letra
+	con     bool // con Letra pedida
+	m       *Maquetado
 }
 
 // maquetar es `Maquetar` recordando los dos últimos: el documento no cambia en su sitio
 // (plegar y editar hacen una copia), así que el mismo documento al mismo ancho, con la
-// misma variante y letra, se maqueta igual.
+// misma ventana, variante y letra, se maqueta igual.
 func (p *Prosa) maquetar(ancho float32, v tema.Variante) *Maquetado {
-	clave := maqMemo{doc: p.Doc, ancho: ancho, v: v}
+	ventana := anchoLienzo(p)
+	clave := maqMemo{doc: p.Doc, ancho: ancho, ventana: ventana, v: v}
 	if p.Letra != nil {
 		clave.letra, clave.con = *p.Letra, true
 	}
 	for i := range p.memo {
-		if m := p.memo[i]; m.m != nil && m.doc == clave.doc && m.ancho == ancho && m.v == v && m.con == clave.con && m.letra == clave.letra {
+		if m := p.memo[i]; m.m != nil && m.doc == clave.doc && m.ancho == ancho && m.ventana == ventana && m.v == v && m.con == clave.con && m.letra == clave.letra {
 			return m.m
 		}
 	}
-	clave.m = Maquetar(p.Doc, ancho, v, p.letras()...)
+	clave.m = maquetarEn(p.Doc, ancho, ventana, v, p.letras()...)
 	p.memo[1], p.memo[0] = p.memo[0], clave
 	return clave.m
 }
@@ -1478,13 +1513,22 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	if t.img != nil {
 		y := l.Base - t.img.al
 		if t.img.img == nil {
-			// La que no se tiene: un hueco con su borde, como el icono de imagen rota.
+			// La que no se tiene: un hueco con su borde y, si cabe, el texto `alt` para que
+			// los boletines con banners sigan siendo legibles antes de cargar imágenes.
 			hueco := rect(tema.Color("bg-subtle", v), t.X, y, t.img.an, t.img.al, tema.RadioSM)
 			hueco.StrokeColor, hueco.StrokeWidth = tema.Color("border", v), 1
+			if t.img.alt != "" && t.img.an >= 48 && t.img.al >= tema.TextoXS.Linea+4 {
+				padX := tema.Espacio(2)
+				et := ui.Texto(t.img.alt, tema.TextoXS, ui.Normal, tema.Color("text-muted", v))
+				ui.Truncar(et, t.img.alt, tema.TextoXS, ui.Normal, max(t.img.an-2*padX, 8))
+				ui.ColocarTexto(et, tema.TextoXS, t.X+padX, y+(t.img.al-tema.TextoXS.Linea)/2)
+				return []fyne.CanvasObject{hueco, et}
+			}
 			return []fyne.CanvasObject{hueco}
 		}
 		im := canvas.NewImageFromImage(t.img.img)
 		im.FillMode = canvas.ImageFillStretch
+		im.ScaleMode = canvas.ImageScaleSmooth
 		im.Move(fyne.NewPos(t.X, y))
 		im.Resize(fyne.NewSize(t.img.an, t.img.al))
 		return []fyne.CanvasObject{im}

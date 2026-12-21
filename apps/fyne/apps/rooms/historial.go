@@ -190,6 +190,8 @@ type Historial struct {
 	// guardadas son las filas de mensaje del último pintado, por ID, para reutilizar las
 	// que no cambian (filasguardadas.go).
 	guardadas map[string]filaGuardada
+	// tocadoID es el único mensaje con su barra táctil desplegada (`tocado` de MessageView.tsx).
+	tocadoID string
 }
 
 var _ fyne.Widget = (*Historial)(nil)
@@ -297,7 +299,8 @@ func (h *Historial) filas() []fyne.CanvasObject {
 	for i, m := range h.Mensajes {
 		if CambiaElDia(h.Mensajes, i) {
 			filas = append(filas, NuevoSeparador(
-				RotuloDia(h.T, h.Locale, m.Creado, ahora), false))
+				RotuloDia(h.T, h.Locale, m.Creado, ahora), false,
+			))
 		}
 		if i == h.IndiceNoLeidos {
 			filas = append(filas, NuevoSeparador(t.T("message.newMessages", nil), true))
@@ -310,6 +313,26 @@ func (h *Historial) filas() []fyne.CanvasObject {
 		filas = append(filas, h.filaDe(m, Agrupado(h.Mensajes, i), comun, reloj, antes))
 	}
 	return filas
+}
+
+// alternarTocado activa o recoge la barra táctil del mensaje `id` asegurando que solo un
+// mensaje a la vez la muestre, igual que el estado `tocado` de MessageView.tsx.
+func (h *Historial) alternarTocado(id string) {
+	if h.tocadoID == id {
+		h.tocadoID = ""
+	} else {
+		h.tocadoID = id
+	}
+	if s, ok := h.cuerpo.(*container.Scroll); ok {
+		if col, ok := s.Content.(*fyne.Container); ok {
+			for _, o := range col.Objects {
+				if f, ok := o.(*FilaMensaje); ok {
+					f.ponerTocado(f.Mensaje.ID != "" && f.Mensaje.ID == h.tocadoID)
+				}
+			}
+		}
+	}
+	h.recolocar()
 }
 
 // recolocar vuelve a repartir las filas sin rehacerlas, dejando la vista donde estaba:
@@ -425,7 +448,11 @@ func (r *historialRenderer) colocarMensajes(s *container.Scroll, tam fyne.Size) 
 		s.Resize(tam)
 		return
 	}
-	pegado, antes := alFondo(s), s.Offset
+	altoPrev := s.Content.MinSize().Height
+	if r.h.altoAntes > 0 {
+		altoPrev = r.h.altoAntes
+	}
+	pegado, antes := s.Size().Height == 0 || s.Offset.Y >= altoPrev-s.Size().Height-1, s.Offset
 	var ancla fyne.CanvasObject
 	var dentro float32
 	if !pegado {
@@ -469,7 +496,11 @@ func (r *historialRenderer) Refresh() {
 	altoAntes := h.altoAntes
 	if s, ok := h.cuerpo.(*container.Scroll); ok {
 		antes = s.Offset
-		pegado = alFondo(s)
+		altoPrev := s.Content.MinSize().Height
+		if altoAntes > 0 {
+			altoPrev = altoAntes
+		}
+		pegado = s.Size().Height == 0 || s.Offset.Y >= altoPrev-s.Size().Height-1
 	}
 	h.contarNuevos(pegado)
 	h.colocando = true
@@ -889,6 +920,8 @@ type FilaMensaje struct {
 	// AlCambiarAlto avisa a quien coloca las filas de que esta ha cambiado de alto sin
 	// rehacerse: la barra de acciones desplegada con el dedo va en línea y la estira.
 	AlCambiarAlto func()
+	// AlTocar coordina el único mensaje con barra táctil abierta en el historial o hilo.
+	AlTocar func()
 
 	// encima, barraEncima e hijos dicen si el puntero está sobre la fila, sobre su
 	// barra o sobre uno de sus controles; tocado es el toque del dedo (`tocado`).
@@ -962,16 +995,27 @@ func (f *FilaMensaje) Tapped(*fyne.PointEvent) {
 	if !ui.EsTactil() || f.Editando {
 		return
 	}
-	f.tocado = !f.tocado
+	if f.AlTocar != nil {
+		f.AlTocar()
+		return
+	}
+	f.ponerTocado(!f.tocado)
+	if f.AlCambiarAlto != nil {
+		f.AlCambiarAlto()
+	}
+}
+
+func (f *FilaMensaje) ponerTocado(si bool) {
+	if f.tocado == si {
+		return
+	}
+	f.tocado = si
 	if f.barra != nil {
 		f.barra.EnLinea = f.tocado
 		f.barra.Refresh()
 	}
 	f.pintarHover()
 	f.Refresh()
-	if f.AlCambiarAlto != nil {
-		f.AlCambiarAlto()
-	}
 }
 
 // AireBarraEnLinea es el `pt-1` de la tira de acciones desplegada con el dedo.
@@ -1074,9 +1118,9 @@ const LadoGlifoSiguiendo float32 = 12
 func (f *FilaMensaje) altoTira() float32 {
 	alto := float32(0)
 	if len(f.Mensaje.Reacciones) > 0 {
-		alto = AltoReaccion
+		alto = altoReaccionActual()
 		if f.AlEmojis != nil {
-			alto = AltoMasReaccion
+			alto = altoMasReaccionActual()
 		}
 	}
 	if f.conEnlaceHilo() || f.conSiguiendo() {
@@ -1265,7 +1309,8 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	if f.conEnlaceHilo() {
 		f.enlaceHilo = NuevoEnlaceHilo(
 			f.T.T("thread.replyCountInThread", i18n.Vars{"count": f.Mensaje.Respuestas}),
-			func() { f.AlAbrirHilo(f.Mensaje) }).
+			func() { f.AlAbrirHilo(f.Mensaje) },
+		).
 			ConIndicador(f.Mensaje.Participantes, f.rotuloUltimaRespuesta())
 		f.enlaceHilo.alEncima = f.hijoEncima
 		f.objetos = append(f.objetos, f.enlaceHilo)
@@ -1630,7 +1675,7 @@ func (s *Separador) CreateRenderer() fyne.WidgetRenderer {
 	}
 	s.izq = canvas.NewRectangle(tema.Color(filete, v))
 	s.der = canvas.NewRectangle(tema.Color(filete, v))
-	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioPill)
+	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioSM) // etiqueta, no píldora (2026-12-20)
 	s.texto = ui.Texto(s.Rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color(tinta, v))
 	s.objetos = []fyne.CanvasObject{s.izq, s.der}
 	s.objetos = append(s.objetos, s.caja.Objetos()...)

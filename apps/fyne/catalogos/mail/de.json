@@ -46,6 +46,14 @@
     "other": "{count} ausgewählt"
   },
   "batch.toolbar": "Aktionen für die Auswahl",
+  "category.backToPrimary": "Zurück zu Allgemein",
+  "category.emptyDescription": "Nachrichten dieser Kategorie erscheinen hier.",
+  "category.emptyTitle": "Nichts in {category}",
+  "category.group": "Posteingangskategorien",
+  "category.newsletters": "Newsletter",
+  "category.primary": "Allgemein",
+  "category.promotions": "Werbung",
+  "category.social": "Soziale Netzwerke",
   "common.add": "Hinzufügen",
   "common.address": "Adresse",
   "common.back": "Zurück",
@@ -364,6 +372,7 @@
   "list.answered": "Beantwortet",
   "list.attachment": "Anhang",
   "list.clearSearch": "Suche löschen",
+  "list.closeSearch": "Suche schließen",
   "list.conversationCount": {
     "one": "{count} Konversation",
     "other": "{count} Konversationen"
@@ -397,6 +406,7 @@
     "other": "{count} Nachrichten im Thread"
   },
   "list.noPreview": "Keine Vorschau",
+  "list.openSearch": "E-Mails durchsuchen",
   "list.region": "Konversationen in {folder}",
   "list.resultCount": {
     "one": "{count} Treffer",

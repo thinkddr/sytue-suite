@@ -723,10 +723,10 @@ func TestEnElTelefonoElMenuVaEnLaBarraDeLaSuite(t *testing.T) {
 		t.Fatal("a 390 no hay barra móvil")
 	}
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	if y, alto := donde(movil).Y, movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
-		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
+	if y, alto := donde(movil).Y, movil.Size().Height; y != 0 || alto != ui.AltoBarraMovilCircular {
+		t.Errorf("la barra móvil está en y=%v con %v de alto; quiero cabecera limpia en y=0 con %v", y, alto, ui.AltoBarraMovilCircular)
 	}
-	if y := donde(p.scrollMain).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
-		t.Errorf("la vista empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
+	if y := donde(p.scrollMain).Y; y != ui.AltoBarraMovilCircular {
+		t.Errorf("la vista empieza en y=%v; quiero justo bajo la cabecera limpia (%v)", y, ui.AltoBarraMovilCircular)
 	}
 }

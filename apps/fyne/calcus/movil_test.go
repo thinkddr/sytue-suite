@@ -11,6 +11,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -29,6 +30,9 @@ func TestCalcusBarraMovilMuestraConfirmarYCancelarYProveedorMovil(t *testing.T) 
 	w := test.NewTempWindow(t, lz.Objeto())
 	w.Resize(fyne.NewSize(390, 740))
 
+	if want := max(AltoBarra, editor.LadoBotonMovil+tema.Borde); lz.Barra.Size().Height != want {
+		t.Fatalf("alto de la barra fx en móvil = %g, quiero %g", lz.Barra.Size().Height, want)
+	}
 	if lz.Barra.confirmar.Visible() || lz.Barra.cancelar.Visible() {
 		t.Fatal("sin foco en la barra de fórmulas, ✓ y ✕ deben estar ocultos")
 	}
@@ -36,7 +40,7 @@ func TestCalcusBarraMovilMuestraConfirmarYCancelarYProveedorMovil(t *testing.T) 
 	lz.Barra.ed.PonerTexto("=1+2")
 	lz.Barra.Refresh()
 	if !lz.Barra.confirmar.Visible() || !lz.Barra.cancelar.Visible() {
-		t.Fatal("al enfocar la barra fx en modo táctil deben mostrarse ✓ y ✕")
+		t.Fatal("al enfocar la barra fx deben mostrarse ✓ y ✕")
 	}
 
 	// Confirmar escribe la fórmula en A1 y baja a A2.
@@ -56,8 +60,36 @@ func TestCalcusBarraMovilMuestraConfirmarYCancelarYProveedorMovil(t *testing.T) 
 		t.Fatalf("A2 = %q tras pulsar ✕, debería seguir vacía", got)
 	}
 
-	if len(lz.BotonesDockMovil(ctx)) == 0 {
+	// En escritorio (no táctil >= CorteMD) la barra vuelve a AltoBarra (32 px), pero ✓ y ✕
+	// siguen apareciendo al enfocar como en `SheetCanvas.tsx`.
+	ui.TactilDePrueba(false)
+	w.Resize(fyne.NewSize(800, 740))
+	if lz.Barra.Size().Height != AltoBarra {
+		t.Fatalf("alto de la barra fx en escritorio = %g, quiero %g", lz.Barra.Size().Height, AltoBarra)
+	}
+	w.Canvas().Focus(lz.Barra.ed)
+	lz.Barra.Refresh()
+	if !lz.Barra.confirmar.Visible() || !lz.Barra.cancelar.Visible() {
+		t.Fatal("al enfocar la barra fx en escritorio también deben mostrarse ✓ y ✕")
+	}
+	// En ventana estrecha no táctil (< CorteMD) la barra toma 44+borde.
+	w.Resize(fyne.NewSize(600, 740))
+	if want := max(AltoBarra, editor.LadoBotonMovil+tema.Borde); lz.Barra.Size().Height != want {
+		t.Fatalf("alto de la barra fx bajo CorteMD sin táctil = %g, quiero %g", lz.Barra.Size().Height, want)
+	}
+
+	btns := lz.BotonesDockMovil(ctx)
+	if len(btns) == 0 {
 		t.Fatal("Calcus debe aportar botones rápidos al dock móvil")
+	}
+	tieneFormatoNum := false
+	for _, o := range btns {
+		if b, ok := o.(*editor.BotonCinta); ok && b.Rotulo == tr.T("sheet.numberFormat", nil) {
+			tieneFormatoNum = true
+		}
+	}
+	if !tieneFormatoNum {
+		t.Fatal("el dock móvil de Calcus debe incluir el acceso a formato numérico")
 	}
 	if lz.PanelContextoMovil(ctx, func() {}) == nil || lz.PanelInsertarMovil(ctx, func() {}) == nil {
 		t.Fatal("Calcus debe aportar paneles móviles de celda e inserción")

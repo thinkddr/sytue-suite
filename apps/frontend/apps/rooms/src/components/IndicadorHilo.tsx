@@ -44,7 +44,13 @@ export function IndicadorHilo({
         // Solapados como en Slack; el aro del color de la superficie los separa.
         <span class="flex -space-x-1.5" aria-hidden="true" data-avatares-hilo="">
           {gente.map((p) => (
-            <Avatar key={p.id} name={p.name} size="xs" class="ring-surface rounded-full ring-2" />
+            <Avatar
+              key={p.id}
+              name={p.name}
+              size="xs"
+              squircle={false}
+              class="ring-surface rounded-full ring-2"
+            />
           ))}
         </span>
       ) : (

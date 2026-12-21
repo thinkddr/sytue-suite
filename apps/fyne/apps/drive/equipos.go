@@ -316,7 +316,7 @@ func (q *VistaEquipos) cabeceraDetalle(v tema.Variante) fyne.CanvasObject {
 	inerte := q.Ocupado || q.SinRed()
 	if u.PuedeEscribir() {
 		nueva := nuevoBotonTexto(q.t("team.newFolder"), tema.TextoSM, ui.SemiNegrita, q.AlNuevaCarpeta)
-		nueva.margenX, nueva.alto, nueva.borde = tema.Espacio(3), AltoControlCromo, true
+		nueva.margenX, nueva.alto, nueva.borde = tema.Espacio(3), AltoControlCromo(), true
 		nueva.tinta, nueva.fondoEncima, nueva.tokenBorde = "text", "surface-sunken", "border-strong"
 		nueva.Inerte = inerte
 		subir := ui.NuevoBoton(q.t("team.upload"), q.AlSubir).Con(ui.Primario, ui.TallaSM).ConIcono(iconos.Mas, 16)
@@ -361,11 +361,11 @@ type cabeceraEquipo struct {
 	ventana  float32
 }
 
-// AltoCabeceraEquipo es `py-2.5` a cada lado de la línea de 28 y el `border-b`.
-var AltoCabeceraEquipo = 2*RellenoYCabecera + AltoControlCromo + tema.Borde
+// AltoCabeceraEquipo es `py-2.5` a cada lado de la línea de control y el `border-b`.
+func AltoCabeceraEquipo() float32 { return 2*RellenoYCabecera + AltoControlCromo() + tema.Borde }
 
 func (c *cabeceraEquipo) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, AltoCabeceraEquipo)
+	return fyne.NewSize(0, AltoCabeceraEquipo())
 }
 
 func (c *cabeceraEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -374,7 +374,7 @@ func (c *cabeceraEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Move(fyne.NewPos(0, t.Height-tema.Borde))
 	objs[1].Resize(fyne.NewSize(t.Width, tema.Borde))
 	canalon := CanalonCabecera(c.ventana)
-	linea := AltoControlCromo
+	linea := AltoControlCromo()
 	poner := func(o fyne.CanvasObject, x, ancho float32) {
 		h := o.MinSize().Height
 		o.Move(fyne.NewPos(x, RellenoYCabecera+(linea-h)/2))

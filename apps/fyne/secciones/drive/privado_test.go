@@ -422,3 +422,31 @@ func TestDriveVaciarReabreLaPuertaVaciandoSoloParaQuienLoConfirmo(t *testing.T) 
 		t.Fatal("un vaciado confirmado sobrevivió al cambio de cuenta")
 	}
 }
+
+// Al recibir un cambio de sesión de la misma cuenta, drivePrivado notifica la clave
+// mientras espera la puerta y reabre automáticamente si el testigo del ciclo montado
+// dejó de ser vigente (p. ej. tras un desbloqueo o reidentificación en otra app).
+func TestDrivePrivadoNotificaClaveYReabreTrasTestigoCaducado(t *testing.T) {
+	d, _, _, _ := controladorDeBoveda(t)
+	d.bloqueado = func(bool) {}
+	notificaciones := 0
+	d.notificarClave = func() { notificaciones++ }
+	iniciados := 0
+	d.iniciar = func(context.Context, func(context.Context, repositorioPrivado, func(context.Context) error)) error {
+		iniciados++
+		return nil
+	}
+
+	// Mientras espera a abrirse (pantalla == nil), cambiar notifica la clave sin reiniciar.
+	d.cambiar()
+	if notificaciones != 1 || iniciados != 0 {
+		t.Fatalf("cambiar debía notificar la clave sin reiniciar: notif=%d init=%d", notificaciones, iniciados)
+	}
+
+	// Si el testigo del ciclo caduca (misma cuenta), cambiar cierra y reabre limpiamente.
+	d.ciclo.validar = func(context.Context) error { return auth.ErrTrabajoSesion }
+	d.cambiar()
+	if iniciados != 1 {
+		t.Fatalf("cambiar no reabrió tras caducar el testigo de la misma cuenta: init=%d", iniciados)
+	}
+}

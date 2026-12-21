@@ -1,7 +1,7 @@
 <a id="el-parche-de-url-entrantes-listo-para-enviar-a-fyne"></a>
 # The incoming URL patch, ready to send to Fyne
 
-`apps/fyne/go.mod` replaces Fyne with `github.com/thinkddr/fyne/v2 v2.8.2-sytue.8`
+`apps/fyne/go.mod` replaces Fyne with `github.com/thinkddr/fyne/v2 v2.8.5-sytue.4`
 (hosted on GitHub since 2026-09-27; previously on git.gay, with the same branches and tags)
 (the «URL entrante» (incoming URL) ADR in `docs/decisions.md`). A fork is debt: this folder holds what
 is needed to remove it, which is getting the patch accepted upstream.
